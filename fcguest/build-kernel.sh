@@ -64,6 +64,10 @@ mkdir -p "$OUT" "$CACHE"
 # chore/bump-all: 6.1.188-56.385 -> 6.1.188-56.393 (newest amzn 6.1 microvm
 # tag; still no 6.1.189+). FC guest config v1.16.1 -> v1.18.0: CRIU/landlock/
 # TUN/VXLAN/GENEVE/PCI hotplug on, DEVMEM off; vsock loopback still off.
+# fix/cve-2026-12 (CVE scan 2026-12-02): 56.393 is still the newest amzn 6.1
+# microvm tag, so the 3 vsock fixes from 6.1.191 (CVE-2026-90138, -99213,
+# -99123) are carried as verbatim 6.1.y stable patches in
+# fcguest/kernel-patches/ (see its README); drop them on the next tag bump.
 KERNEL_TAG="${KERNEL_TAG:-microvm-kernel-6.1.188-56.393.amzn2023}"
 # The commit the annotated tag dereferences to (git checkout resolves HEAD to
 # this, not the f3260b2… tag-object sha from `git ls-remote refs/tags/…`).
@@ -93,6 +97,7 @@ CONTAINER="${CONTAINER:-$(command -v docker 2>/dev/null || command -v podman 2>/
   -e DEBIAN_FRONTEND=noninteractive \
   -v "$OUT:/out" \
   -v "$CACHE:/cache" \
+  -v "$HERE/fcguest/kernel-patches:/patches:ro" \
   "$BUILDER" bash -eu <<'EOF'
 # Fedora equivalents of the Debian set: build-essential -> gcc/make,
 # libelf-dev -> elfutils-libelf-devel, libssl-dev -> openssl-devel,
@@ -103,6 +108,12 @@ dnf install -y --setopt=install_weak_deps=False --quiet \
   gcc make bc bison flex elfutils-libelf-devel openssl-devel dwarves \
   xz tar curl ca-certificates gzip git zstd diffutils findutils perl \
   >/dev/null
+# The digest-pinned image ships zstd 1.5.7, but the live F44 repo upgrades
+# libzstd (1.6.0) as a dependency of the -devel set above while leaving the
+# already-installed zstd binary alone, and zstd refuses to run against a
+# mismatched library. Bring the binary to the library version dnf just
+# installed (no-op when they already match).
+dnf upgrade -y --setopt=install_weak_deps=False --quiet zstd >/dev/null
 
 # Source: cached amzn tree tarball, or a shallow clone of the pinned tag.
 mkdir -p /tmp/src
@@ -116,9 +127,25 @@ else
     https://github.com/amazonlinux/linux /tmp/src/linux
   got=$(git -C /tmp/src/linux rev-parse HEAD)
   [ "$got" = "$KERNEL_COMMIT" ] || { echo "!! commit mismatch: $got != $KERNEL_COMMIT"; exit 1; }
-  tar -C /tmp/src --zstd -cf "$CACHED" linux
+  # Write-then-rename: a failed write must not leave a truncated tarball
+  # that the next run would take as a valid cache.
+  tar -C /tmp/src --zstd -cf "$CACHED.tmp" linux
+  mv "$CACHED.tmp" "$CACHED"
 fi
 cd /tmp/src/linux
+
+# Carried security backports (fcguest/kernel-patches/README.md): verbatim
+# linux-6.1.y stable commits for fixes no amzn microvm tag has yet. Applied
+# AFTER the cache tarball is written, so the cache stays the pristine tag.
+# `git apply --check` first: a patch that no longer applies (e.g. after a
+# KERNEL_TAG bump that already contains it) fails the build loudly instead of
+# half-applying — drop the patch from the directory when the tag carries it.
+for p in /patches/*.patch; do
+  [ -e "$p" ] || continue
+  git apply --check "$p" || { echo "!! kernel patch does not apply: $p"; exit 1; }
+  git apply "$p"
+  echo "    applied $(basename "$p")"
+done
 
 # FC's guest config (amzn-derived, microvm-tuned) + only the options we add.
 # NO acpi=off / CMDLINE_DEVICES workarounds: the amzn tree parses FC's ACPI
@@ -182,6 +209,7 @@ grep -q '^CONFIG_NFT_MASQ=y' .config || { echo "!! CONFIG_NFT_MASQ missing (neta
 
 make -j"$(nproc)" vmlinux >/dev/null
 cp vmlinux /out/vmlinux
+cp .config /out/vmlinux.config
 echo "    built $(du -h /out/vmlinux | cut -f1) vmlinux"
 EOF
 

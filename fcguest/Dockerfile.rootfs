@@ -276,6 +276,17 @@ RUN set -eu; cd /tmp; \
 #   - the eight @earendil-works/* 1.6.1 entries upstream left without an
 #     integrity got their registry dist.integrity filled in (each checked
 #     against the downloaded tarball's SHA-512).
+# plus three security overrides in package.json (CVE scan 2026-12-02,
+# notes in fcguest/pi/install/SECURITY-OVERRIDES.md; fix versions younger
+# than 6 weeks, taken only because they close these advisories):
+#   - ws 8.21.0 -> 8.23.1 (GHSA-37g9-w4hg-h9qr / CVE-2026-140009)
+#   - minimatch 11.0.3 -> 11.0.10 (GHSA-cf2h-pxjq-68xw / CVE-2026-140008,
+#     GHSA-c859-jr93-m5j4 / CVE-2026-140006, GHSA-hqmv-qgp3-jx75 /
+#     CVE-2026-140007; pulls @isaacs/nonrecursive-glob-match 1.0.3 -> 1.1.0)
+#   - cross-spawn 7.0.6 -> 7.1.0 (GHSA-ghv9-86vm-4v8m / CVE-2026-137199)
+# The lock was regenerated with `npm install --package-lock-only` (no
+# `npm update`) using node 22.23.5 / npm 12.2.3 from the pins below inside
+# the fedora@sha256:a7d72ba2 base; only those four entries changed version.
 # Every entry carries a SHA-512, so `npm ci` installs exactly these bytes.
 # Lifecycle scripts are skipped (esbuild/protobufjs/@google/genai do not need
 # them at runtime; platform binaries arrive as optionalDependencies).
@@ -286,7 +297,7 @@ RUN set -eu; cd /tmp; \
 # PI_VERSION and PI_LOCK_SHA256 (= sha256sum fcguest/pi/install/package-lock.json)
 # here, in Dockerfile.guest and in verify-rootfs.sh.
 ARG PI_VERSION=1.6.1
-ARG PI_LOCK_SHA256=8545f1294dbfbfd11f0c67c077c8738e649051aa5ffa8b9e951fdc5bc7410762
+ARG PI_LOCK_SHA256=86d92879c2eb43d59abb106d99bb96894a68553d99d92dc5830073179047c092
 COPY fcguest/pi/install/package.json fcguest/pi/install/package-lock.json /opt/pi/
 RUN set -eu; cd /opt/pi; \
     printf '%s  package-lock.json\n' "$PI_LOCK_SHA256" | sha256sum -c -; \
