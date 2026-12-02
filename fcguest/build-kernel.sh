@@ -68,6 +68,21 @@ mkdir -p "$OUT" "$CACHE"
 # microvm tag, so the 3 vsock fixes from 6.1.191 (CVE-2026-90138, -99213,
 # -99123) are carried as verbatim 6.1.y stable patches in
 # fcguest/kernel-patches/ (see its README); drop them on the next tag bump.
+# feat/kernel-6.1.193 (operator 2026-12-02, 6-week lag waived for it): still
+# no amzn tag past 6.1.188 (`git ls-remote --tags` 2026-12-02), so we do what
+# Amazon does when it rebases its microvm branch: merge the linux-6.1.y stable
+# release v6.1.193 into the pinned amzn 56.393 commit. Stable inputs verified
+# against Greg KH's signature (linux-6.1.188.tar + linux-6.1.193.tar,
+# 647F28654894E3BD457199BE38DBBDC86092693E, fingerprint from
+# kernel.org/signature.html). 31 conflicts, resolved by hand: stable fix
+# semantics kept, amzn-only ACPI/microvm/backport code kept. The result ships
+# as ONE pinned diff (amzn 8785eb28 -> merge tree 5a0257af),
+# kernel-patches/0001-stable-v6.1.188-to-v6.1.193-on-amzn-56.393.patch.xz,
+# whose decompressed sha256 is pinned in KERNEL_PATCH_SHA256 below. It closes
+# K4-K14 of notes/security/cve-2026-12-02.md (incl. CVE-2026-98432, AV:N/PR:N,
+# and CVE-2026-99999, S:C) and contains the 3 vsock fixes from 6.1.191, so
+# those patches are gone. The amzn tree is unmodified otherwise: ACPI still
+# parses, no acpi=off. Full log: kernel-patches/README.md.
 KERNEL_TAG="${KERNEL_TAG:-microvm-kernel-6.1.188-56.393.amzn2023}"
 # The commit the annotated tag dereferences to (git checkout resolves HEAD to
 # this, not the f3260b2… tag-object sha from `git ls-remote refs/tags/…`).
@@ -76,6 +91,11 @@ KERNEL_TAG="${KERNEL_TAG:-microvm-kernel-6.1.188-56.393.amzn2023}"
 # annotated tag a9ea02bac2b0d3906e5ca32dd91fd0d406eb4951 -> commit below.
 KERNEL_COMMIT="${KERNEL_COMMIT:-8785eb28815fdac7e6743bb6fad34ef67dc24b26}"
 FC_VERSION="${FC_VERSION:-v1.18.0}"                          # guest-config source tag
+# Every file in kernel-patches/ must be pinned here ("<sha256>  <name>", the
+# sha256 of the DECOMPRESSED patch for *.patch.xz). An unpinned or altered
+# patch fails the build: the patch is part of the kernel source, so it gets
+# the same pin as KERNEL_COMMIT.
+KERNEL_PATCH_SHA256="${KERNEL_PATCH_SHA256:-14dfc6e6dd81aa960adc0bfbb642cfbcfebd538208544fa6cc79649f55d13c25  0001-stable-v6.1.188-to-v6.1.193-on-amzn-56.393.patch.xz}"
 # Pinned by DIGEST: the builder image decides the compiler that produces
 # vmlinux, so a moving tag means a moving kernel binary. Deliberately still
 # the fedora:44 digest after the guest base moved to 45: bumping it changes
@@ -83,7 +103,7 @@ FC_VERSION="${FC_VERSION:-v1.18.0}"                          # guest-config sour
 BUILDER="${BUILDER:-docker.io/library/fedora@sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e}"
 FC_CONFIG_URL="https://raw.githubusercontent.com/firecracker-microvm/firecracker/${FC_VERSION}/resources/guest_configs/microvm-kernel-ci-x86_64-6.1.config"
 
-echo "==> building guest vmlinux ($KERNEL_TAG + CONFIG_TUN)"
+echo "==> building guest vmlinux ($KERNEL_TAG + stable v6.1.193 + CONFIG_TUN)"
 
 # Either engine, docker first when both are present — same resolution as the
 # Makefile and build-rootfs.sh, so one host never builds half its assets with
@@ -93,6 +113,7 @@ CONTAINER="${CONTAINER:-$(command -v docker 2>/dev/null || command -v podman 2>/
 "$CONTAINER" run --rm -i --security-opt label=disable \
   -e KERNEL_TAG="$KERNEL_TAG" \
   -e KERNEL_COMMIT="$KERNEL_COMMIT" \
+  -e KERNEL_PATCH_SHA256="$KERNEL_PATCH_SHA256" \
   -e FC_CONFIG_URL="$FC_CONFIG_URL" \
   -e DEBIAN_FRONTEND=noninteractive \
   -v "$OUT:/out" \
@@ -134,18 +155,31 @@ else
 fi
 cd /tmp/src/linux
 
-# Carried security backports (fcguest/kernel-patches/README.md): verbatim
-# linux-6.1.y stable commits for fixes no amzn microvm tag has yet. Applied
-# AFTER the cache tarball is written, so the cache stays the pristine tag.
-# `git apply --check` first: a patch that no longer applies (e.g. after a
-# KERNEL_TAG bump that already contains it) fails the build loudly instead of
-# half-applying — drop the patch from the directory when the tag carries it.
-for p in /patches/*.patch; do
+[ "$(git rev-parse HEAD)" = "$KERNEL_COMMIT" ] || { echo "!! cached source is not $KERNEL_COMMIT"; exit 1; }
+
+# Carried kernel patches (fcguest/kernel-patches/README.md): today the stable
+# v6.1.193 merge onto amzn 56.393, as one pinned diff. Applied AFTER the
+# cache tarball is written, so the cache stays the pristine tag. Each patch
+# must match its KERNEL_PATCH_SHA256 pin. `git apply --check` first: a patch
+# that no longer applies (e.g. after a KERNEL_TAG bump that already contains
+# it) fails the build loudly instead of half-applying.
+for p in /patches/*.patch /patches/*.patch.xz; do
   [ -e "$p" ] || continue
-  git apply --check "$p" || { echo "!! kernel patch does not apply: $p"; exit 1; }
-  git apply "$p"
-  echo "    applied $(basename "$p")"
+  n=$(basename "$p")
+  case "$p" in
+    *.xz) xz -dc "$p" >"/tmp/$n.plain" ;;
+    *)    cp "$p" "/tmp/$n.plain" ;;
+  esac
+  want=$(printf '%s\n' "$KERNEL_PATCH_SHA256" | awk -v n="$n" '$2 == n { print $1 }')
+  [ -n "$want" ] || { echo "!! kernel patch $n is not pinned in KERNEL_PATCH_SHA256"; exit 1; }
+  got=$(sha256sum "/tmp/$n.plain" | cut -d' ' -f1)
+  [ "$got" = "$want" ] || { echo "!! kernel patch $n sha256 $got != pinned $want"; exit 1; }
+  git apply --check "/tmp/$n.plain" || { echo "!! kernel patch does not apply: $n"; exit 1; }
+  git apply "/tmp/$n.plain"
+  rm -f "/tmp/$n.plain"
+  echo "    applied $n (sha256 $got)"
 done
+echo "    source: $(grep -E '^(VERSION|PATCHLEVEL|SUBLEVEL) =' Makefile | tr '\n' ' ')"
 
 # FC's guest config (amzn-derived, microvm-tuned) + only the options we add.
 # NO acpi=off / CMDLINE_DEVICES workarounds: the amzn tree parses FC's ACPI
@@ -210,8 +244,8 @@ grep -q '^CONFIG_NFT_MASQ=y' .config || { echo "!! CONFIG_NFT_MASQ missing (neta
 make -j"$(nproc)" vmlinux >/dev/null
 cp vmlinux /out/vmlinux
 cp .config /out/vmlinux.config
-echo "    built $(du -h /out/vmlinux | cut -f1) vmlinux"
+echo "    built $(du -h /out/vmlinux | cut -f1) vmlinux: $(grep -a -m1 -oE 'Linux version [0-9][^ ]*' /out/vmlinux)"
 EOF
 
 ls -lh "$OUT/vmlinux"
-echo "vmlinux ready (amzn source, CONFIG_TUN=y, ACPI on)"
+echo "vmlinux ready (amzn 56.393 + stable v6.1.193, CONFIG_TUN=y, ACPI on)"
