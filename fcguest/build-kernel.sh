@@ -83,6 +83,13 @@ mkdir -p "$OUT" "$CACHE"
 # and CVE-2026-99999, S:C) and contains the 3 vsock fixes from 6.1.191, so
 # those patches are gone. The amzn tree is unmodified otherwise: ACPI still
 # parses, no acpi=off. Full log: kernel-patches/README.md.
+# Tested 2026-12-02 (isolated daemon, FC v1.18.0, develop guest.img + fedora
+# base, same host and run as the 56.393 baseline): Linux version 6.1.193+,
+# ACPI tables parsed (RSDP/XSDT/APIC/MCFG), clockevent lapic-deadline, LOC
+# ticking; idle firecracker 5.66% of one host CPU over 60s vs 5.16% for
+# 56.393 (steal 1.3% / 2.5%); agent up in 11s; L3 curl 200; rootless podman
+# (pasta, nft bridge, fuse-overlayfs) runs alpine; pi turn PASS. olddefconfig
+# delta vs 56.393: only the removed legacy NTFS_FS symbol (was off).
 KERNEL_TAG="${KERNEL_TAG:-microvm-kernel-6.1.188-56.393.amzn2023}"
 # The commit the annotated tag dereferences to (git checkout resolves HEAD to
 # this, not the f3260b2… tag-object sha from `git ls-remote refs/tags/…`).
@@ -156,6 +163,10 @@ fi
 cd /tmp/src/linux
 
 [ "$(git rev-parse HEAD)" = "$KERNEL_COMMIT" ] || { echo "!! cached source is not $KERNEL_COMMIT"; exit 1; }
+# HEAD alone says nothing about the files: the patch below must land on the
+# exact pinned tree, so a modified cached worktree fails here.
+git diff --quiet HEAD -- || { echo "!! cached source worktree differs from $KERNEL_COMMIT"; exit 1; }
+echo "    source HEAD $KERNEL_COMMIT, worktree clean"
 
 # Carried kernel patches (fcguest/kernel-patches/README.md): today the stable
 # v6.1.193 merge onto amzn 56.393, as one pinned diff. Applied AFTER the
