@@ -1604,36 +1604,38 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// mkReqFor binds the credential headers: the builder is rebuilt with a
 	// rotated OAuth token for the single 401 refresh-retry (retryOAuth401).
-	mkReqFor := func(ah map[string]string) func() (*http.Request, error) { return func() (*http.Request, error) {
-		// WithContext: the upstream call inherits the GUEST's request, so a
-		// disconnect cancels the credentialed work it was doing on its behalf
-		// rather than running it to completion against the provider (M92).
-		req, err := http.NewRequestWithContext(r.Context(), r.Method, anthropicUpstreamURL(r.URL.RequestURI()), bytes.NewReader(body))
-		if err != nil {
-			return nil, err
-		}
-		// Allowlist, not denylist: arbitrary guest headers are not relayed
-		// (proxyFwdHeaders). anthropic-beta goes as the merged value below.
-		for k, vs := range r.Header {
-			if !proxyForwardHeader(k) {
-				continue
+	mkReqFor := func(ah map[string]string) func() (*http.Request, error) {
+		return func() (*http.Request, error) {
+			// WithContext: the upstream call inherits the GUEST's request, so a
+			// disconnect cancels the credentialed work it was doing on its behalf
+			// rather than running it to completion against the provider (M92).
+			req, err := http.NewRequestWithContext(r.Context(), r.Method, anthropicUpstreamURL(r.URL.RequestURI()), bytes.NewReader(body))
+			if err != nil {
+				return nil, err
 			}
-			for _, v := range vs {
-				req.Header.Add(k, v)
+			// Allowlist, not denylist: arbitrary guest headers are not relayed
+			// (proxyFwdHeaders). anthropic-beta goes as the merged value below.
+			for k, vs := range r.Header {
+				if !proxyForwardHeader(k) {
+					continue
+				}
+				for _, v := range vs {
+					req.Header.Add(k, v)
+				}
 			}
-		}
-		if mergedBeta != "" {
-			req.Header.Set("anthropic-beta", mergedBeta)
-		}
-		for k, v := range ah {
-			if k == "anthropic-beta" {
-				continue
+			if mergedBeta != "" {
+				req.Header.Set("anthropic-beta", mergedBeta)
 			}
-			req.Header.Set(k, v)
+			for k, v := range ah {
+				if k == "anthropic-beta" {
+					continue
+				}
+				req.Header.Set(k, v)
+			}
+			req.Header.Set("accept-encoding", "identity")
+			return req, nil
 		}
-		req.Header.Set("accept-encoding", "identity")
-		return req, nil
-	} }
+	}
 
 	// The turn's LLM leg: everything from here to the last SSE line is dead
 	// air for the group's chat log, so report it as a phase (activity.go).

@@ -144,7 +144,9 @@ func (rt *writeThenFailRT) RoundTrip(req *http.Request) (*http.Response, error) 
 func TestTransportNoRetryAfterWriteSignal(t *testing.T) {
 	fastTransportRetry(t)
 	rt := &writeThenFailRT{}
-	mk := func() (*http.Request, error) { return http.NewRequest(http.MethodPost, "http://upstream.test/", strings.NewReader("x")) }
+	mk := func() (*http.Request, error) {
+		return http.NewRequest(http.MethodPost, "http://upstream.test/", strings.NewReader("x"))
+	}
 	if _, err := doWithRetry(context.Background(), &http.Client{Transport: rt}, "tg", mk); err == nil {
 		t.Fatal("want the error surfaced")
 	}
@@ -192,7 +194,9 @@ func TestTransportRetryCtxCancelDuringBackoff(t *testing.T) {
 	client := flakyDialClient(1<<30, &dials, misbehavingDNS)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	mk := func() (*http.Request, error) { return http.NewRequestWithContext(ctx, http.MethodGet, "http://upstream.test/", nil) }
+	mk := func() (*http.Request, error) {
+		return http.NewRequestWithContext(ctx, http.MethodGet, "http://upstream.test/", nil)
+	}
 	done := make(chan error, 1)
 	go func() {
 		_, err := doWithRetry(ctx, client, "tg", mk)
