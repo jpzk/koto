@@ -40,6 +40,9 @@ import (
 // Derived from what the two in-guest clients send:
 //   - claude code 2.1.x: captured request headers of `claude -p` against a
 //     local listener (claude-code-20250219 ... fallback-credit-2026-06-01);
+//     claude 2.1.332 stream-json + include-partial-messages adds
+//     thinking-display-updates-2026-08-18 alongside thinking.adaptive.display;
+//     dropping it makes upstream 400 the first turn on network=none groups;
 //   - pi-ai anthropic-messages.js getBetaFeatures (fine-grained tool
 //     streaming, interleaved thinking, server-side fallback, the
 //     mid-conversation and thinking-binding betas, claude-code + oauth);
@@ -72,6 +75,7 @@ var proxyBetaAllowNone = map[string]bool{
 	"server-side-fallback-2026-07-01":           true,
 	"fallback-credit-2026-06-01":                true,
 	"advisor-tool-2026-03-01":                   true,
+	"thinking-display-updates-2026-08-18":       true,
 }
 
 // proxyFwdHeaders are the guest request headers relayed upstream on the
