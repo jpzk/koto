@@ -1,7 +1,7 @@
-# kernel-watch — weekly check for new guest-kernel upstream releases, notified
+# kernel-watch — daily check for new guest-kernel upstream releases, notified
 # as GitHub issues (GitHub emails the assignee). Replaces a local cron.
 #
-# Watches, every Monday 06:23 UTC (and on demand via workflow_dispatch):
+# Watches, daily at 06:23 UTC (and on demand via workflow_dispatch):
 #   amzn-microvm-6.1   newest amazonlinux/linux microvm-kernel-6.1.* tag
 #                      newer than KERNEL_TAG in fcguest/build-kernel.sh
 #   amzn-microvm-6.18  newest microvm-kernel-6.18.* tag newer than
@@ -24,8 +24,17 @@
 # CLOSED, means "already notified" — reruns never open duplicates, and
 # closing an issue is how you acknowledge it.
 #
-# Failure policy: any unreachable or malformed source fails the job (GitHub
-# emails the workflow failure) and opens NO issue. Every external string
+# Failure policy: any unreachable or malformed source fails the check step
+# and opens NO finding issue. Because GitHub mails scheduled-run failures to
+# whoever it deems the last editor of the cron line (unreliable for token
+# pushes), a final `if: failure()` step opens "kernel-watch: run failed
+# YYYY-MM-DD" (one per UTC day, same label/assignee, body = run URL).
+#
+# Delivery test: workflow_dispatch with test_notify=true additionally opens
+# "kernel-watch: delivery test YYYY-MM-DD" assigned to the owner — confirm
+# the mail arrived, then close it. Default false; schedule never sets it.
+#
+# Every external string
 # (tag names, versions, dates, shas) is regex-validated before it is used,
 # and none is interpolated with ${{ }} — only via env / shell variables.
 #
@@ -36,8 +45,13 @@ name: kernel-watch
 
 on:
   schedule:
-    - cron: "23 6 * * 1"
+    - cron: "23 6 * * *"
   workflow_dispatch:
+    inputs:
+      test_notify:
+        description: "also open a 'kernel-watch: delivery test <date>' issue (checks the email path)"
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -59,6 +73,8 @@ jobs:
       AMZN_URL: https://github.com/amazonlinux/linux
       AMZN_618_BASELINE: microvm-kernel-6.18.25-57.115.amzn2023
       KORG_618_BASELINE: 6.18.66
+      # boolean input; empty on schedule. Only compared against "true".
+      TEST_NOTIFY: ${{ inputs.test_notify }}
     steps:
       - name: check upstream kernels, open one issue per new version
         run: |
@@ -168,3 +184,31 @@ jobs:
           fi
           echo "done: $opened new issue(s)"
           echo "kernel-watch: $opened new issue(s); pins $pin_tag / v$pin_stable" >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$TEST_NOTIFY" = "true" ]; then
+            t="kernel-watch: delivery test $(date -u +%F)"
+            if exists "$t"; then echo "already sent today: $t"; else
+              gh issue create --title "$t" --label kernel-watch \
+                --assignee "$GITHUB_REPOSITORY_OWNER" --body "$(printf '%s\n' \
+                "Delivery test from kernel-watch.yml (workflow_dispatch, test_notify=true)." \
+                "If you got this by email, the notification path works — close this issue." \
+                "" "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+                "Upstream seen: amzn $amzn61 / $amzn618, kernel.org $korg61 / $korg618")"
+            fi
+          fi
+
+      - name: report failure as an issue
+        if: failure()
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY_OWNER" =~ ^[A-Za-z0-9-]+$ ]] || exit 1
+          t="kernel-watch: run failed $(date -u +%F)"
+          gh label create kernel-watch --color d93f0b \
+            --description "upstream guest-kernel release (kernel-watch.yml)" 2>/dev/null || true
+          s=$(gh issue list --state all --limit 100 --search "in:title \"$t\"" --json title --jq '.[].title')
+          if grep -qxF -- "$t" <<<"$s"; then echo "already reported today: $t"; exit 0; fi
+          gh issue create --title "$t" --label kernel-watch \
+            --assignee "$GITHUB_REPOSITORY_OWNER" --body "$(printf '%s\n' \
+            "kernel-watch.yml failed (${GITHUB_EVENT_NAME}): an upstream source was unreachable/malformed or the GitHub API failed. No finding issues were opened by this run." \
+            "" "Run log: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            "" "Further failures today are folded into this issue; a new one opens per UTC day.")"
