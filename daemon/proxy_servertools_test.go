@@ -85,3 +85,16 @@ func TestProxyForwardHeader(t *testing.T) {
 		}
 	}
 }
+
+// claude 2.1.332 (stream-json + include-partial-messages) sends
+// thinking.adaptive.display together with this beta; if the network=none
+// filter drops the beta, upstream rejects the display field with a 400.
+func TestProxyFilterBetaKeepsThinkingDisplay(t *testing.T) {
+	kept, dropped := proxyFilterBeta("claude-code-20250219, thinking-display-updates-2026-08-18,web-search-2025-03-05")
+	if want := []string{"claude-code-20250219", "thinking-display-updates-2026-08-18"}; !reflect.DeepEqual(kept, want) {
+		t.Fatalf("kept %v want %v", kept, want)
+	}
+	if want := []string{"web-search-2025-03-05"}; !reflect.DeepEqual(dropped, want) {
+		t.Fatalf("dropped %v want %v", dropped, want)
+	}
+}
