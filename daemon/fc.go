@@ -669,12 +669,12 @@ func fcVMConfigFor(g, kernelPath, rootfsPath, wsPath, udsPath string, vcpus, mem
 	cfg := map[string]any{
 		"boot-source": map[string]any{
 			"kernel_image_path": kernelPath,
-			// ACPI on: our vmlinux is built from the Amazon Linux tree (like
-			// FC's own kernels — see build-kernel.sh), which parses FC's ACPI
-			// tables. That brings up the local APIC + LAPIC timer, so the guest
-			// idles at ~0% CPU (a vanilla kernel needs acpi=off, which leaves no
-			// LAPIC timer → every idle VM busy-polls a full CPU; see
-			// docs/kernel-amzn-vs-vanilla.md).
+			// ACPI on: our vmlinux is kernel.org 6.18 on FC's own 6.18 guest
+			// config (see build-kernel.sh), which parses FC's ACPI tables.
+			// That brings up the local APIC + LAPIC timer, so the guest idles
+			// at a few % CPU. (6.1 vanilla could not and needed acpi=off, which
+			// leaves no LAPIC timer → every idle VM busy-polls a full CPU; see
+			// docs/kernel-amzn-vs-vanilla.md.)
 			"boot_args": "console=ttyS0 reboot=k panic=1 pci=off quiet init=/usr/local/bin/fc-agent",
 		},
 		"drives": []map[string]any{

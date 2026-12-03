@@ -47,7 +47,7 @@ koto 사용자(group과 대화하는 사람)와 운영자(daemon을 설치하고
 - [firecracker-vsock.md](../firecracker-vsock.md) — Firecracker microVM
   group과 vsock IPC에 대한 설계 노트.
 - [kernel-amzn-vs-vanilla.md](../kernel-amzn-vs-vanilla.md) — guest
-  커널을 kernel.org 바닐라 대신 Amazon Linux 소스로 빌드하는 이유.
+  커널 소스: 1.15까지 Amazon Linux 6.1, 1.16부터 kernel.org 바닐라 6.18 (그 이유).
 
 ## 이력 (보관된 보고서, 유지 관리하지 않음)
 

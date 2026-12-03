@@ -590,7 +590,7 @@ against. `pins show` warns when they differ. Each harness set has a
    window catches a freeze sooner, but each re-sign is a manual key
    ceremony.
 6. **dm-verity for harness.img.** This needs the guest kernel option
-   (vanilla vs amzn, see `docs/kernel-amzn-vs-vanilla.md`) and a root
+   (CONFIG_DM_VERITY in the guest config, `fcguest/build-kernel.sh`) and a root
    hash on the kernel cmdline. It fully closes TOCTOU. Worth it now or
    later?
 7. **Canary mandatory?** Should `--all` always require a promoted set,

@@ -49,9 +49,9 @@
 
 - [../firecracker-vsock.md](../firecracker-vsock.md) — заметки о дизайне
   групп на микроВМ Firecracker и vsock IPC.
-- [../kernel-amzn-vs-vanilla.md](../kernel-amzn-vs-vanilla.md) — почему
-  гостевое ядро собирается из исходников Amazon Linux, а не из ванильного
-  kernel.org.
+- [../kernel-amzn-vs-vanilla.md](../kernel-amzn-vs-vanilla.md) — источник
+  гостевого ядра: Amazon Linux 6.1 до 1.15, ванильный kernel.org 6.18 с 1.16
+  (и почему).
 
 ## История (архивные отчёты, не поддерживаются)
 
