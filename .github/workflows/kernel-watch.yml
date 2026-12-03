@@ -1,0 +1,170 @@
+# kernel-watch — weekly check for new guest-kernel upstream releases, notified
+# as GitHub issues (GitHub emails the assignee). Replaces a local cron.
+#
+# Watches, every Monday 06:23 UTC (and on demand via workflow_dispatch):
+#   amzn-microvm-6.1   newest amazonlinux/linux microvm-kernel-6.1.* tag
+#                      newer than KERNEL_TAG in fcguest/build-kernel.sh
+#   amzn-microvm-6.18  newest microvm-kernel-6.18.* tag newer than
+#                      AMZN_618_BASELINE (below)
+#   kernel.org-6.1     kernel.org longterm 6.1.y newer than the stable level
+#                      we ship (KERNEL_STABLE_VERSION in build-kernel.sh)
+#   kernel.org-6.18    kernel.org longterm 6.18.y newer than
+#                      KORG_618_BASELINE (below)
+#
+# Baselines: the 6.18 line is not shipped, so it has no pin to compare with.
+# Both 6.18 baselines are what was current when this workflow was added
+# (2026-12-03: amzn 6.18.25-57.115, kernel.org 6.18.66), so the first run is
+# silent; after that the issue titles themselves are the "last notified"
+# state. Raise a baseline only to skip versions deliberately.
+#
+# One finding = one issue, titled exactly
+#   "kernel-watch: <source> <version> available"
+# labelled kernel-watch and assigned to the repo owner (that is what makes
+# GitHub send the email). Dedupe: an issue with that exact title, OPEN OR
+# CLOSED, means "already notified" — reruns never open duplicates, and
+# closing an issue is how you acknowledge it.
+#
+# Failure policy: any unreachable or malformed source fails the job (GitHub
+# emails the workflow failure) and opens NO issue. Every external string
+# (tag names, versions, dates, shas) is regex-validated before it is used,
+# and none is interpolated with ${{ }} — only via env / shell variables.
+#
+# Plain bash + gh + jq + git + curl from the runner image. No checkout (the
+# pins are read through the contents API from the default branch), no
+# third-party actions, no secrets beyond the job's own GITHUB_TOKEN.
+name: kernel-watch
+
+on:
+  schedule:
+    - cron: "23 6 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: kernel-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PIN_REF: develop
+      AMZN_URL: https://github.com/amazonlinux/linux
+      AMZN_618_BASELINE: microvm-kernel-6.18.25-57.115.amzn2023
+      KORG_618_BASELINE: 6.18.66
+    steps:
+      - name: check upstream kernels, open one issue per new version
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          die() { echo "::error::$*"; exit 1; }
+          # newer A B: true iff version A sorts strictly after B (sort -V).
+          newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$1" ]; }
+          AMZN_RE='^microvm-kernel-6\.(1|18)\.[0-9]+-[0-9]+\.[0-9]+\.amzn2023$'
+          [[ "$AMZN_618_BASELINE" =~ $AMZN_RE ]] || die "bad AMZN_618_BASELINE"
+          [[ "$KORG_618_BASELINE" =~ ^6\.18\.[0-9]+$ ]] || die "bad KORG_618_BASELINE"
+          [[ "$GITHUB_REPOSITORY_OWNER" =~ ^[A-Za-z0-9-]+$ ]] || die "bad owner"
+
+          # --- our pins -------------------------------------------------
+          bk=$(gh api -H "Accept: application/vnd.github.raw" \
+            "repos/$GITHUB_REPOSITORY/contents/fcguest/build-kernel.sh?ref=$PIN_REF")
+          pin_tag=$(sed -n 's/^KERNEL_TAG="\${KERNEL_TAG:-\([^}]*\)}"$/\1/p' <<<"$bk")
+          pin_stable=$(sed -n 's/^KERNEL_STABLE_VERSION="\([^"]*\)"$/\1/p' <<<"$bk")
+          [[ "$pin_tag" =~ $AMZN_RE && "$pin_tag" == microvm-kernel-6.1.* ]] \
+            || die "cannot parse KERNEL_TAG from build-kernel.sh"
+          [[ "$pin_stable" =~ ^6\.1\.[0-9]+$ ]] \
+            || die "cannot parse KERNEL_STABLE_VERSION from build-kernel.sh"
+          echo "pins: KERNEL_TAG=$pin_tag KERNEL_STABLE_VERSION=$pin_stable"
+
+          # --- amazonlinux microvm tags ---------------------------------
+          refs=$(timeout 120 git ls-remote --tags "$AMZN_URL" 'microvm-kernel-*')
+          # "<sha> refs/tags/<tag>" lines for annotated tag objects / light tags
+          tags=$(awk '$2 !~ /\^\{\}$/ { sub("refs/tags/", "", $2); print $2 }' <<<"$refs" \
+            | grep -E "$AMZN_RE" | sort -uV || true)
+          amzn61=$(grep '^microvm-kernel-6\.1\.' <<<"$tags" | tail -1 || true)
+          amzn618=$(grep '^microvm-kernel-6\.18\.' <<<"$tags" | tail -1 || true)
+          [ -n "$amzn61" ] && [ -n "$amzn618" ] || die "no microvm-kernel 6.1/6.18 tags from $AMZN_URL"
+          echo "amzn: 6.1=$amzn61 6.18=$amzn618"
+
+          # --- kernel.org longterm --------------------------------------
+          rel=$(curl -fsS --retry 3 --max-time 30 https://www.kernel.org/releases.json)
+          korg() { jq -r --arg p "$1." \
+            '[.releases[] | select(.moniker == "longterm" and (.version | startswith($p)))][0]
+             | "\(.version) \(.released.isodate)"' <<<"$rel"; }
+          read -r korg61 korg61_date <<<"$(korg 6.1)"
+          read -r korg618 korg618_date <<<"$(korg 6.18)"
+          [[ "$korg61" =~ ^6\.1\.[0-9]+$ && "$korg61_date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] \
+            || die "kernel.org releases.json: no valid longterm 6.1"
+          [[ "$korg618" =~ ^6\.18\.[0-9]+$ && "$korg618_date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] \
+            || die "kernel.org releases.json: no valid longterm 6.18"
+          echo "kernel.org: 6.1=$korg61 ($korg61_date) 6.18=$korg618 ($korg618_date)"
+
+          # --- notify ---------------------------------------------------
+          # Loaded at top level (not inside an if, where set -e is off), so a
+          # failing API call aborts the job instead of reading as "not
+          # notified yet" and opening duplicates.
+          gh label create kernel-watch --color d93f0b \
+            --description "upstream guest-kernel release (kernel-watch.yml)" 2>/dev/null || true
+          known=$(gh issue list --label kernel-watch --state all --limit 1000 --json title --jq '.[].title') \
+            || die "cannot list kernel-watch issues"
+          exists() { # exact title, open or closed, labelled or not
+            grep -qxF -- "$1" <<<"$known" && return 0
+            local s
+            s=$(gh issue list --state all --limit 100 --search "in:title \"$1\"" \
+              --json title --jq '.[].title') || die "issue search failed"
+            grep -qxF -- "$1" <<<"$s"
+          }
+          amzn_date() { # tagger date of an annotated tag, best effort
+            local sha
+            sha=$(awk -v r="refs/tags/$1" '$2 == r { print $1 }' <<<"$refs")
+            [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo unknown; return; }
+            local d
+            d=$(gh api "repos/amazonlinux/linux/git/tags/$sha" --jq '.tagger.date' 2>/dev/null || true)
+            [[ "$d" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T ]] && echo "${d%%T*}" || echo unknown
+          }
+          opened=0
+          notify() { # source version date current links...
+            local src=$1 ver=$2 date=$3 cur=$4; shift 4
+            local title="kernel-watch: $src $ver available"
+            if exists "$title"; then echo "already notified: $title"; return; fi
+            local body
+            body=$(printf '%s\n' \
+              "**What:** new upstream guest-kernel release \`$ver\` ($src)." \
+              "**Released:** $date" \
+              "**Current pin:** \`$cur\` (fcguest/build-kernel.sh on $PIN_REF)" \
+              "" "**Links:**" "$@" "" \
+              "**Before bumping:**" \
+              "- the 6-week age rule applies (adopt no earlier than 6 weeks after release) unless the operator waives it;" \
+              "- check [linux-cve-announce](https://lore.kernel.org/linux-cve-announce/) for CVEs fixed in this release and whether they touch the guest config." \
+              "" "_Opened by .github/workflows/kernel-watch.yml (run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). Close this issue to acknowledge; it will not be re-opened._")
+            gh issue create --title "$title" --label kernel-watch \
+              --assignee "$GITHUB_REPOSITORY_OWNER" --body "$body"
+            opened=$((opened + 1))
+          }
+
+          if newer "$amzn61" "$pin_tag"; then
+            notify amzn-microvm-6.1 "$amzn61" "$(amzn_date "$amzn61")" "$pin_tag" \
+              "- tag: $AMZN_URL/releases/tag/$amzn61" \
+              "- compare: $AMZN_URL/compare/$pin_tag...$amzn61"
+          fi
+          if newer "$amzn618" "$AMZN_618_BASELINE"; then
+            notify amzn-microvm-6.18 "$amzn618" "$(amzn_date "$amzn618")" "none (6.18 not shipped; baseline $AMZN_618_BASELINE)" \
+              "- tag: $AMZN_URL/releases/tag/$amzn618"
+          fi
+          if newer "$korg61" "$pin_stable"; then
+            notify kernel.org-6.1 "$korg61" "$korg61_date" "stable v$pin_stable" \
+              "- changelog: https://cdn.kernel.org/pub/linux/kernel/v6.x/ChangeLog-$korg61"
+          fi
+          if newer "$korg618" "$KORG_618_BASELINE"; then
+            notify kernel.org-6.18 "$korg618" "$korg618_date" "none (6.18 not shipped; baseline $KORG_618_BASELINE)" \
+              "- changelog: https://cdn.kernel.org/pub/linux/kernel/v6.x/ChangeLog-$korg618"
+          fi
+          echo "done: $opened new issue(s)"
+          echo "kernel-watch: $opened new issue(s); pins $pin_tag / v$pin_stable" >> "$GITHUB_STEP_SUMMARY"

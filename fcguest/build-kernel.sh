@@ -98,6 +98,10 @@ KERNEL_TAG="${KERNEL_TAG:-microvm-kernel-6.1.188-56.393.amzn2023}"
 # annotated tag a9ea02bac2b0d3906e5ca32dd91fd0d406eb4951 -> commit below.
 KERNEL_COMMIT="${KERNEL_COMMIT:-8785eb28815fdac7e6743bb6fad34ef67dc24b26}"
 FC_VERSION="${FC_VERSION:-v1.18.0}"                          # guest-config source tag
+# Stable level the carried patch brings the tree to (= the vB of the
+# stable-vA-to-vB patch). Read by .github/workflows/kernel-watch.yml, which
+# opens an issue when kernel.org 6.1.y moves past it. Bump with the patch.
+KERNEL_STABLE_VERSION="6.1.193"
 # Every file in kernel-patches/ must be pinned here ("<sha256>  <name>", the
 # sha256 of the DECOMPRESSED patch for *.patch.xz). An unpinned or altered
 # patch fails the build: the patch is part of the kernel source, so it gets
@@ -110,7 +114,7 @@ KERNEL_PATCH_SHA256="${KERNEL_PATCH_SHA256:-14dfc6e6dd81aa960adc0bfbb642cfbcfebd
 BUILDER="${BUILDER:-docker.io/library/fedora@sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e}"
 FC_CONFIG_URL="https://raw.githubusercontent.com/firecracker-microvm/firecracker/${FC_VERSION}/resources/guest_configs/microvm-kernel-ci-x86_64-6.1.config"
 
-echo "==> building guest vmlinux ($KERNEL_TAG + stable v6.1.193 + CONFIG_TUN)"
+echo "==> building guest vmlinux ($KERNEL_TAG + stable v$KERNEL_STABLE_VERSION + CONFIG_TUN)"
 
 # Either engine, docker first when both are present — same resolution as the
 # Makefile and build-rootfs.sh, so one host never builds half its assets with
@@ -259,4 +263,4 @@ echo "    built $(du -h /out/vmlinux | cut -f1) vmlinux: $(grep -a -m1 -oE 'Linu
 EOF
 
 ls -lh "$OUT/vmlinux"
-echo "vmlinux ready (amzn 56.393 + stable v6.1.193, CONFIG_TUN=y, ACPI on)"
+echo "vmlinux ready ($KERNEL_TAG + stable v$KERNEL_STABLE_VERSION, CONFIG_TUN=y, ACPI on)"
