@@ -4,8 +4,7 @@
 //	koto (root)
 //	├─ koto, koto-tui                    Go, from cyclonedx-gomod (-std)
 //	├─ firecracker                       Rust, crates from Cargo.lock @ FC_COMMIT
-//	├─ vmlinux                           amazonlinux/linux @ KERNEL_COMMIT
-//	│                                    + fcguest/kernel-patches (pedigree)
+//	├─ vmlinux (linux)                   kernel.org linux-KERNEL_VERSION.tar.xz
 //	└─ guest.img
 //	   ├─ fc-agent                       Go, from cyclonedx-gomod (-std)
 //	   ├─ node, npm, claude-code, codex  ARG pins in fcguest/Dockerfile.guest
@@ -620,103 +619,51 @@ func guest(d *doc, rootDir, fcAgentRef string) string {
 	return gRef
 }
 
-// --- vmlinux: amazonlinux tag + carried kernel patches ---------------------
+// --- vmlinux: kernel.org tarball -------------------------------------------
 
-var (
-	kTagVer   = regexp.MustCompile(`^microvm-kernel-([0-9]+\.[0-9]+\.[0-9]+)-`)
-	kStable   = regexp.MustCompile(`stable-v([0-9]+\.[0-9]+\.[0-9]+)-to-v([0-9]+\.[0-9]+\.[0-9]+)`)
-	kPatchExt = regexp.MustCompile(`\.patch(\.xz)?$`)
-	// shPin names are [A-Z_]+; this one carries digits
-	kPatchPin = regexp.MustCompile(`^(KERNEL_PATCH_SHA256)="\$\{KERNEL_PATCH_SHA256:-([^}]*)\}"`)
-)
+// kPin is shPin for names that carry digits (KERNEL_TARBALL_SHA256,
+// FC_CONFIG_SHA256); shPin names are [A-Z_]+.
+var kPin = regexp.MustCompile(`^([A-Z0-9_]+)="\$\{[A-Z0-9_]+:-([^}]+)\}"`)
 
-// kernel describes the guest vmlinux as it is BUILT, not just its base tag:
-// fcguest/build-kernel.sh checks out KERNEL_TAG (KERNEL_COMMIT) and applies
-// every fcguest/kernel-patches/*.patch[.xz], each pinned in KERNEL_PATCH_SHA256
-// ("<sha256>  <name>", sha256 of the decompressed patch). A scanner that
-// reads only the base tag would report every CVE the carried stable patches
-// close as open, so:
-//   - version: the base tag's kernel version advanced by each
-//     stable-vA-to-vB patch (in apply order; A must be the running version),
-//     plus a linux_kernel CPE for that version;
-//   - pedigree.ancestors: the amazonlinux tag/commit it was built from;
-//   - pedigree.patches: one entry per carried patch (url at -commit), with
-//     its pinned sha256 as a koto:kernel-patch property.
-//
-// With no carried patches the component is exactly the base tag, as before.
+// kernel describes the guest vmlinux as fcguest/build-kernel.sh BUILDS it:
+// the kernel.org release tarball linux-KERNEL_VERSION.tar.xz, accepted only if
+// it matches KERNEL_TARBALL_SHA256 (and a stable maintainer's signature), with
+// no patches carried. So the component is upstream Linux at that version: a
+// linux_kernel CPE for scanners, the tarball sha256 as its hash, the tarball
+// URL as its distribution reference, and FC's guest config pin as a property.
+// No pedigree: there is no other tree it derives from.
 func kernel(d *doc, root, commit string) string {
 	kf := filepath.Join(root, "fcguest/build-kernel.sh")
-	kp := readPins(kf, shPin)
-	need(kp, kf, "KERNEL_TAG", "KERNEL_COMMIT")
-	tag := kp["KERNEL_TAG"]
-	kr := "pkg:github/amazonlinux/linux@" + must(hex40, kp["KERNEL_COMMIT"], "KERNEL_COMMIT")
-
-	pins := map[string]string{}
-	f := strings.Fields(readPins(kf, kPatchPin)["KERNEL_PATCH_SHA256"])
-	if len(f)%2 != 0 {
-		die("%s: KERNEL_PATCH_SHA256 is not \"<sha256>  <name>\" pairs", kf)
+	kp := readPins(kf, kPin)
+	need(kp, kf, "KERNEL_VERSION", "KERNEL_TARBALL_SHA256", "FC_VERSION", "FC_CONFIG_SHA256")
+	ver := must(kVer, kp["KERNEL_VERSION"], "KERNEL_VERSION")
+	tb := must(hex64, kp["KERNEL_TARBALL_SHA256"], "KERNEL_TARBALL_SHA256")
+	if _, err := os.Stat(filepath.Join(root, "fcguest/kernel-patches")); err == nil {
+		die("fcguest/kernel-patches exists, but build-kernel.sh builds the pristine kernel.org tarball: the SBOM would not describe what ships")
 	}
-	for i := 0; i < len(f); i += 2 {
-		pins[f[i+1]] = must(hex64, f[i], "KERNEL_PATCH_SHA256 "+f[i+1])
-	}
-	pdir := filepath.Join(root, "fcguest/kernel-patches")
-	ents, err := os.ReadDir(pdir)
-	if err != nil && !os.IsNotExist(err) {
-		die("%v", err)
-	}
-	var names []string
-	for _, e := range ents {
-		if !e.IsDir() && kPatchExt.MatchString(e.Name()) {
-			if pins[e.Name()] == "" {
-				die("%s: kernel patch %s is not pinned in KERNEL_PATCH_SHA256", kf, e.Name())
-			}
-			names = append(names, e.Name())
-		}
-	}
-	for n := range pins {
-		if _, err := os.Stat(filepath.Join(pdir, n)); err != nil {
-			die("%s: KERNEL_PATCH_SHA256 pins %s, which is not in fcguest/kernel-patches", kf, n)
-		}
-	}
-	sort.Strings(names) // build-kernel.sh applies them in glob order
-
-	if len(names) == 0 {
-		vm := comp("operating-system", kr, "vmlinux", tag, kr)
-		vm["properties"] = []any{prop("koto:asset", "fcassets/vmlinux"), prop("koto:kernel-tag", tag)}
-		return d.add(vm)
-	}
-
-	m := kTagVer.FindStringSubmatch(tag)
-	if m == nil {
-		die("%s: KERNEL_TAG %q carries no kernel version", kf, tag)
-	}
-	ver := m[1]
-	props := []any{prop("koto:asset", "fcassets/vmlinux"), prop("koto:kernel-tag", tag), prop("koto:kernel-commit", kp["KERNEL_COMMIT"])}
-	var patches []any
-	for _, n := range names {
-		if s := kStable.FindStringSubmatch(n); s != nil {
-			if s[1] != ver {
-				die("kernel patch %s starts at v%s, but the tree is at v%s", n, s[1], ver)
-			}
-			ver = s[2]
-		}
-		patches = append(patches, obj{"type": "backport", "diff": obj{"url": "https://github.com/jpzk/koto/blob/" + commit + "/fcguest/kernel-patches/" + n}})
-		props = append(props, prop("koto:kernel-patch", pins[n]+"  "+n))
-	}
-	if ver == m[1] {
-		die("kernel patches %v carried on %s, but none is a stable-vA-to-vB patch: cannot name the built version", names, tag)
-	}
-	ref := "pkg:github/amazonlinux/linux@" + kp["KERNEL_COMMIT"] + "#stable-v" + ver
-	vm := comp("operating-system", ref, "vmlinux", ver, "")
+	// Plain purl: the tarball URL is the distribution externalReference below.
+	purl := "pkg:generic/linux@" + ver
+	vm := comp("operating-system", purl, "linux", ver, purl)
 	vm["cpe"] = "cpe:2.3:o:linux:linux_kernel:" + ver + ":*:*:*:*:*:*:*"
-	vm["description"] = "Linux " + ver + ": amazonlinux " + tag + " + stable v" + m[1] + "..v" + ver + " (fcguest/kernel-patches)"
-	vm["pedigree"] = obj{
-		"ancestors": []any{comp("operating-system", kr, "linux", tag, kr)},
-		"patches":   patches,
+	vm["description"] = "Linux " + ver + " (kernel.org release tarball, unpatched), built as the guest vmlinux"
+	vm["supplier"] = obj{"name": "The Linux Kernel Organization", "url": []any{"https://www.kernel.org"}}
+	vm["hashes"] = hash("SHA-256", tb)
+	vm["externalReferences"] = []any{
+		obj{"type": "distribution", "url": "https://cdn.kernel.org/pub/linux/kernel/v" + strings.SplitN(ver, ".", 2)[0] + ".x/linux-" + ver + ".tar.xz"},
+		obj{"type": "vcs", "url": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/tag/?h=v" + ver},
 	}
-	vm["properties"] = props
+	vm["properties"] = []any{
+		prop("koto:asset", "fcassets/vmlinux"),
+		prop("koto:kernel-tarball-sha256", tb),
+		prop("koto:kernel-config", "firecracker "+kp["FC_VERSION"]+" resources/guest_configs/microvm-kernel-ci-x86_64-"+kSeries(ver)+".config sha256:"+must(hex64, kp["FC_CONFIG_SHA256"], "FC_CONFIG_SHA256")),
+	}
 	return d.add(vm)
 }
+
+var kVer = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
+
+// kSeries: "6.18.58" -> "6.18".
+func kSeries(v string) string { p := strings.Split(v, "."); return p[0] + "." + p[1] }
 
 // --- main ------------------------------------------------------------------
 

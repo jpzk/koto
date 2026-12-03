@@ -24,7 +24,7 @@
 #  2. scripts/supplychain/sbomagg (Go, stdlib only) merges those with the
 #     pinned non-Go inputs: Firecracker's crates from its Cargo.lock at
 #     FC_COMMIT (fetched by commit, or SBOM_CARGO_LOCK=<file>), vmlinux
-#     (KERNEL_COMMIT), and guest.img from fcguest/Dockerfile.guest's ARG pins
+#     (kernel.org KERNEL_VERSION tarball pin), and guest.img from fcguest/Dockerfile.guest's ARG pins
 #     (node, npm, claude-code, codex, tmux/libevent/ncurses, the fedora base by
 #     digest), fcguest/pi/install/package-lock.json (checked against
 #     PI_LOCK_SHA256) and fcguest/guest/rpms.lock (build toolchain, scope
