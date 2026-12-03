@@ -43,8 +43,9 @@
 # YYYY-MM-DD" (one per UTC day, same label/assignee/mention, body = run URL).
 #
 # Delivery test: workflow_dispatch with test_notify=true additionally opens
-# "kernel-watch: delivery test YYYY-MM-DD run <run id>" (one per run, so a
-# second test the same day is not deduped away; re-running the same run is)
+# "kernel-watch: delivery test run <run id>" (one per run, so a
+# second test the same day is not deduped away; re-running the same run,
+# even on a later day, is)
 # with the same assignee/mention — confirm the mail arrived, then close it.
 # Default false; schedule never sets it.
 #
@@ -63,7 +64,7 @@ on:
   workflow_dispatch:
     inputs:
       test_notify:
-        description: "also open a 'kernel-watch: delivery test <date>' issue (checks the email path)"
+        description: "also open a 'kernel-watch: delivery test run <id>' issue (checks the email path)"
         type: boolean
         default: false
 
@@ -206,7 +207,7 @@ jobs:
           echo "kernel-watch: $opened new issue(s); pins $pin_tag / v$pin_stable" >> "$GITHUB_STEP_SUMMARY"
 
           if [ "$TEST_NOTIFY" = "true" ]; then
-            t="kernel-watch: delivery test $(date -u +%F) run $GITHUB_RUN_ID"
+            t="kernel-watch: delivery test run $GITHUB_RUN_ID"
             if exists "$t"; then echo "already sent by this run: $t"; else
               gh issue create --title "$t" --label kernel-watch \
                 --assignee "$NOTIFY_USER" --body "$(printf '%s\n' \
