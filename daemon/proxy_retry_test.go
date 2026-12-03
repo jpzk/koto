@@ -393,3 +393,46 @@ func TestAPIKey401NeverRetried(t *testing.T) {
 		t.Fatalf("refreshes=%d hits=%d, want 0/1", refreshes.Load(), hits.Load())
 	}
 }
+
+// A guest disconnect while the 401-forced refresh is still running must stop
+// that request waiting (its proxy slot is released), without a second
+// refresh and without a re-send; the refresh itself finishes on its own.
+func TestOAuth401CtxCancelDuringRefresh(t *testing.T) {
+	hits, refreshes := oauth401Env(t, "tok-new", "")
+	writeOAuthCred(t, "tok-old")
+	release := make(chan struct{})
+	finished := make(chan struct{})
+	tokenRefresh = func() error {
+		refreshes.Add(1)
+		<-release
+		close(finished)
+		return nil
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	req := claudeGuestReq("/v1/messages").WithContext(ctx)
+	go func() {
+		for refreshes.Load() == 0 {
+			time.Sleep(5 * time.Millisecond)
+		}
+		cancel()
+	}()
+	done := make(chan int, 1)
+	go func() {
+		rec := httptest.NewRecorder()
+		(&handler{group: "tg"}).ServeHTTP(rec, req)
+		done <- rec.Code
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		close(release)
+		t.Fatal("request kept waiting on the refresh after the guest cancelled")
+	}
+	close(release)
+	<-finished
+	refreshMu.Lock() // the abandoned refresh goroutine has fully finished
+	refreshMu.Unlock()
+	if refreshes.Load() != 1 || hits.Load() != 1 {
+		t.Fatalf("refreshes=%d hits=%d, want 1 refresh and no re-send", refreshes.Load(), hits.Load())
+	}
+}

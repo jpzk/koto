@@ -402,9 +402,29 @@ func retryOAuth401(ctx context.Context, client *http.Client, group string, resp 
 	if _, bridged := configuredUpstream(providerClaude, upstream); bridged {
 		return resp, nil
 	}
-	tok, ok := oauthTokenAfter401(strings.TrimPrefix(sent["authorization"], "Bearer "))
-	if !ok {
-		return resp, nil
+	// The refresh decision (refreshMu + possibly a 25s-capped subprocess) runs
+	// in its own goroutine so a guest disconnect stops THIS request waiting
+	// and frees its proxy slot. The goroutine keeps sole ownership of the
+	// shared refresh: cancellation neither starts a second refresh nor
+	// releases refreshMu early; the abandoned result is simply dropped.
+	type after401 struct {
+		tok string
+		ok  bool
+	}
+	ch := make(chan after401, 1)
+	go func(sentTok string) {
+		t, ok := oauthTokenAfter401(sentTok)
+		ch <- after401{t, ok}
+	}(strings.TrimPrefix(sent["authorization"], "Bearer "))
+	var tok string
+	select {
+	case r := <-ch:
+		if !r.ok {
+			return resp, nil
+		}
+		tok = r.tok
+	case <-ctx.Done():
+		return resp, nil // guest is gone; the original 401 is final
 	}
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
 	resp.Body.Close()
