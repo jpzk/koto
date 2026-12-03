@@ -368,6 +368,17 @@ func oauthTokenAfter401(sent string) (string, bool) {
 	oauth401Tried, oauth401TriedAt = sent, time.Now()
 	err := tokenRefresh()
 	c, rerr := readCreds()
+	// A rotated credential on disk wins over the subprocess exit status: the
+	// CLI can write the new token and still exit non-zero (e.g. killed by the
+	// refresh timeout after the write), and that token is still good.
+	if rerr == nil {
+		if tok := c.ClaudeAiOauth.AccessToken; tok != "" && tok != sent {
+			if err != nil {
+				emitLogf("proxy", "warn", "oauth token refresh after an upstream 401 reported an error but rotated the token; retrying with it: %v", err)
+			}
+			return tok, true
+		}
+	}
 	switch {
 	case err != nil:
 		emitLogf("proxy", "error", "oauth token refresh after an upstream 401 failed "+

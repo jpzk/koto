@@ -308,6 +308,26 @@ func TestOAuth401RefreshThen200(t *testing.T) {
 	}
 }
 
+// The refresh subprocess rotates the token on disk but exits non-zero (e.g.
+// killed by the timeout after the write): the rotated token is still used.
+func TestOAuth401RefreshErrorButRotatedRetries(t *testing.T) {
+	hits, refreshes := oauth401Env(t, "tok-new", "")
+	writeOAuthCred(t, "tok-old")
+	tokenRefresh = func() error {
+		refreshes.Add(1)
+		writeOAuthCred(t, "tok-new")
+		return errors.New("refresh: signal: killed")
+	}
+	rec := httptest.NewRecorder()
+	(&handler{group: "tg"}).ServeHTTP(rec, claudeGuestReq("/v1/messages"))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d, want 200 with the rotated token; body %s", rec.Code, rec.Body.String())
+	}
+	if refreshes.Load() != 1 || hits.Load() != 2 {
+		t.Fatalf("refreshes=%d hits=%d, want 1/2", refreshes.Load(), hits.Load())
+	}
+}
+
 // Token on disk already rotated (by someone else) since the request was
 // built: retry with it, no refresh subprocess.
 func TestOAuth401DiskChangedRetriesWithoutRefresh(t *testing.T) {
