@@ -126,9 +126,10 @@ dnf upgrade -y --setopt=install_weak_deps=False --quiet zstd >/dev/null
 TB="/cache/linux-${KERNEL_VERSION}.tar.xz"
 if [ ! -f "$TB" ]; then
   echo "    download $KERNEL_URL"
-  # Write-then-rename: a failed download must not leave a truncated tarball.
-  curl -fsSL "$KERNEL_URL" -o "$TB.tmp"
-  mv "$TB.tmp" "$TB"
+  # Write-then-rename (per-process tmp name): a failed or concurrent download
+  # must not leave or clobber a truncated tarball.
+  curl -fsSL "$KERNEL_URL" -o "$TB.tmp.$$"
+  mv "$TB.tmp.$$" "$TB"
 fi
 got=$(sha256sum "$TB" | cut -d' ' -f1)
 [ "$got" = "$KERNEL_TARBALL_SHA256" ] || { echo "!! linux-$KERNEL_VERSION.tar.xz sha256 $got != pinned $KERNEL_TARBALL_SHA256"; exit 1; }
@@ -205,11 +206,13 @@ echo "    config guards passed: =y [$ADD $ON PVH ACPI] off [$OFF VSOCKETS_LOOPBA
 # never exists.
 
 make -j"$(nproc)" vmlinux >/dev/null
-cp vmlinux /out/vmlinux
-cp .config /out/vmlinux.config
-v=$(grep -a -m1 -oE 'Linux version [0-9][^ ]*' /out/vmlinux)
-echo "    built $(du -h /out/vmlinux | cut -f1) vmlinux: $v"
+# Check the version BEFORE publishing: /out/vmlinux is make's target, so a
+# rejected kernel copied there would satisfy the next `make kernel`.
+v=$(grep -a -m1 -oE 'Linux version [0-9][^ ]*' vmlinux)
+echo "    built $(du -h vmlinux | cut -f1) vmlinux: $v"
 [ "$v" = "Linux version $KERNEL_VERSION" ] || { echo "!! built '$v', expected 'Linux version $KERNEL_VERSION'"; exit 1; }
+cp .config /out/vmlinux.config
+cp vmlinux /out/vmlinux
 EOF
 
 ls -lh "$OUT/vmlinux"
