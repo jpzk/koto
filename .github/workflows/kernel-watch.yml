@@ -1,5 +1,17 @@
 # kernel-watch — daily check for new guest-kernel upstream releases, notified
-# as GitHub issues (GitHub emails the assignee). Replaces a local cron.
+# as GitHub issues that @-mention NOTIFY_USER. Replaces a local cron.
+#
+# Why mention AND assignee: GitHub never notifies a user about their own
+# actions, and it attributes the `assigned` event to the user who triggered
+# the run (workflow_dispatch: the dispatcher; schedule: whoever last edited
+# the cron line — for token pushes that is the owner). So "assigned to
+# NOTIFY_USER" alone is a self-assignment and sends no mail. The issue BODY
+# is authored by github-actions[bot], so a "@NOTIFY_USER" on its first line
+# is a mention from someone else -> "mentioned" email. The assignee stays
+# for triage (it shows up in the "Assigned to me" view). NOTIFY_USER (env,
+# below) is the single source for both and is regex-validated.
+# Operator requirement: GitHub Settings -> Notifications -> "Participating,
+# @mentions and custom" -> Email must be enabled, else nothing is mailed.
 #
 # Watches, daily at 06:23 UTC (and on demand via workflow_dispatch):
 #   amzn-microvm-6.1   newest amazonlinux/linux microvm-kernel-6.1.* tag
@@ -19,8 +31,8 @@
 #
 # One finding = one issue, titled exactly
 #   "kernel-watch: <source> <version> available"
-# labelled kernel-watch and assigned to the repo owner (that is what makes
-# GitHub send the email). Dedupe: an issue with that exact title, OPEN OR
+# labelled kernel-watch, assigned to NOTIFY_USER and mentioning it on the
+# body's first line (the mention is what sends the email). Dedupe: an issue with that exact title, OPEN OR
 # CLOSED, means "already notified" — reruns never open duplicates, and
 # closing an issue is how you acknowledge it.
 #
@@ -28,11 +40,13 @@
 # and opens NO finding issue. Because GitHub mails scheduled-run failures to
 # whoever it deems the last editor of the cron line (unreliable for token
 # pushes), a final `if: failure()` step opens "kernel-watch: run failed
-# YYYY-MM-DD" (one per UTC day, same label/assignee, body = run URL).
+# YYYY-MM-DD" (one per UTC day, same label/assignee/mention, body = run URL).
 #
 # Delivery test: workflow_dispatch with test_notify=true additionally opens
-# "kernel-watch: delivery test YYYY-MM-DD" assigned to the owner — confirm
-# the mail arrived, then close it. Default false; schedule never sets it.
+# "kernel-watch: delivery test YYYY-MM-DD run <run id>" (one per run, so a
+# second test the same day is not deduped away; re-running the same run is)
+# with the same assignee/mention — confirm the mail arrived, then close it.
+# Default false; schedule never sets it.
 #
 # Every external string
 # (tag names, versions, dates, shas) is regex-validated before it is used,
@@ -70,6 +84,9 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       PIN_REF: develop
+      # who gets assigned + @-mentioned on every issue (see header: the
+      # mention is what makes GitHub send the email). Single source.
+      NOTIFY_USER: jpzk
       AMZN_URL: https://github.com/amazonlinux/linux
       AMZN_618_BASELINE: microvm-kernel-6.18.25-57.115.amzn2023
       KORG_618_BASELINE: 6.18.66
@@ -86,7 +103,9 @@ jobs:
           AMZN_RE='^microvm-kernel-6\.(1|18)\.[0-9]+-[0-9]+\.[0-9]+\.amzn2023$'
           [[ "$AMZN_618_BASELINE" =~ $AMZN_RE ]] || die "bad AMZN_618_BASELINE"
           [[ "$KORG_618_BASELINE" =~ ^6\.18\.[0-9]+$ ]] || die "bad KORG_618_BASELINE"
-          [[ "$GITHUB_REPOSITORY_OWNER" =~ ^[A-Za-z0-9-]+$ ]] || die "bad owner"
+          # GitHub login: 1-39 alnum/hyphen, no leading/trailing hyphen.
+          [[ "$NOTIFY_USER" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,37}[A-Za-z0-9])?$ ]] || die "bad NOTIFY_USER"
+          [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ ]] || die "bad GITHUB_RUN_ID"
 
           # --- our pins -------------------------------------------------
           bk=$(gh api -H "Accept: application/vnd.github.raw" \
@@ -152,6 +171,7 @@ jobs:
             if exists "$title"; then echo "already notified: $title"; return; fi
             local body
             body=$(printf '%s\n' \
+              "@$NOTIFY_USER — kernel-watch finding." "" \
               "**What:** new upstream guest-kernel release \`$ver\` ($src)." \
               "**Released:** $date" \
               "**Current pin:** \`$cur\` (fcguest/build-kernel.sh on $PIN_REF)" \
@@ -161,7 +181,7 @@ jobs:
               "- check [linux-cve-announce](https://lore.kernel.org/linux-cve-announce/) for CVEs fixed in this release and whether they touch the guest config." \
               "" "_Opened by .github/workflows/kernel-watch.yml (run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). Close this issue to acknowledge; it will not be re-opened._")
             gh issue create --title "$title" --label kernel-watch \
-              --assignee "$GITHUB_REPOSITORY_OWNER" --body "$body"
+              --assignee "$NOTIFY_USER" --body "$body"
             opened=$((opened + 1))
           }
 
@@ -186,10 +206,11 @@ jobs:
           echo "kernel-watch: $opened new issue(s); pins $pin_tag / v$pin_stable" >> "$GITHUB_STEP_SUMMARY"
 
           if [ "$TEST_NOTIFY" = "true" ]; then
-            t="kernel-watch: delivery test $(date -u +%F)"
-            if exists "$t"; then echo "already sent today: $t"; else
+            t="kernel-watch: delivery test $(date -u +%F) run $GITHUB_RUN_ID"
+            if exists "$t"; then echo "already sent by this run: $t"; else
               gh issue create --title "$t" --label kernel-watch \
-                --assignee "$GITHUB_REPOSITORY_OWNER" --body "$(printf '%s\n' \
+                --assignee "$NOTIFY_USER" --body "$(printf '%s\n' \
+                "@$NOTIFY_USER — kernel-watch delivery test." "" \
                 "Delivery test from kernel-watch.yml (workflow_dispatch, test_notify=true)." \
                 "If you got this by email, the notification path works — close this issue." \
                 "" "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
@@ -201,14 +222,15 @@ jobs:
         if: failure()
         run: |
           set -euo pipefail
-          [[ "$GITHUB_REPOSITORY_OWNER" =~ ^[A-Za-z0-9-]+$ ]] || exit 1
+          [[ "$NOTIFY_USER" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,37}[A-Za-z0-9])?$ ]] || { echo "::error::bad NOTIFY_USER"; exit 1; }
           t="kernel-watch: run failed $(date -u +%F)"
           gh label create kernel-watch --color d93f0b \
             --description "upstream guest-kernel release (kernel-watch.yml)" 2>/dev/null || true
           s=$(gh issue list --state all --limit 100 --search "in:title \"$t\"" --json title --jq '.[].title')
           if grep -qxF -- "$t" <<<"$s"; then echo "already reported today: $t"; exit 0; fi
           gh issue create --title "$t" --label kernel-watch \
-            --assignee "$GITHUB_REPOSITORY_OWNER" --body "$(printf '%s\n' \
+            --assignee "$NOTIFY_USER" --body "$(printf '%s\n' \
+            "@$NOTIFY_USER — kernel-watch run failed." "" \
             "kernel-watch.yml failed (${GITHUB_EVENT_NAME}): an upstream source was unreachable/malformed or the GitHub API failed. Source failures abort before any finding issue is opened; an API failure while notifying may leave earlier finding issues from this run in place (check the kernel-watch label)." \
             "" "Run log: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             "" "Further failures today are folded into this issue; a new one opens per UTC day.")"
