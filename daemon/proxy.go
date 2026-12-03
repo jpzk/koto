@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"os"
 	"os/exec"
 	"path"
@@ -19,6 +20,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 )
 
@@ -303,7 +305,7 @@ func refreshOnce() {
 	if c, err := readCreds(); err == nil && credTTL(c) >= 60 {
 		return // the flight we joined already refreshed
 	}
-	err := refresh()
+	err := tokenRefresh()
 	// Judge the outcome by the only thing that matters — the token on disk —
 	// not by the subprocess's exit status alone: `claude -p ok` can exit 0
 	// without having rotated anything. An error line here becomes an operator
@@ -324,6 +326,95 @@ func refreshOnce() {
 		emitLogf("proxy", "info", "oauth token refreshed via %s, valid for %s",
 			claudeBin(), (time.Duration(credTTL(c)) * time.Second).Round(time.Minute))
 	}
+}
+
+// tokenRefresh is the refresh subprocess; a var only so tests can count calls
+// and rotate a fake credential without a claude binary.
+var tokenRefresh = refresh
+
+// oauth401Tried remembers the last token a 401-forced refresh already ran for
+// (and failed to rotate), so a stream of turns all bouncing off the same dead
+// token spawns the refresh subprocess once per oauth401Cooldown, not once per
+// turn. Guarded by refreshMu.
+var (
+	oauth401Tried    string
+	oauth401TriedAt  time.Time
+	oauth401Cooldown = 5 * time.Minute
+)
+
+// oauthTokenAfter401 decides whether a 401 on the OAuth leg may be retried,
+// and with which token. sent is the access token the rejected request
+// carried. It returns a DIFFERENT token from disk when either
+//   - the credential already changed since the request was built (another
+//     flight, `koto claude-login`, or the CLI rotated it meanwhile), or
+//   - one forced refresh (single-flight under refreshMu, the same lock
+//     refreshOnce holds) rotated it.
+//
+// Otherwise ok=false and the 401 stays terminal. The refresh is forced, not
+// refreshOnce's TTL-gated one: a token the server rejects while its expiresAt
+// is still in the future (revoked / rotated elsewhere) is exactly the case
+// the proactive refresh in authHeaders cannot see.
+func oauthTokenAfter401(sent string) (string, bool) {
+	refreshMu.Lock()
+	defer refreshMu.Unlock()
+	if c, err := readCreds(); err == nil {
+		if tok := c.ClaudeAiOauth.AccessToken; tok != "" && tok != sent {
+			return tok, true
+		}
+	}
+	if sent == oauth401Tried && time.Since(oauth401TriedAt) < oauth401Cooldown {
+		return "", false // already tried for this exact token; it did not rotate
+	}
+	oauth401Tried, oauth401TriedAt = sent, time.Now()
+	err := tokenRefresh()
+	c, rerr := readCreds()
+	switch {
+	case err != nil:
+		emitLogf("proxy", "error", "oauth token refresh after an upstream 401 failed "+
+			"(check `koto claude-login --status`): %v", err)
+	case rerr != nil:
+		emitLogf("proxy", "error", "oauth token refresh after an upstream 401 ran but the credentials file is unreadable: %v", rerr)
+	case c.ClaudeAiOauth.AccessToken == "" || c.ClaudeAiOauth.AccessToken == sent:
+		emitLogf("proxy", "warn", "upstream rejected the OAuth token (401) and %s did not rotate it — "+
+			"run `koto claude-login`", claudeBin())
+	default:
+		return c.ClaudeAiOauth.AccessToken, true
+	}
+	return "", false
+}
+
+// retryOAuth401 is the OAuth leg's one-shot answer to a 401: if
+// oauthTokenAfter401 yields a rotated token, the request is re-sent ONCE with
+// it (through doWithRetry, so 429/529/transport handling still applies) and
+// whatever comes back — including a second 401 — is final. Not a loop: this
+// is called once per guest request and never recurses. Never for API-key
+// legs (a key does not rotate; the identical re-send would fail identically)
+// nor when an outer koto bridge serves the leg (its 401 is about its own
+// credential, which a local refresh cannot fix). Safe to re-send: a 401
+// arrives before any generation starts and before a byte reached the guest.
+// When no retry happens the ORIGINAL response is returned untouched, so the
+// guest and logProxyError see exactly the 401 they did before.
+func retryOAuth401(ctx context.Context, client *http.Client, group string, resp *http.Response,
+	sent map[string]string, mkReqFor func(map[string]string) func() (*http.Request, error)) (*http.Response, error) {
+	if sent["x-api-key"] != "" || !strings.HasPrefix(sent["authorization"], "Bearer ") {
+		return resp, nil
+	}
+	if _, bridged := configuredUpstream(providerClaude, upstream); bridged {
+		return resp, nil
+	}
+	tok, ok := oauthTokenAfter401(strings.TrimPrefix(sent["authorization"], "Bearer "))
+	if !ok {
+		return resp, nil
+	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
+	resp.Body.Close()
+	emitLogfG("proxy", group, "warn", "upstream 401 on the OAuth token; credential rotated — retrying once")
+	ah := make(map[string]string, len(sent))
+	for k, v := range sent {
+		ah[k] = v
+	}
+	ah["authorization"] = "Bearer " + tok
+	return doWithRetry(ctx, client, group, mkReqFor(ah))
 }
 
 func authHeaders() (map[string]string, error) {
@@ -449,9 +540,13 @@ func logProxyError(group, path string, status int, dur time.Duration, reqID stri
 	switch status {
 	case 401:
 		// Surfaced, not muted: the proxy's proactive refresh (authHeaders)
-		// already ran before this request, so a 401 here is terminal. 401 is
-		// never retried (retryableStatus), so this is exactly one line per
-		// failed turn. Do NOT claim "expired" — an API key takes precedence
+		// already ran before this request, and on the OAuth leg a 401 has
+		// additionally had its one chance at a rotated token (retryOAuth401:
+		// at most one re-send, only if the token on disk changed or one
+		// forced refresh rotated it), so a 401 that reaches this line is
+		// terminal. retryableStatus still never retries 401 and API-key legs
+		// are never re-sent, and logProxyError runs once on the FINAL status,
+		// so this is exactly one line per failed turn. Do NOT claim "expired" — an API key takes precedence
 		// over OAuth in authHeaders, so a stale or wrong key produces this
 		// same 401 while a valid OAuth token sits unused, and a bare "log in
 		// again" then sends the operator through a login that cannot help.
@@ -663,6 +758,8 @@ func proxyReadResponse(group string, body io.Reader) []byte {
 // 429 is rate-limit. These are the only ones that can change on a re-send. We
 // never retry 4xx validation/auth (400/401/403/404) — the identical request
 // would fail identically — nor 5xx like 500/502 that don't signal "try again".
+// (The OAuth leg's single re-send after a 401 is a DIFFERENT request — it
+// carries a rotated token — and lives in retryOAuth401, not here.)
 func retryableStatus(code int) bool {
 	return code == 429 || code == 503 || code == 529
 }
@@ -698,9 +795,24 @@ func retryDelay(h http.Header, attempt int) time.Duration {
 // fleet weather (independent of our own concurrency/quota) and empirically
 // resolves within ~1–2 min — so a longer budget converts what were terminal
 // 529s into slightly-delayed successes rather than dead turns.
+//
+// Transport errors (client.Do returned err, no response at all) follow a
+// separate, stricter rule — see preSendTransportClass. They are retried ONLY
+// when the request provably never reached the upstream: the error is of a
+// pre-send class (DNS lookup, dial, connection refused, TLS handshake
+// timeout) AND the httptrace hooks saw no request byte written. Anything
+// else — a reset or EOF after the headers/body went out, a response-read
+// timeout — is returned at once (the caller answers 502): the upstream may
+// already be generating, and a re-send would run (and bill) the turn twice.
+// The transport budget is its own counter, bounded to ~20s of sleeps
+// (1+2+4+8s), so a host resolver hiccup (2026-12-03: "lookup
+// api.anthropic.com on 127.0.0.53:53: server misbehaving" → instant 502s) is
+// ridden out while a real outage still fails the turn quickly.
 func doWithRetry(ctx context.Context, client *http.Client, group string, mkReq func() (*http.Request, error)) (*http.Response, error) {
 	const maxRetries = 6
-	for attempt := 0; ; attempt++ {
+	transportTries := 0
+	var transportStart time.Time
+	for attempt := 0; ; {
 		if err := ctx.Err(); err != nil {
 			return nil, err // the guest is gone; don't start another attempt
 		}
@@ -708,9 +820,29 @@ func doWithRetry(ctx context.Context, client *http.Client, group string, mkReq f
 		if err != nil {
 			return nil, err
 		}
+		req, wrote := traceRequestWrite(req)
 		resp, err := client.Do(req)
 		if err != nil {
-			return nil, err
+			class, pre := preSendTransportClass(err)
+			if !pre || wrote.Load() || ctx.Err() != nil {
+				return nil, err
+			}
+			if transportTries == 0 {
+				transportStart = time.Now()
+			}
+			delay := transportRetryUnit << transportTries
+			if transportTries >= maxTransportRetries || time.Since(transportStart)+delay > 20*transportRetryUnit {
+				emitLogfG("proxy", group, "warn", "upstream unreachable (%s) after %d retries — giving up", class, transportTries)
+				return nil, err
+			}
+			transportTries++
+			emitLogfG("proxy", group, "warn", "upstream transport error (%s) before the request was sent — retry %d/%d in %s",
+				class, transportTries, maxTransportRetries, delay)
+			if werr := retryBackoff(ctx, group, delay, fmt.Sprintf("upstream %s error · retry %d/%d · %s",
+				class, transportTries, maxTransportRetries, delay.Round(time.Second))); werr != nil {
+				return nil, werr
+			}
+			continue
 		}
 		if attempt >= maxRetries || !retryableStatus(resp.StatusCode) {
 			return resp, nil
@@ -719,30 +851,91 @@ func doWithRetry(ctx context.Context, client *http.Client, group string, mkReq f
 		// Drain + close so the keep-alive connection is reusable next attempt.
 		_, _ = io.Copy(io.Discard, resp.Body)
 		resp.Body.Close()
+		attempt++
 		emitLogfG("proxy", group, "info", "retry %d/%d for %s: upstream %d, waiting %s",
-			attempt+1, maxRetries, group, resp.StatusCode, delay)
+			attempt, maxRetries, group, resp.StatusCode, delay)
 		// Surface the backoff as a phase (activity.go): this sleep is the one
 		// stall with no other outward sign at all — no log line reaches the
 		// group's chat, no bytes move — and it is the case the operator most
 		// needs to distinguish from a wedged turn.
-		activityRetry(group, fmt.Sprintf("upstream %d · retry %d/%d · %s",
-			resp.StatusCode, attempt+1, maxRetries, delay.Round(time.Second)))
-		// Waited ON the request context, not slept through. A guest that has
-		// disconnected is not owed another attempt, and the slot it holds
-		// (proxyAcquire) is not released until this returns — so an
-		// unconditional sleep parked a per-group slot for the whole backoff on
-		// behalf of a client that had gone (audit M92). Retries here reach
-		// tens of seconds.
-		t := time.NewTimer(delay)
-		select {
-		case <-t.C:
-		case <-ctx.Done():
-			t.Stop()
-			activityRetryDone(group)
-			return nil, ctx.Err()
+		if werr := retryBackoff(ctx, group, delay, fmt.Sprintf("upstream %d · retry %d/%d · %s",
+			resp.StatusCode, attempt, maxRetries, delay.Round(time.Second))); werr != nil {
+			return nil, werr
 		}
-		activityRetryDone(group)
 	}
+}
+
+// retryBackoff waits delay ON the request context, not slept through. A guest
+// that has disconnected is not owed another attempt, and the slot it holds
+// (proxyAcquire) is not released until doWithRetry returns — so an
+// unconditional sleep parked a per-group slot for the whole backoff on behalf
+// of a client that had gone (audit M92). Retries here reach tens of seconds.
+func retryBackoff(ctx context.Context, group string, delay time.Duration, detail string) error {
+	activityRetry(group, detail)
+	defer activityRetryDone(group)
+	t := time.NewTimer(delay)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// Transport-retry bounds. transportRetryUnit is the first backoff step
+// (doubling per retry); the total sleep budget is 20 units, so with the 1s
+// unit at most 4 retries (1+2+4+8 = 15s) fit. A var only so tests can shrink
+// the clock.
+const maxTransportRetries = 4
+
+var transportRetryUnit = time.Second
+
+// traceRequestWrite arms httptrace hooks that flip the returned flag as soon
+// as the transport starts writing the request — the first header field, the
+// header block, or the request (with or without error). Any of them means
+// bytes may have left this host, so the request is no longer provably unsent.
+// Deliberately conservative: a header field "written" into the transport's
+// buffer but never flushed still counts as sent. Hooks compose with any trace
+// already on the context (otel).
+func traceRequestWrite(req *http.Request) (*http.Request, *atomic.Bool) {
+	wrote := new(atomic.Bool)
+	trace := &httptrace.ClientTrace{
+		WroteHeaderField: func(string, []string) { wrote.Store(true) },
+		WroteHeaders:     func() { wrote.Store(true) },
+		WroteRequest:     func(httptrace.WroteRequestInfo) { wrote.Store(true) },
+	}
+	return req.WithContext(httptrace.WithClientTrace(req.Context(), trace)), wrote
+}
+
+// preSendTransportClass classifies a client.Do error as one that happens
+// BEFORE a request byte can be written — name resolution, the TCP dial
+// (incl. connection refused), the TLS handshake timing out — and names the
+// class for the log. It is necessary but not sufficient for a retry:
+// doWithRetry also requires that traceRequestWrite saw nothing written.
+// Cancellation is never retried (the guest left), nor are TLS certificate
+// errors (a re-dial gets the same certificate).
+func preSendTransportClass(err error) (string, bool) {
+	if err == nil || errors.Is(err, context.Canceled) {
+		return "", false
+	}
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) {
+		return "dns", true
+	}
+	if errors.Is(err, syscall.ECONNREFUSED) {
+		return "conn-refused", true
+	}
+	var opErr *net.OpError
+	if errors.As(err, &opErr) && opErr.Op == "dial" {
+		return "dial", true
+	}
+	// net/http's tlsHandshakeTimeoutError is unexported; its text is stable
+	// ("net/http: TLS handshake timeout") and it precedes any HTTP write.
+	if strings.Contains(err.Error(), "TLS handshake timeout") {
+		return "tls-handshake-timeout", true
+	}
+	return "", false
 }
 
 type handler struct {
@@ -1409,7 +1602,9 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	mergedBeta := strings.Trim(strings.Trim(strings.Join([]string{clientBeta, ah["anthropic-beta"]}, ","), ","), ",")
 
-	mkReq := func() (*http.Request, error) {
+	// mkReqFor binds the credential headers: the builder is rebuilt with a
+	// rotated OAuth token for the single 401 refresh-retry (retryOAuth401).
+	mkReqFor := func(ah map[string]string) func() (*http.Request, error) { return func() (*http.Request, error) {
 		// WithContext: the upstream call inherits the GUEST's request, so a
 		// disconnect cancels the credentialed work it was doing on its behalf
 		// rather than running it to completion against the provider (M92).
@@ -1438,7 +1633,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		req.Header.Set("accept-encoding", "identity")
 		return req, nil
-	}
+	} }
 
 	// The turn's LLM leg: everything from here to the last SSE line is dead
 	// air for the group's chat log, so report it as a phase (activity.go).
@@ -1450,7 +1645,10 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		defer probe.end()
 	}
 	client := &http.Client{Timeout: 600 * time.Second}
-	resp, err := doWithRetry(r.Context(), client, h.group, mkReq)
+	resp, err := doWithRetry(r.Context(), client, h.group, mkReqFor(ah))
+	if err == nil && resp.StatusCode == http.StatusUnauthorized {
+		resp, err = retryOAuth401(r.Context(), client, h.group, resp, ah, mkReqFor)
+	}
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
