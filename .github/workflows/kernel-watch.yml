@@ -209,6 +209,6 @@ jobs:
           if grep -qxF -- "$t" <<<"$s"; then echo "already reported today: $t"; exit 0; fi
           gh issue create --title "$t" --label kernel-watch \
             --assignee "$GITHUB_REPOSITORY_OWNER" --body "$(printf '%s\n' \
-            "kernel-watch.yml failed (${GITHUB_EVENT_NAME}): an upstream source was unreachable/malformed or the GitHub API failed. No finding issues were opened by this run." \
+            "kernel-watch.yml failed (${GITHUB_EVENT_NAME}): an upstream source was unreachable/malformed or the GitHub API failed. Source failures abort before any finding issue is opened; an API failure while notifying may leave earlier finding issues from this run in place (check the kernel-watch label)." \
             "" "Run log: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             "" "Further failures today are folded into this issue; a new one opens per UTC day.")"
