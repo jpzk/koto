@@ -265,8 +265,8 @@ const (
 	jobBlinkTicks = 6
 )
 
-// notifyLingerMs is how long a notification stays live in the status bar's
-// inline segment; notifyBlinkTicks is its blink half-period in spinner ticks
+// notifyLingerMs is how long a notification stays live in the bottom
+// notification row; notifyBlinkTicks is its blink half-period in spinner ticks
 // (matching jobBlinkTicks). notifyMaxRows caps the live list (newest shows,
 // the rest count into the +N suffix) so a notification burst stays bounded —
 // overflow items still land in the transcript.
@@ -660,6 +660,16 @@ type Model struct {
 	// ListPending fetch (rate limit).
 	approvals    map[string]approvalItem
 	approvalCard approvalCardState
+	// inbox (inbox.go): latest WatchInbox snapshot (newest first), whether a
+	// frame ever arrived (gates the tree row), the open list view, and the
+	// stream bookkeeping.
+	inboxOn          bool
+	inboxItems       []inboxEntry
+	inboxView        inboxViewState
+	inboxFilter      int // inboxFilterAll|Decisions|Notes; persists while the TUI runs
+	inboxWatching    bool
+	inboxUnsupported bool
+	inboxRetryAt     time.Time
 	// approvalShown: requests whose inline card already popped up once (after
 	// esc it comes back only when focus returns to the prompt).
 	// approvalAnswered: decided here, waiting for the daemon's
@@ -848,12 +858,15 @@ type Model struct {
 	// status bar's top-right chip alongside the current group's rate.
 	globalTokRate float64
 
-	// Live notifications (event "notification"): rendered inline in the
-	// status-bar row (renderNotifyInline) for notifyLingerMs each, newest
-	// shown, extras collapsed into a +N suffix, visible list capped at
+	// Live notifications (event "notification"): rendered in their own row
+	// at the bottom of the frame (renderNotifyRow) for notifyLingerMs each,
+	// newest shown, extras collapsed into a +N suffix, visible list capped at
 	// notifyMaxRows. Arrival-ordered; expired entries are GC'd on the
 	// spinner tick.
 	notifications []notifyItem
+	// notifyRowOn is whether the panes were last laid out with the bottom
+	// notification row present (syncNotifyRow).
+	notifyRowOn bool
 
 	// notifyMode is the desktop-notification escape flavor this terminal
 	// gets (see notify_osc.go); resolved once at startup from the env.
@@ -2147,6 +2160,7 @@ func (m Model) update(raw tea.Msg) (Model, tea.Cmd) {
 		// Runs before the isAnimating gate so expired notifications stop
 		// holding the tick chain (and the slice) alive.
 		m.pruneNotifications()
+		m.syncNotifyRow()
 		if m.isAnimating() {
 			m.tick++
 			// Flush coalesced live-overlay updates (liveDirty), and keep
@@ -2173,6 +2187,20 @@ func (m Model) update(raw tea.Msg) (Model, tea.Cmd) {
 			resourcesCmd(),
 			tea.Tick(metricsTickMs*time.Millisecond, func(time.Time) tea.Msg { return metricsTickMsg{} }),
 		)
+
+	case inboxFrameMsg:
+		m.onInboxFrame(msg.items)
+		return m, nil
+
+	case inboxClosedMsg:
+		// Reopened from the state-frame path (maybeWatchInbox), throttled; a
+		// daemon without the RPC (or an identity without the grant) is not
+		// retried and shows no inbox row.
+		m.inboxWatching = false
+		if msg.unsupported {
+			m.inboxUnsupported, m.inboxOn, m.inboxItems = true, false, nil
+		}
+		return m, nil
 
 	case watchClosedMsg:
 		// The state push stream died (daemon restart, link drop). The
@@ -2232,6 +2260,7 @@ func (m Model) update(raw tea.Msg) (Model, tea.Cmd) {
 			m.watching = true
 			startWatchState()
 		}
+		m.maybeWatchInbox()
 		m.processJobTransitions(msg.groups)
 		// Prune per-group live state for groups that no longer exist (a
 		// /destroy from another client never sends us an idle activity
@@ -2987,6 +3016,7 @@ func (m Model) update(raw tea.Msg) (Model, tea.Cmd) {
 					at: time.Now(), severity: sev, title: ev.Title, msg: ev.Text, group: ev.Group,
 				})
 				m.pruneNotifications()
+				m.syncNotifyRow()
 				// The in-TUI banner only helps someone who is looking at
 				// the TUI; hand the window manager a real notification too
 				// (both severities — "high" additionally rings the bell).
@@ -3382,6 +3412,9 @@ func (m Model) update(raw tea.Msg) (Model, tea.Cmd) {
 		if m.newSess.open {
 			return m, nil // new-session dialog: swallow clicks + wheel
 		}
+		if m.inboxView.open {
+			return m.handleInboxMouse(msg)
+		}
 		if m.helpOpen {
 			if m.helpVPReady {
 				var cmd tea.Cmd
@@ -3549,8 +3582,9 @@ func (m *Model) chatRows() int {
 		// frame is all ours, portrait or not.
 		return max(1, ch-2-m.inputRows())
 	}
-	// status(1) + input borders(2) + hint(1) + metrics(1) = 5.
-	return max(1, m.height-5-m.inputRows())
+	// status(1) + input borders(2) + hint(1) + metrics(1) = 5, plus the
+	// bottom notification row while one is live (notifyRows).
+	return max(1, m.height-5-m.inputRows()-m.notifyRows())
 }
 
 // logContentCols returns the column width passed to glamour for response
@@ -3943,8 +3977,8 @@ func (m Model) visibleNotifications() []notifyItem {
 // pruneNotifications GCs expired entries. Runs unconditionally on every tick —
 // gating it on a visible-count change let sustained spam pin the visible count
 // at notifyMaxRows and grow the slice without bound until the stream went
-// quiet. Notifications render inline in the status bar (renderNotifyInline),
-// so arrival/expiry never touches pane geometry.
+// quiet. Arrival/expiry changes pane geometry (the bottom row comes and
+// goes); callers follow up with syncNotifyRow.
 func (m *Model) pruneNotifications() {
 	kept := m.notifications[:0]
 	for _, n := range m.notifications {
@@ -4135,6 +4169,11 @@ func (m *Model) handleDaemonResp(msg daemonRespMsg) tea.Cmd {
 	switch msg.op {
 	case "approve", "list_pending":
 		m.handleApprovalResp(msg)
+		return nil
+	case "goal_decide", "inbox_dismiss":
+		if msg.err != nil {
+			m.addLine(logLine{kind: "err", group: msg.group, text: fmt.Sprintf("%s: %v", strings.ReplaceAll(msg.op, "_", " "), msg.err)})
+		}
 		return nil
 	case "spawn":
 		if msg.err != nil {
@@ -4450,6 +4489,10 @@ func (m Model) handleKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 		// card a request of the viewed session opens in the prompt's place.
 		// Owns every key; bare enter = deny, allow = → then enter.
 		return m.handleApprovalCardKey(msg)
+	}
+	if m.inboxView.open {
+		// Inbox list / goal plan view (inbox.go): full-frame, owns keys.
+		return m.handleInboxKey(msg)
 	}
 	if m.modeSel.open {
 		return m.handleModeSelKey(msg)
@@ -4917,6 +4960,9 @@ func (m Model) handleKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 			// the job of esc / ctrl+[ / alt+[.
 			v := strings.TrimSpace(m.input.Value())
 			if v == "" {
+				if m.treeIdx < len(rows) && rows[m.treeIdx].inbox {
+					m.openInbox() // the inbox (N) row opens the list
+				}
 				return m, nil
 			}
 			m.input.SetValue("")
@@ -5290,11 +5336,14 @@ type treeRow struct {
 	session string
 	job     string
 	branch  string
+	inbox   bool // the "inbox (N)" row above main (inbox.go)
 }
 
 // id strips the branch prefix, leaving the comparable row identity —
 // the shape treeSel anchors on.
-func (r treeRow) id() treeRow { return treeRow{group: r.group, session: r.session, job: r.job} }
+func (r treeRow) id() treeRow {
+	return treeRow{group: r.group, session: r.session, job: r.job, inbox: r.inbox}
+}
 
 func jobKey(g, id string) string { return g + "\x00" + id }
 
@@ -5540,7 +5589,7 @@ func (m *Model) groupArrow(open bool) bool {
 		return false
 	}
 	r := rows[m.treeIdx]
-	if r.session != "" || r.job != "" {
+	if r.inbox || r.session != "" || r.job != "" {
 		return false
 	}
 	return m.setGroupCollapsed(r.group, !open)
@@ -5559,6 +5608,9 @@ func (m *Model) setJobFold(open bool) bool {
 		return false
 	}
 	r := rows[m.treeIdx]
+	if r.inbox {
+		return false
+	}
 	if m.groupCollapsed[r.group] {
 		// The subtree is hidden: toggling a fold inside it would change
 		// nothing visible. groupArrow owns the arrows here.
@@ -5678,6 +5730,9 @@ func (m *Model) toggleGroupCollapse() bool {
 		return false
 	}
 	r := rows[m.treeIdx]
+	if r.inbox {
+		return false
+	}
 	if r.session != "" && r.job == "" && !m.groupCollapsed[r.group] {
 		if key := sessKey(r.group, r.session); m.sessChildren(r.group, r.session) > 0 {
 			if m.jobsOpen[key] {
@@ -5727,6 +5782,9 @@ func (m *Model) toggleCollapseAll() {
 func (m Model) treeRows() []treeRow {
 	order := m.treeOrder()
 	rows := []treeRow{}
+	if m.inboxOn {
+		rows = append(rows, treeRow{inbox: true})
+	}
 	// Job rows only exist while their conversation is unfolded (→ opens,
 	// ← folds); folded conversations render a gray (N) count instead.
 	jobsOf := func(g, sess string) []JobInfo {
@@ -6008,6 +6066,10 @@ func (m *Model) setActiveSession(g, s string) {
 // row. Callers thread m.peekCmds() into their returned tea.Cmd so the peek
 // fetch + refresh tick actually run.
 func (m *Model) selectTreeRow(r treeRow) {
+	if r.inbox {
+		m.treeSel = r.id() // hover only; the conversation stays put
+		return
+	}
 	m.treeSel = r.id()
 	m.cur = r.group
 	m.setActiveSession(r.group, r.session)
@@ -6180,6 +6242,13 @@ func (m *Model) normalizeTreeCursor() {
 	if len(rows) == 0 {
 		m.treeIdx = 0
 		return
+	}
+	if m.treeSel.inbox {
+		if rows[0].inbox {
+			m.treeIdx = 0
+			return
+		}
+		m.treeSel = treeRow{}
 	}
 	active := m.activeSession(m.cur)
 	if m.treeSel.group != m.cur || m.treeSel.session != active {

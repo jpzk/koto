@@ -99,6 +99,7 @@ type approvalCardState struct {
 	msg     textinput.Model
 	shownAt time.Time
 	askIdx  int // ask cards: selected row (see askRows); 0 = stop and wait
+	opt     int // ask cards: n on an option row = that option + a note (1-based; 0 = none)
 }
 
 // approvalEnterGuard: how long after an inline card pops up a bare enter is
@@ -255,7 +256,7 @@ func (m Model) inlineApprovalAllowed() bool {
 	}
 	if (m.picker != nil && m.picker.open) || (m.newGroup != nil && m.newGroup.open) ||
 		(m.newSess != nil && m.newSess.open) || m.modeSel.open || m.destroyConfirm.open ||
-		m.stopConfirm.open || m.helpOpen {
+		m.stopConfirm.open || m.helpOpen || m.inboxView.open {
 		return false
 	}
 	return true
@@ -496,11 +497,11 @@ func (m Model) answerApproval(a approvalItem, allow bool, msg string) (Model, te
 	if allow {
 		verb = "allow"
 	}
-	what := fmt.Sprintf("%s %s %s…", verb, a.tool, a.id)
+	what := fmt.Sprintf("%s %s %s…", verb, cardText(a.tool), a.id)
 	if a.isAsk() {
 		what = fmt.Sprintf("decision %s: stop and wait…", a.id)
 		if allow {
-			what = fmt.Sprintf("decision %s: %s…", a.id, ansi.Truncate(msg, 60, "…"))
+			what = fmt.Sprintf("decision %s: %s…", a.id, ansi.Truncate(cardText(msg), 60, "…"))
 		}
 	}
 	m.addLine(logLine{kind: "sys", group: a.group, session: a.session, text: what})
@@ -554,12 +555,13 @@ func approvalInputLines(tool, input string, w int) []string {
 	var in map[string]any
 	if json.Unmarshal([]byte(input), &in) != nil {
 		var out []string
-		for _, l := range wrapCells(input, w) {
+		for _, l := range wrapCells(cardText(input), w) {
 			out = append(out, gray.Render(l))
 		}
 		return out
 	}
-	str := func(k string) string { v, _ := in[k].(string); return v }
+	// Every decoded string goes through cardText before layout (KA-001).
+	str := func(k string) string { v, _ := in[k].(string); return cardText(v) }
 	var out []string
 	add := func(st lipgloss.Style, prefix, body string) {
 		for _, l := range wrapCells(body, w-2) {
@@ -585,7 +587,9 @@ func approvalInputLines(tool, input string, w int) []string {
 		for _, e := range edits {
 			em, _ := e.(map[string]any)
 			o, _ := em["old_string"].(string)
+			o = cardText(o)
 			n, _ := em["new_string"].(string)
+			n = cardText(n)
 			diff(o, n)
 		}
 		return out
@@ -612,7 +616,7 @@ func approvalInputLines(tool, input string, w int) []string {
 			b, _ := json.Marshal(v)
 			vs = string(b)
 		}
-		add(lipgloss.NewStyle(), "", k+": "+vs)
+		add(lipgloss.NewStyle(), "", cardText(k)+": "+cardText(vs))
 	}
 	return out
 }
@@ -687,7 +691,7 @@ func (m Model) approvalCardRows(a approvalItem, w, bodyMax int) []string {
 	}
 	yel := lipgloss.NewStyle().Foreground(cYellow).Bold(true)
 	gray := lipgloss.NewStyle().Foreground(cGray)
-	title := "approve " + a.tool + "?"
+	title := "approve " + cardText(a.tool) + "?"
 	if pos, n := m.approvalQueuePos(a); n > 1 {
 		q := fmt.Sprintf("%d/%d", pos, n)
 		if pad := w - ansi.StringWidth(title) - ansi.StringWidth(q); pad >= 1 {
@@ -700,11 +704,11 @@ func (m Model) approvalCardRows(a approvalItem, w, bodyMax int) []string {
 	for _, l := range wrapCells(title, w) {
 		rows = append(rows, yel.Render(l))
 	}
-	for _, l := range wrapCells(a.group+":"+sessionDisplay(a.session), w) {
+	for _, l := range wrapCells(cardText(a.group+":"+sessionDisplay(a.session)), w) {
 		rows = append(rows, gray.Render(l))
 	}
 	if a.summary != "" {
-		rows = append(rows, wrapCells(a.summary, w)...)
+		rows = append(rows, wrapCells(cardText(a.summary), w)...)
 	}
 	rows = append(rows, "")
 	body := approvalInputLines(a.tool, a.input, w)
@@ -751,7 +755,7 @@ func (m *Model) inlineApprovalRows() []string {
 	if over := len(rows) - max(1, m.height-8); over > 0 {
 		body := len(approvalInputLines(a.tool, a.input, w))
 		if a.isAsk() {
-			body = len(wrapCells(a.summary, w))
+			body = len(wrapCells(cardText(a.summary), w))
 		}
 		rows = m.approvalCardRows(a, w, body-over)
 	}
@@ -889,14 +893,46 @@ func modeLetter(md string) string {
 	return "y"
 }
 
-// renderInboxSegment is the status-bar inbox counter, shown only while
-// approvals wait. The session mode is deliberately NOT in the status bar:
-// the input box chip and the tree badges already carry it.
-func (m Model) renderInboxSegment() string {
-	if n := m.pendingTotal(); n > 0 {
-		return lipgloss.NewStyle().Foreground(cYellow).Bold(true).Render(fmt.Sprintf(" inbox %d", n))
+// inboxDecideNote is the status-bar split of what waits: decisions (asks,
+// plans, tool approvals) and notes. Without an inbox stream (older daemon)
+// it falls back to the approvals count.
+func (m Model) inboxDecideNote() (dec, note int) {
+	if len(m.inboxItems) > 0 {
+		c := m.inboxFilterCounts()
+		return c[inboxFilterDecisions], c[inboxFilterNotes]
 	}
-	return ""
+	return m.pendingTotal(), 0
+}
+
+// inboxTotal is everything the status-bar counter would count.
+func (m Model) inboxTotal() int {
+	dec, note := m.inboxDecideNote()
+	return dec + note
+}
+
+// renderInboxSegment is the status-bar inbox counter, right-aligned against
+// the activity/tok-s side by renderStatusBar, gray like "idle". Widest form
+// that fits in avail cells: "≡ 2 decide · 5 note", then "≡ 2·5", else ""
+// (hidden — it never clips mid-glyph and never pushes the right side).
+// Hidden while nothing waits. The session mode is deliberately NOT in the
+// status bar: the input box chip and the tree badges already carry it.
+func (m Model) renderInboxSegment(avail int) string {
+	dec, note := m.inboxDecideNote()
+	if dec+note == 0 {
+		return ""
+	}
+	logo := gl("≡ ", "inbox ")
+	full, short := fmt.Sprintf("%s%d decide · %d note", logo, dec, note), fmt.Sprintf("%s%d·%d", logo, dec, note)
+	var s string
+	switch {
+	case ansi.StringWidth(full) <= avail:
+		s = full
+	case ansi.StringWidth(short) <= avail:
+		s = short
+	default:
+		return ""
+	}
+	return lipgloss.NewStyle().Foreground(cGray).Render(s)
 }
 
 // approvalPruneGrace keeps an event-fed entry alive this long even when a

@@ -1,13 +1,16 @@
 {
 	"name": "@earendil-works/pi-coding-agent-install",
-	"version": "1.5.2",
+	"version": "1.6.1",
 	"private": true,
 	"description": "Lockfile root used by the Pi installer and updater.",
 	"dependencies": {
-		"@earendil-works/pi-coding-agent": "1.5.2"
+		"@earendil-works/pi-coding-agent": "1.6.1"
 	},
 	"overrides": {
-		"protobufjs": "7.6.6"
+		"protobufjs": "7.6.6",
+		"ws": "8.23.1",
+		"minimatch": "11.0.10",
+		"cross-spawn": "7.1.0"
 	},
 	"engines": {
 		"node": ">=22.19.0"

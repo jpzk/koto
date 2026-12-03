@@ -5,6 +5,7 @@
 //	├─ koto, koto-tui                    Go, from cyclonedx-gomod (-std)
 //	├─ firecracker                       Rust, crates from Cargo.lock @ FC_COMMIT
 //	├─ vmlinux                           amazonlinux/linux @ KERNEL_COMMIT
+//	│                                    + fcguest/kernel-patches (pedigree)
 //	└─ guest.img
 //	   ├─ fc-agent                       Go, from cyclonedx-gomod (-std)
 //	   ├─ node, npm, claude-code, codex  ARG pins in fcguest/Dockerfile.guest
@@ -62,7 +63,7 @@ func die(f string, a ...any) { fmt.Fprintf(os.Stderr, "sbomagg: "+f+"\n", a...);
 // --- document -----------------------------------------------------------
 
 type doc struct {
-	comps map[string]obj            // bom-ref -> component (flat)
+	comps map[string]obj             // bom-ref -> component (flat)
 	deps  map[string]map[string]bool // bom-ref -> dependsOn set
 }
 
@@ -229,7 +230,9 @@ func parseCargoLock(b []byte) []crate {
 	var cs []crate
 	var cur *crate
 	inDeps := false
-	unq := func(s string) string { return strings.Trim(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(s), ",")), `"`) }
+	unq := func(s string) string {
+		return strings.Trim(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(s), ",")), `"`)
+	}
 	for _, ln := range strings.Split(string(b), "\n") {
 		t := strings.TrimSpace(ln)
 		switch {
@@ -617,6 +620,104 @@ func guest(d *doc, rootDir, fcAgentRef string) string {
 	return gRef
 }
 
+// --- vmlinux: amazonlinux tag + carried kernel patches ---------------------
+
+var (
+	kTagVer   = regexp.MustCompile(`^microvm-kernel-([0-9]+\.[0-9]+\.[0-9]+)-`)
+	kStable   = regexp.MustCompile(`stable-v([0-9]+\.[0-9]+\.[0-9]+)-to-v([0-9]+\.[0-9]+\.[0-9]+)`)
+	kPatchExt = regexp.MustCompile(`\.patch(\.xz)?$`)
+	// shPin names are [A-Z_]+; this one carries digits
+	kPatchPin = regexp.MustCompile(`^(KERNEL_PATCH_SHA256)="\$\{KERNEL_PATCH_SHA256:-([^}]*)\}"`)
+)
+
+// kernel describes the guest vmlinux as it is BUILT, not just its base tag:
+// fcguest/build-kernel.sh checks out KERNEL_TAG (KERNEL_COMMIT) and applies
+// every fcguest/kernel-patches/*.patch[.xz], each pinned in KERNEL_PATCH_SHA256
+// ("<sha256>  <name>", sha256 of the decompressed patch). A scanner that
+// reads only the base tag would report every CVE the carried stable patches
+// close as open, so:
+//   - version: the base tag's kernel version advanced by each
+//     stable-vA-to-vB patch (in apply order; A must be the running version),
+//     plus a linux_kernel CPE for that version;
+//   - pedigree.ancestors: the amazonlinux tag/commit it was built from;
+//   - pedigree.patches: one entry per carried patch (url at -commit), with
+//     its pinned sha256 as a koto:kernel-patch property.
+//
+// With no carried patches the component is exactly the base tag, as before.
+func kernel(d *doc, root, commit string) string {
+	kf := filepath.Join(root, "fcguest/build-kernel.sh")
+	kp := readPins(kf, shPin)
+	need(kp, kf, "KERNEL_TAG", "KERNEL_COMMIT")
+	tag := kp["KERNEL_TAG"]
+	kr := "pkg:github/amazonlinux/linux@" + must(hex40, kp["KERNEL_COMMIT"], "KERNEL_COMMIT")
+
+	pins := map[string]string{}
+	f := strings.Fields(readPins(kf, kPatchPin)["KERNEL_PATCH_SHA256"])
+	if len(f)%2 != 0 {
+		die("%s: KERNEL_PATCH_SHA256 is not \"<sha256>  <name>\" pairs", kf)
+	}
+	for i := 0; i < len(f); i += 2 {
+		pins[f[i+1]] = must(hex64, f[i], "KERNEL_PATCH_SHA256 "+f[i+1])
+	}
+	pdir := filepath.Join(root, "fcguest/kernel-patches")
+	ents, err := os.ReadDir(pdir)
+	if err != nil && !os.IsNotExist(err) {
+		die("%v", err)
+	}
+	var names []string
+	for _, e := range ents {
+		if !e.IsDir() && kPatchExt.MatchString(e.Name()) {
+			if pins[e.Name()] == "" {
+				die("%s: kernel patch %s is not pinned in KERNEL_PATCH_SHA256", kf, e.Name())
+			}
+			names = append(names, e.Name())
+		}
+	}
+	for n := range pins {
+		if _, err := os.Stat(filepath.Join(pdir, n)); err != nil {
+			die("%s: KERNEL_PATCH_SHA256 pins %s, which is not in fcguest/kernel-patches", kf, n)
+		}
+	}
+	sort.Strings(names) // build-kernel.sh applies them in glob order
+
+	if len(names) == 0 {
+		vm := comp("operating-system", kr, "vmlinux", tag, kr)
+		vm["properties"] = []any{prop("koto:asset", "fcassets/vmlinux"), prop("koto:kernel-tag", tag)}
+		return d.add(vm)
+	}
+
+	m := kTagVer.FindStringSubmatch(tag)
+	if m == nil {
+		die("%s: KERNEL_TAG %q carries no kernel version", kf, tag)
+	}
+	ver := m[1]
+	props := []any{prop("koto:asset", "fcassets/vmlinux"), prop("koto:kernel-tag", tag), prop("koto:kernel-commit", kp["KERNEL_COMMIT"])}
+	var patches []any
+	for _, n := range names {
+		if s := kStable.FindStringSubmatch(n); s != nil {
+			if s[1] != ver {
+				die("kernel patch %s starts at v%s, but the tree is at v%s", n, s[1], ver)
+			}
+			ver = s[2]
+		}
+		patches = append(patches, obj{"type": "backport", "diff": obj{"url": "https://github.com/jpzk/koto/blob/" + commit + "/fcguest/kernel-patches/" + n}})
+		props = append(props, prop("koto:kernel-patch", pins[n]+"  "+n))
+	}
+	if ver == m[1] {
+		die("kernel patches %v carried on %s, but none is a stable-vA-to-vB patch: cannot name the built version", names, tag)
+	}
+	ref := "pkg:github/amazonlinux/linux@" + kp["KERNEL_COMMIT"] + "#stable-v" + ver
+	vm := comp("operating-system", ref, "vmlinux", ver, "")
+	vm["cpe"] = "cpe:2.3:o:linux:linux_kernel:" + ver + ":*:*:*:*:*:*:*"
+	vm["description"] = "Linux " + ver + ": amazonlinux " + tag + " + stable v" + m[1] + "..v" + ver + " (fcguest/kernel-patches)"
+	vm["pedigree"] = obj{
+		"ancestors": []any{comp("operating-system", kr, "linux", tag, kr)},
+		"patches":   patches,
+	}
+	vm["properties"] = props
+	return d.add(vm)
+}
+
 // --- main ------------------------------------------------------------------
 
 func main() {
@@ -658,13 +759,7 @@ func main() {
 	}
 	fcRef := firecracker(d, lock, fp["FC_VERSION"], fcCommit)
 
-	kf := filepath.Join(*root, "fcguest/build-kernel.sh")
-	kp := readPins(kf, shPin)
-	need(kp, kf, "KERNEL_TAG", "KERNEL_COMMIT")
-	kr := "pkg:github/amazonlinux/linux@" + must(hex40, kp["KERNEL_COMMIT"], "KERNEL_COMMIT")
-	vm := comp("operating-system", kr, "vmlinux", kp["KERNEL_TAG"], kr)
-	vm["properties"] = []any{prop("koto:asset", "fcassets/vmlinux"), prop("koto:kernel-tag", kp["KERNEL_TAG"])}
-	vmRef := d.add(vm)
+	vmRef := kernel(d, *root, *commit)
 
 	gRef := guest(d, *root, agentRef)
 	d.dep(rootRef, kotoRef, tuiRef, fcRef, vmRef, gRef)
@@ -719,13 +814,13 @@ func main() {
 		"serialNumber": serial,
 		"version":      1,
 		"metadata": obj{
-			"timestamp": time.Unix(*epoch, 0).UTC().Format(time.RFC3339),
+			"timestamp":  time.Unix(*epoch, 0).UTC().Format(time.RFC3339),
 			"lifecycles": []any{obj{"phase": "build"}},
 			"tools": obj{"components": []any{
 				obj{"type": "application", "name": "cyclonedx-gomod", "version": "v1.12.0", "purl": "pkg:golang/github.com/CycloneDX/cyclonedx-gomod@v1.12.0"},
 				obj{"type": "application", "name": "sbomagg", "version": *commit, "description": "scripts/supplychain/sbomagg (koto)"},
 			}},
-			"component": kc,
+			"component":  kc,
 			"properties": []any{prop("koto:source-commit", *commit), prop("koto:source-epoch", strconv.FormatInt(*epoch, 10))},
 		},
 		"components":   comps,

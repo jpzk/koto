@@ -7,6 +7,16 @@
 > and `fc.go` boots with **no `acpi=off`**. Verified: fresh idle guest ~3% CPU
 > (was ~100%), `LOC` timer incrementing, L3 + rootless podman working. This doc
 > is retained as the rationale.
+>
+> **Update 2026-12-02: amzn base plus a stable merge.** No amzn microvm tag past
+> 6.1.188-56.393 exists, but the operator wanted 6.1.193 for its CVE fixes. So
+> the guest kernel is now amzn 56.393 (8785eb28) with stable v6.1.193 merged
+> in. It is shipped as one pinned diff in `fcguest/kernel-patches/` (see its
+> README). This keeps the amzn ACPI/microvm code; it is still not vanilla.
+> Re-verified in the same run against 56.393:
+> - ACPI parsed and `acpi=off` absent
+> - LAPIC deadline timer, LOC ticking
+> - idle firecracker 5.66% of one host CPU, vs 5.16% for 56.393
 
 ## TL;DR
 

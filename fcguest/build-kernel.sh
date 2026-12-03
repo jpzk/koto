@@ -33,8 +33,8 @@ OUT="${KOTO_FCASSETS_OUT:-$HERE/fcassets}"
 CACHE="$HERE/.kernelcache"
 mkdir -p "$OUT" "$CACHE"
 
-# Pins. microvm-kernel tag from amazonlinux/linux (6.1.188 base, tagged
-# 2026-09-29).
+# Pins. microvm-kernel tag from amazonlinux/linux (6.1.188 base, 56.393,
+# tagged 2026-10-08).
 #
 # This one is a DELIBERATE EXCEPTION to the six-week dependency lag, taken for
 # 1.0.0. The lag exists so a broken or compromised release is noticed before we
@@ -61,22 +61,56 @@ mkdir -p "$OUT" "$CACHE"
 # 24 of the 51 audited kernel CVEs. NOT vanilla 6.1.189/190: the ACPI /
 # acpi=off busy-poll regression above. Same Firecracker guest config, same
 # builder digest. The remaining 6.1.189/190 fixes wait for an amzn tag.
-KERNEL_TAG="${KERNEL_TAG:-microvm-kernel-6.1.188-56.385.amzn2023}"
+# chore/bump-all: 6.1.188-56.385 -> 6.1.188-56.393 (newest amzn 6.1 microvm
+# tag; still no 6.1.189+). FC guest config v1.16.1 -> v1.18.0: CRIU/landlock/
+# TUN/VXLAN/GENEVE/PCI hotplug on, DEVMEM off; vsock loopback still off.
+# fix/cve-2026-12 (CVE scan 2026-12-02): 56.393 is still the newest amzn 6.1
+# microvm tag, so the 3 vsock fixes from 6.1.191 (CVE-2026-90138, -99213,
+# -99123) are carried as verbatim 6.1.y stable patches in
+# fcguest/kernel-patches/ (see its README); drop them on the next tag bump.
+# feat/kernel-6.1.193 (operator 2026-12-02, 6-week lag waived for it): still
+# no amzn tag past 6.1.188 (`git ls-remote --tags` 2026-12-02), so we do what
+# Amazon does when it rebases its microvm branch: merge the linux-6.1.y stable
+# release v6.1.193 into the pinned amzn 56.393 commit. Stable inputs verified
+# against Greg KH's signature (linux-6.1.188.tar + linux-6.1.193.tar,
+# 647F28654894E3BD457199BE38DBBDC86092693E, fingerprint from
+# kernel.org/signature.html). 31 conflicts, resolved by hand: stable fix
+# semantics kept, amzn-only ACPI/microvm/backport code kept. The result ships
+# as ONE pinned diff (amzn 8785eb28 -> merge tree 5a0257af),
+# kernel-patches/0001-stable-v6.1.188-to-v6.1.193-on-amzn-56.393.patch.xz,
+# whose decompressed sha256 is pinned in KERNEL_PATCH_SHA256 below. It closes
+# K4-K14 of notes/security/cve-2026-12-02.md (incl. CVE-2026-98432, AV:N/PR:N,
+# and CVE-2026-99999, S:C) and contains the 3 vsock fixes from 6.1.191, so
+# those patches are gone. The amzn tree is unmodified otherwise: ACPI still
+# parses, no acpi=off. Full log: kernel-patches/README.md.
+# Tested 2026-12-02 (isolated daemon, FC v1.18.0, develop guest.img + fedora
+# base, same host and run as the 56.393 baseline): Linux version 6.1.193+,
+# ACPI tables parsed (RSDP/XSDT/APIC/MCFG), clockevent lapic-deadline, LOC
+# ticking; idle firecracker 5.66% of one host CPU over 60s vs 5.16% for
+# 56.393 (steal 1.3% / 2.5%); agent up in 11s; L3 curl 200; rootless podman
+# (pasta, nft bridge, fuse-overlayfs) runs alpine; pi turn PASS. olddefconfig
+# delta vs 56.393: only the removed legacy NTFS_FS symbol (was off).
+KERNEL_TAG="${KERNEL_TAG:-microvm-kernel-6.1.188-56.393.amzn2023}"
 # The commit the annotated tag dereferences to (git checkout resolves HEAD to
 # this, not the f3260b2… tag-object sha from `git ls-remote refs/tags/…`).
 # The tag resolves to this commit, verified independently against the GitHub API
 # rather than taken from the clone — a pin the clone supplies proves nothing.
-# annotated tag f3260b2f53bf4459c2433469c8d37d2982fc418c -> commit below.
-KERNEL_COMMIT="${KERNEL_COMMIT:-0dcff8409289f418b20cf8b695406cb38ba477e0}"
-FC_VERSION="${FC_VERSION:-v1.16.1}"                          # guest-config source tag
+# annotated tag a9ea02bac2b0d3906e5ca32dd91fd0d406eb4951 -> commit below.
+KERNEL_COMMIT="${KERNEL_COMMIT:-8785eb28815fdac7e6743bb6fad34ef67dc24b26}"
+FC_VERSION="${FC_VERSION:-v1.18.0}"                          # guest-config source tag
+# Every file in kernel-patches/ must be pinned here ("<sha256>  <name>", the
+# sha256 of the DECOMPRESSED patch for *.patch.xz). An unpinned or altered
+# patch fails the build: the patch is part of the kernel source, so it gets
+# the same pin as KERNEL_COMMIT.
+KERNEL_PATCH_SHA256="${KERNEL_PATCH_SHA256:-14dfc6e6dd81aa960adc0bfbb642cfbcfebd538208544fa6cc79649f55d13c25  0001-stable-v6.1.188-to-v6.1.193-on-amzn-56.393.patch.xz}"
 # Pinned by DIGEST: the builder image decides the compiler that produces
 # vmlinux, so a moving tag means a moving kernel binary. Deliberately still
 # the fedora:44 digest after the guest base moved to 45: bumping it changes
 # the compiler, so it moves only with a deliberate kernel rebuild.
-BUILDER="${BUILDER:-docker.io/library/fedora@sha256:be9d65e2344d805cc11114319c685ecaa96b6d9b4350a0a6460cdb931babbd19}"
+BUILDER="${BUILDER:-docker.io/library/fedora@sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e}"
 FC_CONFIG_URL="https://raw.githubusercontent.com/firecracker-microvm/firecracker/${FC_VERSION}/resources/guest_configs/microvm-kernel-ci-x86_64-6.1.config"
 
-echo "==> building guest vmlinux ($KERNEL_TAG + CONFIG_TUN)"
+echo "==> building guest vmlinux ($KERNEL_TAG + stable v6.1.193 + CONFIG_TUN)"
 
 # Either engine, docker first when both are present — same resolution as the
 # Makefile and build-rootfs.sh, so one host never builds half its assets with
@@ -86,10 +120,12 @@ CONTAINER="${CONTAINER:-$(command -v docker 2>/dev/null || command -v podman 2>/
 "$CONTAINER" run --rm -i --security-opt label=disable \
   -e KERNEL_TAG="$KERNEL_TAG" \
   -e KERNEL_COMMIT="$KERNEL_COMMIT" \
+  -e KERNEL_PATCH_SHA256="$KERNEL_PATCH_SHA256" \
   -e FC_CONFIG_URL="$FC_CONFIG_URL" \
   -e DEBIAN_FRONTEND=noninteractive \
   -v "$OUT:/out" \
   -v "$CACHE:/cache" \
+  -v "$HERE/fcguest/kernel-patches:/patches:ro" \
   "$BUILDER" bash -eu <<'EOF'
 # Fedora equivalents of the Debian set: build-essential -> gcc/make,
 # libelf-dev -> elfutils-libelf-devel, libssl-dev -> openssl-devel,
@@ -100,6 +136,12 @@ dnf install -y --setopt=install_weak_deps=False --quiet \
   gcc make bc bison flex elfutils-libelf-devel openssl-devel dwarves \
   xz tar curl ca-certificates gzip git zstd diffutils findutils perl \
   >/dev/null
+# The digest-pinned image ships zstd 1.5.7, but the live F44 repo upgrades
+# libzstd (1.6.0) as a dependency of the -devel set above while leaving the
+# already-installed zstd binary alone, and zstd refuses to run against a
+# mismatched library. Bring the binary to the library version dnf just
+# installed (no-op when they already match).
+dnf upgrade -y --setopt=install_weak_deps=False --quiet zstd >/dev/null
 
 # Source: cached amzn tree tarball, or a shallow clone of the pinned tag.
 mkdir -p /tmp/src
@@ -113,9 +155,42 @@ else
     https://github.com/amazonlinux/linux /tmp/src/linux
   got=$(git -C /tmp/src/linux rev-parse HEAD)
   [ "$got" = "$KERNEL_COMMIT" ] || { echo "!! commit mismatch: $got != $KERNEL_COMMIT"; exit 1; }
-  tar -C /tmp/src --zstd -cf "$CACHED" linux
+  # Write-then-rename: a failed write must not leave a truncated tarball
+  # that the next run would take as a valid cache.
+  tar -C /tmp/src --zstd -cf "$CACHED.tmp" linux
+  mv "$CACHED.tmp" "$CACHED"
 fi
 cd /tmp/src/linux
+
+[ "$(git rev-parse HEAD)" = "$KERNEL_COMMIT" ] || { echo "!! cached source is not $KERNEL_COMMIT"; exit 1; }
+# HEAD alone says nothing about the files: the patch below must land on the
+# exact pinned tree, so a modified cached worktree fails here.
+git diff --quiet HEAD -- || { echo "!! cached source worktree differs from $KERNEL_COMMIT"; exit 1; }
+echo "    source HEAD $KERNEL_COMMIT, worktree clean"
+
+# Carried kernel patches (fcguest/kernel-patches/README.md): today the stable
+# v6.1.193 merge onto amzn 56.393, as one pinned diff. Applied AFTER the
+# cache tarball is written, so the cache stays the pristine tag. Each patch
+# must match its KERNEL_PATCH_SHA256 pin. `git apply --check` first: a patch
+# that no longer applies (e.g. after a KERNEL_TAG bump that already contains
+# it) fails the build loudly instead of half-applying.
+for p in /patches/*.patch /patches/*.patch.xz; do
+  [ -e "$p" ] || continue
+  n=$(basename "$p")
+  case "$p" in
+    *.xz) xz -dc "$p" >"/tmp/$n.plain" ;;
+    *)    cp "$p" "/tmp/$n.plain" ;;
+  esac
+  want=$(printf '%s\n' "$KERNEL_PATCH_SHA256" | awk -v n="$n" '$2 == n { print $1 }')
+  [ -n "$want" ] || { echo "!! kernel patch $n is not pinned in KERNEL_PATCH_SHA256"; exit 1; }
+  got=$(sha256sum "/tmp/$n.plain" | cut -d' ' -f1)
+  [ "$got" = "$want" ] || { echo "!! kernel patch $n sha256 $got != pinned $want"; exit 1; }
+  git apply --check "/tmp/$n.plain" || { echo "!! kernel patch does not apply: $n"; exit 1; }
+  git apply "/tmp/$n.plain"
+  rm -f "/tmp/$n.plain"
+  echo "    applied $n (sha256 $got)"
+done
+echo "    source: $(grep -E '^(VERSION|PATCHLEVEL|SUBLEVEL) =' Makefile | tr '\n' ' ')"
 
 # FC's guest config (amzn-derived, microvm-tuned) + only the options we add.
 # NO acpi=off / CMDLINE_DEVICES workarounds: the amzn tree parses FC's ACPI
@@ -125,7 +200,7 @@ curl -fsSL "$FC_CONFIG_URL" >.config
 # what that source becomes — a tampered one could re-enable vsock loopback
 # (see the assertion below). Refresh deliberately when FC_VERSION moves:
 #   curl -fsSL "$FC_CONFIG_URL" | sha256sum
-echo "${FC_CONFIG_SHA256:-adbc70ab5e89213ba00594b12d25e09bdf8bb1ed3c252d7449326bb14c22963b}  .config" | sha256sum -c - >/dev/null || {
+echo "${FC_CONFIG_SHA256:-153ca1b40f3312bfb40b7587b471ea548a915f98f480f0d0892a1537957a2147}  .config" | sha256sum -c - >/dev/null || {
   echo "!! guest kernel .config does not match its pinned sha256"; exit 1; }
 # Everything built-in (=y): the guest has no module loader, so netfilter/nft
 # bits can't be =m. FC's config has TUN off and only the nftables *core*; we
@@ -179,8 +254,9 @@ grep -q '^CONFIG_NFT_MASQ=y' .config || { echo "!! CONFIG_NFT_MASQ missing (neta
 
 make -j"$(nproc)" vmlinux >/dev/null
 cp vmlinux /out/vmlinux
-echo "    built $(du -h /out/vmlinux | cut -f1) vmlinux"
+cp .config /out/vmlinux.config
+echo "    built $(du -h /out/vmlinux | cut -f1) vmlinux: $(grep -a -m1 -oE 'Linux version [0-9][^ ]*' /out/vmlinux)"
 EOF
 
 ls -lh "$OUT/vmlinux"
-echo "vmlinux ready (amzn source, CONFIG_TUN=y, ACPI on)"
+echo "vmlinux ready (amzn 56.393 + stable v6.1.193, CONFIG_TUN=y, ACPI on)"
