@@ -2040,8 +2040,26 @@ func fcReadAgentFrame(r io.Reader) (*pb.AgentFrame, error) {
 // its local tmux-attach client, never the tmux server), so the tmux session
 // survives a daemon-side close and is reattachable on the next call.
 func fcShellDial(g, session string, cols, rows uint16) (net.Conn, error) {
-	return fcAgentOpen(g, &pb.AgentRequest{Op: &pb.AgentRequest_ShellAttach{ShellAttach: &pb.ShellAttachReq{
-		Session: session, Cols: uint32(cols), Rows: uint32(rows)}}}, 5*time.Second)
+	// As before a turn: the 9005 gateway listener follows the grants the
+	// shell is about to be told about (fcSendMsg).
+	mcpSyncGroup(g)
+	return fcAgentOpen(g, &pb.AgentRequest{Op: &pb.AgentRequest_ShellAttach{ShellAttach: fcShellAttachReq(g, session, cols, rows)}}, 5*time.Second)
+}
+
+// fcShellAttachReq builds the attach request. It carries the group's current
+// config.json and MCP grants — the very values sendNowTurn/fcSendMsg hand a
+// turn — so the shell's `claude` / `codex` / `pi` shims (fcguest
+// shellharness.go) are wired exactly like the group's next turn, even in a
+// group that never ran one. Names only for MCP, never an upstream URL or
+// credential; config.json holds no secret either (provider/model/effort/…).
+func fcShellAttachReq(g, session string, cols, rows uint16) *pb.ShellAttachReq {
+	cfg, _ := os.ReadFile(filepath.Join(vol(g), ".cs", "config.json"))
+	return &pb.ShellAttachReq{
+		Session: session, Cols: uint32(cols), Rows: uint32(rows),
+		ConfigJson:   cfg,
+		McpServers:   mcpServersFor(g),
+		HarnessState: true,
+	}
 }
 
 // splice copies bidirectionally and closes both ends when one side finishes.

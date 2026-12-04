@@ -204,7 +204,7 @@ func (h *handler) serveOpenAI(w http.ResponseWriter, r *http.Request) {
 	}
 	dur := time.Since(t0)
 	reqID := resp.Header.Get("x-request-id")
-	logMetricKey(h.group, budgetKey{providerOpenAI, openaiKindAuth(cred.Kind)}, model, r.URL.Path, resp.StatusCode, openaiBudgetHeaders(resp.Header), usage, dur)
+	logMetricOrigin(proxyOrigin(r), h.group, budgetKey{providerOpenAI, openaiKindAuth(cred.Kind)}, model, r.URL.Path, resp.StatusCode, openaiBudgetHeaders(resp.Header), usage, dur)
 	logProxyError(h.group, r.URL.Path, resp.StatusCode, dur, reqID)
 	otelLLMAnnotate(r.Context(), resp.StatusCode, reqID, usage)
 }

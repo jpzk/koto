@@ -158,18 +158,32 @@ func codexArgs(baseURL, model, effort, systemPrompt, resumeID string, mcp []stri
 // and the app-server compaction (compact.go) alike: provider = the host proxy,
 // no update check, no analytics, code mode, then model / effort / koto prompt.
 func codexConfigArgs(baseURL, model, effort, systemPrompt string) []string {
-	args := []string{
-		"-c", "model_provider=" + tomlString(codexProviderID),
-		"-c", "model_providers." + codexProviderID + ".name=" + tomlString("koto host proxy"),
-		"-c", "model_providers." + codexProviderID + ".base_url=" + tomlString(baseURL),
-		"-c", "model_providers." + codexProviderID + ".env_key=" + tomlString("KOTO_OPENAI_API_KEY"),
-		"-c", "model_providers." + codexProviderID + ".wire_api=" + tomlString("responses"),
+	var args []string
+	for _, kv := range codexConfigKVs(baseURL, model, effort) {
+		args = append(args, "-c", kv)
+	}
+	if systemPrompt != "" {
+		args = append(args, "-c", "developer_instructions="+tomlString(systemPrompt))
+	}
+	return args
+}
+
+// codexConfigKVs is codex's provider/model layer as TOML key=value strings
+// (wireHarness): a turn passes each as `-c`, the shell writes them to its
+// generated config.toml — one list, so the two cannot drift.
+func codexConfigKVs(baseURL, model, effort string) []string {
+	kvs := []string{
+		"model_provider=" + tomlString(codexProviderID),
+		"model_providers." + codexProviderID + ".name=" + tomlString("koto host proxy"),
+		"model_providers." + codexProviderID + ".base_url=" + tomlString(baseURL),
+		"model_providers." + codexProviderID + ".env_key=" + tomlString("KOTO_OPENAI_API_KEY"),
+		"model_providers." + codexProviderID + ".wire_api=" + tomlString("responses"),
 		// The proxy relays HTTP request/response only (no websocket upgrade).
-		"-c", "model_providers." + codexProviderID + ".supports_websockets=false",
-		"-c", "model_providers." + codexProviderID + ".requires_openai_auth=false",
+		"model_providers." + codexProviderID + ".supports_websockets=false",
+		"model_providers." + codexProviderID + ".requires_openai_auth=false",
 		// No update check (the guest has no egress, and the binary is pinned).
-		"-c", "check_for_update_on_startup=false",
-		"-c", "analytics.enabled=false",
+		"check_for_update_on_startup=false",
+		"analytics.enabled=false",
 		// Code mode (gpt-5.6-* are code_mode_only) runs tool calls through the
 		// codex-code-mode-host process the rootfs ships next to codex. The
 		// feature is Stable and default-on in rust-v0.163.0
@@ -178,27 +192,25 @@ func codexConfigArgs(baseURL, model, effort, systemPrompt string) []string {
 		// default flip upstream can't silently fail code mode closed. The host
 		// path is not configurable: codex looks for it beside its own
 		// executable (codex-rs/install-context/src/lib.rs:175-204).
-		"-c", "features.code_mode_host=true",
+		"features.code_mode_host=true",
 	}
 	if model != "" {
-		args = append(args, "-c", "model="+tomlString(model))
+		kvs = append(kvs, "model="+tomlString(model))
 	}
 	if effort != "" {
-		args = append(args, "-c", "model_reasoning_effort="+tomlString(effort))
+		kvs = append(kvs, "model_reasoning_effort="+tomlString(effort))
 	}
-	if systemPrompt != "" {
-		args = append(args, "-c", "developer_instructions="+tomlString(systemPrompt))
-	}
-	return args
+	return kvs
 }
 
 func runCodex(tw *turnConn, req *pb.MsgReq, cfg groupConfig, sess string, env []string) {
-	baseURL := envValue(env, "KOTO_OPENAI_BASE_URL")
-	if baseURL == "" || envValue(env, "KOTO_OPENAI_API_KEY") == "" {
-		tw.errf("codex: KOTO_OPENAI_BASE_URL / KOTO_OPENAI_API_KEY not set — host too old for provider openai?")
+	wr, err := wireHarness(wireInput{Provider: cfg.Provider, Model: cfg.Model, Effort: cfg.Effort,
+		MCP: req.GetMcpServers(), Env: env})
+	if err != nil {
+		tw.errf("codex: %v", err)
 		return
 	}
-	model := codexModel(cfg, env)
+	baseURL, model := wr.BaseURL, wr.Model
 	idf := codexIDFile(sess)
 	resume := ""
 	if id, err := os.ReadFile(idf); err == nil {
@@ -211,8 +223,8 @@ func runCodex(tw *turnConn, req *pb.MsgReq, cfg groupConfig, sess string, env []
 		tw.errf("codex: CODEX_HOME: %v", err)
 		return
 	}
-	env = append(env, "CODEX_HOME="+codexHome)
-	mcp := req.GetMcpServers()
+	env = append(env, wr.Env...) // CODEX_HOME
+	mcp := wr.MCP
 	// Every codex turn syncs the requirements allowlist: written with grants,
 	// removed without (so no grants = develop's codex, nothing left behind).
 	reqErr := syncCodexMcpRequirements(mcp)
