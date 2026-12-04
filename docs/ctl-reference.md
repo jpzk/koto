@@ -292,6 +292,12 @@ the group's agent turns (`wireHarness`, `fcguest/harness.go`):
 - **Isolation from turns.** interrupt, steer and mode cuts signal only
   registered turn workers. A shell harness is never registered, so it keeps
   running, and quitting it does not touch a running turn.
+- **Concurrency.** Signal isolation does not mean separate execution. A
+  shell harness and a turn share the same `/workspace`, so they can edit the
+  same files at the same time with no locking. They also share the group's
+  proxy in-flight limit (32 requests per group, 128 across all groups). When
+  the limit is reached, a request waits up to 60 seconds for a slot and then
+  fails with 503. Both also draw on the same group budget.
 - **network=none.** Works unchanged, because the proxy bridge is the only
   path the harness needs.
 - **Shims.** These are always on. They are symlinks in
