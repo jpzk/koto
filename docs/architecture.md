@@ -313,3 +313,28 @@ Where the two disagree, trust `daemon/fc.go`.
 - **Host-side files.** The host keeps the per-group files that it reads
   (log, `config.json`, `prompt.md`) under `groups/<g>/` as plain files
   (`fc.go` header).
+- **Harness wiring has one source.** `wireHarness` (`fcguest/harness.go`)
+  maps provider + model + effort + MCP grants to the harness launch
+  (claudesdk → `claude`, openai → `codex`, minimax → `pi`): proxy base URL,
+  placeholder credential, model, MCP gateway config. Agent turns
+  (`turn.go`, `codex.go`, `pi.go`, `compact.go`) and the shared terminal's
+  shims (`shellharness.go`) both call it, so the two cannot drift.
+  `testdata/nomcp_argv.golden` pins the turn argv, `harness_wiring.golden`
+  the shell's, and `TestTurnAndShellWiringSameSource` that both carry the
+  same values.
+- **Shared terminal harnesses.** In `/shell` / `koto ctl shell`, `claude`,
+  `codex` and `pi` are symlinks in `/run/koto/shell-bin` (first on the tmux
+  PATH) to fc-agent itself. Started under one of those names, fc-agent runs
+  `shimMain` instead of booting. The shim reads `/run/koto/harness.json`
+  (root-owned, written by fc-agent from the host's `config.json` and MCP
+  grants at init, on every turn and on every shell attach), refuses a
+  harness that does not serve the group's provider, writes the generated
+  config (`~/.codex-shell/config.toml`, `~/.pi/shell-agent/models.json`)
+  and execs the real binary. Only placeholders are in the guest; the host
+  proxy swaps them for the real credential, the same as for a turn. Shell
+  requests carry `X-Koto-Origin: shell`. The proxy strips that header
+  before forwarding upstream and records `"origin":"shell"` on the
+  `metrics.jsonl` usage record (`daemon/proxy_origin.go`). A shim is never
+  registered as a turn worker (`workerreg.go`) and drops `KOTO_SESSION`, so
+  interrupt, steer and mode cuts cannot reach it, and a shell harness
+  cannot affect a turn.

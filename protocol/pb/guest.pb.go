@@ -2039,10 +2039,18 @@ func (x *GuestScriptReq) GetScript() string {
 }
 
 type ShellAttachReq struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Session       string                 `protobuf:"bytes,1,opt,name=session,proto3" json:"session,omitempty"`
-	Cols          uint32                 `protobuf:"varint,2,opt,name=cols,proto3" json:"cols,omitempty"`
-	Rows          uint32                 `protobuf:"varint,3,opt,name=rows,proto3" json:"rows,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Session string                 `protobuf:"bytes,1,opt,name=session,proto3" json:"session,omitempty"`
+	Cols    uint32                 `protobuf:"varint,2,opt,name=cols,proto3" json:"cols,omitempty"`
+	Rows    uint32                 `protobuf:"varint,3,opt,name=rows,proto3" json:"rows,omitempty"`
+	// The shell harness wiring inputs (fcguest/shellharness.go): the group's
+	// current config.json and MCP grants, the same values a turn's MsgReq
+	// carries, so `claude` / `codex` / `pi` in the shared terminal follow the
+	// group's provider even before its first turn. Only read when
+	// harness_state is true (an older daemon sends neither).
+	ConfigJson    []byte   `protobuf:"bytes,4,opt,name=config_json,json=configJson,proto3" json:"config_json,omitempty"`
+	McpServers    []string `protobuf:"bytes,5,rep,name=mcp_servers,json=mcpServers,proto3" json:"mcp_servers,omitempty"`
+	HarnessState  bool     `protobuf:"varint,6,opt,name=harness_state,json=harnessState,proto3" json:"harness_state,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2096,6 +2104,27 @@ func (x *ShellAttachReq) GetRows() uint32 {
 		return x.Rows
 	}
 	return 0
+}
+
+func (x *ShellAttachReq) GetConfigJson() []byte {
+	if x != nil {
+		return x.ConfigJson
+	}
+	return nil
+}
+
+func (x *ShellAttachReq) GetMcpServers() []string {
+	if x != nil {
+		return x.McpServers
+	}
+	return nil
+}
+
+func (x *ShellAttachReq) GetHarnessState() bool {
+	if x != nil {
+		return x.HarnessState
+	}
+	return false
 }
 
 type ShutdownReq struct {
@@ -3506,11 +3535,16 @@ const file_guest_proto_rawDesc = "" +
 	"\rExecStreamReq\x12\x16\n" +
 	"\x06script\x18\x01 \x01(\tR\x06script\"(\n" +
 	"\x0eGuestScriptReq\x12\x16\n" +
-	"\x06script\x18\x01 \x01(\tR\x06script\"R\n" +
+	"\x06script\x18\x01 \x01(\tR\x06script\"\xb9\x01\n" +
 	"\x0eShellAttachReq\x12\x18\n" +
 	"\asession\x18\x01 \x01(\tR\asession\x12\x12\n" +
 	"\x04cols\x18\x02 \x01(\rR\x04cols\x12\x12\n" +
-	"\x04rows\x18\x03 \x01(\rR\x04rows\"\r\n" +
+	"\x04rows\x18\x03 \x01(\rR\x04rows\x12\x1f\n" +
+	"\vconfig_json\x18\x04 \x01(\fR\n" +
+	"configJson\x12\x1f\n" +
+	"\vmcp_servers\x18\x05 \x03(\tR\n" +
+	"mcpServers\x12#\n" +
+	"\rharness_state\x18\x06 \x01(\bR\fharnessState\"\r\n" +
 	"\vShutdownReq\"\xdb\x02\n" +
 	"\fAgentRequest\x12#\n" +
 	"\x04init\x18\x01 \x01(\v2\r.koto.InitReqH\x00R\x04init\x12 \n" +

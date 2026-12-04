@@ -168,7 +168,7 @@ func (h *handler) serveMinimax(w http.ResponseWriter, r *http.Request) {
 	if reqID == "" {
 		reqID = resp.Header.Get("x-request-id")
 	}
-	logMetricKey(h.group, bkey, model, r.URL.Path, resp.StatusCode, resp.Header, usage, dur)
+	logMetricOrigin(proxyOrigin(r), h.group, bkey, model, r.URL.Path, resp.StatusCode, resp.Header, usage, dur)
 	logProxyError(h.group, r.URL.Path, resp.StatusCode, dur, reqID)
 	otelLLMAnnotate(r.Context(), resp.StatusCode, reqID, usage)
 	if bkey.Auth == budgetAuthSub {

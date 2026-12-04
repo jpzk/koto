@@ -86,6 +86,11 @@ func logf(format string, args ...any) {
 }
 
 func main() {
+	// Started as `claude` / `codex` / `pi` from the shared terminal (a
+	// shellBinDir symlink): run the shell-harness shim, never the agent.
+	if n, ok := shimName(os.Args[0]); ok && os.Getpid() != 1 {
+		shimMain(n)
+	}
 	// PID 1 starts with an empty environment; every exec.Command below (and
 	// the reaper's children) needs a sane PATH.
 	_ = os.Setenv("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
@@ -102,6 +107,7 @@ func main() {
 	}
 	setupCS()
 	initWorkerReg()
+	installShellShims()
 	loopbackUp()
 	go proxyBridge()
 	go mcpBridge()
@@ -878,6 +884,9 @@ func handleInit(c *vconn, req *pb.InitReq) {
 	initEnvMu.Lock()
 	initEnv = req.Env
 	initEnvMu.Unlock()
+	// The shell harnesses read base URLs / placeholders / default models from
+	// the published state (shellharness.go); grants and config are unchanged.
+	publishHarnessState(nil, nil, false)
 	if !entrypointUp {
 		entrypointUp = true
 		reconcileOrphanJobs()
@@ -1124,6 +1133,9 @@ func handleMsg(c *vconn, req *pb.MsgReq) {
 	if len(req.ConfigJson) > 0 {
 		writeWorkerFile(filepath.Join(csDir, "config.json"), req.ConfigJson)
 	}
+	// Every turn carries the host's current config + MCP grants: the shell
+	// harnesses follow them from here on (shellharness.go).
+	publishHarnessState(req.ConfigJson, req.GetMcpServers(), true)
 	tr.timed("guest.config_write", cfgStart, map[string]string{
 		"system_prompt_bytes": strconv.Itoa(len(sp)), "config_bytes": strconv.Itoa(len(req.ConfigJson))}, nil)
 	// Attachments saved host-side by the daemon ride along per turn; the
@@ -1588,7 +1600,21 @@ func handleShellAttach(c *vconn, r *bufio.Reader, req *pb.ShellAttachReq) {
 		slave.Close()
 		return
 	}
-	cmd := exec.Command("tmux", "-u", "new-session", "-A", "-s", session, ";", "set-option", "-g", "mouse", "on")
+	// Shell harness wiring (shellharness.go): the host's current config.json
+	// and MCP grants, so the claude/codex/pi shims follow the group's provider
+	// even before its first turn. An older daemon sets no harness_state.
+	if req.GetHarnessState() {
+		publishHarnessState(req.GetConfigJson(), req.GetMcpServers(), true)
+	}
+	// The shims go first on the shell's PATH three ways, because the tmux
+	// server may already be running (started by an earlier attach or by the
+	// agent driving the shared terminal from a turn): this client's env (a
+	// server it starts), -e (a session it creates) and the server's global
+	// environment (every pane opened after this attach).
+	spath := shellPATH(os.Getenv("PATH"))
+	cmd := exec.Command("tmux", "-u", "new-session", "-A", "-s", session, "-e", "PATH="+spath,
+		";", "set-option", "-g", "mouse", "on",
+		";", "set-environment", "-g", "PATH", spath)
 	cmd.Dir = wsDir
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		Credential: &syscall.Credential{Uid: workerUID, Gid: workerGID},
@@ -1613,7 +1639,8 @@ func handleShellAttach(c *vconn, r *bufio.Reader, req *pb.ShellAttachReq) {
 		// time — so it succeeds even after Credential drops to uid 1000.
 		Setctty: true,
 	}
-	cmd.Env = append(os.Environ(), "HOME="+wsDir, "USER=node", "LOGNAME=node", "TERM=xterm-256color", "LANG=C.UTF-8")
+	cmd.Env = append(os.Environ(), "HOME="+wsDir, "USER=node", "LOGNAME=node", "TERM=xterm-256color", "LANG=C.UTF-8",
+		"PATH="+spath)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = slave, slave, slave
 	pid, ch, err := startTracked(cmd)
 	slave.Close() // child holds the controlling reference now

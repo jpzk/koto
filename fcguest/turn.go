@@ -643,19 +643,20 @@ func runClaude(tw *turnConn, req *pb.MsgReq, cfg groupConfig, idf string, migrat
 	if len(req.SystemPrompt) > 0 {
 		args = append(args, "--append-system-prompt", string(req.SystemPrompt))
 	}
-	model := cfg.Model
-	if model == "" {
-		model = envValue(env, "KOTO_DEFAULT_CLAUDE_MODEL")
+	// Provider wiring (harness.go, shared with the shell's claude): --model
+	// (group config, else the host default), --effort, and the MCP connections
+	// granted by the host registry (names only; the gateway behind
+	// 127.0.0.1:18889 enforces the per-group tool set on every call). The
+	// wiring's env (base URL + placeholder key) is what every turn env already
+	// carries (initEnv + entrypointEnviron; pinned by harness_golden_test.go),
+	// so the turn env is passed through untouched.
+	wr, err := wireHarness(wireInput{Provider: "claudesdk", // runTurn's fallback: every other provider runs claude
+		Model: cfg.Model, Effort: cfg.Effort, MCP: req.GetMcpServers(), Env: env})
+	if err != nil {
+		tw.errf("claude: %v", err)
+		return
 	}
-	if model != "" {
-		args = append(args, "--model", model)
-	}
-	if cfg.Effort != "" {
-		args = append(args, "--effort", cfg.Effort)
-	}
-	// MCP connections granted by the host registry (names only; the gateway
-	// behind 127.0.0.1:18889 enforces the per-group tool set on every call).
-	args = append(args, claudeMcpArgs(req.GetMcpServers())...)
+	args = append(args, wr.Args...)
 	// A resumed /compact must outlive claude's async transcript write
 	// (claude_compact.go); everything else is the one-shot prompt path.
 	if resumeID != "" && validSessionID(resumeID) && isClaudeCompactPrompt(req.Msg) {
