@@ -83,23 +83,33 @@ func mcpGuestURL(name string) string {
 // that needs approval is denied outright; the gateway decides per call.
 // nil = no MCP this turn (codex behaves exactly as before).
 func codexMcpArgs(names []string) []string {
+	var args []string
+	for _, kv := range codexMcpKVs(names) {
+		args = append(args, "-c", kv)
+	}
+	return args
+}
+
+// codexMcpKVs is codexMcpArgs as TOML key=value strings (wireHarness: the
+// shell writes the same lines to its config.toml). nil = no MCP.
+func codexMcpKVs(names []string) []string {
 	ok := mcpGrantedNames(names)
 	if ok == nil {
 		return nil
 	}
-	args := []string{
-		"-c", "features.plugins=false",
-		"-c", "features.apps=false",
-		"-c", "features.skill_mcp_dependency_install=false",
+	kvs := []string{
+		"features.plugins=false",
+		"features.apps=false",
+		"features.skill_mcp_dependency_install=false",
 	}
 	for _, n := range ok {
 		p := "mcp_servers." + n + "."
-		args = append(args,
-			"-c", p+"url="+tomlString(mcpGuestURL(n)),
-			"-c", p+"default_tools_approval_mode="+tomlString("approve"),
+		kvs = append(kvs,
+			p+"url="+tomlString(mcpGuestURL(n)),
+			p+"default_tools_approval_mode="+tomlString("approve"),
 		)
 	}
-	return args
+	return kvs
 }
 
 // piMcpConfig renders the mcp.json koto writes into pi's per-turn agent dir

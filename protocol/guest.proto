@@ -205,7 +205,19 @@ message MsgReq {
 message ExecReq        { string script = 1; }
 message ExecStreamReq  { string script = 1; } // raw output follows, no response frame
 message GuestScriptReq { string script = 1; } // run_script: AgentFrame stream follows
-message ShellAttachReq { string session = 1; uint32 cols = 2; uint32 rows = 3; }
+message ShellAttachReq {
+  string session = 1;
+  uint32 cols    = 2;
+  uint32 rows    = 3;
+  // The shell harness wiring inputs (fcguest/shellharness.go): the group's
+  // current config.json and MCP grants, the same values a turn's MsgReq
+  // carries, so `claude` / `codex` / `pi` in the shared terminal follow the
+  // group's provider even before its first turn. Only read when
+  // harness_state is true (an older daemon sends neither).
+  bytes           config_json   = 4;
+  repeated string mcp_servers   = 5;
+  bool            harness_state = 6;
+}
 message ShutdownReq    {}
 
 message AgentRequest {

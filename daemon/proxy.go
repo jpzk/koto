@@ -658,6 +658,14 @@ func logMetric(group, path string, status int, hdrs http.Header, usage map[strin
 // leg knows which credential it sent (subscription vs api key), so it passes
 // that instead of re-deriving it after the fact.
 func logMetricKey(group string, key budgetKey, model string, path string, status int, hdrs http.Header, usage map[string]any, dur time.Duration) {
+	logMetricOrigin("", group, key, model, path, status, hdrs, usage, dur)
+}
+
+// logMetricOrigin is logMetricKey for a request whose origin is known
+// (proxy_origin.go): "shell" lands on the usage record as "origin":"shell"; a
+// turn's record ("") stays exactly as it always was. Accounting is identical
+// either way: same budget key, same spend, same tok/s tracker.
+func logMetricOrigin(origin, group string, key budgetKey, model string, path string, status int, hdrs http.Header, usage map[string]any, dur time.Duration) {
 	rl := map[string]string{}
 	for k, vs := range hdrs {
 		lk := strings.ToLower(k)
@@ -692,6 +700,9 @@ func logMetricKey(group string, key budgetKey, model string, path string, status
 		"ratelimit":  rl,
 		"usage":      usage,
 		"budget_key": key.String(),
+	}
+	if origin != "" {
+		rec["origin"] = origin
 	}
 	b, _ := json.Marshal(rec)
 	b = append(b, '\n')
@@ -1523,6 +1534,9 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.serveEgress(w, r)
 		return
 	}
+	// Where the request came from (proxy_origin.go): read and stripped first,
+	// so no leg ever relays it upstream; the usage record carries it.
+	r = withProxyOrigin(r, proxyOriginStrip(r.Header))
 	// One gate for both legs, before either injects a credential (audit M3).
 	provider := groupProvider(h.group)
 	if !llmPathAllowed(provider, r.Method, r.URL.Path) {
@@ -1694,7 +1708,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if reqID == "" {
 		reqID = resp.Header.Get("Request-Id")
 	}
-	logMetricKey(h.group, budgetKeyFor(groupProvider(h.group)), model, r.URL.Path, resp.StatusCode, resp.Header, usage, dur)
+	logMetricOrigin(proxyOrigin(r), h.group, budgetKeyFor(groupProvider(h.group)), model, r.URL.Path, resp.StatusCode, resp.Header, usage, dur)
 	logProxyError(h.group, r.URL.Path, resp.StatusCode, dur, reqID)
 	otelLLMAnnotate(r.Context(), resp.StatusCode, reqID, usage)
 }
@@ -1858,7 +1872,7 @@ func (h *handler) serveVenice(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	dur := time.Since(t0)
-	logMetricKey(h.group, budgetKeyFor(groupProvider(h.group)), model, r.URL.Path, resp.StatusCode, resp.Header, usage, dur)
+	logMetricOrigin(proxyOrigin(r), h.group, budgetKeyFor(groupProvider(h.group)), model, r.URL.Path, resp.StatusCode, resp.Header, usage, dur)
 	logProxyError(h.group, r.URL.Path, resp.StatusCode, dur, "")
 	otelLLMAnnotate(r.Context(), resp.StatusCode, resp.Header.Get("x-request-id"), usage)
 }

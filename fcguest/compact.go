@@ -149,8 +149,10 @@ func codexAppServerArgs(baseURL, model, effort, systemPrompt string) []string {
 }
 
 func runCodexCompact(tw *turnConn, req *pb.MsgReq, cfg groupConfig, sess string, cw compactWire, env []string, status string, fail func(string, ...any)) {
-	baseURL := envValue(env, "KOTO_OPENAI_BASE_URL")
-	if baseURL == "" || envValue(env, "KOTO_OPENAI_API_KEY") == "" {
+	// Same provider wiring as turns and the shell (harness.go); a compaction
+	// configures no MCP.
+	wr, werr := wireHarness(wireInput{Provider: cfg.Provider, Model: cfg.Model, Effort: cfg.Effort, Env: env})
+	if werr != nil {
 		fail("codex: KOTO_OPENAI_BASE_URL / KOTO_OPENAI_API_KEY not set")
 		return
 	}
@@ -168,8 +170,8 @@ func runCodexCompact(tw *turnConn, req *pb.MsgReq, cfg groupConfig, sess string,
 		fail("codex: CODEX_HOME: %v", err)
 		return
 	}
-	env = append(env, "CODEX_HOME="+codexHome)
-	w, in, err := workerCmdPipe("codex", codexAppServerArgs(baseURL, codexModel(cfg, env), cfg.Effort, string(req.SystemPrompt)), env)
+	env = append(env, wr.Env...) // CODEX_HOME
+	w, in, err := workerCmdPipe("codex", codexAppServerArgs(wr.BaseURL, wr.Model, cfg.Effort, string(req.SystemPrompt)), env)
 	if err != nil {
 		fail("codex: start app-server: %v", err)
 		return
@@ -356,11 +358,13 @@ func piRPCArgs(piName, model, effort, sessionDir, sessionID, promptFile string, 
 }
 
 func runPiCompact(tw *turnConn, req *pb.MsgReq, cfg groupConfig, sess string, cw compactWire, env []string, status string, fail func(string, ...any)) {
-	pp := piProviders[cfg.Provider]
-	model := cfg.Model
-	if model == "" {
-		model = envValue(env, pp.defaultModelEnv)
+	// Same provider wiring as turns and the shell (harness.go); no MCP.
+	wr, werr := wireHarness(wireInput{Provider: cfg.Provider, Model: cfg.Model, Effort: cfg.Effort, Env: env})
+	if werr != nil {
+		fail("%s", piErrText(werr))
+		return
 	}
+	model := wr.Model
 	id := piSessionID(sess)
 	if id == "" {
 		fail("pi: this session has no pi session yet — nothing to compact")
@@ -373,13 +377,13 @@ func runPiCompact(tw *turnConn, req *pb.MsgReq, cfg groupConfig, sess string, cw
 			return
 		}
 	}
-	agentDir, promptFile, err := preparePiAgentDir(cfg.Provider, req.SystemPrompt, nil)
+	agentDir, promptFile, err := writePiAgentDir(wr.file("models.json"), req.SystemPrompt, nil)
 	if err != nil {
 		fail("pi: %v", err)
 		return
 	}
 	defer os.RemoveAll(agentDir)
-	w, in, err := workerCmdPipe("pi", piRPCArgs(pp.piName, model, cfg.Effort, sessDir, id, promptFile, false), piEnv(env, agentDir))
+	w, in, err := workerCmdPipe("pi", piRPCArgs(wr.PiName, model, cfg.Effort, sessDir, id, promptFile, false), piEnv(env, agentDir))
 	if err != nil {
 		fail("pi: start rpc: %v", err)
 		return

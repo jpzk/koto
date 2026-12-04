@@ -34,6 +34,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -121,6 +122,12 @@ func preparePiAgentDir(provider string, systemPrompt, mcpJSON []byte) (dir, prom
 	if !json.Valid(tmpl) {
 		return "", "", fmt.Errorf("pi template models.%s.json is not valid JSON", provider)
 	}
+	return writePiAgentDir(tmpl, systemPrompt, mcpJSON)
+}
+
+// writePiAgentDir is preparePiAgentDir with models.json already rendered
+// (runPi passes wireHarness's, so turn and shell share one source).
+func writePiAgentDir(tmpl, systemPrompt, mcpJSON []byte) (dir, promptFile string, err error) {
 	dir, err = os.MkdirTemp("", "koto-pi-")
 	if err != nil {
 		return "", "", err
@@ -201,15 +208,23 @@ func piEnv(env []string, agentDir string) []string {
 }
 
 func runPi(tw *turnConn, req *pb.MsgReq, cfg groupConfig, sess string, env []string) {
-	pp, ok := piProviders[cfg.Provider]
-	if !ok {
-		tw.errf("pi: provider %q has no pi mapping", cfg.Provider)
+	// Provider wiring (harness.go, shared with the shell's pi): pi provider
+	// name, model (group config, else the host default), models.json from the
+	// rootfs template and mcp.json for the granted connections.
+	wr, err := wireHarness(wireInput{Provider: cfg.Provider, Model: cfg.Model, Effort: cfg.Effort,
+		MCP: req.GetMcpServers(), Env: env})
+	if err == nil && wr.Harness != harnessPi {
+		err = fmt.Errorf("pi: provider %q has no pi mapping", cfg.Provider)
+	}
+	if err != nil {
+		if errors.Is(err, errNoShellHarness) {
+			err = fmt.Errorf("pi: provider %q has no pi mapping", cfg.Provider)
+		}
+		tw.errf("%s", piErrText(err))
 		return
 	}
-	model := cfg.Model
-	if model == "" {
-		model = envValue(env, pp.defaultModelEnv)
-	}
+	pp := struct{ piName string }{wr.PiName}
+	model := wr.Model
 	sessDir := filepath.Join(piHome, "sessions")
 	for _, d := range []string{piHome, sessDir} {
 		if err := ensureWorkerDir(d); err != nil {
@@ -221,8 +236,8 @@ func runPi(tw *turnConn, req *pb.MsgReq, cfg groupConfig, sess string, env []str
 	if id != "" {
 		tw.tr.workerAttr("session.resumed", "true")
 	}
-	mcpJSON := piMcpConfig(req.GetMcpServers())
-	agentDir, promptFile, err := preparePiAgentDir(cfg.Provider, req.SystemPrompt, mcpJSON)
+	mcpJSON := wr.file("mcp.json")
+	agentDir, promptFile, err := writePiAgentDir(wr.file("models.json"), req.SystemPrompt, mcpJSON)
 	if err != nil {
 		tw.errf("pi: %v", err)
 		return
@@ -369,4 +384,12 @@ func (p *piParser) finish() {
 	if p.lastErr != "" {
 		p.tw.errf("pi: %s", p.lastErr)
 	}
+}
+
+// piErrText renders a pi turn's setup error as runPi always has: "pi: " once.
+func piErrText(err error) string {
+	if s := err.Error(); strings.HasPrefix(s, "pi: ") {
+		return s
+	}
+	return "pi: " + err.Error()
 }

@@ -259,6 +259,52 @@ helper is given.
   - Per the usage text, the default tmux session is `koto-shell`. A named chat
     session's tmux session is `koto-shell-<name>`.
 
+#### Harnesses in the shared terminal (`claude`, `codex`, `pi`)
+
+In a group's shared terminal (`/shell`, `shell <group>`), `claude`, `codex`
+and `pi` run interactively through the group's LLM proxy, wired exactly like
+the group's agent turns (`wireHarness`, `fcguest/harness.go`):
+
+- **Which harness.** The group's provider decides: claudesdk → `claude`,
+  openai → `codex`, minimax → `pi`. Any other harness name is refused with
+  a message such as `koto: refusing to start codex: this group's provider is
+  "claudesdk", …` that names the harness to run instead (`claude`). Groups
+  whose provider has no CLI (venice) refuse all three.
+- **Credentials.** None in the guest. The harness gets the proxy base URL
+  (`http://127.0.0.1:18888`) and a placeholder (`proxied`, `koto-proxied`).
+  The host proxy injects the real credential, the same as for a turn.
+  `claude` starts without the OAuth or "custom API key" prompt: the
+  placeholder comes from an `apiKeyHelper` setting. Telemetry, the
+  autoupdater, error reporting and nonessential traffic are turned off.
+- **Model, effort, MCP.** These are the group's current values from the
+  host's `config.json`, sent on every attach and every turn. MCP servers are
+  configured only when the group has grants (the same `mcp-gateway`
+  config as turns).
+- **Generated config.** `codex` uses `~/.codex-shell/config.toml`. `pi`
+  uses `~/.pi/shell-agent/models.json` (plus `mcp.json` when the group has
+  grants). Both are rewritten on every launch, so edits do not persist. The
+  turns' `~/.codex` and pi directories are left alone.
+- **Attribution and budget.** Shell requests send `X-Koto-Origin: shell`.
+  The proxy strips it and records `"origin":"shell"` on the usage record in
+  `metrics.jsonl`. Shell usage is charged to the **group** budget key, the
+  same as a turn. It does not count against a goal, because goals have
+  iteration caps, not token budgets.
+- **Isolation from turns.** interrupt, steer and mode cuts signal only
+  registered turn workers. A shell harness is never registered, so it keeps
+  running, and quitting it does not touch a running turn.
+- **Concurrency.** Signal isolation does not mean separate execution. A
+  shell harness and a turn share the same `/workspace`, so they can edit the
+  same files at the same time with no locking. They also share the group's
+  proxy in-flight limit (32 requests per group, 128 across all groups). When
+  the limit is reached, a request waits up to 60 seconds for a slot and then
+  fails with 503. Both also draw on the same group budget.
+- **network=none.** Works unchanged, because the proxy bridge is the only
+  path the harness needs.
+- **Shims.** These are always on. They are symlinks in
+  `/run/koto/shell-bin`, first on the shell's `PATH`, pointing at fc-agent.
+  Set `KOTO_SHIM_VERBOSE=1` to print the resolved binary, provider, model
+  and base URL.
+
 #### Admin role only
 
 The usage text puts these under "admin role only". The comment on `ctlAcl`
