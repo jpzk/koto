@@ -28,7 +28,7 @@ require (
 	github.com/charmbracelet/bubbles v1.0.0
 	github.com/charmbracelet/bubbletea v1.3.10
 	github.com/charmbracelet/glamour v1.0.0
-	github.com/charmbracelet/lipgloss v1.1.1-0.20250404203927-76690c660834
+	github.com/charmbracelet/lipgloss v1.1.1
 	// x/ansi was already an indirect pin (same org/version); promoted to a
 	// direct dep by shell_view.go's cursor overlay (ansi.Cut/StringWidth).
 	github.com/charmbracelet/x/ansi v0.11.10
