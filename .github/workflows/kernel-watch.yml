@@ -192,7 +192,7 @@ jobs:
               "**kernel.org non-EOL stable:** $stable" \
               "" "**Links:**" "$@" "" \
               "**Before bumping:**" \
-              "- stable releases are adopted promptly (six-week age rule waived for the guest kernel, operator 2026-12-06 — the point is the fixes);" \
+              "- stable releases are adopted promptly (there is no minimum dependency age, AGENTS.md — the point is the fixes);" \
               "- check [linux-cve-announce](https://lore.kernel.org/linux-cve-announce/) for CVEs fixed in this release and whether they touch the guest config;" \
               "- a new series (X.Y change) means \`make olddefconfig\` picks defaults for new symbols: review vmlinux.newconfig from the build;" \
               "$bump" "" "$footer")"

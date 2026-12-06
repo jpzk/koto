@@ -46,12 +46,16 @@ pin=$(sed -n 's/^KERNEL_VERSION="\${KERNEL_VERSION:-\([^}]*\)}"$/\1/p' "$bk")
 [[ "$pin" =~ $VRE ]] || die "pin '$pin' is not a kernel.org release version"
 pser=$(series_of "$pin")
 
-# Flatten every release with a numeric version (skips mainline -rc and
-# linux-next) to "moniker version date iseol". jq fails on invalid JSON.
+# Flatten every release to "moniker version date iseol". Only the two
+# recognized non-release shapes are skipped: linux-next snapshots and
+# mainline -rc prereleases. Everything else must pass the regex checks in
+# the loop below, so a malformed stable row fails closed instead of being
+# dropped (which would fake "eol <series> dropped"). jq fails on invalid JSON.
 rows=$(jq -r '
   if (.releases | type) != "array" then error("releases is not an array") else . end
   | .releases[]
-  | select((.version | type) == "string" and (.version | test("^[0-9]+\\.[0-9]+(\\.[0-9]+)?$")))
+  | select(.moniker != "linux-next")
+  | select((.moniker == "mainline" and ((.version | type) == "string") and (.version | test("^[0-9]+\\.[0-9]+-rc[0-9]+$"))) | not)
   | "\(.moniker) \(.version) \(.released.isodate) \(.iseol)"' "$rel") \
   || die "releases.json is malformed"
 

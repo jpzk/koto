@@ -69,10 +69,18 @@ bk 6.12.60
 rel "$MAIN" "stable 7.3.8 2026-12-06 false" "$LTS"
 ok "series that became longterm is not EOL" $'pin 6.12.60\nstable 7.3.8 2026-12-06'
 
+bk 7.3.8
+rel "mainline 7.4 2027-01-11 false" "stable 7.3.9 2026-12-12 false" "$NEXT"
+ok "mainline final release row is parsed, not skipped" $'pin 7.3.8\nstable 7.3.9 2026-12-12'
+
 # --- fail closed ---------------------------------------------------------
 bk 7.3.8
 rel "$MAIN" "stable 7.3.8 2026-12-06 true"
 bad "no non-EOL stable" "no non-EOL stable"
+rel "stable 7.4.1 2027-01-20 false" "stable 7.3.bad 2027-01-20 false" "$LTS"
+bad "malformed stable row is not mistaken for a dropped series" "bad version"
+rel "mainline 7.4-rc1 2026-12-20 false" "mainline next-20261204 2026-12-04 false" "stable 7.3.8 2026-12-06 false"
+bad "mainline row that is neither X.Y nor X.Y-rcN" "bad version"
 rel "stable 7.3.8 2026/12/06 false"
 bad "bad date" "bad date"
 rel "stable 7.3.9 2026-12-12 \"maybe\""
