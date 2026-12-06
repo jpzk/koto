@@ -46,7 +46,8 @@
 - [firecracker-vsock.md](../firecracker-vsock.md) — Firecracker microVM
   group 与 vsock IPC 的设计笔记。
 - [kernel-amzn-vs-vanilla.md](../kernel-amzn-vs-vanilla.md) — guest
-  内核来源：1.15 及之前为 Amazon Linux 6.1，1.16 起为 kernel.org 原版 6.18（及原因）。
+  内核来源：1.15 及之前为 Amazon Linux 6.1，1.16 为 kernel.org 原版 6.18，
+  2026-12-06 起为 kernel.org 7.3 稳定版（及原因）。
 
 ## 历史（存档报告，不再维护，未翻译）
 

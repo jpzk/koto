@@ -652,17 +652,48 @@ func kernel(d *doc, root, commit string) string {
 		obj{"type": "distribution", "url": "https://cdn.kernel.org/pub/linux/kernel/v" + strings.SplitN(ver, ".", 2)[0] + ".x/linux-" + ver + ".tar.xz"},
 		obj{"type": "vcs", "url": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/tag/?h=v" + ver},
 	}
+	cfg := fcConfig(kf)
+	base := "firecracker " + kp["FC_VERSION"] + " resources/guest_configs/" + cfg + " sha256:" + must(hex64, kp["FC_CONFIG_SHA256"], "FC_CONFIG_SHA256")
+	if s := kSeries(ver); !strings.HasSuffix(cfg, "-"+s+".config") {
+		// A newer kernel series on an older FC base config (FC ships guest
+		// configs only for the series it supports): build-kernel.sh runs
+		// make olddefconfig, so new symbols take their upstream defaults.
+		base += " + make olddefconfig for " + s
+	}
 	vm["properties"] = []any{
 		prop("koto:asset", "fcassets/vmlinux"),
 		prop("koto:kernel-tarball-sha256", tb),
-		prop("koto:kernel-config", "firecracker "+kp["FC_VERSION"]+" resources/guest_configs/microvm-kernel-ci-x86_64-"+kSeries(ver)+".config sha256:"+must(hex64, kp["FC_CONFIG_SHA256"], "FC_CONFIG_SHA256")),
+		prop("koto:kernel-config", base),
 	}
 	return d.add(vm)
 }
 
 var kVer = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
 
-// kSeries: "6.18.58" -> "6.18".
+// fcConfigURL matches the line where build-kernel.sh names the Firecracker
+// guest config it fetches; group 1 is the file name.
+var fcConfigURL = regexp.MustCompile(`^FC_CONFIG_URL="[^"]*/resources/guest_configs/(microvm-kernel-ci-x86_64-[0-9]+\.[0-9]+\.config)"$`)
+
+// fcConfig returns the FC guest config file name from FC_CONFIG_URL. It is
+// read, not derived from KERNEL_VERSION: the base config series can lag the
+// kernel series (a 7.3 kernel on FC's 6.18 config).
+func fcConfig(kf string) string {
+	f, err := os.Open(kf)
+	if err != nil {
+		die("%v", err)
+	}
+	defer f.Close()
+	s := bufio.NewScanner(f)
+	for s.Scan() {
+		if g := fcConfigURL.FindStringSubmatch(strings.TrimSpace(s.Text())); g != nil {
+			return g[1]
+		}
+	}
+	die("%s: no FC_CONFIG_URL naming resources/guest_configs/microvm-kernel-ci-x86_64-<series>.config", kf)
+	return ""
+}
+
+// kSeries: "7.3.8" -> "7.3".
 func kSeries(v string) string { p := strings.Split(v, "."); return p[0] + "." + p[1] }
 
 // --- main ------------------------------------------------------------------

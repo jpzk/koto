@@ -111,25 +111,46 @@ func main() {
 
 // ---- early boot -------------------------------------------------------------
 
-func earlyInit() {
-	mkdirs := []string{"/proc", "/sys", "/dev", "/tmp", "/run"}
-	for _, d := range mkdirs {
-		_ = os.MkdirAll(d, 0o755)
+// mountSpec is one early-boot mount. earlyMounts is the ordered plan
+// earlyInit runs: each target is created (best effort) and then mounted.
+type mountSpec struct {
+	src, dst, typ string
+	flags         uintptr
+	data          string
+}
+
+// earlyMounts — order matters: /sys before anything under it, devtmpfs
+// before /dev/pts and /dev/shm (they live on it).
+//
+// securityfs (/sys/kernel/security) is where the LSMs publish their state:
+// /sys/kernel/security/lockdown shows the guest's lockdown level
+// ([confidentiality]) and the active LSM list. Without it the hardening the
+// kernel enforces is invisible to anyone inspecting a group. Read-mostly:
+// lockdown only accepts raising its level, never lowering it.
+func earlyMounts() []mountSpec {
+	const nsx = unix.MS_NOSUID | unix.MS_NODEV | unix.MS_NOEXEC
+	return []mountSpec{
+		{"proc", "/proc", "proc", 0, ""},
+		{"sysfs", "/sys", "sysfs", 0, ""},
+		{"securityfs", "/sys/kernel/security", "securityfs", nsx, ""},
+		{"devtmpfs", "/dev", "devtmpfs", 0, ""},
+		{"tmpfs", "/tmp", "tmpfs", 0, "mode=1777"},
+		{"tmpfs", "/run", "tmpfs", 0, "mode=755"},
+		{"devpts", "/dev/pts", "devpts", 0, ""},
+		{"tmpfs", "/dev/shm", "tmpfs", 0, "mode=1777"},
+		{"cgroup2", "/sys/fs/cgroup", "cgroup2", 0, ""},
 	}
-	mount := func(src, dst, typ string, flags uintptr, data string) {
-		if err := unix.Mount(src, dst, typ, flags, data); err != nil && err != unix.EBUSY {
-			logf("mount %s: %v", dst, err)
+}
+
+func earlyInit() {
+	for _, m := range earlyMounts() {
+		// Best effort: sysfs/securityfs directories are created by the kernel
+		// and refuse mkdir; the mount below reports what actually matters.
+		_ = os.MkdirAll(m.dst, 0o755)
+		if err := unix.Mount(m.src, m.dst, m.typ, m.flags, m.data); err != nil && err != unix.EBUSY {
+			logf("mount %s: %v", m.dst, err)
 		}
 	}
-	mount("proc", "/proc", "proc", 0, "")
-	mount("sysfs", "/sys", "sysfs", 0, "")
-	mount("devtmpfs", "/dev", "devtmpfs", 0, "")
-	mount("tmpfs", "/tmp", "tmpfs", 0, "mode=1777")
-	mount("tmpfs", "/run", "tmpfs", 0, "mode=755")
-	_ = os.MkdirAll("/dev/pts", 0o755)
-	mount("devpts", "/dev/pts", "devpts", 0, "")
-	_ = os.MkdirAll("/dev/shm", 0o1777)
-	mount("tmpfs", "/dev/shm", "tmpfs", 0, "mode=1777")
 	// /dev/net/tun for the L3 TAP (internet=full). With CONFIG_TUN=y devtmpfs
 	// usually auto-creates it, but create it defensively so netUp never trips
 	// on a missing node (harmless if it already exists).
@@ -151,7 +172,6 @@ func earlyInit() {
 		}
 	}
 	_ = os.Chmod("/dev/fuse", 0o666) // devtmpfs auto-creates it 0600 root; node needs it
-	mount("cgroup2", "/sys/fs/cgroup", "cgroup2", 0, "")
 	// rootless podman/fuse-overlayfs want mount propagation shared on / so
 	// container mounts propagate correctly (else "/ is not a shared mount").
 	if err := unix.Mount("none", "/", "", unix.MS_REC|unix.MS_SHARED, ""); err != nil {

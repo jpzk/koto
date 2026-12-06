@@ -324,12 +324,16 @@ always wins over a legacy `internet` key.
   follow-up.
 - **Kernel:** any networked profile (`wan`/`lan`/`full`) needs `CONFIG_TUN`, which FC's CI vmlinux lacks — so the
   guest kernel is built (`build-kernel.sh`, `make kernel`), not fetched.
-  - **Source = kernel.org 6.18.y on FC's own guest config.** `build-kernel.sh`
-    builds the kernel.org `linux-6.18.58` tarball (sha256-pinned, GPG-verified
-    against the stable maintainers' keys in `fcguest/kernel-keys/`) with FC's
-    `microvm-kernel-ci-x86_64-6.18.config`, adding `CONFIG_TUN` +
+  - **Source = kernel.org 7.3.y stable on FC's own 6.18 guest config.**
+    `build-kernel.sh` builds the kernel.org `linux-$KERNEL_VERSION` tarball
+    (7.3.8 at the time of writing; sha256-pinned, GPG-verified against the
+    stable maintainers' keys in `fcguest/kernel-keys/`) with FC's
+    `microvm-kernel-ci-x86_64-6.18.config` + `make olddefconfig` (FC ships no
+    7.x guest config), cutting `IO_URING` and `IP_MROUTE`/`IPV6_MROUTE`, adding `CONFIG_TUN` +
     `FUSE_FS`/`NF_TABLES` (podman) + `KVM` + `IKCONFIG`, and turning `MODULES`
-    and `DEVMEM` off / `HARDENED_USERCOPY_DEFAULT_ON` on. 6.18 parses FC's
+    and `DEVMEM` off / `HARDENED_USERCOPY_DEFAULT_ON` on, plus the lockdown
+    LSM forced to confidentiality and Yama (the daemon boots guests with
+    `sysctl.kernel.yama.ptrace_scope=3`: no ptrace in guests). 6.18+ parses FC's
     ACPI tables, so the guest boots **with ACPI** (LAPIC timer, idle a few %
     of a host CPU) and `fc.go` boots with no `acpi=off`. Through 1.15 the
     source was the Amazon Linux microvm 6.1 tree, because vanilla 6.1 could

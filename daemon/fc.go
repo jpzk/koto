@@ -145,6 +145,15 @@ const fcIOBurstBytes = 256 << 20
 // by the control plane — CPU starvation softening without a hard cap.
 const fcVMNice = 10
 
+// fcYamaBootArg pins Yama to ptrace_scope=3 (no ptrace attach at all) in
+// every guest, from the HOST side. The kernel applies sysctl.* cmdline params
+// in kernel_init (do_sysctl_args) before it execs PID 1, so fc-agent and
+// anything it starts already run under scope 3, and Yama refuses to lower
+// the value once it is 3 — guest root never gets a window to pick a lower
+// level. Needs CONFIG_SECURITY_YAMA (fcguest/build-kernel.sh guards it).
+// Both boot paths (rootfs and image mode) must carry it.
+const fcYamaBootArg = "sysctl.kernel.yama.ptrace_scope=3"
+
 func fcAssetsDir() string  { return filepath.Join(HERE, "fcassets") }
 func fcBinPath() string    { return filepath.Join(fcAssetsDir(), "firecracker") }
 func fcKernelPath() string { return filepath.Join(fcAssetsDir(), "vmlinux") }
@@ -669,13 +678,13 @@ func fcVMConfigFor(g, kernelPath, rootfsPath, wsPath, udsPath string, vcpus, mem
 	cfg := map[string]any{
 		"boot-source": map[string]any{
 			"kernel_image_path": kernelPath,
-			// ACPI on: our vmlinux is kernel.org 6.18 on FC's own 6.18 guest
-			// config (see build-kernel.sh), which parses FC's ACPI tables.
+			// ACPI on: our vmlinux is kernel.org 7.3 stable on FC's own 6.18 guest
+			// config + olddefconfig (see build-kernel.sh); it parses FC's ACPI tables.
 			// That brings up the local APIC + LAPIC timer, so the guest idles
 			// at a few % CPU. (6.1 vanilla could not and needed acpi=off, which
 			// leaves no LAPIC timer → every idle VM busy-polls a full CPU; see
 			// docs/kernel-amzn-vs-vanilla.md.)
-			"boot_args": "console=ttyS0 reboot=k panic=1 pci=off quiet init=/usr/local/bin/fc-agent",
+			"boot_args": "console=ttyS0 reboot=k panic=1 pci=off quiet init=/usr/local/bin/fc-agent " + fcYamaBootArg,
 		},
 		"drives": []map[string]any{
 			{"drive_id": "rootfs", "path_on_host": rootfsPath, "is_root_device": true, "is_read_only": true, "rate_limiter": rateLimiter()},
