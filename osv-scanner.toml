@@ -42,3 +42,8 @@ reason = "not reachable: x/crypto/openpgp is not imported by any module (GOWORK=
 id = "RUSTSEC-2026-0486"
 ignoreUntil = 2027-01-15
 reason = "not reachable: Firecracker @ FC_COMMIT pulls rustix 1.1.4 only via vmm -> memfd 0.6.5, which calls memfd_create/fcntl seals, never the xattr functions; fix is rustix 1.1.6 with a Firecracker bump"
+
+[[IgnoredVulns]]
+id = "GHSA-w3gc-668g-rf8f"
+ignoreUntil = 2027-01-15
+reason = "not reachable: cross-spawn 7.1.0 (fcguest/pi/install override) command injection is Windows-only (cmd.exe shim escaping); koto guests are Linux, where cross-spawn passes straight to child_process.spawn. Fix 7.1.1 (2026-11-28) clears the 6-week rule 2027-01-09; bump then. Operator decision 2026-12-06 (PR #193)"
