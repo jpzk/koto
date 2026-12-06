@@ -2,8 +2,28 @@
 
 **Decision argument for the Firecracker microVM guest kernel.**
 
-> **Status 2026-12-03 (koto 1.16): SUPERSEDED for 6.18 — the guest is now
-> VANILLA kernel.org 6.18.58.** The founding claim below ("vanilla cannot
+> **Status 2026-12-06: the guest is kernel.org STABLE 7.3.8** (operator
+> decision 2026-12-06: mainline stable instead of the 6.18 LTS, because
+> 7.3.8 already carries every fix the 6.18 LTS line was still missing).
+> `fcguest/build-kernel.sh` (`KERNEL_VERSION`, `KERNEL_TARBALL_SHA256`) builds
+> `linux-7.3.8.tar.xz` — sha256-pinned, detached signature over the
+> uncompressed tar checked against the stable maintainers' keys
+> (Greg Kroah-Hartman signs stable releases) — on Firecracker v1.18.0's
+> `microvm-kernel-ci-x86_64-6.18.config` + `make olddefconfig` (new 7.x
+> symbols take upstream defaults; the build lists them in
+> `vmlinux.newconfig`), then the same koto additions and hardening as
+> below, plus cuts no koto feature needs: `IP_MROUTE`/`IPV6_MROUTE` off and
+> `IO_URING` off (in 7.3 `IO_URING_ZCRX` is a promptless `def_bool y` that
+> cannot be disabled alone; io_uring syscalls return ENOSYS in guests).
+> Firecracker officially supports only 6.1/6.18 guests, so koto's own smoke
+> (ACPI, vsock, agent, TUN, podman, KVM, lockdown/Yama) is the gate for
+> every bump. Update path: bump to the newest stable point release; move
+> to the next series before the pinned one goes EOL (kernel-watch opens a
+> separate `kernel-watch-eol` issue for that). The SBOM names the kernel
+> from the same pins.
+>
+> **Status 2026-12-03 (koto 1.16), history: the guest became VANILLA
+> kernel.org 6.18.58.** The founding claim below ("vanilla cannot
 > parse Firecracker's ACPI tables") was measured on the 6.1 series and is
 > **false for 6.18**. `fcguest/build-kernel.sh` now builds the kernel.org
 > `linux-6.18.58.tar.xz` tarball (sha256-pinned, signature verified against

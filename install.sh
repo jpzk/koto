@@ -45,7 +45,7 @@
 #
 #   3. Take the asset NAMES from the now-trusted SHA256SUMS. Release assets
 #      carry the version of the thing inside them (firecracker_1.17.0_…,
-#      vmlinux_6.18.58_…, guest.img_1.9.0_…), so the names cannot be
+#      vmlinux_7.3.8_…, guest.img_1.9.0_…), so the names cannot be
 #      guessed ahead of time — and taking them from a signed file means a
 #      tampered index cannot point us at something else.
 #
@@ -296,7 +296,7 @@ echo "    signed for koto $signed_ver"
 grep -v '^#' "$STAGE/SHA256SUMS" >"$STAGE/SHA256SUMS.body"
 
 # Asset names come out of the signed file: <name>_<version>_<arch>.zst, where
-# the version is the component's own (firecracker_1.17.0, vmlinux_6.18.58,
+# the version is the component's own (firecracker_1.17.0, vmlinux_7.3.8,
 # guest.img_1.9.0). Map each back to the path koto expects by stripping
 # the _<version>_<arch>.zst tail. A release is all five, each once, and koto,
 # koto-tui and guest.img carry the release's own version: a set missing one

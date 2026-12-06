@@ -36,7 +36,7 @@ bad() { # name stderr-substring: must exit non-zero with no stdout
 
 MAIN="mainline 7.4-rc5 2026-11-29 false"
 NEXT="linux-next next-20261204 2026-12-04 false"
-LTS="longterm 6.18.67 2026-12-06 false"
+LTS="longterm 6.12.60 2026-12-06 false"
 
 bk 7.3.8
 rel "$MAIN" "stable 7.3.8 2026-12-06 false" "$LTS" "$NEXT"
@@ -65,9 +65,9 @@ bk 7.10.1
 rel "stable 7.9.5 2027-09-01 false" "stable 7.10.2 2027-09-02 false"
 ok "sort -V, not lexical" $'pin 7.10.1\nstable 7.10.2 2027-09-02'
 
-bk 6.18.67
+bk 6.12.60
 rel "$MAIN" "stable 7.3.8 2026-12-06 false" "$LTS"
-ok "series that became longterm is not EOL" $'pin 6.18.67\nstable 7.3.8 2026-12-06'
+ok "series that became longterm is not EOL" $'pin 6.12.60\nstable 7.3.8 2026-12-06'
 
 # --- fail closed ---------------------------------------------------------
 bk 7.3.8

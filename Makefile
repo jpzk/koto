@@ -211,7 +211,7 @@ MANIFEST      := artifacts.sha256
 #   koto_1.0.0_x86_64.zst            koto's own release version
 #   koto-tui_1.0.0_x86_64.zst        ditto
 #   firecracker_1.17.0_x86_64.zst    from `firecracker --version`
-#   vmlinux_6.18.58_x86_64.zst       from the "Linux version" string in the image
+#   vmlinux_7.3.8_x86_64.zst         from the "Linux version" string in the image
 #   guest.img_1.9.0_x86_64.zst       koto's version, from share/koto/MANIFEST
 #                                    inside the image (stamped by build-guest.sh)
 #

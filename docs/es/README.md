@@ -56,7 +56,7 @@ código discrepan, gana el código — por favor corrige el documento.
   los grupos en microVM Firecracker y el IPC por vsock.
 - [../kernel-amzn-vs-vanilla.md](../kernel-amzn-vs-vanilla.md) — origen del
   kernel del invitado: Amazon Linux 6.1 hasta 1.15, kernel.org vanilla 6.18
-  desde 1.16 (y por qué).
+  en 1.16, kernel.org 7.3 estable desde 2026-12-06 (y por qué).
 
 ## Historial (informes archivados, sin mantenimiento)
 

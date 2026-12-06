@@ -62,7 +62,8 @@ wins — please fix the doc.
 - [firecracker-vsock.md](firecracker-vsock.md) — design notes for the
   Firecracker microVM groups and vsock IPC.
 - [kernel-amzn-vs-vanilla.md](kernel-amzn-vs-vanilla.md) — guest kernel
-  source: Amazon Linux 6.1 through 1.15, kernel.org vanilla 6.18 since 1.16 (and why).
+  source: Amazon Linux 6.1 through 1.15, kernel.org vanilla 6.18 in 1.16,
+  kernel.org 7.3 stable since 2026-12-06 (and why).
 
 ## History (archived reports, not maintained)
 
