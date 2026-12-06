@@ -1,21 +1,51 @@
 #!/bin/sh
 # build-kernel.sh — guest vmlinux for Firecracker groups.
 #
-# Source = VANILLA kernel.org longterm 6.18.y: the release tarball
-# linux-$KERNEL_VERSION.tar.xz, pinned by sha256 AND verified against the
-# detached signature (linux-$KERNEL_VERSION.tar.sign) of a stable maintainer
-# key checked in under fcguest/kernel-keys/ (Greg Kroah-Hartman
+# Source = VANILLA kernel.org STABLE (newest release of the current mainline
+# series, moniker "stable" in kernel.org/releases.json — NOT an -rc): the
+# release tarball linux-$KERNEL_VERSION.tar.xz, pinned by sha256 AND verified
+# against the detached signature (linux-$KERNEL_VERSION.tar.sign, over the
+# uncompressed tar) of a stable maintainer key checked in under
+# fcguest/kernel-keys/ (Greg Kroah-Hartman
 # 647F28654894E3BD457199BE38DBBDC86092693E, Sasha Levin
 # E27E5D8A3403A2EF66873BBCDEA66FF797772CDC; fingerprints from
 # kernel.org/signature.html, asserted below — the build refuses any other key).
+# kernel.org's sha256sums.asc is signed by the kernel.org autosigner
+# (B8868C80BA62A1FFFAF5FDA9632D3A06589DA6B1), not a maintainer: use it only
+# to cross-check KERNEL_TARBALL_SHA256 when bumping, never as authenticity.
+#
 # Config = Firecracker's own 6.18 guest config
 # (resources/guest_configs/microvm-kernel-ci-x86_64-6.18.config at FC_VERSION,
-# sha256-pinned) + the options koto needs (CONFIG_TUN for L3 TAP + rootless
-# podman pasta, FUSE_FS + NF_TABLES for rootless podman storage/net, KVM for
-# the kvm=yes nested-virtualization profile, IKCONFIG for verification) + the
-# hardening overrides of FC's config (MODULES off, HARDENED_USERCOPY on by
-# default, DEVMEM off, LOCKDOWN in confidentiality mode, Yama). A guard fails
-# the build if any of them is not in the final .config as intended.
+# sha256-pinned) — FC publishes no 7.x guest config — brought forward with
+# `make olddefconfig` (symbols new since 6.18 take their Kconfig defaults; the
+# build prints them via listnewconfig into vmlinux.newconfig for review), then
+# the options koto needs (CONFIG_TUN for L3 TAP + rootless podman pasta,
+# FUSE_FS + NF_TABLES for rootless podman storage/net, KVM for the kvm=yes
+# nested-virtualization profile, IKCONFIG for verification) + the hardening
+# overrides (MODULES off, HARDENED_USERCOPY on by default, DEVMEM off,
+# LOCKDOWN in confidentiality mode, Yama, multicast routing and io_uring
+# zero-copy RX off). A guard fails the build if any of them is not in the
+# final .config as intended.
+#
+# WHY 7.x STABLE, not the 6.18 LTS (operator decision 2026-12-06): the stable
+# series carries fixes the LTS had not yet received (all four HIGH CVEs found
+# open in 6.18.y by the kcve-gap check are fixed in 7.3.8). This is a
+# deliberate exception to the six-week age rule — a stable release is pinned
+# the day it ships, because the point is the fixes. The price:
+# - Firecracker officially supports only 6.1 and 6.18 guests. A 7.x guest is
+#   outside its test matrix, so koto's own boot/regression smoke (ACPI, vsock,
+#   agent turn, steer/interrupt, TUN, rootless podman + bridge, kvm yes/no,
+#   lockdown/yama) IS the release gate for every bump.
+# - A stable series lives ~3 months. UPDATE PATH: bump to the newest stable
+#   release (same series while it is maintained), and move to the next series
+#   BEFORE the pinned one is marked EOL in releases.json.
+#   .github/workflows/kernel-watch.yml opens an issue when a newer stable
+#   exists, and a separate, louder one when the pinned series goes EOL.
+#
+# Removed attack surface no koto feature uses (kcve-gap, 2026-12-06):
+# IP_MROUTE / IPV6_MROUTE (multicast routing — guests never route multicast)
+# and IO_URING_ZCRX (io_uring zero-copy receive needs NIC header split; the
+# virtio-net guest NIC has none). Guarded off below.
 #
 # LOCKDOWN + YAMA (koto 1.16, operator decision 2026-12-06): FC's config names
 # lockdown and yama in CONFIG_LSM but compiles neither in, so the string was
@@ -34,34 +64,24 @@
 # of a child (PTRACE_TRACEME is denied too), criu, rr. Agents debugging their
 # own code inside a group lose strace/gdb.
 #
-# Why vanilla 6.18 (koto 1.16) and not the amzn tree any more:
+# Why vanilla kernel.org and not the amzn tree (since koto 1.16):
 # - Through 1.15 the guest was amazonlinux/linux microvm-kernel 6.1 (+ a
 #   hand-merged stable patch), because vanilla 6.1 could not parse
 #   Firecracker's ACPI tables -> acpi=off -> no LAPIC timer -> every idle
-#   microVM busy-polled a host CPU (~100%). That is no longer true for 6.18:
-#   vanilla 6.18.58 on FC v1.18.0 boots WITHOUT acpi=off, parses
-#   RSDP/XSDT/FACP/DSDT/APIC/MCFG with 0 ACPI errors, clockevent
-#   lapic-deadline, clocksource kvm-clock.
-# - Measured 2026-12-03 (isolated daemon, FC v1.18.0, develop guest.img, same
-#   run as a 6.1.193+ baseline): idle firecracker 6.84% of one host CPU over
-#   60s vs 6.00% for 6.1.193+ (within shared-host noise); agent up 12s vs 10s;
-#   boot->init 4.62s vs 3.91s; vsock / L3 / rootless podman / pi turn all PASS.
+#   microVM busy-polled a host CPU (~100%). Vanilla 6.18 on FC v1.18.0 boots
+#   WITHOUT acpi=off (0 ACPI errors, clockevent lapic-deadline, clocksource
+#   kvm-clock); the smoke re-checks this for every 7.x bump.
 # - Firecracker builds its 6.18 guests from the general AL2023 kernel6.18 tags
 #   with NO microvm patches (resources/patches/ only covers 5.10/6.1), so the
-#   amzn tree carries nothing microVM-specific for 6.18; amzn tags also lag
-#   kernel.org by 2-4 weeks. amzn microvm-kernel-6.18.25 does not even boot on
-#   FC's 6.18 config as-is (FIPS140 ext-module panic).
-# - Firecracker's guest support for 6.1 ended 2026-09-02; 6.18 is supported to
-#   2028-06-01 (kernel.org 6.18 LTS EOL Dec 2028).
+#   amzn tree carries nothing microVM-specific; amzn tags also lag kernel.org
+#   by 2-4 weeks, and there is no amzn 7.x at all.
 # Full history and numbers: docs/kernel-amzn-vs-vanilla.md.
 #
-# UPDATE PATH (security fixes): a new 6.18.y is a pin bump, not a merge —
-# change KERNEL_VERSION and KERNEL_TARBALL_SHA256 below (sha256 from
-# https://cdn.kernel.org/pub/linux/kernel/v6.x/sha256sums.asc, itself signed),
-# keep the six-week age rule, rebuild (`make kernel`), re-run the boot smoke.
-# The signature check needs no change while the same maintainers sign 6.18.y.
-# .github/workflows/kernel-watch.yml opens an issue when 6.18.y moves past the
-# pin. When FC_VERSION moves, re-pin FC_CONFIG_SHA256 and re-diff the config.
+# Bumping: change KERNEL_VERSION and KERNEL_TARBALL_SHA256 below (cross-check
+# the sha against https://cdn.kernel.org/pub/linux/kernel/v7.x/sha256sums.asc),
+# rebuild (`make kernel`), re-run the boot smoke. The signature check needs no
+# change while the same maintainers sign stable releases. When FC_VERSION
+# moves, re-pin FC_CONFIG_SHA256 and re-diff the config.
 #
 # Output: fcassets/vmlinux (gitignored). Rebuild via `make kernel`.
 # Containerized so the host needs no toolchain. The builder is Fedora, matching
@@ -80,14 +100,14 @@ OUT="${KOTO_FCASSETS_OUT:-$HERE/fcassets}"
 CACHE="$HERE/.kernelcache"
 mkdir -p "$OUT" "$CACHE"
 
-# Pins. kernel.org 6.18.58 was released 2026-10-21 (>= six weeks before the
-# 1.16 switch on 2026-12-03). Read by scripts/supplychain/sbomagg (SBOM) and
+# Pins. kernel.org 7.3.8 (moniker "stable") was released 2026-12-06 and pinned
+# the same day (see WHY 7.x STABLE above). Read by scripts/supplychain/sbomagg (SBOM) and
 # .github/workflows/kernel-watch.yml — keep the KEY="${KEY:-value}" shape.
-KERNEL_VERSION="${KERNEL_VERSION:-6.18.58}"
-# sha256 of linux-$KERNEL_VERSION.tar.xz (as listed in kernel.org's signed
-# sha256sums.asc). The signature is over the uncompressed tar, so both are
-# checked: this pin for the exact bytes, the .sign for who released them.
-KERNEL_TARBALL_SHA256="${KERNEL_TARBALL_SHA256:-069b19f9032c4dac8149ae4b6520c35debca0f42a9f6d52ee55ba6ca9b818013}"
+KERNEL_VERSION="${KERNEL_VERSION:-7.3.8}"
+# sha256 of linux-$KERNEL_VERSION.tar.xz (as listed in kernel.org's
+# autosigner-signed sha256sums.asc). The signature is over the uncompressed
+# tar, so both are checked: this pin for the exact bytes, the .sign for who released them.
+KERNEL_TARBALL_SHA256="${KERNEL_TARBALL_SHA256:-92e118f37ec9971bb20f91144cc5907fac4af7899f60109681ce2462e0e22eec}"
 FC_VERSION="${FC_VERSION:-v1.18.0}"                          # guest-config source tag
 # sha256 of FC's microvm-kernel-ci-x86_64-6.18.config at FC_VERSION. The source
 # is verified by sha + signature; this config decides what it becomes — a
@@ -99,12 +119,12 @@ FC_CONFIG_SHA256="${FC_CONFIG_SHA256:-ba22401a0c7292a4c024ebcd10a562d4a1f1bfd2fa
 # the fedora:44 digest after the guest base moved to 45: bumping it changes
 # the compiler, so it moves only with a deliberate kernel rebuild.
 BUILDER="${BUILDER:-docker.io/library/fedora@sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e}"
-KERNEL_URL="https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-${KERNEL_VERSION}.tar.xz"
+KERNEL_URL="https://cdn.kernel.org/pub/linux/kernel/v${KERNEL_VERSION%%.*}.x/linux-${KERNEL_VERSION}.tar.xz"
 FC_CONFIG_URL="https://raw.githubusercontent.com/firecracker-microvm/firecracker/${FC_VERSION}/resources/guest_configs/microvm-kernel-ci-x86_64-6.18.config"
 # The only keys allowed to sign the tarball (primary-key fingerprints).
 KERNEL_SIGNERS="647F28654894E3BD457199BE38DBBDC86092693E E27E5D8A3403A2EF66873BBCDEA66FF797772CDC"
 
-echo "==> building guest vmlinux (kernel.org linux-$KERNEL_VERSION, FC $FC_VERSION 6.18 config)"
+echo "==> building guest vmlinux (kernel.org linux-$KERNEL_VERSION, FC $FC_VERSION 6.18 config + olddefconfig)"
 
 # Either engine, docker first when both are present — same resolution as the
 # Makefile and build-rootfs.sh, so one host never builds half its assets with
@@ -161,8 +181,12 @@ want=$(printf '%s\n' $KERNEL_SIGNERS | sort | tr '\n' ' ')
 [ "$have" = "$want" ] || { echo "!! fcguest/kernel-keys fingerprints [$have] != [$want]"; exit 1; }
 curl -fsSL "${KERNEL_URL%.xz}.sign" -o /tmp/linux.tar.sign
 xz -dc "$TB" >/tmp/linux.tar
-gpg --batch --status-fd 3 --verify /tmp/linux.tar.sign /tmp/linux.tar 3>/tmp/gpg.status 2>/dev/null || true
-grep -q '^\[GNUPG:\] GOODSIG ' /tmp/gpg.status || { echo "!! tarball signature not GOODSIG:"; cat /tmp/gpg.status; exit 1; }
+# gpg's own exit code is not the verdict (it is non-zero for e.g. an
+# untrusted-but-valid key in this throwaway keyring); the GOODSIG + VALIDSIG
+# fingerprint checks below are, so record the rc and decide on the status.
+gpgrc=0
+gpg --batch --status-fd 3 --verify /tmp/linux.tar.sign /tmp/linux.tar 3>/tmp/gpg.status 2>/dev/null || gpgrc=$?
+grep -q '^\[GNUPG:\] GOODSIG ' /tmp/gpg.status || { echo "!! tarball signature not GOODSIG (gpg rc $gpgrc):"; cat /tmp/gpg.status; exit 1; }
 # VALIDSIG field 12 = primary-key fingerprint of the signer.
 signer=$(awk '$2=="VALIDSIG"{print $12}' /tmp/gpg.status)
 case " $KERNEL_SIGNERS " in *" $signer "*) ;; *) echo "!! signed by $signer, not a pinned stable maintainer"; exit 1 ;; esac
@@ -171,18 +195,24 @@ mkdir -p /tmp/src; tar -C /tmp/src -xf /tmp/linux.tar; rm -f /tmp/linux.tar
 cd "/tmp/src/linux-$KERNEL_VERSION"
 echo "    source: $(grep -E '^(VERSION|PATCHLEVEL|SUBLEVEL) =' Makefile | tr '\n' ' ')"
 
-# FC's guest config + only the options we add. NO acpi=off / CMDLINE_DEVICES
-# workarounds: 6.18 parses FC's ACPI tables, so virtio is enumerated via ACPI
-# and the LAPIC timer comes up.
+# FC's 6.18 guest config + only the options we add. NO acpi=off /
+# CMDLINE_DEVICES workarounds: vanilla kernels since 6.18 parse FC's ACPI
+# tables, so virtio is enumerated via ACPI and the LAPIC timer comes up.
 curl -fsSL "$FC_CONFIG_URL" >.config
 echo "$FC_CONFIG_SHA256  .config" | sha256sum -c - >/dev/null || {
   echo "!! guest kernel .config does not match its pinned sha256"; exit 1; }
+# Symbols that exist in this kernel but not in FC's 6.18 config, with the
+# default olddefconfig is about to give them — the review list for a series
+# bump (published next to vmlinux as vmlinux.newconfig).
+make listnewconfig >/tmp/newconfig.raw 2>/dev/null
+sed -n '/^CONFIG_/p' /tmp/newconfig.raw >/tmp/newconfig
+echo "    $(wc -l </tmp/newconfig) symbols new vs FC's 6.18 config ($(awk '/=y$/{n++} END{print n+0}' /tmp/newconfig) default y)"
 # Everything built-in (=y): the guest has no module loader, so netfilter/nft
 # bits can't be =m. FC's config has TUN off and only the nftables *core*; we
 # add the full nftables NAT stack netavark needs for podman *bridged*
 # networking (podman network create + --network), plus TUN/FUSE for L3 + podman.
-# (CONFIG_NFT_COUNTER, in the 6.1 list, no longer exists in 6.18: the counter
-# expression is built into nf_tables itself.)
+# (CONFIG_NFT_COUNTER, in the 6.1 list, no longer exists since 6.18: the
+# counter expression is built into nf_tables itself.)
 ADD="TUN FUSE_FS NF_TABLES NF_TABLES_INET NF_TABLES_IPV4 NF_TABLES_IPV6
   NFT_NAT NFT_MASQ NFT_CT NFT_FIB_INET NFT_FIB_IPV4 NFT_FIB_IPV6 NFT_COMPAT
   NFT_REJECT NFT_REJECT_INET NF_CONNTRACK NF_NAT BRIDGE_NF_EBTABLES
@@ -196,9 +226,12 @@ ADD="TUN FUSE_FS NF_TABLES NF_TABLES_INET NF_TABLES_IPV4 NF_TABLES_IPV6
 # - SECURITY_LOCKDOWN_LSM(+_EARLY) + LOCK_DOWN_KERNEL_FORCE_CONFIDENTIALITY,
 #   SECURITY_YAMA: see the header. The FORCE_* default is a Kconfig choice;
 #   enabling CONFIDENTIALITY and clearing the other two members pins it.
+# - IP_MROUTE / IPV6_MROUTE / IO_URING_ZCRX off: attack surface no koto
+#   feature uses (see the header).
 ON="HARDENED_USERCOPY_DEFAULT_ON SECURITY_LOCKDOWN_LSM SECURITY_LOCKDOWN_LSM_EARLY
   LOCK_DOWN_KERNEL_FORCE_CONFIDENTIALITY SECURITY_YAMA"
-OFF="MODULES DEVMEM LOCK_DOWN_KERNEL_FORCE_NONE LOCK_DOWN_KERNEL_FORCE_INTEGRITY"
+OFF="MODULES DEVMEM LOCK_DOWN_KERNEL_FORCE_NONE LOCK_DOWN_KERNEL_FORCE_INTEGRITY
+  IP_MROUTE IPV6_MROUTE IO_URING_ZCRX"
 args=""
 for o in $ADD $ON; do args="$args -e CONFIG_$o"; done
 for o in $OFF; do args="$args -d CONFIG_$o"; done
@@ -239,6 +272,7 @@ v=$(grep -a -m1 -oE 'Linux version [0-9][^ ]*' vmlinux)
 echo "    built $(du -h vmlinux | cut -f1) vmlinux: $v"
 [ "$v" = "Linux version $KERNEL_VERSION" ] || { echo "!! built '$v', expected 'Linux version $KERNEL_VERSION'"; exit 1; }
 cp .config /out/vmlinux.config
+cp /tmp/newconfig /out/vmlinux.newconfig
 cp vmlinux /out/vmlinux
 EOF
 
