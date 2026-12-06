@@ -32,9 +32,12 @@
 >   its tags lag kernel.org by 2-4 weeks. FC's 6.1 guest support ended
 >   2026-09-02; 6.18 is supported to 2028-06-01.
 >
-> Watch: `.github/workflows/kernel-watch.yml` opens an issue when kernel.org
-> 6.18.y moves past `KERNEL_VERSION`. Everything below is the 6.1-era
-> rationale, kept as history.
+> Watch: `.github/workflows/kernel-watch.yml` (decision logic in
+> `scripts/kernel-watch/decide.sh`, tests in `decide_test.sh`) opens an issue
+> when kernel.org's newest non-EOL **stable** release moves past
+> `KERNEL_VERSION`, and a separate `kernel-watch-eol` issue when the pinned
+> series is marked EOL in releases.json (or dropped from it). Everything
+> below is the 6.1-era rationale, kept as history.
 
 ---
 

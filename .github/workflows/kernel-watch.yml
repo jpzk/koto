@@ -13,30 +13,42 @@
 # Operator requirement: GitHub Settings -> Notifications -> "Participating,
 # @mentions and custom" -> Email must be enabled, else nothing is mailed.
 #
-# Watches, daily at 06:23 UTC (and on demand via workflow_dispatch):
-#   kernel.org-6.18    kernel.org longterm 6.18.y newer than KERNEL_VERSION
-#                      in fcguest/build-kernel.sh (the shipped guest kernel)
-#
-# Since koto 1.16 the guest is vanilla kernel.org 6.18.y (see
-# docs/kernel-amzn-vs-vanilla.md), so this is the only line that maps to a
-# pin. The former watches are gone, deliberately: amzn microvm-kernel 6.1 /
-# 6.18 tags and kernel.org 6.1.y are no longer anything koto builds from, so
-# an issue for them would be noise with no action attached. The pin is the
-# baseline: the issue says "pin is behind upstream" until the pin moves (the
-# issue titles themselves are the "last notified" state).
+# Since 2026-12-06 the guest is the newest kernel.org STABLE release (moniker
+# "stable" in releases.json, not an -rc, not a longterm) — see "WHY 7.x
+# STABLE" in fcguest/build-kernel.sh. A stable series lives ~3 months, so
+# this watch has two jobs, daily at 06:23 UTC (and on demand):
+#   kernel.org-stable  the newest non-EOL "stable" release is newer than
+#                      KERNEL_VERSION in fcguest/build-kernel.sh (a point
+#                      release of the pinned series, or the next series)
+#   kernel.org-X.Y     the pinned series X.Y has a newer point release while
+#                      a newer series is already the newest stable (keep
+#                      patching X.Y until the move)
+#   EOL                the pinned series is marked EOL in releases.json, or
+#                      no longer listed there at all (kernel.org drops EOL
+#                      series after a while). Louder: its own title, its own
+#                      red label kernel-watch-eol, "ACTION REQUIRED" body —
+#                      an EOL guest kernel gets no more security fixes. The
+#                      plan is to move BEFORE this fires; it is the backstop.
+# The decision itself (pin parsing, releases.json validation, which findings
+# exist) is scripts/kernel-watch/decide.sh, unit-tested by decide_test.sh —
+# the selftest job below runs those tests on every PR touching them. This
+# workflow only fetches inputs and opens issues.
 #
 # One finding = one issue, titled exactly
 #   "kernel-watch: <source> <version> available"
-# labelled kernel-watch, assigned to NOTIFY_USER and mentioning it on the
-# body's first line (the mention is what sends the email). Dedupe: an issue with that exact title, OPEN OR
-# CLOSED, means "already notified" — reruns never open duplicates, and
-# closing an issue is how you acknowledge it.
+#   "kernel-watch: EOL — pinned guest kernel series X.Y is end-of-life"
+# labelled kernel-watch (+ kernel-watch-eol for EOL), assigned to NOTIFY_USER
+# and mentioning it on the body's first line (the mention is what sends the
+# email). Dedupe: an issue with that exact title, OPEN OR CLOSED, means
+# "already notified" — reruns never open duplicates, and closing an issue is
+# how you acknowledge it.
 #
-# Failure policy: any unreachable or malformed source fails the check step
-# and opens NO finding issue. Because GitHub mails scheduled-run failures to
-# whoever it deems the last editor of the cron line (unreliable for token
-# pushes), a final `if: failure()` step opens "kernel-watch: run failed
-# YYYY-MM-DD" (one per UTC day, same label/assignee/mention, body = run URL).
+# Failure policy: any unreachable or malformed source (decide.sh exits
+# non-zero) fails the check step and opens NO finding issue. Because GitHub
+# mails scheduled-run failures to whoever it deems the last editor of the
+# cron line (unreliable for token pushes), a final `if: failure()` step
+# opens "kernel-watch: run failed YYYY-MM-DD" (one per UTC day, same
+# label/assignee/mention, body = run URL).
 #
 # Delivery test: workflow_dispatch with test_notify=true additionally opens
 # "kernel-watch: delivery test run <run id>" (one per run, so a
@@ -45,13 +57,16 @@
 # with the same assignee/mention — confirm the mail arrived, then close it.
 # Default false; schedule never sets it.
 #
-# Every external string
-# (tag names, versions, dates, shas) is regex-validated before it is used,
-# and none is interpolated with ${{ }} — only via env / shell variables.
+# Every external string (versions, dates, series) is regex-validated by
+# decide.sh and again here before it is used, and none is interpolated with
+# ${{ }} — only via env / shell variables.
 #
-# Plain bash + gh + jq + curl from the runner image. No checkout (the
-# pins are read through the contents API from the default branch), no
-# third-party actions, no secrets beyond the job's own GITHUB_TOKEN.
+# The watch job is plain bash + gh + jq + curl from the runner image. No
+# checkout: build-kernel.sh and decide.sh are read through the contents API
+# from PIN_REF (the default branch), no third-party actions, no secrets
+# beyond the job's own GITHUB_TOKEN. The selftest job (pull_request only)
+# checks out the PR with the sha-pinned actions/checkout and runs
+# decide_test.sh; it has contents:read and nothing else.
 name: kernel-watch
 
 on:
@@ -63,15 +78,44 @@ on:
         description: "also open a 'kernel-watch: delivery test run <id>' issue (checks the email path)"
         type: boolean
         default: false
+  pull_request:
+    paths:
+      - scripts/kernel-watch/**
+      - .github/workflows/kernel-watch.yml
 
 permissions: {}
 
 concurrency:
-  group: kernel-watch
+  # PR selftests must never queue behind (or cancel) the daily watch.
+  group: kernel-watch-${{ github.event_name == 'pull_request' && github.ref || 'watch' }}
   cancel-in-progress: false
 
 jobs:
+  selftest:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 2026-07-20
+        with:
+          persist-credentials: false
+      - name: decide.sh table tests
+        run: bash scripts/kernel-watch/decide_test.sh
+      - name: decide.sh accepts the shipped pin
+        run: |
+          set -euo pipefail
+          # Fixture releases.json listing the pin itself as the newest stable:
+          # proves the parser still reads fcguest/build-kernel.sh's shape.
+          pin=$(sed -n 's/^KERNEL_VERSION="\${KERNEL_VERSION:-\([^}]*\)}"$/\1/p' fcguest/build-kernel.sh)
+          printf '{"releases":[{"moniker":"stable","version":"%s","released":{"isodate":"2026-12-06"},"iseol":false}]}\n' "$pin" > "$RUNNER_TEMP/rel.json"
+          out=$(bash scripts/kernel-watch/decide.sh fcguest/build-kernel.sh "$RUNNER_TEMP/rel.json")
+          echo "$out"
+          [ "$out" = "pin $pin" ]
+
   watch:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -87,39 +131,42 @@ jobs:
       # boolean input; empty on schedule. Only compared against "true".
       TEST_NOTIFY: ${{ inputs.test_notify }}
     steps:
-      - name: check upstream kernels, open one issue per new version
+      - name: check upstream kernels, open one issue per finding
         run: |
           set -euo pipefail
           die() { echo "::error::$*"; exit 1; }
-          # newer A B: true iff version A sorts strictly after B (sort -V).
-          newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$1" ]; }
           # GitHub login: 1-39 alnum/hyphen, no leading/trailing hyphen.
           [[ "$NOTIFY_USER" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,37}[A-Za-z0-9])?$ ]] || die "bad NOTIFY_USER"
           [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ ]] || die "bad GITHUB_RUN_ID"
+          VRE='^[0-9]+\.[0-9]+(\.[0-9]+)?$'
+          DRE='^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
 
-          # --- our pin --------------------------------------------------
-          bk=$(gh api -H "Accept: application/vnd.github.raw" \
-            "repos/$GITHUB_REPOSITORY/contents/fcguest/build-kernel.sh?ref=$PIN_REF")
-          pin=$(sed -n 's/^KERNEL_VERSION="\${KERNEL_VERSION:-\([^}]*\)}"$/\1/p' <<<"$bk")
-          [[ "$pin" =~ ^6\.18\.[0-9]+$ ]] \
-            || die "cannot parse a 6.18.y KERNEL_VERSION from build-kernel.sh (series moved? update this workflow)"
-          echo "pin: KERNEL_VERSION=$pin"
+          # --- inputs -----------------------------------------------------
+          raw() { gh api -H "Accept: application/vnd.github.raw" \
+            "repos/$GITHUB_REPOSITORY/contents/$1?ref=$PIN_REF"; }
+          raw fcguest/build-kernel.sh > "$RUNNER_TEMP/build-kernel.sh"
+          raw scripts/kernel-watch/decide.sh > "$RUNNER_TEMP/decide.sh"
+          curl -fsS --retry 3 --max-time 30 https://www.kernel.org/releases.json \
+            -o "$RUNNER_TEMP/releases.json"
 
-          # --- kernel.org longterm --------------------------------------
-          rel=$(curl -fsS --retry 3 --max-time 30 https://www.kernel.org/releases.json)
-          read -r korg korg_date <<<"$(jq -r '[.releases[] | select(.moniker == "longterm" and (.version | startswith("6.18.")))][0]
-             | "\(.version) \(.released.isodate)"' <<<"$rel")"
-          [[ "$korg" =~ ^6\.18\.[0-9]+$ && "$korg_date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] \
-            || die "kernel.org releases.json: no valid longterm 6.18"
-          eligible=$(date -u -d "$korg_date + 42 days" +%F)
-          echo "kernel.org: 6.18=$korg ($korg_date, 6-week rule: adoptable from $eligible)"
+          # --- decide (fails closed: non-zero -> no finding issue) --------
+          findings=$(bash "$RUNNER_TEMP/decide.sh" "$RUNNER_TEMP/build-kernel.sh" "$RUNNER_TEMP/releases.json") \
+            || die "decide.sh rejected the inputs (see stderr above)"
+          echo "$findings"
+          pin=$(sed -n 's/^pin //p' <<<"$findings")
+          [[ "$pin" =~ $VRE ]] || die "decide.sh printed no valid pin"
+          stable=$(jq -r '[.releases[] | select(.moniker == "stable" and .iseol == false) | .version] | join(" ")' \
+            "$RUNNER_TEMP/releases.json")
+          for v in $stable; do [[ "$v" =~ $VRE ]] || die "bad stable version '$v' in releases.json"; done
 
-          # --- notify ---------------------------------------------------
+          # --- notify -----------------------------------------------------
           # Loaded at top level (not inside an if, where set -e is off), so a
           # failing API call aborts the job instead of reading as "not
           # notified yet" and opening duplicates.
           gh label create kernel-watch --color d93f0b \
             --description "upstream guest-kernel release (kernel-watch.yml)" 2>/dev/null || true
+          gh label create kernel-watch-eol --color b60205 \
+            --description "pinned guest-kernel series is end-of-life (kernel-watch.yml)" 2>/dev/null || true
           known=$(gh issue list --label kernel-watch --state all --limit 1000 --json title --jq '.[].title') \
             || die "cannot list kernel-watch issues"
           exists() { # exact title, open or closed, labelled or not
@@ -129,35 +176,64 @@ jobs:
               --json title --jq '.[].title') || die "issue search failed"
             grep -qxF -- "$1" <<<"$s"
           }
+          footer="_Opened by .github/workflows/kernel-watch.yml (run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). Close this issue to acknowledge; it will not be re-opened._"
+          bump="- bump = KERNEL_VERSION + KERNEL_TARBALL_SHA256 (from the signed sha256sums.asc) in fcguest/build-kernel.sh; build-kernel.sh verifies the detached .tar.sign against KERNEL_SIGNERS, then rebuild and re-run koto's guest smoke (Firecracker does not test 7.x guests — the smoke is the gate)."
           opened=0
-          notify() { # source version date current links...
-            local src=$1 ver=$2 date=$3 cur=$4; shift 4
+          release() { # source version date links...
+            local src=$1 ver=$2 date=$3; shift 3
             local title="kernel-watch: $src $ver available"
             if exists "$title"; then echo "already notified: $title"; return; fi
-            local body
-            body=$(printf '%s\n' \
+            gh issue create --title "$title" --label kernel-watch \
+              --assignee "$NOTIFY_USER" --body "$(printf '%s\n' \
               "@$NOTIFY_USER — kernel-watch finding." "" \
               "**What:** new upstream guest-kernel release \`$ver\` ($src)." \
-              "**Released:** $date (6-week rule: adoptable from $eligible)" \
-              "**Current pin:** \`$cur\` (fcguest/build-kernel.sh on $PIN_REF)" \
+              "**Released:** $date" \
+              "**Current pin:** \`$pin\` (fcguest/build-kernel.sh on $PIN_REF)" \
+              "**kernel.org non-EOL stable:** $stable" \
               "" "**Links:**" "$@" "" \
               "**Before bumping:**" \
-              "- the 6-week age rule applies (adopt no earlier than 6 weeks after release) unless the operator waives it;" \
+              "- stable releases are adopted promptly (six-week age rule waived for the guest kernel, operator 2026-12-06 — the point is the fixes);" \
               "- check [linux-cve-announce](https://lore.kernel.org/linux-cve-announce/) for CVEs fixed in this release and whether they touch the guest config;" \
-              "- bump = KERNEL_VERSION + KERNEL_TARBALL_SHA256 (from the signed sha256sums.asc) in fcguest/build-kernel.sh, then rebuild and re-run the boot smoke." \
-              "" "_Opened by .github/workflows/kernel-watch.yml (run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). Close this issue to acknowledge; it will not be re-opened._")
-            gh issue create --title "$title" --label kernel-watch \
-              --assignee "$NOTIFY_USER" --body "$body"
+              "- a new series (X.Y change) means \`make olddefconfig\` picks defaults for new symbols: review vmlinux.newconfig from the build;" \
+              "$bump" "" "$footer")"
             opened=$((opened + 1))
           }
+          links() { # version -> changelog + diff-from-pin links
+            printf '%s\n' \
+              "- changelog: https://cdn.kernel.org/pub/linux/kernel/v${1%%.*}.x/ChangeLog-$1" \
+              "- diff from pin: https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/log/?h=v$1&qt=range&q=v$pin..v$1"
+          }
 
-          if newer "$korg" "$pin"; then
-            notify kernel.org-6.18 "$korg" "$korg_date" "$pin" \
-              "- changelog: https://cdn.kernel.org/pub/linux/kernel/v6.x/ChangeLog-$korg" \
-              "- diff from pin: https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/log/?h=v$korg&qt=range&q=v$pin..v$korg"
-          fi
+          while read -r kind a b; do
+            case "$kind" in
+              pin) ;;
+              stable|series)
+                [[ "$a" =~ $VRE && "$b" =~ $DRE ]] || die "bad $kind finding '$a $b'"
+                src=kernel.org-stable
+                [ "$kind" = series ] && src="kernel.org-${a%.*}"
+                mapfile -t l <<<"$(links "$a")"
+                release "$src" "$a" "$b" "${l[@]}" ;;
+              eol)
+                [[ "$a" =~ ^[0-9]+\.[0-9]+$ && "$b" =~ ^(marked|dropped)$ ]] || die "bad eol finding '$a $b'"
+                title="kernel-watch: EOL — pinned guest kernel series $a is end-of-life"
+                if exists "$title"; then echo "already notified: $title"; continue; fi
+                why="marked EOL in https://www.kernel.org/releases.json"
+                [ "$b" = dropped ] && why="no longer listed in https://www.kernel.org/releases.json (kernel.org drops EOL series)"
+                gh issue create --title "$title" --label kernel-watch --label kernel-watch-eol \
+                  --assignee "$NOTIFY_USER" --body "$(printf '%s\n' \
+                  "@$NOTIFY_USER — **ACTION REQUIRED: the guest kernel series is end-of-life.**" "" \
+                  "The pinned guest kernel \`$pin\` (fcguest/build-kernel.sh on $PIN_REF) belongs to series $a, which is $why." \
+                  "An EOL series receives no further security fixes — every koto guest runs it." "" \
+                  "**kernel.org non-EOL stable now:** $stable" "" \
+                  "**Do now:** move KERNEL_VERSION to the newest stable series." \
+                  "- the series change runs \`make olddefconfig\` on the pinned Firecracker 6.18 base config: review vmlinux.newconfig (new symbols defaulting to y) and the config guards;" \
+                  "$bump" "" "$footer")"
+                opened=$((opened + 1)) ;;
+              *) die "unknown decide.sh finding '$kind'" ;;
+            esac
+          done <<<"$findings"
           echo "done: $opened new issue(s)"
-          echo "kernel-watch: $opened new issue(s); pin $pin, kernel.org 6.18 $korg" >> "$GITHUB_STEP_SUMMARY"
+          echo "kernel-watch: $opened new issue(s); pin $pin; kernel.org stable: $stable" >> "$GITHUB_STEP_SUMMARY"
 
           if [ "$TEST_NOTIFY" = "true" ]; then
             t="kernel-watch: delivery test run $GITHUB_RUN_ID"
@@ -168,7 +244,7 @@ jobs:
                 "Delivery test from kernel-watch.yml (workflow_dispatch, test_notify=true)." \
                 "If you got this by email, the notification path works — close this issue." \
                 "" "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
-                "Upstream seen: kernel.org 6.18 $korg (pin $pin)")"
+                "Upstream seen: kernel.org stable $stable (pin $pin)")"
             fi
           fi
 
