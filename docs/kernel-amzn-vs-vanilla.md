@@ -22,6 +22,16 @@
 > separate `kernel-watch-eol` issue for that). The SBOM names the kernel
 > from the same pins.
 >
+> Smoke evidence for 7.3.8 (FC v1.18.0, isolated daemon, n=1 on a shared
+> host, 2026-12-06): boots without `acpi=off` (APIC/DSDT/FACP/MCFG parsed,
+> clockevent `lapic-deadline`); vsock agent, agent turn, steer, interrupt,
+> TUN, rootless podman + bridge network, kvm=yes/no all pass; lockdown
+> stays `[confidentiality]` and `ptrace_scope` stays 3 after root tries to
+> lower them; `/proc/PID/mem` (root and uid 1000), `strace -p` and
+> `/proc/kcore` denied. Idle firecracker (kvm=yes, 120s window): **6.11%**
+> of one host CPU vs **5.94%** for 6.18.58 in the same run (+0.17pp);
+> kernel→init **5.93s** vs 5.37s (+0.56s).
+>
 > **Status 2026-12-03 (koto 1.16), history: the guest became VANILLA
 > kernel.org 6.18.58.** The founding claim below ("vanilla cannot
 > parse Firecracker's ACPI tables") was measured on the 6.1 series and is
