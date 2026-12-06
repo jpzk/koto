@@ -23,8 +23,8 @@
 # FUSE_FS + NF_TABLES for rootless podman storage/net, KVM for the kvm=yes
 # nested-virtualization profile, IKCONFIG for verification) + the hardening
 # overrides (MODULES off, HARDENED_USERCOPY on by default, DEVMEM off,
-# LOCKDOWN in confidentiality mode, Yama, multicast routing and io_uring
-# zero-copy RX off). A guard fails the build if any of them is not in the
+# LOCKDOWN in confidentiality mode, Yama, no multicast routing, no
+# io_uring). A guard fails the build if any of them is not in the
 # final .config as intended.
 #
 # WHY 7.x STABLE, not the 6.18 LTS (operator decision 2026-12-06): the stable
@@ -44,8 +44,14 @@
 #
 # Removed attack surface no koto feature uses (kcve-gap, 2026-12-06):
 # IP_MROUTE / IPV6_MROUTE (multicast routing — guests never route multicast)
-# and IO_URING_ZCRX (io_uring zero-copy receive needs NIC header split; the
-# virtio-net guest NIC has none). Guarded off below.
+# and IO_URING (operator decision 2026-12-06). io_uring goes entirely because
+# its zero-copy-RX part cannot be cut alone: IO_URING_ZCRX is a promptless
+# "def_bool y" on IO_URING+PAGE_POOL+INET+NET_RX_BUSY_POLL, and VIRTIO_NET
+# selects PAGE_POOL. Nothing koto runs in a guest needs io_uring: fc-agent
+# (Go) never uses it, node's libuv falls back to its thread pool on ENOSYS,
+# podman/crun/conmon/netavark/pasta/dnf don't use it, and Firecracker's
+# io_uring block engine runs in the HOST kernel. Guest workloads that insist
+# on io_uring (liburing, tokio-uring) get ENOSYS. Guarded off below.
 #
 # LOCKDOWN + YAMA (koto 1.16, operator decision 2026-12-06): FC's config names
 # lockdown and yama in CONFIG_LSM but compiles neither in, so the string was
@@ -226,12 +232,13 @@ ADD="TUN FUSE_FS NF_TABLES NF_TABLES_INET NF_TABLES_IPV4 NF_TABLES_IPV6
 # - SECURITY_LOCKDOWN_LSM(+_EARLY) + LOCK_DOWN_KERNEL_FORCE_CONFIDENTIALITY,
 #   SECURITY_YAMA: see the header. The FORCE_* default is a Kconfig choice;
 #   enabling CONFIDENTIALITY and clearing the other two members pins it.
-# - IP_MROUTE / IPV6_MROUTE / IO_URING_ZCRX off: attack surface no koto
-#   feature uses (see the header).
+# - IP_MROUTE / IPV6_MROUTE / IO_URING off: attack surface no koto feature
+#   uses (see the header). IO_URING_ZCRX then has no .config line at all, so
+#   it is asserted absent below rather than "not set".
 ON="HARDENED_USERCOPY_DEFAULT_ON SECURITY_LOCKDOWN_LSM SECURITY_LOCKDOWN_LSM_EARLY
   LOCK_DOWN_KERNEL_FORCE_CONFIDENTIALITY SECURITY_YAMA"
 OFF="MODULES DEVMEM LOCK_DOWN_KERNEL_FORCE_NONE LOCK_DOWN_KERNEL_FORCE_INTEGRITY
-  IP_MROUTE IPV6_MROUTE IO_URING_ZCRX"
+  IP_MROUTE IPV6_MROUTE IO_URING"
 args=""
 for o in $ADD $ON; do args="$args -e CONFIG_$o"; done
 for o in $OFF; do args="$args -d CONFIG_$o"; done
@@ -250,8 +257,10 @@ done
 # The guest agent RPC on vsock 10000 is unauthenticated and runs exec as
 # guest root; it is safe only because nothing INSIDE the guest can reach
 # vsock. Loopback vsock would let node drive it and defeat root=no (audit I1).
-for o in VSOCKETS_LOOPBACK VHOST_VSOCK; do
-  grep -q "^CONFIG_$o=[ym]" .config && { echo "!! CONFIG_$o must stay off"; bad=1; }
+# IO_URING_ZCRX: promptless, can only disappear with IO_URING (see above).
+ABSENT="VSOCKETS_LOOPBACK VHOST_VSOCK IO_URING_ZCRX"
+for o in $ABSENT; do
+  if grep -q "^CONFIG_$o=[ym]" .config; then echo "!! CONFIG_$o must stay off"; bad=1; fi
 done
 # CONFIG_LSM decides which built-in LSMs actually initialise: a built-in LSM
 # missing from the string is silently skipped. The daemon never passes lsm=.
@@ -260,7 +269,7 @@ for l in lockdown yama; do
   case ",$lsm," in *",$l,"*) ;; *) echo "!! CONFIG_LSM=\"$lsm\" lacks $l"; bad=1 ;; esac
 done
 [ "$bad" = 0 ] || exit 1
-echo "    config guards passed: =y [$ADD $ON PVH ACPI] off [$OFF VSOCKETS_LOOPBACK VHOST_VSOCK] LSM=\"$lsm\""
+echo "    config guards passed: =y [$ADD $ON PVH ACPI] off [$OFF] absent [$ABSENT] LSM=\"$lsm\""
 # KVM for the kvm=yes profile is inert in a kvm=no guest: the daemon masks
 # VMX/SVM out of its CPUID, so kvm_intel/kvm_amd decline to load and /dev/kvm
 # never exists.
