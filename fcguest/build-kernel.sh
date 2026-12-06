@@ -12,10 +12,27 @@
 # (resources/guest_configs/microvm-kernel-ci-x86_64-6.18.config at FC_VERSION,
 # sha256-pinned) + the options koto needs (CONFIG_TUN for L3 TAP + rootless
 # podman pasta, FUSE_FS + NF_TABLES for rootless podman storage/net, KVM for
-# the kvm=yes nested-virtualization profile, IKCONFIG for verification) + three
+# the kvm=yes nested-virtualization profile, IKCONFIG for verification) + the
 # hardening overrides of FC's config (MODULES off, HARDENED_USERCOPY on by
-# default, DEVMEM off). A guard fails the build if any of them is not in the
-# final .config as intended.
+# default, DEVMEM off, LOCKDOWN in confidentiality mode, Yama). A guard fails
+# the build if any of them is not in the final .config as intended.
+#
+# LOCKDOWN + YAMA (koto 1.16, operator decision 2026-12-06): FC's config names
+# lockdown and yama in CONFIG_LSM but compiles neither in, so the string was
+# silently ignored. Now built in and guarded:
+# - SECURITY_LOCKDOWN_LSM(+_EARLY) with LOCK_DOWN_KERNEL_FORCE_CONFIDENTIALITY:
+#   guest root can neither modify the running kernel nor read kernel memory
+#   (/dev/mem, /proc/kcore, kprobes, BPF kernel reads, perf kernel sampling,
+#   hibernation, raw ioport/MSR access, debugfs, kexec). Not reversible from
+#   inside the guest: lockdown can only be raised, never lowered.
+# - SECURITY_YAMA: the daemon sets ptrace_scope=3 (no ptrace at all) on the
+#   kernel command line (sysctl.kernel.yama.ptrace_scope=3, daemon/fc.go),
+#   applied by do_sysctl_args() before init runs, and Yama locks the value
+#   once it reaches 3 — guest root can't lower it.
+# Trade-off: no kprobes/kcore/BPF kernel tracing (bpftrace, perf -a kernel
+# symbols) and no ptrace in guests at all — strace -p, gdb attach, gdb/strace
+# of a child (PTRACE_TRACEME is denied too), criu, rr. Agents debugging their
+# own code inside a group lose strace/gdb.
 #
 # Why vanilla 6.18 (koto 1.16) and not the amzn tree any more:
 # - Through 1.15 the guest was amazonlinux/linux microvm-kernel 6.1 (+ a
@@ -176,8 +193,12 @@ ADD="TUN FUSE_FS NF_TABLES NF_TABLES_INET NF_TABLES_IPV4 NF_TABLES_IPV6
 # - HARDENED_USERCOPY_DEFAULT_ON: FC builds HARDENED_USERCOPY but leaves it
 #   disabled at boot; turn the check on.
 # - DEVMEM off: no /dev/mem in a microVM guest.
-ON="HARDENED_USERCOPY_DEFAULT_ON"
-OFF="MODULES DEVMEM"
+# - SECURITY_LOCKDOWN_LSM(+_EARLY) + LOCK_DOWN_KERNEL_FORCE_CONFIDENTIALITY,
+#   SECURITY_YAMA: see the header. The FORCE_* default is a Kconfig choice;
+#   enabling CONFIDENTIALITY and clearing the other two members pins it.
+ON="HARDENED_USERCOPY_DEFAULT_ON SECURITY_LOCKDOWN_LSM SECURITY_LOCKDOWN_LSM_EARLY
+  LOCK_DOWN_KERNEL_FORCE_CONFIDENTIALITY SECURITY_YAMA"
+OFF="MODULES DEVMEM LOCK_DOWN_KERNEL_FORCE_NONE LOCK_DOWN_KERNEL_FORCE_INTEGRITY"
 args=""
 for o in $ADD $ON; do args="$args -e CONFIG_$o"; done
 for o in $OFF; do args="$args -d CONFIG_$o"; done
@@ -199,8 +220,14 @@ done
 for o in VSOCKETS_LOOPBACK VHOST_VSOCK; do
   grep -q "^CONFIG_$o=[ym]" .config && { echo "!! CONFIG_$o must stay off"; bad=1; }
 done
+# CONFIG_LSM decides which built-in LSMs actually initialise: a built-in LSM
+# missing from the string is silently skipped. The daemon never passes lsm=.
+lsm=$(sed -n 's/^CONFIG_LSM="\(.*\)"$/\1/p' .config)
+for l in lockdown yama; do
+  case ",$lsm," in *",$l,"*) ;; *) echo "!! CONFIG_LSM=\"$lsm\" lacks $l"; bad=1 ;; esac
+done
 [ "$bad" = 0 ] || exit 1
-echo "    config guards passed: =y [$ADD $ON PVH ACPI] off [$OFF VSOCKETS_LOOPBACK VHOST_VSOCK]"
+echo "    config guards passed: =y [$ADD $ON PVH ACPI] off [$OFF VSOCKETS_LOOPBACK VHOST_VSOCK] LSM=\"$lsm\""
 # KVM for the kvm=yes profile is inert in a kvm=no guest: the daemon masks
 # VMX/SVM out of its CPUID, so kvm_intel/kvm_amd decline to load and /dev/kvm
 # never exists.

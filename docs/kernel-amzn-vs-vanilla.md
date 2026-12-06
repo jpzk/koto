@@ -9,8 +9,8 @@
 > `linux-6.18.58.tar.xz` tarball (sha256-pinned, signature verified against
 > the stable maintainers' keys in `fcguest/kernel-keys/`) with Firecracker
 > v1.18.0's `microvm-kernel-ci-x86_64-6.18.config` plus koto's additions and
-> three hardening overrides (`MODULES` off, `HARDENED_USERCOPY_DEFAULT_ON`,
-> `DEVMEM` off). `fcguest/kernel-patches/` and the stable-merge workflow are
+> hardening overrides (`MODULES` off, `HARDENED_USERCOPY_DEFAULT_ON`,
+> `DEVMEM` off; since 2026-12-06 also lockdown=confidentiality + Yama). `fcguest/kernel-patches/` and the stable-merge workflow are
 > gone; a security update is a version + sha256 pin bump.
 >
 > Evidence (FC v1.18.0, isolated daemon, develop guest.img, each candidate in

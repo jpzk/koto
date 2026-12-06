@@ -329,7 +329,9 @@ always wins over a legacy `internet` key.
     against the stable maintainers' keys in `fcguest/kernel-keys/`) with FC's
     `microvm-kernel-ci-x86_64-6.18.config`, adding `CONFIG_TUN` +
     `FUSE_FS`/`NF_TABLES` (podman) + `KVM` + `IKCONFIG`, and turning `MODULES`
-    and `DEVMEM` off / `HARDENED_USERCOPY_DEFAULT_ON` on. 6.18 parses FC's
+    and `DEVMEM` off / `HARDENED_USERCOPY_DEFAULT_ON` on, plus the lockdown
+    LSM forced to confidentiality and Yama (the daemon boots guests with
+    `sysctl.kernel.yama.ptrace_scope=3`: no ptrace in guests). 6.18 parses FC's
     ACPI tables, so the guest boots **with ACPI** (LAPIC timer, idle a few %
     of a host CPU) and `fc.go` boots with no `acpi=off`. Through 1.15 the
     source was the Amazon Linux microvm 6.1 tree, because vanilla 6.1 could
