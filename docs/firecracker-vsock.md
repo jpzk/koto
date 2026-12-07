@@ -324,17 +324,21 @@ always wins over a legacy `internet` key.
   follow-up.
 - **Kernel:** any networked profile (`wan`/`lan`/`full`) needs `CONFIG_TUN`, which FC's CI vmlinux lacks — so the
   guest kernel is built (`build-kernel.sh`, `make kernel`), not fetched.
-  - **Source = the Amazon Linux tree, like FC itself.** `build-kernel.sh` does
-    what FC's `resources/rebuild.sh` does: `git clone github.com/amazonlinux/linux`
-    at a pinned `microvm-kernel-*.amzn2023` tag, apply FC's guest config, and add
-    `CONFIG_TUN` + `FUSE_FS`/`NF_TABLES` (podman) + `IKCONFIG`. **NOT** kernel.org
-    vanilla: vanilla can't load FC's ACPI tables (`AE_BAD_PARAMETER` during
-    region init → panic), and the `acpi=off` workaround that gets it booting
-    leaves the guest with **no local APIC / no LAPIC timer**, so every idle
-    microVM busy-polls a full host CPU (~100%). The amzn tree boots **with
-    ACPI**, so the LAPIC timer works and idle is ~0% — and `fc.go` boots with no
-    `acpi=off`. Verified: fresh idle guest ~3% CPU, `LOC` incrementing. See
-    `kernel-amzn-vs-vanilla.md`.
+  - **Source = kernel.org 7.3.y stable on FC's own 6.18 guest config.**
+    `build-kernel.sh` builds the kernel.org `linux-$KERNEL_VERSION` tarball
+    (7.3.8 at the time of writing; sha256-pinned, GPG-verified against the
+    stable maintainers' keys in `fcguest/kernel-keys/`) with FC's
+    `microvm-kernel-ci-x86_64-6.18.config` + `make olddefconfig` (FC ships no
+    7.x guest config), cutting `IO_URING` and `IP_MROUTE`/`IPV6_MROUTE`, adding `CONFIG_TUN` +
+    `FUSE_FS`/`NF_TABLES` (podman) + `KVM` + `IKCONFIG`, and turning `MODULES`
+    and `DEVMEM` off / `HARDENED_USERCOPY_DEFAULT_ON` on, plus the lockdown
+    LSM forced to confidentiality and Yama (the daemon boots guests with
+    `sysctl.kernel.yama.ptrace_scope=3`: no ptrace in guests). 6.18+ parses FC's
+    ACPI tables, so the guest boots **with ACPI** (LAPIC timer, idle a few %
+    of a host CPU) and `fc.go` boots with no `acpi=off`. Through 1.15 the
+    source was the Amazon Linux microvm 6.1 tree, because vanilla 6.1 could
+    not load FC's ACPI tables and `acpi=off` made every idle microVM
+    busy-poll a full host CPU. See `kernel-amzn-vs-vanilla.md`.
   - **DNS/resolv.conf.** The rootfs is read-only, so `/etc/resolv.conf` is a
     symlink to `/run/resolv.conf` (a tmpfs), set up in `build-rootfs.sh`'s
     staging tree (a Dockerfile `RUN` can't, since podman bind-mounts

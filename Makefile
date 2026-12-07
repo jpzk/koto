@@ -211,7 +211,7 @@ MANIFEST      := artifacts.sha256
 #   koto_1.0.0_x86_64.zst            koto's own release version
 #   koto-tui_1.0.0_x86_64.zst        ditto
 #   firecracker_1.17.0_x86_64.zst    from `firecracker --version`
-#   vmlinux_6.1.186_x86_64.zst       from the "Linux version" string in the image
+#   vmlinux_7.3.8_x86_64.zst         from the "Linux version" string in the image
 #   guest.img_1.9.0_x86_64.zst       koto's version, from share/koto/MANIFEST
 #                                    inside the image (stamped by build-guest.sh)
 #
@@ -272,7 +272,7 @@ DIST_DIR       = dist/$(DIST_VERSION)
 # The release this checkout points at. Was dist/VERSION; it lives here now
 # because nothing under dist/ is checked in — dist/ is build output.
 # "unreleased" makes `make fetch` say so plainly instead of 404ing.
-DIST_VERSION  ?= 1.15.2
+DIST_VERSION  ?= 1.16.0
 
 # Published name -> local path. rootfs is the only one transferred compressed;
 # at ~2G apparent (mostly holes) it is the one where it matters.

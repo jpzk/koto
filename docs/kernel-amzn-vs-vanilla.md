@@ -1,8 +1,78 @@
-# Guest kernel: build from Amazon Linux source, not kernel.org vanilla
+# Guest kernel: Amazon Linux source vs kernel.org vanilla
 
 **Decision argument for the Firecracker microVM guest kernel.**
 
-> **Status: IMPLEMENTED** (2026-07-08). `build-kernel.sh` now clones
+> **Status 2026-12-06: the guest is kernel.org STABLE 7.3.8** (operator
+> decision 2026-12-06: mainline stable instead of the 6.18 LTS, because
+> 7.3.8 already carries every fix the 6.18 LTS line was still missing).
+> `fcguest/build-kernel.sh` (`KERNEL_VERSION`, `KERNEL_TARBALL_SHA256`) builds
+> `linux-7.3.8.tar.xz` — sha256-pinned, detached signature over the
+> uncompressed tar checked against the stable maintainers' keys
+> (Greg Kroah-Hartman signs stable releases) — on Firecracker v1.18.0's
+> `microvm-kernel-ci-x86_64-6.18.config` + `make olddefconfig` (new 7.x
+> symbols take upstream defaults; the build lists them in
+> `vmlinux.newconfig`), then the same koto additions and hardening as
+> below, plus cuts no koto feature needs: `IP_MROUTE`/`IPV6_MROUTE` off and
+> `IO_URING` off (in 7.3 `IO_URING_ZCRX` is a promptless `def_bool y` that
+> cannot be disabled alone; io_uring syscalls return ENOSYS in guests).
+> Firecracker officially supports only 6.1/6.18 guests, so koto's own smoke
+> (ACPI, vsock, agent, TUN, podman, KVM, lockdown/Yama) is the gate for
+> every bump. Update path: bump to the newest stable point release; move
+> to the next series before the pinned one goes EOL (kernel-watch opens a
+> separate `kernel-watch-eol` issue for that). The SBOM names the kernel
+> from the same pins.
+>
+> Smoke evidence for 7.3.8 (FC v1.18.0, isolated daemon, n=1 on a shared
+> host, 2026-12-06): boots without `acpi=off` (APIC/DSDT/FACP/MCFG parsed,
+> clockevent `lapic-deadline`); vsock agent, agent turn, steer, interrupt,
+> TUN, rootless podman + bridge network, kvm=yes/no all pass; lockdown
+> stays `[confidentiality]` and `ptrace_scope` stays 3 after root tries to
+> lower them; `/proc/PID/mem` (root and uid 1000), `strace -p` and
+> `/proc/kcore` denied. Idle firecracker (kvm=yes, 120s window): **6.11%**
+> of one host CPU vs **5.94%** for 6.18.58 in the same run (+0.17pp);
+> kernel→init **5.93s** vs 5.37s (+0.56s).
+>
+> **Status 2026-12-03 (koto 1.16), history: the guest became VANILLA
+> kernel.org 6.18.58.** The founding claim below ("vanilla cannot
+> parse Firecracker's ACPI tables") was measured on the 6.1 series and is
+> **false for 6.18**. `fcguest/build-kernel.sh` now builds the kernel.org
+> `linux-6.18.58.tar.xz` tarball (sha256-pinned, signature verified against
+> the stable maintainers' keys in `fcguest/kernel-keys/`) with Firecracker
+> v1.18.0's `microvm-kernel-ci-x86_64-6.18.config` plus koto's additions and
+> hardening overrides (`MODULES` off, `HARDENED_USERCOPY_DEFAULT_ON`,
+> `DEVMEM` off; since 2026-12-06 also lockdown=confidentiality + Yama). `fcguest/kernel-patches/` and the stable-merge workflow are
+> gone; a security update is a version + sha256 pin bump.
+>
+> Evidence (FC v1.18.0, isolated daemon, develop guest.img, each candidate in
+> the same run as a 6.1.193+ baseline, n=1 on a shared host):
+> - vanilla 6.18.58 boots **without `acpi=off`**: RSDP/XSDT/FACP/DSDT/APIC/MCFG
+>   parsed, 0 ACPI errors, clockevent `lapic-deadline`, clocksource `kvm-clock`.
+> - idle firecracker over 60s: **6.84%** of one host CPU vs **6.00%** for
+>   6.1.193+ (+0.84pp, inside shared-host noise; the acpi=off failure mode
+>   was ~100%). Timer interrupts LOC 360/5s vs 171/5s — a 6.18 trait (amzn
+>   6.18.25 shows 304/5s too).
+> - agent up 12s vs 10s; kernel boot->init 4.62s vs 3.91s.
+> - vsock agent, L3 HTTP, rootless podman (pasta, nft bridge, fuse-overlayfs),
+>   pi turn: all PASS.
+> - amzn `microvm-kernel-6.18.25` on the same config: no measured advantage
+>   (idle 6.85% vs 6.21% baseline) and it **panics as-is** (FIPS140 ext-module
+>   loader, `CRYPTO_FIPS140_EXTMOD` defaults to `y`, no initramfs to load it).
+> - Firecracker builds its own 6.18 guests from the general AL2023 kernel6.18
+>   tags with no microvm patches, so amzn 6.18 carries nothing microVM-specific;
+>   its tags lag kernel.org by 2-4 weeks. FC's 6.1 guest support ended
+>   2026-09-02; 6.18 is supported to 2028-06-01.
+>
+> Watch: `.github/workflows/kernel-watch.yml` (decision logic in
+> `scripts/kernel-watch/decide.sh`, tests in `decide_test.sh`) opens an issue
+> when kernel.org's newest non-EOL **stable** release moves past
+> `KERNEL_VERSION`, and a separate `kernel-watch-eol` issue when the pinned
+> series is marked EOL in releases.json (or dropped from it). Everything
+> below is the 6.1-era rationale, kept as history.
+
+---
+
+
+> **6.1-era status: IMPLEMENTED** (2026-07-08 .. 2026-12-03). `build-kernel.sh` cloned
 > `github.com/amazonlinux/linux` at a pinned `microvm-kernel-*.amzn2023` tag,
 > and `fc.go` boots with **no `acpi=off`**. Verified: fresh idle guest ~3% CPU
 > (was ~100%), `LOC` timer incrementing, L3 + rootless podman working. This doc
@@ -11,7 +81,7 @@
 > **Update 2026-12-02: amzn base plus a stable merge.** No amzn microvm tag past
 > 6.1.188-56.393 exists, but the operator wanted 6.1.193 for its CVE fixes. So
 > the guest kernel is now amzn 56.393 (8785eb28) with stable v6.1.193 merged
-> in. It is shipped as one pinned diff in `fcguest/kernel-patches/` (see its
+> in. It was shipped as one pinned diff in `fcguest/kernel-patches/` (removed in 1.16; see git history for its
 > README). This keeps the amzn ACPI/microvm code; it is still not vanilla.
 > Re-verified in the same run against 56.393:
 > - ACPI parsed and `acpi=off` absent

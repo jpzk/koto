@@ -81,7 +81,7 @@ func fcImageBootArgs(p *fcImagePlan) string {
 	for i, d := range p.DiffIDs {
 		hs[i] = strings.TrimPrefix(d, "sha256:")[:32]
 	}
-	s := "console=ttyS0 reboot=k panic=1 pci=off quiet init=/bin/fc-agent" +
+	s := "console=ttyS0 reboot=k panic=1 pci=off quiet init=/bin/fc-agent " + fcYamaBootArg +
 		" koto.layers=" + strings.Join(hs, ",") +
 		" koto.image=" + p.Name + " koto.digest=" + p.Digest
 	if !p.Created.IsZero() {

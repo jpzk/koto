@@ -113,6 +113,9 @@ func TestFcImageBootArgs(t *testing.T) {
 			t.Fatalf("layer %d = %q (bottom->top order, hex32)", i, l)
 		}
 	}
+	if kv["sysctl.kernel.yama.ptrace_scope"] != "3" {
+		t.Fatalf("image-mode cmdline must pin yama ptrace_scope=3: %s", s)
+	}
 	if kv["koto.image"] != "debian" || kv["koto.digest"] != p.Digest || kv["koto.created"] != "2025-08-01T02:03:04Z" {
 		t.Fatalf("keys: %v", kv)
 	}
@@ -438,5 +441,36 @@ func TestFcImagePlanForUsesBootRoot(t *testing.T) {
 	}
 	if marked() {
 		t.Fatal("root=no boot marked from a later config read")
+	}
+}
+
+// Both boot paths pin Yama to scope 3 from the host cmdline; a guest kernel
+// without CONFIG_SECURITY_YAMA would ignore it, which build-kernel.sh guards.
+func TestFcBootArgsPinYamaScope3(t *testing.T) {
+	for _, plan := range []*fcImagePlan{nil, testPlan(2)} {
+		for _, kvm := range []bool{false, true} {
+			b, err := fcVMConfigFor("g", "/a/vmlinux", "/a/rootfs.img", "/a/workspace.img", "/vsock/v", 2, 1024, 1, 1, kvm, plan)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var cfg struct {
+				Boot map[string]any `json:"boot-source"`
+			}
+			if err := json.Unmarshal(b, &cfg); err != nil {
+				t.Fatal(err)
+			}
+			n := 0
+			for _, f := range strings.Fields(cfg.Boot["boot_args"].(string)) {
+				if strings.HasPrefix(f, "sysctl.kernel.yama.ptrace_scope=") {
+					n++
+					if f != "sysctl.kernel.yama.ptrace_scope=3" {
+						t.Fatalf("image=%v kvm=%v: %s", plan != nil, kvm, f)
+					}
+				}
+			}
+			if n != 1 {
+				t.Fatalf("image=%v kvm=%v: want exactly one yama scope arg, got %d in %q", plan != nil, kvm, n, cfg.Boot["boot_args"])
+			}
+		}
 	}
 }

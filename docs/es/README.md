@@ -54,9 +54,9 @@ código discrepan, gana el código — por favor corrige el documento.
 
 - [../firecracker-vsock.md](../firecracker-vsock.md) — notas de diseño de
   los grupos en microVM Firecracker y el IPC por vsock.
-- [../kernel-amzn-vs-vanilla.md](../kernel-amzn-vs-vanilla.md) — por qué el
-  kernel del invitado se compila desde el código fuente de Amazon Linux en
-  lugar del vanilla de kernel.org.
+- [../kernel-amzn-vs-vanilla.md](../kernel-amzn-vs-vanilla.md) — origen del
+  kernel del invitado: Amazon Linux 6.1 hasta 1.15, kernel.org vanilla 6.18
+  en 1.16, kernel.org 7.3 estable desde 2026-12-06 (y por qué).
 
 ## Historial (informes archivados, sin mantenimiento)
 
