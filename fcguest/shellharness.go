@@ -18,7 +18,11 @@ package main
 //  2. refuses a harness that does not serve the group's provider (`codex` in
 //     a claudesdk group): the proxy routes every request by the group's
 //     provider, so the harness could only fail, or worse, talk to the wrong
-//     upstream with the wrong wire format;
+//     upstream with the wrong wire format. claude and codex serve exactly
+//     their own provider; pi serves every proxied provider it has a leg for
+//     (harness.go piShellLegs: claudesdk, openai, venice, plus its own
+//     minimax), so the refusal points at pi as well. Turns are unaffected:
+//     their dispatch stays 1:1 (runTurn);
 //  3. takes the wiring from wireHarness — the function the agent turns use —
 //     writes the harness config files (codex config.toml, pi models.json /
 //     mcp.json) and execs the real binary with the wiring's args, then the
@@ -80,6 +84,7 @@ var harnessEnvKeys = []string{
 	"KOTO_DEFAULT_CLAUDE_MODEL",
 	"KOTO_DEFAULT_OPENAI_MODEL",
 	"KOTO_DEFAULT_MINIMAX_MODEL",
+	"KOTO_DEFAULT_VENICE_MODEL", // pi's venice leg (piShellLegs)
 }
 
 var (
@@ -208,13 +213,22 @@ func shimMain(name string) {
 // errProviderMismatch: the harness does not serve the group's provider.
 var errProviderMismatch = errors.New("provider mismatch")
 
+// shimServes reports whether harness `name` can run for provider p in the
+// shell: claude and codex only for their own provider (1:1), pi for every
+// proxied provider it has a leg for (piShellLegs, piProviders).
+func shimServes(name, p string) bool {
+	if name == harnessPi {
+		return piServes(p)
+	}
+	return providerHarness[p] == name
+}
+
 // shimRefusal is the message for running harness `name` in a group whose
-// provider is served by another harness (or by none).
+// CURRENT provider it does not serve. It names the harness that does.
 func shimRefusal(name, provider string) error {
-	want, ok := providerHarness[provider]
-	if !ok {
-		return fmt.Errorf("refusing to start %s: this group's provider is %q, which has no interactive "+
-			"harness in the shared terminal (%w)", name, provider, errProviderMismatch)
+	if name == harnessPi {
+		return fmt.Errorf("refusing to start pi: this group's provider is %q and pi has no wiring for its "+
+			"koto proxy leg (%w)", provider, errProviderMismatch)
 	}
 	var serves string
 	for p, h := range providerHarness {
@@ -222,20 +236,26 @@ func shimRefusal(name, provider string) error {
 			serves = p
 		}
 	}
+	instead := "Run `pi` instead (pi works with every proxied provider)"
+	if want, ok := providerHarness[provider]; ok && want != harnessPi {
+		instead = "Run `" + want + "` instead, or `pi` (pi works with every proxied provider)"
+	} else if !piServes(provider) {
+		instead = "No shell harness serves it"
+	}
 	return fmt.Errorf("refusing to start %s: this group's provider is %q, so the koto proxy routes "+
 		"every LLM request to that provider and %s (provider %q) cannot work here (%w). "+
-		"Run `%s` instead, or switch the group's provider to %q (koto ctl config_set or TUI /config; the next launch picks it up)",
-		name, provider, name, serves, errProviderMismatch, want, serves)
+		"%s, or switch the group's provider to %q (koto ctl config_set or TUI /config; the next launch picks it up)",
+		name, provider, name, serves, errProviderMismatch, instead, serves)
 }
 
 // shimPlan resolves what a shim would exec: the real binary, argv, env and the
 // config files to write first. Pure (no exec, no writes) for tests.
 func shimPlan(name string, args, environ []string, st harnessState) (bin string, argv, env []string, w *wiring, err error) {
-	if providerHarness[st.Provider] != name {
+	if !shimServes(name, st.Provider) {
 		return "", nil, nil, nil, shimRefusal(name, st.Provider)
 	}
 	w, err = wireHarness(wireInput{Provider: st.Provider, Model: st.Model, Effort: st.Effort,
-		MCP: st.MCP, Env: st.Env, Shell: true})
+		MCP: st.MCP, Env: st.Env, Shell: true, Harness: name})
 	if err != nil {
 		return "", nil, nil, nil, err
 	}

@@ -68,6 +68,11 @@ type wireInput struct {
 	MCP      []string // MCP connection names the host granted (MsgReq mcp_servers)
 	Env      []string // the init env: base URLs, placeholders, default models
 	Shell    bool     // interactive launch from the shared terminal
+	// Harness forces the harness ("" = providerHarness[Provider]). Only the
+	// shell sets it, and only to harnessPi: `pi` serves every proxied
+	// provider in the shared terminal (piShellLegs), turns keep their 1:1
+	// dispatch (runTurn).
+	Harness string
 }
 
 // wireFile is a config file the harness reads, relative to its config dir
@@ -104,8 +109,14 @@ var errNoShellHarness = errors.New("no interactive harness")
 
 // wireHarness returns the wiring for in.Provider's harness.
 func wireHarness(in wireInput) (*wiring, error) {
-	h, ok := providerHarness[in.Provider]
+	h, ok := in.Harness, in.Harness != ""
 	if !ok {
+		h, ok = providerHarness[in.Provider]
+	}
+	if !ok || (h != providerHarness[in.Provider] && !(in.Shell && h == harnessPi && piServes(in.Provider))) {
+		if in.Harness != "" {
+			return nil, fmt.Errorf("provider %q has no %s wiring: %w", in.Provider, in.Harness, errNoShellHarness)
+		}
 		return nil, fmt.Errorf("provider %q: %w", in.Provider, errNoShellHarness)
 	}
 	w := &wiring{Provider: in.Provider, Harness: h, Effort: in.Effort, MCP: mcpGrantedNames(in.MCP)}
@@ -205,7 +216,106 @@ func (w *wiring) codex(in wireInput) error {
 	return nil
 }
 
+// piShellLeg is how `pi` in the shared terminal reaches one provider's proxy
+// leg when that provider's own harness is not pi. Every value comes from the
+// guest init env (daemon/fc.go fcGuestInitEnv: base URLs and placeholders
+// only); nothing here names a real endpoint or holds a real credential.
+type piShellLeg struct {
+	piName     string // pi provider id
+	builtin    bool   // pi ships this provider: override baseUrl/apiKey/headers only, keep its model catalog
+	api        string // pi api type, custom providers only
+	baseEnv    string // init-env key with the proxy base URL
+	baseSuffix string // appended to it
+	keyEnv     string // init-env key with the placeholder ("" = claudePlaceholderKey)
+	modelEnv   string // init-env key with the host default model
+	compat     map[string]any
+}
+
+// piShellLegs: the proxied providers `pi` serves in the shell besides its
+// own (minimax, the rootfs template turns use). Each matches the daemon's
+// endpoint allowlist for that leg (daemon/proxy.go llmRoutesFor):
+//
+//   - claudesdk: pi's built-in anthropic provider (anthropic-messages) posts
+//     <base>/v1/messages, sending the placeholder as x-api-key.
+//   - openai: pi's built-in openai provider (openai-responses) posts
+//     <base>/v1/responses with the placeholder as its bearer, as codex does.
+//   - venice: no built-in, so a custom openai-completions provider posting
+//     <base>/v1/chat/completions, the route llmRoutesVenice admits for pi.
+//     Compat is conservative (no store, no developer role, max_tokens): the
+//     defaults are only right for api.openai.com.
+//
+// The proxy drops every placeholder and injects the host credential.
+var piShellLegs = map[string]piShellLeg{
+	"claudesdk": {piName: "anthropic", builtin: true, baseEnv: "ANTHROPIC_BASE_URL",
+		modelEnv: "KOTO_DEFAULT_CLAUDE_MODEL"},
+	"openai": {piName: "openai", builtin: true, baseEnv: "KOTO_OPENAI_BASE_URL",
+		keyEnv: "KOTO_OPENAI_API_KEY", modelEnv: "KOTO_DEFAULT_OPENAI_MODEL"},
+	"venice": {piName: "venice", api: "openai-completions", baseEnv: "ANTHROPIC_BASE_URL", baseSuffix: "/v1",
+		modelEnv: "KOTO_DEFAULT_VENICE_MODEL",
+		compat:   map[string]any{"supportsStore": false, "supportsDeveloperRole": false, "maxTokensField": "max_tokens"}},
+}
+
+// piServes reports whether `pi` in the shell can serve provider p.
+func piServes(p string) bool {
+	_, leg := piShellLegs[p]
+	_, own := piProviders[p]
+	return leg || own
+}
+
+// piLeg renders pi's models.json for a provider in piShellLegs (shell only).
+func (w *wiring) piLeg(in wireInput, leg piShellLeg) ([]byte, error) {
+	w.PiName = leg.piName
+	w.Model = in.Model
+	if w.Model == "" {
+		w.Model = envValue(in.Env, leg.modelEnv)
+	}
+	if in.Provider == "openai" {
+		w.Model = codexModel(groupConfig{Model: in.Model}, in.Env) // same model codex would run
+	}
+	base := envValue(in.Env, leg.baseEnv)
+	if base == "" {
+		return nil, fmt.Errorf("pi: %s not set — the guest was not initialised by the host", leg.baseEnv)
+	}
+	w.BaseURL = strings.TrimRight(base, "/") + leg.baseSuffix
+	w.Key = claudePlaceholderKey
+	if leg.keyEnv != "" {
+		if w.Key = envValue(in.Env, leg.keyEnv); w.Key == "" {
+			return nil, fmt.Errorf("pi: %s not set — host too old for provider %s?", leg.keyEnv, in.Provider)
+		}
+	}
+	if strings.ContainsAny(w.Key, "$!") {
+		// pi resolves a leading ! as a command and $ as env interpolation.
+		return nil, fmt.Errorf("pi: placeholder credential for %s is not a literal", in.Provider)
+	}
+	p := map[string]any{"baseUrl": w.BaseURL, "apiKey": w.Key,
+		"headers": map[string]any{originHeader: originShell}}
+	if !leg.builtin {
+		p["api"] = leg.api
+		if leg.compat != nil {
+			p["compat"] = leg.compat
+		}
+		if w.Model == "" {
+			return nil, fmt.Errorf("pi: no model for provider %s (set one with config_set model)", in.Provider)
+		}
+		p["models"] = []map[string]any{{"id": w.Model}}
+	}
+	b, err := json.MarshalIndent(map[string]any{"providers": map[string]any{leg.piName: p}}, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(b, '\n'), nil
+}
+
 func (w *wiring) pi(in wireInput) error {
+	if leg, ok := piShellLegs[in.Provider]; ok && in.Shell {
+		mj, err := w.piLeg(in, leg)
+		if err != nil {
+			return err
+		}
+		w.Files = []wireFile{{Name: "models.json", Data: mj}}
+		w.piShellLaunch()
+		return nil
+	}
 	pp, ok := piProviders[in.Provider]
 	if !ok {
 		return fmt.Errorf("pi: provider %q has no pi mapping", in.Provider)
@@ -254,26 +364,36 @@ func (w *wiring) pi(in wireInput) error {
 		}
 		w.Files = []wireFile{{Name: "models.json", Data: append(b, '\n')}}
 	}
+	if !in.Shell {
+		if mj := piMcpConfig(w.MCP); mj != nil {
+			w.Files = append(w.Files, wireFile{Name: "mcp.json", Data: mj})
+		}
+		return nil
+	}
+	w.piShellLaunch()
+	return nil
+}
+
+// piShellLaunch adds the MCP config and the shell launch (env, argv prefix)
+// to a pi wiring whose models.json is already in w.Files.
+func (w *wiring) piShellLaunch() {
 	mj := piMcpConfig(w.MCP)
 	if mj != nil {
 		w.Files = append(w.Files, wireFile{Name: "mcp.json", Data: mj})
 	}
-	if in.Shell {
-		w.Env = []string{"PI_CODING_AGENT_DIR=" + shellPiAgentDir,
-			// Same fixed rootfs policy entrypointEnviron gives turns.
-			"PI_OFFLINE=1", "PI_TELEMETRY=0", "PI_SKIP_VERSION_CHECK=1"}
-		w.Args = []string{"--provider", w.PiName}
-		if w.Model != "" {
-			w.Args = append(w.Args, "--model", w.Model)
-		}
-		if piThinking[w.Effort] {
-			w.Args = append(w.Args, "--thinking", w.Effort)
-		}
-		if mj != nil {
-			w.Args = append(w.Args, "-e", "builtin:mcp")
-		}
+	w.Env = []string{"PI_CODING_AGENT_DIR=" + shellPiAgentDir,
+		// Same fixed rootfs policy entrypointEnviron gives turns.
+		"PI_OFFLINE=1", "PI_TELEMETRY=0", "PI_SKIP_VERSION_CHECK=1"}
+	w.Args = []string{"--provider", w.PiName}
+	if w.Model != "" {
+		w.Args = append(w.Args, "--model", w.Model)
 	}
-	return nil
+	if piThinking[w.Effort] {
+		w.Args = append(w.Args, "--thinking", w.Effort)
+	}
+	if mj != nil {
+		w.Args = append(w.Args, "-e", "builtin:mcp")
+	}
 }
 
 // file returns the named config file's bytes (nil when absent).

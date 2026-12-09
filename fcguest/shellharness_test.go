@@ -74,13 +74,14 @@ func TestShellPATHFirstOnce(t *testing.T) {
 }
 
 // Every harness/provider combination that does not match is refused with a
-// message naming the group's provider and the harness to use instead.
+// message naming the group's provider and the harness to use instead; claude
+// and codex refusals also point at pi, which serves every proxied provider.
 func TestShimProviderMismatchRefused(t *testing.T) {
 	bin := shimSandbox(t)
 	env := []string{"PATH=" + bin}
-	for _, p := range []string{"claudesdk", "openai", "minimax", "venice"} {
+	for _, p := range []string{"claudesdk", "openai", "minimax", "venice", "bogus"} {
 		for _, h := range []string{harnessClaude, harnessCodex, harnessPi} {
-			if providerHarness[p] == h {
+			if shimServes(h, p) {
 				continue
 			}
 			_, _, _, _, err := shimPlan(h, nil, env, testState(p, nil))
@@ -94,7 +95,13 @@ func TestShimProviderMismatchRefused(t *testing.T) {
 			if want, ok := providerHarness[p]; ok && !strings.Contains(msg, "Run `"+want+"` instead") {
 				t.Fatalf("refusal %q does not name %s", msg, want)
 			}
+			if piServes(p) && !strings.Contains(msg, "`pi`") {
+				t.Fatalf("refusal %q does not mention pi", msg)
+			}
 		}
+	}
+	if !shimServes(harnessPi, "venice") || shimServes(harnessPi, "bogus") {
+		t.Fatal("pi must serve every proxied provider and only those")
 	}
 	// And runShim never execs on a refusal.
 	writeHarnessState(testState("claudesdk", nil))
