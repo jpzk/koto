@@ -214,3 +214,52 @@ func TestActivationBody(t *testing.T) {
 		}
 	}
 }
+
+// pi in a claudesdk group: the host reports the credential kind with the
+// activation. A Claude subscription (OAuth) is refused at launch with one
+// clear line and no exec (Anthropic serves it to Claude Code only); an API
+// key keeps pi on, and the switch is live (the next launch sees it). codex's
+// refusal stops suggesting pi on a subscription.
+func TestShimPiRefusesClaudeSubscription(t *testing.T) {
+	bin := shimSandbox(t)
+	env := []string{"PATH=" + bin}
+	host := startFakeHost(t, `{"provider":"claudesdk","cred":"subscription"}`)
+	writeHarnessState(testState("claudesdk", nil))
+	var c execCall
+	err := runShim(harnessPi, []string{"-p", "hi"}, env, io.Discard, recordExec(&c))
+	if c.called || !errors.Is(err, errPiSubscription) {
+		t.Fatalf("pi on a subscription: exec=%v err=%v", c.called, err)
+	}
+	const want = "pi cannot use a Claude subscription; it needs an Anthropic API key, or use `claude`"
+	if err.Error() != want {
+		t.Fatalf("message %q, want %q", err, want)
+	}
+	if _, err := os.Stat(filepath.Join(shellPiAgentDir, "models.json")); !os.IsNotExist(err) {
+		t.Fatalf("refused pi still wrote its config: %v", err)
+	}
+	// claude is the harness that serves it.
+	if err := runShim(harnessClaude, nil, env, io.Discard, recordExec(&c)); err != nil || !c.called {
+		t.Fatalf("claude on a subscription: %v", err)
+	}
+	err = runShim(harnessCodex, nil, env, io.Discard, recordExec(&execCall{}))
+	if !errors.Is(err, errProviderMismatch) || strings.Contains(err.Error(), "`pi`") ||
+		!strings.Contains(err.Error(), "Run `claude` instead") {
+		t.Fatalf("codex refusal on a subscription: %v", err)
+	}
+
+	for _, cred := range []string{"api-key", "env", "upstream", ""} {
+		host.setConfig(`{"provider":"claudesdk","cred":"` + cred + `"}`)
+		c = execCall{}
+		if err := runShim(harnessPi, []string{"-p", "hi"}, env, io.Discard, recordExec(&c)); err != nil || !c.called {
+			t.Fatalf("pi with cred %q: exec=%v err=%v", cred, c.called, err)
+		}
+		if argAfter(c.argv, "--provider") != "anthropic" {
+			t.Fatalf("pi with cred %q: argv %q", cred, c.argv)
+		}
+	}
+	// A subscription only matters on claudesdk.
+	host.setConfig(`{"provider":"minimax","cred":"subscription"}`)
+	if err := runShim(harnessPi, nil, env, io.Discard, recordExec(&c)); err != nil {
+		t.Fatalf("pi on minimax: %v", err)
+	}
+}

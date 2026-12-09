@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -28,6 +29,7 @@ func getHarnessActivation(t *testing.T, g string) (int, harnessActivation) {
 // switch claudesdk → openai and a model/effort change alike.
 func TestProxyHarnessActivationFollowsConfigSet(t *testing.T) {
 	fcHarness(t)
+	harnessClaudeCred(t)
 	dir := filepath.Join(vol("tg"), ".cs")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -71,5 +73,61 @@ func TestProxyHarnessActivationGETOnly(t *testing.T) {
 	(&handler{group: "tg"}).ServeHTTP(rec, httptest.NewRequest("GET", proxyHarnessPath, nil))
 	if rec.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("headers %v", rec.Header())
+	}
+}
+
+// harnessClaudeCred points the claudesdk credential lookups (the ones
+// authHeaders uses) at an empty temp dir; returns the OAuth file and the key
+// file paths. HERE is left alone (fcHarness owns it).
+func harnessClaudeCred(t *testing.T) (oauth, key string) {
+	t.Helper()
+	oc, ok, oe := credPath, apiKeyPath, envAPIKey
+	t.Cleanup(func() { credPath, apiKeyPath, envAPIKey = oc, ok, oe })
+	dir := t.TempDir()
+	credPath = filepath.Join(dir, ".claude", ".credentials.json")
+	apiKeyPath = filepath.Join(dir, "creds", "anthropic-api-key")
+	envAPIKey = ""
+	t.Setenv("KOTO_UPSTREAM", "")
+	return credPath, apiKeyPath
+}
+
+// A claudesdk activation names the KIND of credential the proxy would inject
+// (the shell's `pi` refuses on a subscription), from the same lookup the
+// proxy uses, re-read per request; it never carries the credential, and
+// other providers get no cred field.
+func TestProxyHarnessActivationCredKind(t *testing.T) {
+	fcHarness(t)
+	oauth, key := harnessClaudeCred(t)
+	dir := filepath.Join(vol("tg"), ".cs")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfg := func(p string) {
+		if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"provider":"`+p+`"}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg("claudesdk")
+	provWrite(t, oauth, `{"claudeAiOauth":{"accessToken":"sk-ant-oat-SECRET","expiresAt":1}}`)
+	rec := httptest.NewRecorder()
+	(&handler{group: "tg"}).ServeHTTP(rec, httptest.NewRequest("GET", proxyHarnessPath, nil))
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"cred":"subscription"`) ||
+		strings.Contains(rec.Body.String(), "SECRET") {
+		t.Fatalf("subscription: %d %s", rec.Code, rec.Body.String())
+	}
+	// An API key takes precedence in authHeaders, so here too — live.
+	provWrite(t, key, "sk-ant-api-SECRET\n")
+	if _, a := getHarnessActivation(t, "tg"); a.Cred != credKindAPIKey {
+		t.Fatalf("api key: %+v", a)
+	}
+	if err := os.Remove(key); err != nil {
+		t.Fatal(err)
+	}
+	if _, a := getHarnessActivation(t, "tg"); a.Cred != credKindSubscription {
+		t.Fatalf("key removed: %+v", a)
+	}
+	cfg("minimax")
+	if _, a := getHarnessActivation(t, "tg"); a.Provider != "minimax" || a.Cred != "" {
+		t.Fatalf("minimax: %+v", a)
 	}
 }

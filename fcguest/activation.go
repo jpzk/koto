@@ -51,7 +51,14 @@ type harnessActivation struct {
 	Provider string `json:"provider"`
 	Model    string `json:"model,omitempty"`
 	Effort   string `json:"effort,omitempty"`
+	// Cred: for claudesdk, the kind of credential the proxy injects
+	// (daemon anthropicCredKind; credSubscription = a Claude OAuth login).
+	// "" from a daemon that predates the field: unknown, pi is not refused.
+	Cred string `json:"cred,omitempty"`
 }
+
+// credSubscription is daemon/provider_status.go credKindSubscription.
+const credSubscription = "subscription"
 
 // fetchActivation asks the group's proxy for the current activation.
 func fetchActivation() (harnessActivation, error) {
@@ -126,7 +133,7 @@ func activationBody(raw []byte) ([]byte, error) {
 
 // withActivation is st with the activation's provider/model/effort.
 func (st harnessState) withActivation(a harnessActivation) harnessState {
-	st.Provider, st.Model, st.Effort = a.Provider, a.Model, a.Effort
+	st.Provider, st.Model, st.Effort, st.Cred = a.Provider, a.Model, a.Effort, a.Cred
 	return st
 }
 

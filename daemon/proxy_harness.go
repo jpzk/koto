@@ -24,9 +24,11 @@ package main
 //
 // Read-only and own-group only (h.group is fixed by the listener the request
 // arrived on). It carries only provider/model/effort — values every turn
-// already hands the guest in config.json — never a credential, base URL or
-// MCP detail. Not an LLM path: answered before the allowlist gate, the
-// in-flight limit and any credential, and never relayed upstream.
+// already hands the guest in config.json — and, for claudesdk, the KIND of
+// credential the proxy injects (cred), so `pi` can refuse a subscription up
+// front. Never a credential, base URL or MCP detail. Not an LLM path:
+// answered before the allowlist gate, the in-flight limit and any
+// credential, and never relayed upstream.
 
 import (
 	"encoding/json"
@@ -44,16 +46,27 @@ type harnessActivation struct {
 	Provider string `json:"provider"`
 	Model    string `json:"model,omitempty"`
 	Effort   string `json:"effort,omitempty"`
+	// Cred is the KIND of credential the proxy injects for a claudesdk group
+	// right now (anthropicCredKind, the lookup authHeaders uses:
+	// "subscription", "api-key", "env", "upstream"; "" = none), never the
+	// credential itself. `pi` needs it: a Claude subscription (OAuth) token
+	// only serves Claude Code, so pi refuses to start on one instead of
+	// failing every request (fcguest shimPlan).
+	Cred string `json:"cred,omitempty"`
 }
 
 // currentHarnessActivation reads g's config.json once (one snapshot, so a
 // concurrent config_set cannot mix one write's provider with another's model).
 func currentHarnessActivation(g string) harnessActivation {
-	if g == "" {
-		return harnessActivation{Provider: defaultProvider()}
+	a := harnessActivation{Provider: defaultProvider()}
+	if g != "" {
+		c := loadGroupConfig(g)
+		a = harnessActivation{Provider: c.provider(), Model: c.str("model"), Effort: c.str("effort")}
 	}
-	c := loadGroupConfig(g)
-	return harnessActivation{Provider: c.provider(), Model: c.str("model"), Effort: c.str("effort")}
+	if a.Provider == providerClaude {
+		a.Cred = anthropicCredKind()
+	}
+	return a
 }
 
 // serveHarnessActivation answers proxyHarnessPath. GET only.

@@ -21,8 +21,11 @@ package main
 //     upstream with the wrong wire format. claude and codex serve exactly
 //     their own provider; pi serves every proxied provider it has a leg for
 //     (harness.go piShellLegs: claudesdk, openai, venice, plus its own
-//     minimax), so the refusal points at pi as well. Turns are unaffected:
-//     their dispatch stays 1:1 (runTurn);
+//     minimax), so the refusal points at pi as well — except on a claudesdk
+//     group whose host credential is a Claude subscription: Anthropic serves
+//     that to Claude Code only, so pi refuses there (errPiSubscription) and
+//     an API key keeps it on. Turns are unaffected: their dispatch stays 1:1
+//     (runTurn);
 //  3. takes the wiring from wireHarness — the function the agent turns use —
 //     writes the harness config files (codex config.toml, pi models.json /
 //     mcp.json) and execs the real binary with the wiring's args, then the
@@ -73,6 +76,9 @@ type harnessState struct {
 	Effort   string   `json:"effort,omitempty"`
 	MCP      []string `json:"mcp,omitempty"`
 	Env      []string `json:"env"`
+	// Cred comes only from the live activation (activation.go), never from
+	// fc-agent's cache file, which does not know the host's credential.
+	Cred string `json:"-"`
 }
 
 // harnessEnvKeys is the init env a harness's wiring may read. Nothing else of
@@ -223,9 +229,23 @@ func shimServes(name, p string) bool {
 	return providerHarness[p] == name
 }
 
+// errPiSubscription: pi in a claudesdk group whose host credential is a
+// Claude subscription. Anthropic serves a subscription (OAuth) token only to
+// Claude Code — it refuses any other client's request with a header-less 429
+// (daemon/claude_login.go claudeCodeSystem) — and koto does not dress pi up
+// as Claude Code. So pi refuses here, before a single request, instead of
+// failing every one. An API-key credential has no such gate: pi stays on.
+var errPiSubscription = errors.New("pi cannot use a Claude subscription; it needs an Anthropic API key, or use `claude`")
+
+// piSubscriptionBlocked: provider claudesdk with a subscription credential,
+// as the host proxy reported it (activation cred; "" = unknown, not blocked).
+func piSubscriptionBlocked(provider, cred string) bool {
+	return provider == "claudesdk" && cred == credSubscription
+}
+
 // shimRefusal is the message for running harness `name` in a group whose
 // CURRENT provider it does not serve. It names the harness that does.
-func shimRefusal(name, provider string) error {
+func shimRefusal(name, provider, cred string) error {
 	if name == harnessPi {
 		return fmt.Errorf("refusing to start pi: this group's provider is %q and pi has no wiring for its "+
 			"koto proxy leg (%w)", provider, errProviderMismatch)
@@ -239,6 +259,9 @@ func shimRefusal(name, provider string) error {
 	instead := "Run `pi` instead (pi works with every proxied provider)"
 	if want, ok := providerHarness[provider]; ok && want != harnessPi {
 		instead = "Run `" + want + "` instead, or `pi` (pi works with every proxied provider)"
+		if piSubscriptionBlocked(provider, cred) {
+			instead = "Run `" + want + "` instead"
+		}
 	} else if !piServes(provider) {
 		instead = "No shell harness serves it"
 	}
@@ -252,7 +275,10 @@ func shimRefusal(name, provider string) error {
 // config files to write first. Pure (no exec, no writes) for tests.
 func shimPlan(name string, args, environ []string, st harnessState) (bin string, argv, env []string, w *wiring, err error) {
 	if !shimServes(name, st.Provider) {
-		return "", nil, nil, nil, shimRefusal(name, st.Provider)
+		return "", nil, nil, nil, shimRefusal(name, st.Provider, st.Cred)
+	}
+	if name == harnessPi && piSubscriptionBlocked(st.Provider, st.Cred) {
+		return "", nil, nil, nil, errPiSubscription
 	}
 	w, err = wireHarness(wireInput{Provider: st.Provider, Model: st.Model, Effort: st.Effort,
 		MCP: st.MCP, Env: st.Env, Shell: true, Harness: name})
