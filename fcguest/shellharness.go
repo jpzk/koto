@@ -391,6 +391,12 @@ func runShim(name string, args, environ []string, stderr io.Writer,
 	if err := writeShimFiles(harnessConfigDir(name), w.Files); err != nil {
 		return fmt.Errorf("%s: writing its config: %v", name, err)
 	}
+	if name == harnessClaude {
+		cwd, _ := os.Getwd()
+		if err := trustClaudeShell(shellClaudeConfigDir, cwd); err != nil {
+			return fmt.Errorf("claude: writing its config: %v", err)
+		}
+	}
 	if os.Getenv("KOTO_SHIM_VERBOSE") != "" {
 		// Debug aid: what runs (placeholders only — nothing secret here).
 		fmt.Fprintf(stderr, "koto: %s (provider %s, model %q, activation from %s) via %s\n",

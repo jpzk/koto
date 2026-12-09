@@ -181,6 +181,10 @@ func (w *wiring) claude(in wireInput) error {
 		// Replaces (not merges) whatever the shell inherited: a traceparent
 		// left there by a turn that started the tmux server is stale.
 		"ANTHROPIC_CUSTOM_HEADERS=" + originHeader + ": " + originShell,
+		// The shell's own config dir (like codex's CODEX_HOME): its
+		// .claude.json pre-accepts workspace trust (claudetrust.go), so an
+		// interactive `claude` opens straight at the prompt.
+		"CLAUDE_CONFIG_DIR=" + shellClaudeConfigDir,
 	}
 	return nil
 }

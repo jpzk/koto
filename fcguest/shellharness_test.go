@@ -18,7 +18,7 @@ func shimSandbox(t *testing.T) (binDir string) {
 	t.Helper()
 	usePiTemplates(t)
 	root := t.TempDir()
-	saved := []*string{&shellBinDir, &harnessStatePath, &shellCodexHome, &shellPiAgentDir}
+	saved := []*string{&shellBinDir, &harnessStatePath, &shellCodexHome, &shellPiAgentDir, &shellClaudeConfigDir}
 	old := make([]string, len(saved))
 	for i, p := range saved {
 		old[i] = *p
@@ -37,6 +37,7 @@ func shimSandbox(t *testing.T) (binDir string) {
 	harnessStatePath = filepath.Join(root, "run", "harness.json")
 	shellCodexHome = filepath.Join(root, "ws", ".codex-shell")
 	shellPiAgentDir = filepath.Join(root, "ws", ".pi", "shell-agent")
+	shellClaudeConfigDir = filepath.Join(root, "ws", ".claude-shell")
 	binDir = filepath.Join(root, "bin")
 	if err := os.MkdirAll(binDir, 0o755); err != nil {
 		t.Fatal(err)
@@ -355,5 +356,69 @@ func TestShimPiTemplateDirWithoutPID1Init(t *testing.T) {
 	}
 	if err := run(); err == nil || !strings.Contains(err.Error(), filepath.Join(tools, "share/koto/pi")) {
 		t.Fatalf("missing tools-tree template: %v", err)
+	}
+}
+
+// Interactive claude in the shell: the shim points CLAUDE_CONFIG_DIR at the
+// shell's own config dir and pre-accepts workspace trust there (the turns
+// skip the dialog with -p), keeping whatever Claude Code stored, never
+// trusting a directory outside the workspace.
+func TestShimClaudeTrustPreAccepted(t *testing.T) {
+	bin := shimSandbox(t)
+	writeHarnessState(testState("claudesdk", nil))
+	// Claude Code's own state from an earlier launch must survive.
+	if err := os.MkdirAll(shellClaudeConfigDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	prior := `{"numStartups":3,"projects":{"/workspace":{"allowedTools":["Bash"]}}}`
+	if err := os.WriteFile(filepath.Join(shellClaudeConfigDir, ".claude.json"), []byte(prior), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var env []string
+	fake := func(_ string, _ []string, e []string) error { env = e; return nil }
+	if err := runShim(harnessClaude, nil, []string{"PATH=" + bin}, io.Discard, fake); err != nil {
+		t.Fatal(err)
+	}
+	if envValue(env, "CLAUDE_CONFIG_DIR") != shellClaudeConfigDir {
+		t.Fatalf("CLAUDE_CONFIG_DIR=%q", envValue(env, "CLAUDE_CONFIG_DIR"))
+	}
+	p := filepath.Join(shellClaudeConfigDir, ".claude.json")
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		NumStartups            int  `json:"numStartups"`
+		HasCompletedOnboarding bool `json:"hasCompletedOnboarding"`
+		Projects               map[string]struct {
+			HasTrustDialogAccepted bool     `json:"hasTrustDialogAccepted"`
+			AllowedTools           []string `json:"allowedTools"`
+		} `json:"projects"`
+	}
+	if err := json.Unmarshal(b, &cfg); err != nil {
+		t.Fatalf("%s: %v", b, err)
+	}
+	ws := cfg.Projects[wsDir]
+	if !ws.HasTrustDialogAccepted || !cfg.HasCompletedOnboarding {
+		t.Fatalf("trust not pre-accepted: %s", b)
+	}
+	if cfg.NumStartups != 3 || !slices.Equal(ws.AllowedTools, []string{"Bash"}) {
+		t.Fatalf("claude's own state lost: %s", b)
+	}
+	if fi, _ := os.Stat(p); fi.Mode().Perm() != 0o600 {
+		t.Fatalf(".claude.json mode %v", fi.Mode())
+	}
+	// Launch dirs: inside the workspace trusted, outside never.
+	if got := claudeTrustDirs("/workspace", "/workspace/koto/sub"); !slices.Equal(got, []string{"/workspace", "/workspace/koto/sub"}) {
+		t.Fatalf("inside: %q", got)
+	}
+	for _, cwd := range []string{"/tmp", "/workspacex", "/", "", "rel"} {
+		if got := claudeTrustDirs("/workspace", cwd); !slices.Equal(got, []string{"/workspace"}) {
+			t.Fatalf("cwd %q: %q", cwd, got)
+		}
+	}
+	// A corrupt file is replaced, not fatal.
+	if out, err := claudeTrustConfig([]byte("{nope"), []string{"/workspace"}); err != nil || !strings.Contains(string(out), `"hasTrustDialogAccepted": true`) {
+		t.Fatalf("corrupt: %s %v", out, err)
 	}
 }
