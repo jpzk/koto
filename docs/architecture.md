@@ -325,10 +325,17 @@ Where the two disagree, trust `daemon/fc.go`.
 - **Shared terminal harnesses.** In `/shell` / `koto ctl shell`, `claude`,
   `codex` and `pi` are symlinks in `/run/koto/shell-bin` (first on the tmux
   PATH) to fc-agent itself. Started under one of those names, fc-agent runs
-  `shimMain` instead of booting. The shim reads `/run/koto/harness.json`
+  `shimMain` instead of booting. At launch the shim asks the group's proxy
+  for the provider, model and effort activated right now (`GET
+  /_koto/harness` on the in-guest bridge, answered from the host's
+  `config.json` at request time by `daemon/proxy_harness.go`), because a
+  `config_set` or TUI `/config` change pushes nothing to a running guest.
+  The bridge env and MCP grant names come from `/run/koto/harness.json`
   (root-owned, written by fc-agent from the host's `config.json` and MCP
-  grants at init, on every turn and on every shell attach), refuses a
-  harness that does not serve the group's provider, writes the generated
+  grants at init, on every turn and on every shell attach); its
+  provider/model/effort are only a fallback for a daemon without the
+  endpoint. The shim refuses a harness that does not serve the CURRENT
+  provider, writes the generated
   config (`~/.codex-shell/config.toml`, `~/.pi/shell-agent/models.json`)
   and execs the real binary. Only placeholders are in the guest; the host
   proxy swaps them for the real credential, the same as for a turn. Shell

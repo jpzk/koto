@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // shimSandbox points every shim path at a temp dir and installs fake real
@@ -27,6 +28,11 @@ func shimSandbox(t *testing.T) (binDir string) {
 			*p = old[i]
 		}
 	})
+	// No host proxy unless a test starts one (activation_test.go): the shim
+	// must never reach a real 127.0.0.1:18888 from a unit test.
+	oldAddr, oldTimeout := activationAddr, activationTimeout
+	t.Cleanup(func() { activationAddr, activationTimeout = oldAddr, oldTimeout })
+	activationAddr, activationTimeout = deadAddr(t), time.Second
 	shellBinDir = filepath.Join(root, "shell-bin")
 	harnessStatePath = filepath.Join(root, "run", "harness.json")
 	shellCodexHome = filepath.Join(root, "ws", ".codex-shell")

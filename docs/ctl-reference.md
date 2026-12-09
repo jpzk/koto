@@ -276,8 +276,12 @@ the group's agent turns (`wireHarness`, `fcguest/harness.go`):
   `claude` starts without the OAuth or "custom API key" prompt: the
   placeholder comes from an `apiKeyHelper` setting. Telemetry, the
   autoupdater, error reporting and nonessential traffic are turned off.
-- **Model, effort, MCP.** These are the group's current values from the
-  host's `config.json`, sent on every attach and every turn. MCP servers are
+- **Model, effort, MCP.** Provider, model and effort are whatever is
+  activated for the group when you start the harness: the shim asks the
+  host at launch, so a `koto ctl config_set` or TUI `/config` change applies
+  to the next `claude` / `codex` / `pi` without a turn or a re-attach (an
+  already running harness keeps the values it started with). MCP grant
+  names come from the last attach or turn. MCP servers are
   configured only when the group has grants (the same `mcp-gateway`
   config as turns).
 - **Generated config.** `codex` uses `~/.codex-shell/config.toml`. `pi`

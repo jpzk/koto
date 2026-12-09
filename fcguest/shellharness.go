@@ -7,10 +7,14 @@ package main
 // binary. Started under one of those names, fc-agent does not boot — main()
 // hands over to shimMain before anything else, which
 //
-//  1. reads the group's current provider, model, effort, MCP grants and the
+//  1. asks the group's proxy for the provider, model and effort activated
+//     RIGHT NOW (activation.go → daemon/proxy_harness.go, read from the host's
+//     config.json at request time), and takes the MCP grant names and the
 //     proxy env from harnessStatePath — written by fc-agent (root, 0644, on
-//     tmpfs) at init, on every turn and on every shell attach, so the shim
-//     follows the host's config.json, not anything in the workspace;
+//     tmpfs) at init, on every turn and on every shell attach. The cache's
+//     provider/model/effort are used only if the proxy cannot answer. Either
+//     way the shim follows the host's config.json, not anything in the
+//     workspace;
 //  2. refuses a harness that does not serve the group's provider (`codex` in
 //     a claudesdk group): the proxy routes every request by the group's
 //     provider, so the harness could only fail, or worse, talk to the wrong
@@ -220,7 +224,7 @@ func shimRefusal(name, provider string) error {
 	}
 	return fmt.Errorf("refusing to start %s: this group's provider is %q, so the koto proxy routes "+
 		"every LLM request to that provider and %s (provider %q) cannot work here (%w). "+
-		"Run `%s` instead, or switch the group's provider to %q and reopen the shell",
+		"Run `%s` instead, or switch the group's provider to %q (koto ctl config_set or TUI /config; the next launch picks it up)",
 		name, provider, name, serves, errProviderMismatch, want, serves)
 }
 
@@ -354,7 +358,9 @@ func writeShimFiles(dir string, files []wireFile) error {
 // runShim is shimMain with its effects injected (tests pass a fake exec).
 func runShim(name string, args, environ []string, stderr io.Writer,
 	exec func(string, []string, []string) error) error {
-	st, err := readHarnessState()
+	// The CURRENT activation (activation.go), not only fc-agent's cache: a
+	// config change while the shell sat idle reaches the guest no other way.
+	st, src, err := resolveHarnessState(stderr)
 	if err != nil {
 		return err
 	}
@@ -367,7 +373,8 @@ func runShim(name string, args, environ []string, stderr io.Writer,
 	}
 	if os.Getenv("KOTO_SHIM_VERBOSE") != "" {
 		// Debug aid: what runs (placeholders only — nothing secret here).
-		fmt.Fprintf(stderr, "koto: %s (provider %s, model %q) via %s\n", bin, w.Provider, w.Model, w.BaseURL)
+		fmt.Fprintf(stderr, "koto: %s (provider %s, model %q, activation from %s) via %s\n",
+			bin, w.Provider, w.Model, src, w.BaseURL)
 	}
 	return exec(bin, argv, env)
 }

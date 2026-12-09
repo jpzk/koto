@@ -1534,6 +1534,12 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.serveEgress(w, r)
 		return
 	}
+	// The shell shims' launch-time question, "what is activated right now?"
+	// (proxy_harness.go). Not an LLM request: no gate, slot or credential.
+	if r.URL.Path == proxyHarnessPath {
+		h.serveHarnessActivation(w, r)
+		return
+	}
 	// Where the request came from (proxy_origin.go): read and stripped first,
 	// so no leg ever relays it upstream; the usage record carries it.
 	r = withProxyOrigin(r, proxyOriginStrip(r.Header))
