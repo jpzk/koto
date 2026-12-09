@@ -10,7 +10,7 @@ package main
 //
 // pi talks to the HOST proxy only. Its provider settings come from
 // $PI_CODING_AGENT_DIR/models.json, which this file writes from the read-only
-// template the rootfs ships (/usr/local/share/koto/pi/models.<provider>.json):
+// template the tools tree ships (piTemplatePath: models.<provider>.json):
 // baseUrl = the in-guest proxy + /anthropic, apiKey = the placeholder
 // "proxied". The proxy drops that key and injects creds/minimax.key, so the
 // real key never enters the VM.
@@ -43,8 +43,39 @@ import (
 	"koto-protocol/pb"
 )
 
-// piTemplateDir holds the rootfs's provider templates (var for tests).
-var piTemplateDir = "/usr/local/share/koto/pi"
+// piTemplateDir, when set, overrides where the provider templates are read
+// from (tests only). Everything else goes through piTemplatePath.
+var piTemplateDir string
+
+// piTemplateSub is where a tools tree keeps the provider templates.
+const piTemplateSub = "share/koto/pi"
+
+// piTemplateRoots are the two trees that can ship the templates, in order:
+// the guest.img tools tree (Dockerfile.guest /g, mounted at toolsDir) and the
+// legacy rootfs (Dockerfile.rootfs, /usr/local). Var for tests.
+var piTemplateRoots = []string{toolsDir, "/usr/local"}
+
+// piTemplatePath is the template for provider: the first root whose
+// share/koto dir exists (a tree is chosen whole, never mixed per file, so an
+// image root's /usr/local cannot stand in for a template the read-only tools
+// tree lacks). The ONE resolver for both callers: the PID-1 agent's turns
+// and the shared terminal's `pi` shim, which is a fresh exec of fc-agent and
+// never runs PID-1 init (main.go → shimMain), so nothing here may depend on
+// state that init sets up.
+func piTemplatePath(provider string) string {
+	name := "models." + provider + ".json"
+	if piTemplateDir != "" {
+		return filepath.Join(piTemplateDir, name)
+	}
+	root := piTemplateRoots[len(piTemplateRoots)-1]
+	for _, r := range piTemplateRoots {
+		if fi, err := os.Stat(filepath.Join(r, filepath.Dir(piTemplateSub))); err == nil && fi.IsDir() {
+			root = r
+			break
+		}
+	}
+	return filepath.Join(root, piTemplateSub, name)
+}
 
 // piHome is the worker-owned pi state root on the persistent workspace.
 var piHome = filepath.Join(wsDir, ".pi")
@@ -115,7 +146,7 @@ func chownWorker(p string) error {
 // never has to guess whether the text is a path). Everything is written
 // before the dir is handed to the worker.
 func preparePiAgentDir(provider string, systemPrompt, mcpJSON []byte) (dir, promptFile string, err error) {
-	tmpl, err := os.ReadFile(filepath.Join(piTemplateDir, "models."+provider+".json"))
+	tmpl, err := os.ReadFile(piTemplatePath(provider))
 	if err != nil {
 		return "", "", fmt.Errorf("pi template: %w", err)
 	}

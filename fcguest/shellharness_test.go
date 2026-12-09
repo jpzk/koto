@@ -291,3 +291,69 @@ func TestRunShimWithoutState(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 }
+
+// The `pi` shim is a fresh exec of fc-agent: main() hands over to shimMain
+// before any PID-1 init (bootImage / imageRoot never run). Its template lookup
+// must still find the tools tree's minimax template, with no override set by
+// init (live: "open /usr/local/share/koto/pi/models.minimax.json: no such
+// file" in an image-mode group, where the template is under /opt/koto).
+func TestShimPiTemplateDirWithoutPID1Init(t *testing.T) {
+	bin := shimSandbox(t)
+	tmpl, err := os.ReadFile(filepath.Join("pi", "models.minimax.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// What a shim process sees: no test override, no init-time assignment.
+	piTemplateDir = ""
+	root := t.TempDir()
+	tools, legacy := filepath.Join(root, "opt-koto"), filepath.Join(root, "usr-local")
+	prevRoots := piTemplateRoots
+	t.Cleanup(func() { piTemplateRoots = prevRoots })
+	piTemplateRoots = []string{tools, legacy}
+	if prevRoots[0] != toolsDir {
+		t.Fatalf("default roots %q must start at toolsDir %q", prevRoots, toolsDir)
+	}
+	put := func(base string) {
+		d := filepath.Join(base, "share", "koto", "pi")
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(d, "models.minimax.json"), tmpl, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	env := []string{"PATH=" + bin}
+	run := func() error {
+		writeHarnessState(testState("minimax", nil))
+		return runShim(harnessPi, []string{"-p", "hi"}, env, io.Discard,
+			func(string, []string, []string) error { return nil })
+	}
+	// Image mode: only the tools tree has it.
+	put(tools)
+	if err := run(); err != nil {
+		t.Fatalf("image-mode shim: %v", err)
+	}
+	if got := piTemplatePath("minimax"); got != filepath.Join(tools, "share/koto/pi/models.minimax.json") {
+		t.Fatalf("template path %q", got)
+	}
+	mj, err := os.ReadFile(filepath.Join(shellPiAgentDir, "models.json"))
+	if err != nil || !strings.Contains(string(mj), "minimax") || !strings.Contains(string(mj), `"X-Koto-Origin": "shell"`) {
+		t.Fatalf("models.json %s %v", mj, err)
+	}
+	// Legacy rootfs: no tools tree, the template is under /usr/local.
+	if err := os.RemoveAll(tools); err != nil {
+		t.Fatal(err)
+	}
+	put(legacy)
+	if err := run(); err != nil {
+		t.Fatalf("legacy-rootfs shim: %v", err)
+	}
+	// A tools tree is chosen whole: present but lacking the file is an error,
+	// never a fallback to the (image-writable) /usr/local copy.
+	if err := os.MkdirAll(filepath.Join(tools, "share", "koto"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(); err == nil || !strings.Contains(err.Error(), filepath.Join(tools, "share/koto/pi")) {
+		t.Fatalf("missing tools-tree template: %v", err)
+	}
+}

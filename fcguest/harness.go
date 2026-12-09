@@ -25,7 +25,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 )
 
@@ -325,7 +324,7 @@ func (w *wiring) pi(in wireInput) error {
 	if w.Model == "" {
 		w.Model = envValue(in.Env, pp.defaultModelEnv)
 	}
-	tmpl, err := os.ReadFile(filepath.Join(piTemplateDir, "models."+in.Provider+".json"))
+	tmpl, err := os.ReadFile(piTemplatePath(in.Provider))
 	if err != nil {
 		return fmt.Errorf("pi template: %w", err)
 	}
