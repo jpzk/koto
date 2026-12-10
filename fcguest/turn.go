@@ -47,7 +47,8 @@ import (
 )
 
 // turnTimeout bounds one worker run. Generous: long claude reasoning and
-// venice's 25×30s tool loop fit; the daemon's send() wait sits above it.
+// venice's uncapped tool loop (each bash call ≤30s) runs until this fires;
+// the daemon's send() wait sits above it.
 const turnTimeout = 1200 * time.Second
 
 // initEnv is the environment handleInit received (proxy base URL, default
