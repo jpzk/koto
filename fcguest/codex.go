@@ -170,6 +170,12 @@ func codexConfigArgs(baseURL, model, effort, systemPrompt string) []string {
 		// No update check (the guest has no egress, and the binary is pinned).
 		"-c", "check_for_update_on_startup=false",
 		"-c", "analytics.enabled=false",
+		// No OTel export and no /feedback upload (both knobs exist in pinned
+		// 0.175.0; see the no-telemetry PR evidence).
+		"-c", "otel.exporter=\"none\"",
+		"-c", "otel.trace_exporter=\"none\"",
+		"-c", "otel.metrics_exporter=\"none\"",
+		"-c", "feedback.enabled=false",
 		// Code mode (gpt-5.6-* are code_mode_only) runs tool calls through the
 		// codex-code-mode-host process the rootfs ships next to codex. The
 		// feature is Stable and default-on in rust-v0.163.0

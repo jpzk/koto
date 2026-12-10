@@ -44,7 +44,7 @@ mkdir -p "$HERE/.gocache/mod"
 "$CONTAINER" run --rm --cpus="$CPUS" --security-opt label=disable \
   -v "$HERE:/src" -w /src/fcguest \
   -v "$HERE/.gocache:/gocache" -v "$HERE/.gocache/mod:/gomodcache" \
-  -e GOCACHE=/gocache -e GOMODCACHE=/gomodcache -e HOME=/tmp -e GOFLAGS=-mod=readonly \
+  -e GOCACHE=/gocache -e GOMODCACHE=/gomodcache -e HOME=/tmp -e GOFLAGS=-mod=readonly -e GOTELEMETRY=off \
   "$GO_IMAGE" \
   sh -c 'GOWORK=off CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o fc-agent .'
 sha256sum "$HERE/fcguest/fc-agent"

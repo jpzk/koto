@@ -270,7 +270,7 @@ RUN set -eu; cd /tmp; \
     chmod 0755 /usr/local/bin/codex-code-mode-host; \
     rm -f codex.tgz cmhost.tgz; \
     mkdir -p /etc/codex; \
-    printf 'check_for_update_on_startup = false\n\n[analytics]\nenabled = false\n\n[features]\ncode_mode_host = true\n' \
+    printf 'check_for_update_on_startup = false\n\n[analytics]\nenabled = false\n\n[feedback]\nenabled = false\n\n[otel]\nexporter = "none"\ntrace_exporter = "none"\nmetrics_exporter = "none"\n\n[features]\ncode_mode_host = true\n' \
       > /etc/codex/managed_config.toml; \
     chmod 0644 /etc/codex/managed_config.toml; \
     test "$(codex --version)" = "codex-cli $CODEX_VERSION"; \

@@ -93,7 +93,7 @@ mkdir -p "$W"
 gorun(){ local src=$1 wd=$2; shift 2
   "$CONTAINER" run --rm --security-opt label=disable -v "$src:/src" -w "$wd" \
     -v "$GOCACHE_DIR:/gocache" -v "$REPO/.gomodcache:/gomodcache" \
-    -e GOCACHE=/gocache -e GOMODCACHE=/gomodcache -e HOME=/tmp -e CGO_ENABLED=0 -e GOFLAGS= \
+    -e GOCACHE=/gocache -e GOMODCACHE=/gomodcache -e HOME=/tmp -e CGO_ENABLED=0 -e GOFLAGS= -e GOTELEMETRY=off \
     "$GO_IMAGE" "$@"; }
 mkdir -p "$GOCACHE_DIR" "$REPO/.gomodcache"
 
