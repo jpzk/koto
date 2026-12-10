@@ -2,7 +2,7 @@ module koto
 
 go 1.26.0
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 // Pins taken under the security-fix exception to the 6-week lag (CLAUDE.md,
 // Conventions), 2026-09-05 — each closes a REACHABLE govulncheck finding:

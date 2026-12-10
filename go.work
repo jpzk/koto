@@ -4,9 +4,9 @@
 // commands work from the repo root — most importantly `go run ./daemon
 // daemon`, which must run with cwd = repo root because the daemon resolves
 // its runtime dirs (groups/, creds/, fcassets/, run/) relative to cwd.
-go 1.26.0
+go 1.27.5
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 use (
 	./daemon
