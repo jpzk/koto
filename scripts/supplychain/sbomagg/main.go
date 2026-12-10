@@ -168,7 +168,7 @@ func asList(v any) []obj {
 
 var (
 	argRe  = regexp.MustCompile(`^ARG ([A-Z0-9_]+)=(\S+)\s*$`)
-	shPin  = regexp.MustCompile(`^([A-Z_]+)="\$\{[A-Z_]+:-([^}]+)\}"`)
+	shPin  = regexp.MustCompile(`^([A-Z0-9_]+)="\$\{[A-Z0-9_]+:-([^}]+)\}"`)
 	hex40  = regexp.MustCompile(`^[0-9a-f]{40}$`)
 	hex64  = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	hex128 = regexp.MustCompile(`^[0-9a-f]{128}$`)
