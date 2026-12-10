@@ -1,0 +1,107 @@
+# pi in the shared terminal, per proxied provider (shimPlan pi): argv prefix + models.json
+claudesdk/	pi --provider anthropic --model claude-default
+{
+  "providers": {
+    "anthropic": {
+      "apiKey": "proxied",
+      "baseUrl": "http://127.0.0.1:18888",
+      "headers": {
+        "X-Koto-Origin": "shell"
+      }
+    }
+  }
+}
+claudesdk/claude-x	pi --provider anthropic --model claude-x
+{
+  "providers": {
+    "anthropic": {
+      "apiKey": "proxied",
+      "baseUrl": "http://127.0.0.1:18888",
+      "headers": {
+        "X-Koto-Origin": "shell"
+      }
+    }
+  }
+}
+openai/	pi --provider openai --model gpt-default
+{
+  "providers": {
+    "openai": {
+      "apiKey": "koto-proxied",
+      "baseUrl": "http://127.0.0.1:18888/v1",
+      "headers": {
+        "X-Koto-Origin": "shell"
+      }
+    }
+  }
+}
+openai/gpt-y	pi --provider openai --model gpt-y
+{
+  "providers": {
+    "openai": {
+      "apiKey": "koto-proxied",
+      "baseUrl": "http://127.0.0.1:18888/v1",
+      "headers": {
+        "X-Koto-Origin": "shell"
+      }
+    }
+  }
+}
+venice/	pi --provider venice --model venice-default
+{
+  "providers": {
+    "venice": {
+      "api": "openai-completions",
+      "apiKey": "proxied",
+      "baseUrl": "http://127.0.0.1:18888/v1",
+      "compat": {
+        "maxTokensField": "max_tokens",
+        "supportsDeveloperRole": false,
+        "supportsStore": false
+      },
+      "headers": {
+        "X-Koto-Origin": "shell"
+      },
+      "models": [
+        {
+          "id": "venice-default"
+        }
+      ]
+    }
+  }
+}
+venice/kimi-z	pi --provider venice --model kimi-z
+{
+  "providers": {
+    "venice": {
+      "api": "openai-completions",
+      "apiKey": "proxied",
+      "baseUrl": "http://127.0.0.1:18888/v1",
+      "compat": {
+        "maxTokensField": "max_tokens",
+        "supportsDeveloperRole": false,
+        "supportsStore": false
+      },
+      "headers": {
+        "X-Koto-Origin": "shell"
+      },
+      "models": [
+        {
+          "id": "kimi-z"
+        }
+      ]
+    }
+  }
+}
+minimax/	pi --provider minimax --model MiniMax-M3
+{
+  "providers": {
+    "minimax": {
+      "apiKey": "proxied",
+      "baseUrl": "http://127.0.0.1:18888/anthropic",
+      "headers": {
+        "X-Koto-Origin": "shell"
+      }
+    }
+  }
+}

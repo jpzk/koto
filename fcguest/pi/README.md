@@ -35,3 +35,16 @@ effort, and the group prompt as an `--append-system-prompt` file.
 `KOTO_DEFAULT_MINIMAX_MODEL` is pushed by the daemon in the guest init env
 (fcGuestInitEnv). Region (international vs mainland China) is a HOST setting
 (`KOTO_MINIMAX_REGION=cn` in koto.env); the guest config never changes.
+
+## shell only: pi for every proxied provider
+
+In the shared terminal `pi` serves every provider the group's proxy has a
+leg for, not only minimax (fcguest/harness.go `piShellLegs`). For claudesdk,
+openai and venice fc-agent generates `$PI_CODING_AGENT_DIR/models.json` on
+each launch instead of reading a template here: pi's built-in `anthropic`
+(anthropic-messages, `<ANTHROPIC_BASE_URL>/v1/messages`) and `openai`
+(openai-responses, `<KOTO_OPENAI_BASE_URL>/responses`) providers with only
+baseUrl/apiKey/headers overridden, and a custom `venice` provider
+(openai-completions, `<ANTHROPIC_BASE_URL>/v1/chat/completions`). Base URLs
+and placeholders come from the guest init env; the real keys never enter
+the guest. Agent turns are unchanged: only minimax turns run on pi.

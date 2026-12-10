@@ -312,7 +312,6 @@ func imageRoot(a *imageArgs) error {
 	imageMode = a
 	workerPATH = "/sidecar:" + toolsDir + "/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 	_ = os.Setenv("PATH", toolsDir+"/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
-	piTemplateDir = toolsDir + "/share/koto/pi"
 	logf("image %s@%s: %d layers + sys %s, root ready in %s", a.Name, shortDigest(a.Digest),
 		len(lowers), sys[0].dev, time.Since(t0).Round(time.Millisecond))
 	return nil

@@ -445,7 +445,7 @@ func retryOAuth401(ctx context.Context, client *http.Client, group string, resp 
 		ah[k] = v
 	}
 	ah["authorization"] = "Bearer " + tok
-	return doWithRetry(ctx, client, group, mkReqFor(ah))
+	return doWithRetryAnthropic(ctx, client, group, mkReqFor(ah))
 }
 
 func authHeaders() (map[string]string, error) {
@@ -658,6 +658,14 @@ func logMetric(group, path string, status int, hdrs http.Header, usage map[strin
 // leg knows which credential it sent (subscription vs api key), so it passes
 // that instead of re-deriving it after the fact.
 func logMetricKey(group string, key budgetKey, model string, path string, status int, hdrs http.Header, usage map[string]any, dur time.Duration) {
+	logMetricOrigin("", group, key, model, path, status, hdrs, usage, dur)
+}
+
+// logMetricOrigin is logMetricKey for a request whose origin is known
+// (proxy_origin.go): "shell" lands on the usage record as "origin":"shell"; a
+// turn's record ("") stays exactly as it always was. Accounting is identical
+// either way: same budget key, same spend, same tok/s tracker.
+func logMetricOrigin(origin, group string, key budgetKey, model string, path string, status int, hdrs http.Header, usage map[string]any, dur time.Duration) {
 	rl := map[string]string{}
 	for k, vs := range hdrs {
 		lk := strings.ToLower(k)
@@ -692,6 +700,9 @@ func logMetricKey(group string, key budgetKey, model string, path string, status
 		"ratelimit":  rl,
 		"usage":      usage,
 		"budget_key": key.String(),
+	}
+	if origin != "" {
+		rec["origin"] = origin
 	}
 	b, _ := json.Marshal(rec)
 	b = append(b, '\n')
@@ -795,21 +806,39 @@ func retryableStatus(code int) bool {
 	return code == 429 || code == 503 || code == 529
 }
 
-// retryDelay computes the wait before the next attempt. Honors an upstream
-// Retry-After header (seconds form, clamped to a sane 0–30s) when present;
-// otherwise exponential backoff 1s,2s,4s,8s,16s capped at 30s. attempt is the
-// 0-based index of the just-failed attempt.
-func retryDelay(h http.Header, attempt int) time.Duration {
+// retryAfterMax is the longest upstream Retry-After the proxy waits out. A
+// longer one is honoured by NOT retrying: re-sending before the upstream said
+// to only spends more of the same quota, so the status goes to the client.
+const retryAfterMax = 30 * time.Second
+
+// retryDelay computes the wait before the next attempt, and ok=false when
+// the upstream asked for more than retryAfterMax. An upstream Retry-After
+// (delta-seconds or HTTP-date) is waited out exactly; without one,
+// exponential backoff 1s,2s,4s,8s,16s capped at 30s. attempt is the 0-based
+// index of the just-failed attempt. An unparseable value counts as absent.
+func retryDelay(h http.Header, attempt int) (time.Duration, bool) {
 	if ra := strings.TrimSpace(h.Get("Retry-After")); ra != "" {
-		if secs, err := strconv.Atoi(ra); err == nil && secs >= 0 && secs <= 30 {
-			return time.Duration(secs) * time.Second
+		d, parsed := time.Duration(0), false
+		if secs, err := strconv.Atoi(ra); err == nil && secs >= 0 {
+			if secs > int(retryAfterMax/time.Second) {
+				return 0, false // also keeps a huge value from overflowing
+			}
+			d, parsed = time.Duration(secs)*time.Second, true
+		} else if t, err := http.ParseTime(ra); err == nil {
+			d, parsed = max(time.Until(t), 0), true
+		}
+		if parsed {
+			if d > retryAfterMax {
+				return 0, false
+			}
+			return d, true
 		}
 	}
 	d := time.Duration(1<<attempt) * time.Second
 	if d > 30*time.Second {
 		d = 30 * time.Second
 	}
-	return d
+	return d, true
 }
 
 // doWithRetry issues the request built by mkReq, retrying transient upstream
@@ -840,6 +869,39 @@ func retryDelay(h http.Header, attempt int) time.Duration {
 // api.anthropic.com on 127.0.0.53:53: server misbehaving" → instant 502s) is
 // ridden out while a real outage still fails the turn quickly.
 func doWithRetry(ctx context.Context, client *http.Client, group string, mkReq func() (*http.Request, error)) (*http.Response, error) {
+	return doWithRetryFinal(ctx, client, group, mkReq, nil)
+}
+
+// doWithRetryAnthropic is doWithRetry for the claudesdk leg: Anthropic's
+// shape gate (anthropicShapeGate) is final, never retried.
+func doWithRetryAnthropic(ctx context.Context, client *http.Client, group string, mkReq func() (*http.Request, error)) (*http.Response, error) {
+	return doWithRetryFinal(ctx, client, group, mkReq, anthropicShapeGate)
+}
+
+// anthropicShapeGate reports Anthropic's subscription gate: a 429 WITHOUT any
+// anthropic-ratelimit-* header. A real rate limit always carries those
+// headers; the gate answers a subscription (OAuth) request that is not Claude
+// Code's (claude_login.go claudeCodeSystem) and is not about load at all, so
+// the identical re-send fails identically. Retrying it 6× with backoff only
+// hammered the shared subscription for ~8 minutes per request (live sh-live
+// A2: one shell `pi -p` held a request open 506s). Real 429s (headers
+// present) keep the retry, with Retry-After honoured (retryDelay).
+func anthropicShapeGate(resp *http.Response) bool {
+	if resp.StatusCode != http.StatusTooManyRequests {
+		return false
+	}
+	for k := range resp.Header {
+		if strings.HasPrefix(strings.ToLower(k), "anthropic-ratelimit-") {
+			return false
+		}
+	}
+	return true
+}
+
+// doWithRetryFinal is doWithRetry; final, when non-nil, marks a retryable
+// status that must nevertheless be returned as is.
+func doWithRetryFinal(ctx context.Context, client *http.Client, group string, mkReq func() (*http.Request, error),
+	final func(*http.Response) bool) (*http.Response, error) {
 	const maxRetries = 6
 	transportTries := 0
 	var transportStart time.Time
@@ -878,7 +940,17 @@ func doWithRetry(ctx context.Context, client *http.Client, group string, mkReq f
 		if attempt >= maxRetries || !retryableStatus(resp.StatusCode) {
 			return resp, nil
 		}
-		delay := retryDelay(resp.Header, attempt)
+		if final != nil && final(resp) {
+			emitLogfG("proxy", group, "warn", "upstream %d without anthropic-ratelimit-* headers: Anthropic refused "+
+				"the request shape (a subscription only serves Claude Code), not a rate limit — not retrying", resp.StatusCode)
+			return resp, nil
+		}
+		delay, ok := retryDelay(resp.Header, attempt)
+		if !ok {
+			emitLogfG("proxy", group, "warn", "upstream %d asks to retry after %q, beyond the %s the proxy waits — not retrying",
+				resp.StatusCode, flattenInline(resp.Header.Get("Retry-After")), retryAfterMax)
+			return resp, nil
+		}
 		// Drain + close so the keep-alive connection is reusable next attempt.
 		_, _ = io.Copy(io.Discard, resp.Body)
 		resp.Body.Close()
@@ -1523,6 +1595,15 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.serveEgress(w, r)
 		return
 	}
+	// The shell shims' launch-time question, "what is activated right now?"
+	// (proxy_harness.go). Not an LLM request: no gate, slot or credential.
+	if r.URL.Path == proxyHarnessPath {
+		h.serveHarnessActivation(w, r)
+		return
+	}
+	// Where the request came from (proxy_origin.go): read and stripped first,
+	// so no leg ever relays it upstream; the usage record carries it.
+	r = withProxyOrigin(r, proxyOriginStrip(r.Header))
 	// One gate for both legs, before either injects a credential (audit M3).
 	provider := groupProvider(h.group)
 	if !llmPathAllowed(provider, r.Method, r.URL.Path) {
@@ -1678,7 +1759,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		defer probe.end()
 	}
 	client := &http.Client{Timeout: 600 * time.Second}
-	resp, err := doWithRetry(r.Context(), client, h.group, mkReqFor(ah))
+	resp, err := doWithRetryAnthropic(r.Context(), client, h.group, mkReqFor(ah))
 	if err == nil && resp.StatusCode == http.StatusUnauthorized {
 		resp, err = retryOAuth401(r.Context(), client, h.group, resp, ah, mkReqFor)
 	}
@@ -1694,7 +1775,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if reqID == "" {
 		reqID = resp.Header.Get("Request-Id")
 	}
-	logMetricKey(h.group, budgetKeyFor(groupProvider(h.group)), model, r.URL.Path, resp.StatusCode, resp.Header, usage, dur)
+	logMetricOrigin(proxyOrigin(r), h.group, budgetKeyFor(groupProvider(h.group)), model, r.URL.Path, resp.StatusCode, resp.Header, usage, dur)
 	logProxyError(h.group, r.URL.Path, resp.StatusCode, dur, reqID)
 	otelLLMAnnotate(r.Context(), resp.StatusCode, reqID, usage)
 }
@@ -1858,7 +1939,7 @@ func (h *handler) serveVenice(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	dur := time.Since(t0)
-	logMetricKey(h.group, budgetKeyFor(groupProvider(h.group)), model, r.URL.Path, resp.StatusCode, resp.Header, usage, dur)
+	logMetricOrigin(proxyOrigin(r), h.group, budgetKeyFor(groupProvider(h.group)), model, r.URL.Path, resp.StatusCode, resp.Header, usage, dur)
 	logProxyError(h.group, r.URL.Path, resp.StatusCode, dur, "")
 	otelLLMAnnotate(r.Context(), resp.StatusCode, resp.Header.Get("x-request-id"), usage)
 }

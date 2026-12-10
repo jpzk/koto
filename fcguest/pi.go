@@ -10,7 +10,7 @@ package main
 //
 // pi talks to the HOST proxy only. Its provider settings come from
 // $PI_CODING_AGENT_DIR/models.json, which this file writes from the read-only
-// template the rootfs ships (/usr/local/share/koto/pi/models.<provider>.json):
+// template the tools tree ships (piTemplatePath: models.<provider>.json):
 // baseUrl = the in-guest proxy + /anthropic, apiKey = the placeholder
 // "proxied". The proxy drops that key and injects creds/minimax.key, so the
 // real key never enters the VM.
@@ -34,6 +34,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -42,8 +43,39 @@ import (
 	"koto-protocol/pb"
 )
 
-// piTemplateDir holds the rootfs's provider templates (var for tests).
-var piTemplateDir = "/usr/local/share/koto/pi"
+// piTemplateDir, when set, overrides where the provider templates are read
+// from (tests only). Everything else goes through piTemplatePath.
+var piTemplateDir string
+
+// piTemplateSub is where a tools tree keeps the provider templates.
+const piTemplateSub = "share/koto/pi"
+
+// piTemplateRoots are the two trees that can ship the templates, in order:
+// the guest.img tools tree (Dockerfile.guest /g, mounted at toolsDir) and the
+// legacy rootfs (Dockerfile.rootfs, /usr/local). Var for tests.
+var piTemplateRoots = []string{toolsDir, "/usr/local"}
+
+// piTemplatePath is the template for provider: the first root whose
+// share/koto dir exists (a tree is chosen whole, never mixed per file, so an
+// image root's /usr/local cannot stand in for a template the read-only tools
+// tree lacks). The ONE resolver for both callers: the PID-1 agent's turns
+// and the shared terminal's `pi` shim, which is a fresh exec of fc-agent and
+// never runs PID-1 init (main.go → shimMain), so nothing here may depend on
+// state that init sets up.
+func piTemplatePath(provider string) string {
+	name := "models." + provider + ".json"
+	if piTemplateDir != "" {
+		return filepath.Join(piTemplateDir, name)
+	}
+	root := piTemplateRoots[len(piTemplateRoots)-1]
+	for _, r := range piTemplateRoots {
+		if fi, err := os.Stat(filepath.Join(r, filepath.Dir(piTemplateSub))); err == nil && fi.IsDir() {
+			root = r
+			break
+		}
+	}
+	return filepath.Join(root, piTemplateSub, name)
+}
 
 // piHome is the worker-owned pi state root on the persistent workspace.
 var piHome = filepath.Join(wsDir, ".pi")
@@ -114,13 +146,19 @@ func chownWorker(p string) error {
 // never has to guess whether the text is a path). Everything is written
 // before the dir is handed to the worker.
 func preparePiAgentDir(provider string, systemPrompt, mcpJSON []byte) (dir, promptFile string, err error) {
-	tmpl, err := os.ReadFile(filepath.Join(piTemplateDir, "models."+provider+".json"))
+	tmpl, err := os.ReadFile(piTemplatePath(provider))
 	if err != nil {
 		return "", "", fmt.Errorf("pi template: %w", err)
 	}
 	if !json.Valid(tmpl) {
 		return "", "", fmt.Errorf("pi template models.%s.json is not valid JSON", provider)
 	}
+	return writePiAgentDir(tmpl, systemPrompt, mcpJSON)
+}
+
+// writePiAgentDir is preparePiAgentDir with models.json already rendered
+// (runPi passes wireHarness's, so turn and shell share one source).
+func writePiAgentDir(tmpl, systemPrompt, mcpJSON []byte) (dir, promptFile string, err error) {
 	dir, err = os.MkdirTemp("", "koto-pi-")
 	if err != nil {
 		return "", "", err
@@ -201,15 +239,23 @@ func piEnv(env []string, agentDir string) []string {
 }
 
 func runPi(tw *turnConn, req *pb.MsgReq, cfg groupConfig, sess string, env []string) {
-	pp, ok := piProviders[cfg.Provider]
-	if !ok {
-		tw.errf("pi: provider %q has no pi mapping", cfg.Provider)
+	// Provider wiring (harness.go, shared with the shell's pi): pi provider
+	// name, model (group config, else the host default), models.json from the
+	// rootfs template and mcp.json for the granted connections.
+	wr, err := wireHarness(wireInput{Provider: cfg.Provider, Model: cfg.Model, Effort: cfg.Effort,
+		MCP: req.GetMcpServers(), Env: env})
+	if err == nil && wr.Harness != harnessPi {
+		err = fmt.Errorf("pi: provider %q has no pi mapping", cfg.Provider)
+	}
+	if err != nil {
+		if errors.Is(err, errNoShellHarness) {
+			err = fmt.Errorf("pi: provider %q has no pi mapping", cfg.Provider)
+		}
+		tw.errf("%s", piErrText(err))
 		return
 	}
-	model := cfg.Model
-	if model == "" {
-		model = envValue(env, pp.defaultModelEnv)
-	}
+	pp := struct{ piName string }{wr.PiName}
+	model := wr.Model
 	sessDir := filepath.Join(piHome, "sessions")
 	for _, d := range []string{piHome, sessDir} {
 		if err := ensureWorkerDir(d); err != nil {
@@ -221,8 +267,8 @@ func runPi(tw *turnConn, req *pb.MsgReq, cfg groupConfig, sess string, env []str
 	if id != "" {
 		tw.tr.workerAttr("session.resumed", "true")
 	}
-	mcpJSON := piMcpConfig(req.GetMcpServers())
-	agentDir, promptFile, err := preparePiAgentDir(cfg.Provider, req.SystemPrompt, mcpJSON)
+	mcpJSON := wr.file("mcp.json")
+	agentDir, promptFile, err := writePiAgentDir(wr.file("models.json"), req.SystemPrompt, mcpJSON)
 	if err != nil {
 		tw.errf("pi: %v", err)
 		return
@@ -369,4 +415,12 @@ func (p *piParser) finish() {
 	if p.lastErr != "" {
 		p.tw.errf("pi: %s", p.lastErr)
 	}
+}
+
+// piErrText renders a pi turn's setup error as runPi always has: "pi: " once.
+func piErrText(err error) string {
+	if s := err.Error(); strings.HasPrefix(s, "pi: ") {
+		return s
+	}
+	return "pi: " + err.Error()
 }
