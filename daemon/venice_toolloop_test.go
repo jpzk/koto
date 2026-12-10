@@ -20,7 +20,7 @@ func TestVeniceToolLoopUncapped(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := string(b)
-	for _, bad := range []string{"TOOL_BUDGET", "tool-call budget exhausted"} {
+	for _, bad := range []string{"TOOL_" + "BUDGET", "tool-call budget " + "exhausted"} {
 		if strings.Contains(src, bad) {
 			t.Errorf("venice_stream.js still contains %q: the tool-call cap was removed by operator decision", bad)
 		}
