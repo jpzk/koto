@@ -1104,6 +1104,13 @@ var noTelemetryEnv = []string{
 	"NO_UPDATE_NOTIFIER=1",
 }
 
+// noTelemetryFiles are the system-wide copies of noTelemetryEnv that
+// guest.img ships under toolsDir and injectImage links into a group's /etc.
+var noTelemetryFiles = []string{
+	"/etc/claude-code/managed-settings.json",
+	"/etc/profile.d/koto-no-telemetry.sh",
+}
+
 // workerEnv is the fc-agent environment plus the worker identity and the
 // no-telemetry policy, for worker execs that inherit the agent's env.
 func workerEnv(extra ...string) []string {

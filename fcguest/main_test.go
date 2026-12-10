@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -184,6 +185,44 @@ func TestShouldProvisionWaitsForL3(t *testing.T) {
 	} {
 		if got := shouldProvision(c.net, c.netUp, c.started); got != c.want {
 			t.Errorf("shouldProvision(%q, netUp=%v, started=%v) = %v, want %v", c.net, c.netUp, c.started, got, c.want)
+		}
+	}
+}
+
+// guest/claude-managed-settings.json and guest/koto-no-telemetry.sh are the
+// system-wide copies of noTelemetryEnv baked into the images; they must
+// carry exactly the same set.
+func TestNoTelemetryImageFilesMatchEnv(t *testing.T) {
+	raw, err := os.ReadFile("guest/claude-managed-settings.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ms struct {
+		Env map[string]string `json:"env"`
+	}
+	if err := json.Unmarshal(raw, &ms); err != nil {
+		t.Fatal(err)
+	}
+	sh, err := os.ReadFile("guest/koto-no-telemetry.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	exports := map[string]string{}
+	for _, line := range strings.Split(string(sh), "\n") {
+		if kv, ok := strings.CutPrefix(line, "export "); ok {
+			k, v, _ := strings.Cut(kv, "=")
+			exports[k] = v
+		}
+	}
+	want := envMap(noTelemetryEnv)
+	for name, got := range map[string]map[string]string{"managed-settings env": ms.Env, "profile.d": exports} {
+		if len(got) != len(want) {
+			t.Errorf("%s has %d vars, noTelemetryEnv %d", name, len(got), len(want))
+		}
+		for k, v := range want {
+			if got[k] != v {
+				t.Errorf("%s: %s = %q, want %q", name, k, got[k], v)
+			}
 		}
 	}
 }

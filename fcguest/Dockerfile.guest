@@ -201,6 +201,12 @@ RUN set -eu; cd /g/opt/pi; \
 RUN cp /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem /g/etc/ssl/ca-bundle.crt
 COPY fcguest/pi/models.minimax.json /g/share/koto/pi/models.minimax.json
 COPY fcguest/guest/tmux.conf /g/share/koto/tmux.conf
+# Claude Code / generic no-telemetry policy, system-wide: claude reads its
+# env block from /etc/claude-code/managed-settings.json (managed tier, not
+# overridable by user settings) and login shells source profile.d. fc-agent
+# symlinks both into /etc on boot (image.go). Same set as noTelemetryEnv.
+COPY fcguest/guest/claude-managed-settings.json /g/etc/claude-code/managed-settings.json
+COPY fcguest/guest/koto-no-telemetry.sh /g/etc/profile.d/koto-no-telemetry.sh
 COPY --from=tmux /out/tmux /g/bin/tmux
 COPY --from=tmux /out/terminfo /g/share/terminfo
 COPY sidecar/ /g/sidecar/

@@ -305,3 +305,24 @@ func TestIsGuestLabel(t *testing.T) {
 		}
 	}
 }
+
+// The system-wide no-telemetry files guest.img ships are linked into a group
+// rootfs that has none, and a base image's own copy is left alone.
+func TestInjectImageLinksNoTelemetryFiles(t *testing.T) {
+	root := t.TempDir()
+	_ = os.MkdirAll(filepath.Join(root, "etc/profile.d"), 0o755)
+	_ = os.WriteFile(filepath.Join(root, "etc/passwd"), []byte("root:x:0:0::/root:/bin/sh\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(root, "etc/group"), []byte("root:x:0:\n"), 0o644)
+	own := filepath.Join(root, "etc/profile.d/koto-no-telemetry.sh")
+	_ = os.WriteFile(own, []byte("# base\n"), 0o644)
+	if err := injectImage(root, &imageArgs{Name: "node", Digest: dg}); err != nil {
+		t.Fatal(err)
+	}
+	ms := filepath.Join(root, "etc/claude-code/managed-settings.json")
+	if dst, err := os.Readlink(ms); err != nil || dst != toolsDir+"/etc/claude-code/managed-settings.json" {
+		t.Fatalf("managed-settings link = %q, %v", dst, err)
+	}
+	if fi, _ := os.Lstat(own); fi.Mode()&os.ModeSymlink != 0 {
+		t.Fatal("base image profile.d file replaced")
+	}
+}

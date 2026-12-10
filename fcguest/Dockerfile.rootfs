@@ -345,6 +345,26 @@ ENV PI_OFFLINE=1 \
 COPY fcguest/pi/models.minimax.json /usr/local/share/koto/pi/models.minimax.json
 RUN chmod 0644 /usr/local/share/koto/pi/models.minimax.json
 
+# Claude Code / generic no-telemetry policy, system-wide (same set as
+# noTelemetryEnv in main.go): managed-settings env block (managed tier, not
+# overridable by user settings), login-shell profile.d, and image ENV.
+COPY fcguest/guest/claude-managed-settings.json /etc/claude-code/managed-settings.json
+COPY fcguest/guest/koto-no-telemetry.sh /etc/profile.d/koto-no-telemetry.sh
+RUN chmod 0644 /etc/claude-code/managed-settings.json /etc/profile.d/koto-no-telemetry.sh
+ENV DISABLE_TELEMETRY=1 \
+    DISABLE_ERROR_REPORTING=1 \
+    DISABLE_BUG_COMMAND=1 \
+    DISABLE_FEEDBACK_COMMAND=1 \
+    CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1 \
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
+    DISABLE_AUTOUPDATER=1 \
+    DISABLE_UPDATES=1 \
+    DISABLE_GROWTHBOOK=1 \
+    CLAUDE_CODE_DISABLE_FEATURE_FLAGS=1 \
+    CLAUDE_CODE_ENABLE_TELEMETRY=0 \
+    DO_NOT_TRACK=1 \
+    NO_UPDATE_NOTIFIER=1
+
 # Same uid/gid contract as the podman sidecar: every worker (claude, venice_stream.js, jobs) runs as node
 # (uid 1000) because `claude --dangerously-skip-permissions` refuses root.
 RUN useradd -u 1000 -m -s /bin/bash node

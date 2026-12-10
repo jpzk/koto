@@ -389,6 +389,15 @@ func injectImage(root string, a *imageArgs) error {
 		_ = os.MkdirAll(p("/etc/codex"), 0o755)
 		_ = os.Symlink(toolsDir+"/etc/codex/managed_config.toml", p("/etc/codex/managed_config.toml"))
 	}
+	// System-wide no-telemetry policy (claude managed-settings env block and
+	// a login-shell profile.d), so a claude an operator starts by hand in the
+	// shared terminal is covered too. Only where the base has none of its own.
+	for _, f := range noTelemetryFiles {
+		if _, err := os.Lstat(p(f)); errors.Is(err, os.ErrNotExist) {
+			_ = os.MkdirAll(filepath.Dir(p(f)), 0o755)
+			_ = os.Symlink(toolsDir+f, p(f))
+		}
+	}
 	// guest.img's tmux defaults (status off), unless the base brought its own.
 	if _, err := os.Lstat(p("/etc/tmux.conf")); errors.Is(err, os.ErrNotExist) {
 		_ = os.Symlink(toolsDir+"/share/koto/tmux.conf", p("/etc/tmux.conf"))
