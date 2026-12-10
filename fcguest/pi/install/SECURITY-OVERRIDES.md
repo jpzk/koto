@@ -1,26 +1,32 @@
-# pi install: security overrides
+# pi install: overrides
 
-`package.json` `overrides` beyond upstream's own `protobufjs 7.6.6`.
-Source: koto CVE scan 2026-12-02 (osv-scanner v2.7.0 on the 1.15.1 SBOM).
-Each fix version is younger than 6 weeks; taken only because it closes the
-listed advisory (operator instruction 2026-12-02 + AGENTS.md security exception).
+`package.json` `overrides` on top of upstream pi 1.9.0's installer root
+(upstream itself only overrides `protobufjs` to 7.6.6). Refreshed in the
+bump-latest pass 2026-12-10: every override is at the newest npm release,
+majors included. NOT age-gated: operator override 2026-12-10 (the 6-week
+minimum dependency age rule does not apply to this bump).
 
-- `ws` 8.21.0 -> **8.23.1** (exact). GHSA-37g9-w4hg-h9qr / CVE-2026-140009,
-  CVSS3.1 7.5 DoS, fixed in 8.23.0. Pulled by @google/genai and openai (`^8.21.0`).
-- `minimatch` 11.0.3 -> **11.0.10** (exact). GHSA-cf2h-pxjq-68xw / CVE-2026-140008
-  (fixed 11.0.7), GHSA-c859-jr93-m5j4 / CVE-2026-140006 and
-  GHSA-hqmv-qgp3-jx75 / CVE-2026-140007 (fixed 11.0.8). pi-coding-agent 1.6.1
-  pins 11.0.3 exactly (pi 1.7.0 still does). 11.0.8+ requires
-  `@isaacs/nonrecursive-glob-match ^1.1.0`, so that moves 1.0.3 -> 1.1.0.
-- `cross-spawn` 7.0.6 -> **7.1.0** (exact). GHSA-ghv9-86vm-4v8m / CVE-2026-137199
-  (Windows-only; unreachable in the Linux guest, overridden so scanners stay clean).
-  Pinned exactly by pi-coding-agent and pi-mcp 1.6.1.
+- `protobufjs` 7.6.6 -> **8.8.1** (exact, major; published 2026-10-11).
+  Replaces upstream's own 7.6.6 override; 8.x drops the `@protobufjs/*`
+  helper packages and `@types/node` from the tree.
+- `ws` 8.21.0 -> **8.23.2** (exact; 2026-12-09). GHSA-37g9-w4hg-h9qr /
+  CVE-2026-140009, CVSS3.1 7.5 DoS, fixed in 8.23.0. Pulled by @google/genai
+  and openai (`^8.21.0`).
+- `minimatch` 11.0.9 -> **11.0.12** (exact; 2026-12-08). GHSA-cf2h-pxjq-68xw /
+  CVE-2026-140008 (fixed 11.0.7), GHSA-c859-jr93-m5j4 / CVE-2026-140006 and
+  GHSA-hqmv-qgp3-jx75 / CVE-2026-140007 (fixed 11.0.8). Needs
+  `@isaacs/nonrecursive-glob-match ^1.1.0` (lock has 1.1.0).
+- `cross-spawn` 7.1.2 -> **8.0.0** (exact, major; 2026-11-29).
+  GHSA-ghv9-86vm-4v8m / CVE-2026-137199 (Windows-only; unreachable in the
+  Linux guest). 8.x pulls `path-key` 4.0.0 and drops `which`/`isexe`.
+  Pinned exactly by pi-coding-agent and pi-mcp upstream.
 
 Lockfile: regenerated with `npm install --package-lock-only --ignore-scripts`
-(no `npm update`) under node 22.23.5 / npm 12.2.3 (sha-pinned as in
+(no `npm update`) under node 22.24.0 / npm 12.2.3 (sha-pinned as in
 Dockerfile.guest) inside docker.io/library/fedora@sha256:a7d72ba2…; only the
-four entries above changed version, every entry keeps a registry SHA-512
-integrity. `npm ls ws minimatch cross-spawn` shows only the fixed versions.
+four overridden packages and their dependency trees changed, every entry keeps
+a registry SHA-512 integrity. `npm ls ws minimatch cross-spawn protobufjs`
+shows only the pinned versions; pi 1.9.0 starts (`pi --version`) with them.
 
 Drop an override once upstream pi's own lock resolves an equal or newer
 version. Remember PI_LOCK_SHA256 in Dockerfile.guest, Dockerfile.rootfs and

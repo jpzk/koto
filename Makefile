@@ -99,6 +99,9 @@ endif
 # give identical binaries, except for the version string stamped below.
 # Update deliberately: podman/docker pull golang:1.27-alpine, then
 #   podman inspect --format '{{index .RepoDigests 0}}' golang:1.27-alpine
+# golang:1.27.5-alpine (index digest, linux/amd64 child 8880bf9b…; bumped
+# 2026-12-10 in chore/bump-latest, operator override: go1.27.5, released
+# 2026-12-08, newest stable). Previously
 # golang:1.27.4-alpine (index digest, linux/amd64 child ea30e256…; bumped
 # 2026-11-26 in chore/bump-all, operator waived the 6-week lag: go1.27.4,
 # released 2026-11-10, newest stable, security fixes to cgo, the go
@@ -120,7 +123,7 @@ endif
 # reachable govulncheck finding is taken at once, soak or no soak. Keep in
 # step with the `toolchain` lines in every go.mod / go.work and the
 # go-version in .github/workflows/supplychain.yml.
-GO_IMAGE ?= docker.io/library/golang@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280
+GO_IMAGE ?= docker.io/library/golang@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d
 # Cache paths are passed as env rather than mounted over /root, so the same
 # invocation works whether we are root in the container (podman) or not.
 GO_BUILD_RUN = $(CONTAINER) run --rm --security-opt label=disable \
@@ -998,7 +1001,7 @@ pki-client:
 # The tradeoff is that a build script newer than the asset it produced now
 # rebuilds, where a stale marker would have stayed quiet. That is make being
 # right: the asset really is out of date.
-$(FCASSETS)/firecracker: fcguest/build-firecracker.sh
+$(FCASSETS)/firecracker: fcguest/build-firecracker.sh fcguest/firecracker/Cargo.lock
 	./fcguest/build-firecracker.sh
 
 firecracker: $(FCASSETS)/firecracker

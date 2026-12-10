@@ -2,7 +2,7 @@
 # osv.sh — osv-scanner over koto's full dependency inventory (supplychain.yml).
 #
 #   osv.sh <outdir>          scan the four go.mod files + Firecracker's
-#                            Cargo.lock at FC_COMMIT (build-firecracker.sh)
+#                            committed fcguest/firecracker/Cargo.lock
 #   osv.sh --sbom <dir>      scan every *.cdx.json in <dir>
 #
 # Fails (exit 1) on any finding not ignored in osv-scanner.toml. Ignores are
@@ -87,15 +87,15 @@ fi
 
 out=${1:?usage: osv.sh <outdir> | --sbom <dir>}
 mkdir -p "$out"
-fc_commit=$(sed -n 's/^FC_COMMIT="\${FC_COMMIT:-\([0-9a-f]\{40\}\)}".*/\1/p' fcguest/build-firecracker.sh)
-[ ${#fc_commit} -eq 40 ] || { echo "osv: could not read FC_COMMIT from build-firecracker.sh" >&2; exit 2; }
-# Fetched by COMMIT, not tag, so it is the exact lockfile build-firecracker.sh
-# builds. osv-scanner picks the parser from the file name, hence the subdir.
-mkdir -p "$out/firecracker"
-curl -fsSL --retry 3 -o "$out/firecracker/Cargo.lock" \
-  "https://raw.githubusercontent.com/firecracker-microvm/firecracker/$fc_commit/Cargo.lock"
-echo "osv: firecracker Cargo.lock @ $fc_commit ($(grep -c '^\[\[package\]\]' "$out/firecracker/Cargo.lock") packages)"
+# The committed lock build-firecracker.sh builds with (--locked), checked
+# against its FC_LOCK_SHA256. osv-scanner picks the parser from the file
+# name, so it is scanned under its own name in place.
+fc_lock=fcguest/firecracker/Cargo.lock
+fc_lock_sha=$(sed -n 's/^FC_LOCK_SHA256="\${FC_LOCK_SHA256:-\([0-9a-f]\{64\}\)}".*/\1/p' fcguest/build-firecracker.sh)
+[ ${#fc_lock_sha} -eq 64 ] || { echo "osv: could not read FC_LOCK_SHA256 from build-firecracker.sh" >&2; exit 2; }
+echo "$fc_lock_sha  $fc_lock" | sha256sum -c --quiet - || { echo "osv: $fc_lock does not match FC_LOCK_SHA256" >&2; exit 2; }
+echo "osv: firecracker $fc_lock ($(grep -c '^\[\[package\]\]' "$fc_lock") packages)"
 
 osv-scanner scan source --config="$CONFIG" \
   -L daemon/go.mod -L fcguest/go.mod -L tui/go.mod -L protocol/go.mod \
-  -L "$out/firecracker/Cargo.lock"
+  -L "$fc_lock"

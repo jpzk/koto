@@ -55,12 +55,12 @@ RUN set -eu; mkdir /tmp/rpms; cd /tmp/rpms; \
 # musl + static libevent/ncurses: no NSS, no shared libs, no glibc version
 # floor. ncurses' compiled-in terminfo search path starts at
 # /opt/koto/share/terminfo, so no TERMINFO_DIRS is needed.
-#   tmux     3.8            2026-09-09  github.com/tmux/tmux releases
+#   tmux     3.8a           2026-12-09  github.com/tmux/tmux releases (bump-latest 2026-12-10)
 #   libevent 2.1.13-stable  2026-07-01  github.com/libevent/libevent releases
 #   ncurses  6.6            2025-12-31  invisible-island.net/archives/ncurses (gpg 19882D92DDA4C400C22C0D56CC2AF4472167BE03)
 FROM tc AS tmux
-ARG TMUX_VERSION=3.8
-ARG TMUX_SHA256=e79c699c7e949dccd0a4a125e17b8d1261e311b16979dbc8eb34542f3966d82e
+ARG TMUX_VERSION=3.8a
+ARG TMUX_SHA256=fabf29af2d69e2760f3d07aed912f281907290a25ec4459e31e4b8cff154d0c9
 ARG LIBEVENT_VERSION=2.1.13-stable
 ARG LIBEVENT_SHA256=f7e9383b8c0baa81b687e5b5eecc01beefaf1b19b64151d95ed61647fe7a315c
 ARG NCURSES_VERSION=6.6
@@ -105,29 +105,33 @@ RUN set -eu; mkdir -p /b /out; cd /b; \
 FROM ${FEDORA} AS tree
 
 # node: the official nodejs.org linux-x64 build (glibc >= 2.28, libstdc++
-# linked statically), only bin/node is taken. v22.23.5 (2026-11-11, security
+# linked statically), only bin/node is taken. v22.24.0 (2026-12-07) is the
+# newest 22.x -- operator override 2026-12-10 (chore/bump-latest); SHASUMS256.txt.sig
+# GOODSIG 5BE8A3F6C8A5C01D106C0AD820B1A390B168D356. Previously v22.23.5 (2026-11-11, security
 # release) is the newest 22.x (Jod LTS) -- NOT age-gated, operator override
 # 2026-11-26 (bump-all). Kept on the 22 line to match the rootfs' Fedora
 # nodejs22; 24/26 LTS is a separate runtime-major move. SHASUMS256.txt.sig
 # verified against nodejs/release-keys (5BE8A3F6C8A5C01D106C0AD820B1A390B168D356).
 # Bump:
 #   curl -fsSL https://nodejs.org/dist/v$V/SHASUMS256.txt | grep linux-x64.tar.xz
-ARG NODE_VERSION=22.23.5
-ARG NODE_SHA256=cdeb8670a0c81f51b4dc4ac61919f9b1ad917b304bf8221eb939570663d240f8
+ARG NODE_VERSION=22.24.0
+ARG NODE_SHA256=d97f6cf3dcda8aac8401ffc168b0e6b6debb387a10816752e40e4bc88de33fa2
 # npm CLI: same pin and reasoning as Dockerfile.rootfs (tar >= 7.5.21 etc.).
 ARG NPM_VERSION=12.2.3
 ARG NPM_SHA512=a2f98d4517bbe89bdca7513a88e78f43a1fd66be1730eaea81f69e18d86d46f3f75d29762e8fdaf42d4de7f8d194b2ebb2a09e9bfa268067591e96796baca7d5
 # claude, codex, pi: same pins as Dockerfile.rootfs; bump both together.
-# claude 2.1.332 (published 2026-11-24), codex 0.172.0 (2026-11-24), pi 1.6.1
+# claude 2.1.337 (published 2026-12-04), codex 0.175.0 (2026-12-09), pi 1.9.0
+# (2026-12-09) -- NOT age-gated, operator override 2026-12-10 (bump-latest).
+# Previously claude 2.1.332 (published 2026-11-24), codex 0.172.0 (2026-11-24), pi 1.6.1
 # (2026-11-25) -- NOT age-gated, operator override 2026-11-26 (bump-all).
-ARG CLAUDE_CODE_VERSION=2.1.332
-ARG CLAUDE_CODE_SHA512=b6f4a1e9b2ef11b77dec03c3df5027a233ab442dc099c463e51f2c17c408422b6edf1dae70e6f590a9939060f0e35923bdaf821897e992dfb0628ba4eb2bf9e9
-ARG CLAUDE_CODE_LINUX_X64_SHA512=7f8256873c18bad2481d2702eff75838f5fab36f2db7b6400e1b0e8bccf0387ab97c53c4b94782861d8d31f8a74a0d06ad472463169e79b0b88740ea88accb73
-ARG CODEX_VERSION=0.172.0
-ARG CODEX_SHA256=a2342a8f7f68f088be30620ccfe9cb84162c93a6b56177855961cda3ed6be392
-ARG CODEX_CODE_MODE_HOST_SHA256=20b0a4bcf332415a5997914c943d04af6c3627af0c379fdbf65400550e352bb4
-ARG PI_VERSION=1.6.1
-ARG PI_LOCK_SHA256=86d92879c2eb43d59abb106d99bb96894a68553d99d92dc5830073179047c092
+ARG CLAUDE_CODE_VERSION=2.1.337
+ARG CLAUDE_CODE_SHA512=26e1fbc48e88cccb693866e504540c37d9005b0f561d3e4757caa48362133408d5ff9ecd74bc860124007e6d3594d0e5e6d9d170fd431e707e9beb15990e060b
+ARG CLAUDE_CODE_LINUX_X64_SHA512=59c7bf0000cf552b17e2dc55b1bb5a8d0f1d1e0a94668e493fa0ec913f750541c432c9f394ee28a1d64c5e973cb2496531f21d8fab37b1de8294643a79b9ce02
+ARG CODEX_VERSION=0.175.0
+ARG CODEX_SHA256=9ed2110b4f0a2792faa7ee5a6bec2c56c14204470affbdef0f03c4c184299c42
+ARG CODEX_CODE_MODE_HOST_SHA256=be7a350db0abde72fe8a945f8939852b5ef4390dc3e12be0aaa7043f23bf2bca
+ARG PI_VERSION=1.9.0
+ARG PI_LOCK_SHA256=58daf0f06b5424138b5f7295827ca0db986fbbc2bdae5a1cc593b6d19c8ba24c
 
 ENV PATH=/g/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
 

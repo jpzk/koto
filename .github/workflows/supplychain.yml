@@ -16,8 +16,8 @@
 #                imports (a dependency added by hand, or one left behind).
 #   govulncheck  reachable vulnerabilities (call graph) = failure.
 #   osv-scanner  full inventory (not just reachable code) against OSV, for the
-#                four go.mod files AND Firecracker's Cargo.lock at the
-#                FC_COMMIT that build-firecracker.sh builds — the Rust
+#                four go.mod files AND fcguest/firecracker/Cargo.lock, the
+#                lock build-firecracker.sh builds with (--locked) — the Rust
 #                component ships in the release and has no other scanner.
 #                Findings fail; exceptions only via osv-scanner.toml
 #                [[IgnoredVulns]] with a reason and an ignoreUntil expiry.
@@ -82,7 +82,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0 2026-11-17
         with:
-          go-version: "1.27.4" # = Makefile GO_IMAGE (golang:1.27.4-alpine digest)
+          go-version: "1.27.5" # = Makefile GO_IMAGE (golang:1.27.5-alpine digest)
           cache-dependency-path: |
             daemon/go.sum
             fcguest/go.sum
@@ -152,7 +152,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0 2026-11-17
         with:
-          go-version: "1.27.4" # = Makefile GO_IMAGE
+          go-version: "1.27.5" # = Makefile GO_IMAGE
           cache: false
       - run: go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.7.1
       - name: osv-scanner (go.mod x4 + Firecracker Cargo.lock)

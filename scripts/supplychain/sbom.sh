@@ -22,8 +22,8 @@
 #       koto-tui  tui/      (make koto-tui)
 #       fc-agent  fcguest/  (fcguest/build-guest.sh; it ships inside guest.img)
 #  2. scripts/supplychain/sbomagg (Go, stdlib only) merges those with the
-#     pinned non-Go inputs: Firecracker's crates from its Cargo.lock at
-#     FC_COMMIT (fetched by commit, or SBOM_CARGO_LOCK=<file>), vmlinux
+#     pinned non-Go inputs: Firecracker's crates from the committed
+#     fcguest/firecracker/Cargo.lock (or SBOM_CARGO_LOCK=<file>), vmlinux
 #     (kernel.org KERNEL_VERSION tarball pin), and guest.img from fcguest/Dockerfile.guest's ARG pins
 #     (node, npm, claude-code, codex, tmux/libevent/ncurses, the fedora base by
 #     digest), fcguest/pi/install/package-lock.json (checked against
