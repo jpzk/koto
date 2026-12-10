@@ -36,7 +36,7 @@
 #   CycloneDX/cyclonedx-gomod        v1.12.0  2026-08-21
 #   google/osv-scanner/v2            v2.7.1   2026-11-09
 # (2026-11-26 chore/bump-all: operator waived the 6-week age rule for this bump)
-# Go 1.27.4 = Makefile GO_IMAGE, as in supplychain.yml.
+# Go 1.27.5 = Makefile GO_IMAGE, as in supplychain.yml.
 name: sbom
 
 on:
@@ -72,7 +72,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0 2026-11-17
         with:
-          go-version: "1.27.4" # = Makefile GO_IMAGE
+          go-version: "1.27.5" # = Makefile GO_IMAGE
           cache-dependency-path: |
             daemon/go.sum
             tui/go.sum

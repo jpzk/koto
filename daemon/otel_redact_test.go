@@ -152,10 +152,17 @@ var redactProtos = []struct {
 		[]string{"export: rpc error", "traces=grpc http://REDACTED@"}},
 	{otelProtoHTTP,
 		"failed to send to http://koto:" + hdrSecret + "@127.0.0.1:1/v1/traces: 401 Unauthorized (body: invalid token Bearer " + hdrSecret + ")",
-		// "traces export: Post": the REAL http exporter failed against the
+		// "request failure: Post": the REAL http exporter failed against the
 		// refused port (its error carries the URL), not just the injected echo.
-		[]string{"export: failed to send", "traces=http/protobuf http://REDACTED@", "/v1/traces", "traces export: Post \"http://", "connection refused"}},
+		// Since otlptracehttp v1.48.0 a refused dial is retried until the
+		// export deadline, so the line reads "traces export: exporter export
+		// timeout: retry-able request failure: Post ..." (otelHTTPTracesTimeout).
+		[]string{"export: failed to send", "traces=http/protobuf http://REDACTED@", "/v1/traces", "traces export: ", "request failure: Post \"http://", "connection refused"}},
 }
+
+// otelHTTPTracesTimeout (ms) bounds the http traces export in the export-fail
+// test so it ends well inside that test's 1.5s shutdown window.
+const otelHTTPTracesTimeout = "300"
 
 // Export path: init succeeds against a refused port, lines/spans/metrics are
 // produced, the exports fail, shutdown fails. Nothing printed holds the secret.
@@ -172,6 +179,12 @@ func headersNeverLoggedExportFail(t *testing.T, proto, echo string, want []strin
 	HERE, ROOT, METRICS = home, filepath.Join(home, "groups"), filepath.Join(home, "metrics.jsonl")
 	_ = os.MkdirAll(filepath.Join(ROOT, "hdr", ".cs"), 0o700)
 	setHeaderEnv(t, refusedEndpoint(t), proto)
+	if proto == otelProtoHTTP {
+		// otlptracehttp >= v1.48.0 retries a refused dial until the export
+		// timeout (default 10s), which would outlast the shutdown below and
+		// swallow the real exporter error into "context deadline exceeded".
+		t.Setenv("OTEL_EXPORTER_OTLP_TRACES_TIMEOUT", otelHTTPTracesTimeout)
+	}
 	resetOtelGlobals(t)
 
 	stop := captureDaemonOutput(t)

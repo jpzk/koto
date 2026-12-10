@@ -45,11 +45,14 @@ FROM docker.io/library/fedora@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf33
 #   done
 # and cross-check each against `npm view @anthropic-ai/<p>@$V dist.integrity`
 # (base64 of the same digest).
-# Pin: 2.1.332 (dist-tag latest; published 2026-11-24T22:06:38Z -- NOT
+# Pin: 2.1.337 (dist-tag latest; published 2026-12-04T17:10:04Z -- NOT
+# age-gated, operator override 2026-12-10 chore/bump-latest; dist-tag stable
+# 2.1.332, dist-tag next 2.1.341 = prerelease channel, not taken). Previously
+# 2.1.332 (dist-tag latest; published 2026-11-24T22:06:38Z -- NOT
 # age-gated, operator override 2026-11-26 chore/bump-all; dist-tag stable 2.1.326).
-ARG CLAUDE_CODE_VERSION=2.1.332
-ARG CLAUDE_CODE_SHA512=b6f4a1e9b2ef11b77dec03c3df5027a233ab442dc099c463e51f2c17c408422b6edf1dae70e6f590a9939060f0e35923bdaf821897e992dfb0628ba4eb2bf9e9
-ARG CLAUDE_CODE_LINUX_X64_SHA512=7f8256873c18bad2481d2702eff75838f5fab36f2db7b6400e1b0e8bccf0387ab97c53c4b94782861d8d31f8a74a0d06ad472463169e79b0b88740ea88accb73
+ARG CLAUDE_CODE_VERSION=2.1.337
+ARG CLAUDE_CODE_SHA512=26e1fbc48e88cccb693866e504540c37d9005b0f561d3e4757caa48362133408d5ff9ecd74bc860124007e6d3594d0e5e6d9d170fd431e707e9beb15990e060b
+ARG CLAUDE_CODE_LINUX_X64_SHA512=59c7bf0000cf552b17e2dc55b1bb5a8d0f1d1e0a94668e493fa0ec913f750541c432c9f394ee28a1d64c5e973cb2496531f21d8fab37b1de8294643a79b9ce02
 
 # Security-front RPMs, PINNED by NEVRA + SHA-256 under the 6-week age gate
 # (a build is eligible once its Bodhi update went stable >= 6 weeks before the
@@ -60,9 +63,11 @@ ARG CLAUDE_CODE_LINUX_X64_SHA512=7f8256873c18bad2481d2702eff75838f5fab36f2db7b64
 # image), checked against the digests below AND `rpm -K`, and installed before
 # the package set; that install then excludes these names from the repos so
 # nothing upgrades them past the pin.
-# NOT age-gated: operator re-pinned to latest F45 on 2026-11-18 with the
+# curl/libcurl re-pinned 2026-12-10 (chore/bump-latest, operator override of
+# the 6-week rule) to the newest F45 stable build. Earlier: operator
+# re-pinned to latest F45 on 2026-11-18 with the
 # fedora:45 base (earlier fc44 override 2026-10-19, see notes/deps/nogate):
-#   curl, libcurl  8.21.0-9.fc45      built 2026-11-03
+#   curl, libcurl  8.21.0-12.fc45     Bodhi stable 2026-12-07
 #   openssl-libs   1:4.0.3-1.fc45     built 2026-09-30
 #   sudo           1.9.17-18.p2.fc45  built 2026-10-07
 #   tar            2:1.35-10.fc45     built 2026-09-09
@@ -73,15 +78,15 @@ ARG CLAUDE_CODE_LINUX_X64_SHA512=7f8256873c18bad2481d2702eff75838f5fab36f2db7b64
 #   curl -fsSL "$K/<src>/<ver>/<rel>/data/signed/f577861e/x86_64/<sub>-<ver>-<rel>.x86_64.rpm" | sha256sum
 RUN set -eu; mkdir /tmp/rpmpins; cd /tmp/rpmpins; \
     K=https://kojipkgs.fedoraproject.org/packages; S=data/signed/f577861e/x86_64; \
-    curl -fsSLO "$K/curl/8.21.0/9.fc45/$S/curl-8.21.0-9.fc45.x86_64.rpm"; \
-    curl -fsSLO "$K/curl/8.21.0/9.fc45/$S/libcurl-8.21.0-9.fc45.x86_64.rpm"; \
+    curl -fsSLO "$K/curl/8.21.0/12.fc45/$S/curl-8.21.0-12.fc45.x86_64.rpm"; \
+    curl -fsSLO "$K/curl/8.21.0/12.fc45/$S/libcurl-8.21.0-12.fc45.x86_64.rpm"; \
     curl -fsSLO "$K/openssl/4.0.3/1.fc45/$S/openssl-libs-4.0.3-1.fc45.x86_64.rpm"; \
     curl -fsSLO "$K/sudo/1.9.17/18.p2.fc45/$S/sudo-1.9.17-18.p2.fc45.x86_64.rpm"; \
     curl -fsSLO "$K/tar/1.35/10.fc45/$S/tar-1.35-10.fc45.x86_64.rpm"; \
     curl -fsSLO "$K/libevent/2.1.13/1.fc45/$S/libevent-2.1.13-1.fc45.x86_64.rpm"; \
     printf '%s  %s\n' \
-      646c0e237d33c6adc56b67f414cff0cb4cfb16f34117d878c14f7862107831d6 curl-8.21.0-9.fc45.x86_64.rpm \
-      43dca97dff92a063c1b9f3975bba37852369f84d42f1c171887a9ef016cf0b5b libcurl-8.21.0-9.fc45.x86_64.rpm \
+      ab1e33c058b0cdbb0a506d7b0d5c98e712888d9ca20da53c6ac8ed27b5d78e18 curl-8.21.0-12.fc45.x86_64.rpm \
+      613932631e5596a6baf127cf29ba04a88f86826f98fe6864f2018c0db07874b7 libcurl-8.21.0-12.fc45.x86_64.rpm \
       4f8ece27fdbdbf94ced234b088e1f9eb6f1e60cf6732a898c2d8ad156dbc86ae openssl-libs-4.0.3-1.fc45.x86_64.rpm \
       58914d7bf11a263cb29dce4306c935d58838e705025799dc61eb152f49a6a9fd sudo-1.9.17-18.p2.fc45.x86_64.rpm \
       9376febe883cefa8f2889abec85000a221b05c90c71405f593760e2e8596fed3 tar-1.35-10.fc45.x86_64.rpm \
@@ -123,7 +128,7 @@ RUN dnf install -y --setopt=install_weak_deps=False \
  && dnf clean all \
  && rpm --setperms $(rpm -qa) >/dev/null \
  && test -u /usr/bin/sudo \
- && rpm -q curl-8.21.0-9.fc45 libcurl-8.21.0-9.fc45 openssl-libs-4.0.3-1.fc45 \
+ && rpm -q curl-8.21.0-12.fc45 libcurl-8.21.0-12.fc45 openssl-libs-4.0.3-1.fc45 \
       sudo-1.9.17-18.p2.fc45 tar-1.35-10.fc45 libevent-2.1.13-1.fc45 \
  && mkdir -p /usr/share/koto \
  && rpm -qa --qf '%{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\t%{ARCH}\t%{SOURCERPM}\t%{BUILDTIME}\n' \
@@ -181,7 +186,11 @@ RUN set -eu; cd /tmp; \
 # resolution. Pinned by version AND by the SHA-256 of the release tarball,
 # checked here before anything is unpacked.
 #
-# Pin: rust-v0.172.0, the newest non-prerelease (published 2026-11-24T00:03:55Z)
+# Pin: rust-v0.175.0, the newest non-prerelease (published 2026-12-09T01:53:45Z)
+# -- NOT age-gated, operator override 2026-12-10 (chore/bump-latest). Asset
+# digests (GitHub "digest", cross-checked by download): codex musl
+# sha256:9ed2110b...299c42 117338284 bytes, code-mode-host musl
+# sha256:be7a350d...bf2bca 23138233 bytes. Previously rust-v0.172.0 (published 2026-11-24T00:03:55Z)
 # -- NOT age-gated, operator override 2026-11-26 (earlier: 2026-11-20, 2026-11-16, 2026-10-19). The digest is the
 # "digest" GitHub reports for the asset, cross-checked by downloading it:
 #   T=rust-v0.172.0; A=codex-x86_64-unknown-linux-musl.tar.gz
@@ -236,10 +245,15 @@ RUN set -eu; cd /tmp; \
 # (sig + Fulcio chain + Rekor SET) to rust-release.yml@refs/tags/rust-v0.172.0,
 # commit 3d86e43b. exec_events.rs unchanged; code mode is now gRPC-only
 # (features.code_mode_host_grpc removed, koto never set it).
+# Bumped 0.172.0 -> 0.175.0 (2026-12-10, chore/bump-latest, operator
+# override of the 6-week rule): Cargo.lock sha256 0b8a280f...1d84; exec_events.rs
+# byte-identical to 0.172.0; new crates incl. cap-std 3.4.6, oai-statsig-rust-client
+# 0.1.1 (analytics stays disabled via managed_config.toml), url 2.5.9, cookie 0.18.3.
+# cosign bundles NOT re-verified (no pinned cosign on the build host).
 # Re-check codex-rs/Cargo.lock for the tag before bumping.
-ARG CODEX_VERSION=0.172.0
-ARG CODEX_SHA256=a2342a8f7f68f088be30620ccfe9cb84162c93a6b56177855961cda3ed6be392
-ARG CODEX_CODE_MODE_HOST_SHA256=20b0a4bcf332415a5997914c943d04af6c3627af0c379fdbf65400550e352bb4
+ARG CODEX_VERSION=0.175.0
+ARG CODEX_SHA256=9ed2110b4f0a2792faa7ee5a6bec2c56c14204470affbdef0f03c4c184299c42
+ARG CODEX_CODE_MODE_HOST_SHA256=be7a350db0abde72fe8a945f8939852b5ef4390dc3e12be0aaa7043f23bf2bca
 
 RUN set -eu; cd /tmp; \
     a=codex-x86_64-unknown-linux-musl; \
@@ -264,29 +278,32 @@ RUN set -eu; cd /tmp; \
 
 # pi coding agent, installed from npm with a committed lockfile.
 # The self-contained Linux archive (pi-linux-x64.tar.gz, a bun single binary)
-# compiles its deps in, so they cannot be patched or audited. pi 1.6.1
-# (published 2026-11-25T13:41:09Z -- NOT age-gated, operator override
-# 2026-11-26) pins undici 8.12.4 and brace-expansion 5.0.12 itself, so the
-# earlier undici / brace-expansion overrides (needed through pi 1.5.0 for
-# GHSA-xjj6-f33q-929c, GHSA-4qv8-2p9j-2685, GHSA-f72v-6w45-q472) are gone;
-# the protobufjs 7.6.6 override is upstream's own.
+# compiles its deps in, so they cannot be patched or audited. pi 1.9.0
+# (published 2026-12-09T21:09:27Z -- NOT age-gated, operator override
+# 2026-12-10, bump-latest) still pins undici 8.12.4 and brace-expansion 5.0.12
+# itself, so no undici / brace-expansion override is needed (the earlier ones,
+# through pi 1.5.0, covered GHSA-xjj6-f33q-929c, GHSA-4qv8-2p9j-2685,
+# GHSA-f72v-6w45-q472).
 # fcguest/pi/install/ is that release's own installer root
 # (pi-coding-agent-install-package{,-lock}.json, sha256 per its SHA256SUMS:
-# c7edca0f…edabe5 / fd07d62d…b34efd) with exactly one edit:
-#   - the eight @earendil-works/* 1.6.1 entries upstream left without an
+# 5b9d029a…79f9e7 / 2cd7bca9…5356ce) with exactly one edit:
+#   - the eight @earendil-works/* 1.9.0 entries upstream left without an
 #     integrity got their registry dist.integrity filled in (each checked
-#     against the downloaded tarball's SHA-512).
-# plus three security overrides in package.json (CVE scan 2026-12-02,
-# notes in fcguest/pi/install/SECURITY-OVERRIDES.md; fix versions younger
-# than 6 weeks, taken only because they close these advisories):
-#   - ws 8.21.0 -> 8.23.1 (GHSA-37g9-w4hg-h9qr / CVE-2026-140009)
-#   - minimatch 11.0.3 -> 11.0.10 (GHSA-cf2h-pxjq-68xw / CVE-2026-140008,
+#     against the registry's dist.integrity).
+# plus four overrides in package.json, each at the newest npm release
+# (bump-latest 2026-12-10, majors included; notes in
+# fcguest/pi/install/SECURITY-OVERRIDES.md):
+#   - protobufjs 7.6.6 (upstream's own override) -> 8.8.1 (major)
+#   - ws 8.21.0 -> 8.23.2 (GHSA-37g9-w4hg-h9qr / CVE-2026-140009)
+#   - minimatch 11.0.9 -> 11.0.12 (GHSA-cf2h-pxjq-68xw / CVE-2026-140008,
 #     GHSA-c859-jr93-m5j4 / CVE-2026-140006, GHSA-hqmv-qgp3-jx75 /
-#     CVE-2026-140007; pulls @isaacs/nonrecursive-glob-match 1.0.3 -> 1.1.0)
-#   - cross-spawn 7.0.6 -> 7.1.0 (GHSA-ghv9-86vm-4v8m / CVE-2026-137199)
+#     CVE-2026-140007 fixed by 11.0.8; @isaacs/nonrecursive-glob-match 1.1.0)
+#   - cross-spawn 7.1.2 -> 8.0.0 (major; GHSA-ghv9-86vm-4v8m /
+#     CVE-2026-137199; pulls path-key 4.0.0, drops which/isexe)
 # The lock was regenerated with `npm install --package-lock-only` (no
-# `npm update`) using node 22.23.5 / npm 12.2.3 from the pins below inside
-# the fedora@sha256:a7d72ba2 base; only those four entries changed version.
+# `npm update`) using node 22.24.0 / npm 12.2.3 from the pins below inside
+# the fedora@sha256:a7d72ba2 base; only those four entries (and their
+# dependency trees) changed.
 # Every entry carries a SHA-512, so `npm ci` installs exactly these bytes.
 # Lifecycle scripts are skipped (esbuild/protobufjs/@google/genai do not need
 # them at runtime; platform binaries arrive as optionalDependencies).
@@ -296,8 +313,8 @@ RUN set -eu; cd /tmp; \
 # release locks undici < 8.12.4 or brace-expansion < 5.0.12, update
 # PI_VERSION and PI_LOCK_SHA256 (= sha256sum fcguest/pi/install/package-lock.json)
 # here, in Dockerfile.guest and in verify-rootfs.sh.
-ARG PI_VERSION=1.6.1
-ARG PI_LOCK_SHA256=86d92879c2eb43d59abb106d99bb96894a68553d99d92dc5830073179047c092
+ARG PI_VERSION=1.9.0
+ARG PI_LOCK_SHA256=58daf0f06b5424138b5f7295827ca0db986fbbc2bdae5a1cc593b6d19c8ba24c
 COPY fcguest/pi/install/package.json fcguest/pi/install/package-lock.json /opt/pi/
 RUN set -eu; cd /opt/pi; \
     printf '%s  package-lock.json\n' "$PI_LOCK_SHA256" | sha256sum -c -; \
