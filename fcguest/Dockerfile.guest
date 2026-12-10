@@ -55,12 +55,12 @@ RUN set -eu; mkdir /tmp/rpms; cd /tmp/rpms; \
 # musl + static libevent/ncurses: no NSS, no shared libs, no glibc version
 # floor. ncurses' compiled-in terminfo search path starts at
 # /opt/koto/share/terminfo, so no TERMINFO_DIRS is needed.
-#   tmux     3.8            2026-09-09  github.com/tmux/tmux releases
+#   tmux     3.8a           2026-12-09  github.com/tmux/tmux releases (bump-latest 2026-12-10)
 #   libevent 2.1.13-stable  2026-07-01  github.com/libevent/libevent releases
 #   ncurses  6.6            2025-12-31  invisible-island.net/archives/ncurses (gpg 19882D92DDA4C400C22C0D56CC2AF4472167BE03)
 FROM tc AS tmux
-ARG TMUX_VERSION=3.8
-ARG TMUX_SHA256=e79c699c7e949dccd0a4a125e17b8d1261e311b16979dbc8eb34542f3966d82e
+ARG TMUX_VERSION=3.8a
+ARG TMUX_SHA256=fabf29af2d69e2760f3d07aed912f281907290a25ec4459e31e4b8cff154d0c9
 ARG LIBEVENT_VERSION=2.1.13-stable
 ARG LIBEVENT_SHA256=f7e9383b8c0baa81b687e5b5eecc01beefaf1b19b64151d95ed61647fe7a315c
 ARG NCURSES_VERSION=6.6
@@ -105,15 +105,17 @@ RUN set -eu; mkdir -p /b /out; cd /b; \
 FROM ${FEDORA} AS tree
 
 # node: the official nodejs.org linux-x64 build (glibc >= 2.28, libstdc++
-# linked statically), only bin/node is taken. v22.23.5 (2026-11-11, security
+# linked statically), only bin/node is taken. v22.24.0 (2026-12-07) is the
+# newest 22.x -- operator override 2026-12-10 (chore/bump-latest); SHASUMS256.txt.sig
+# GOODSIG 5BE8A3F6C8A5C01D106C0AD820B1A390B168D356. Previously v22.23.5 (2026-11-11, security
 # release) is the newest 22.x (Jod LTS) -- NOT age-gated, operator override
 # 2026-11-26 (bump-all). Kept on the 22 line to match the rootfs' Fedora
 # nodejs22; 24/26 LTS is a separate runtime-major move. SHASUMS256.txt.sig
 # verified against nodejs/release-keys (5BE8A3F6C8A5C01D106C0AD820B1A390B168D356).
 # Bump:
 #   curl -fsSL https://nodejs.org/dist/v$V/SHASUMS256.txt | grep linux-x64.tar.xz
-ARG NODE_VERSION=22.23.5
-ARG NODE_SHA256=cdeb8670a0c81f51b4dc4ac61919f9b1ad917b304bf8221eb939570663d240f8
+ARG NODE_VERSION=22.24.0
+ARG NODE_SHA256=d97f6cf3dcda8aac8401ffc168b0e6b6debb387a10816752e40e4bc88de33fa2
 # npm CLI: same pin and reasoning as Dockerfile.rootfs (tar >= 7.5.21 etc.).
 ARG NPM_VERSION=12.2.3
 ARG NPM_SHA512=a2f98d4517bbe89bdca7513a88e78f43a1fd66be1730eaea81f69e18d86d46f3f75d29762e8fdaf42d4de7f8d194b2ebb2a09e9bfa268067591e96796baca7d5
