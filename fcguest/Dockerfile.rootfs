@@ -278,29 +278,32 @@ RUN set -eu; cd /tmp; \
 
 # pi coding agent, installed from npm with a committed lockfile.
 # The self-contained Linux archive (pi-linux-x64.tar.gz, a bun single binary)
-# compiles its deps in, so they cannot be patched or audited. pi 1.6.1
-# (published 2026-11-25T13:41:09Z -- NOT age-gated, operator override
-# 2026-11-26) pins undici 8.12.4 and brace-expansion 5.0.12 itself, so the
-# earlier undici / brace-expansion overrides (needed through pi 1.5.0 for
-# GHSA-xjj6-f33q-929c, GHSA-4qv8-2p9j-2685, GHSA-f72v-6w45-q472) are gone;
-# the protobufjs 7.6.6 override is upstream's own.
+# compiles its deps in, so they cannot be patched or audited. pi 1.9.0
+# (published 2026-12-09T21:09:27Z -- NOT age-gated, operator override
+# 2026-12-10, bump-latest) still pins undici 8.12.4 and brace-expansion 5.0.12
+# itself, so no undici / brace-expansion override is needed (the earlier ones,
+# through pi 1.5.0, covered GHSA-xjj6-f33q-929c, GHSA-4qv8-2p9j-2685,
+# GHSA-f72v-6w45-q472).
 # fcguest/pi/install/ is that release's own installer root
 # (pi-coding-agent-install-package{,-lock}.json, sha256 per its SHA256SUMS:
-# c7edca0f…edabe5 / fd07d62d…b34efd) with exactly one edit:
-#   - the eight @earendil-works/* 1.6.1 entries upstream left without an
+# 5b9d029a…79f9e7 / 2cd7bca9…5356ce) with exactly one edit:
+#   - the eight @earendil-works/* 1.9.0 entries upstream left without an
 #     integrity got their registry dist.integrity filled in (each checked
-#     against the downloaded tarball's SHA-512).
-# plus three security overrides in package.json (CVE scan 2026-12-02,
-# notes in fcguest/pi/install/SECURITY-OVERRIDES.md; fix versions younger
-# than 6 weeks, taken only because they close these advisories):
-#   - ws 8.21.0 -> 8.23.1 (GHSA-37g9-w4hg-h9qr / CVE-2026-140009)
-#   - minimatch 11.0.3 -> 11.0.10 (GHSA-cf2h-pxjq-68xw / CVE-2026-140008,
+#     against the registry's dist.integrity).
+# plus four overrides in package.json, each at the newest npm release
+# (bump-latest 2026-12-10, majors included; notes in
+# fcguest/pi/install/SECURITY-OVERRIDES.md):
+#   - protobufjs 7.6.6 (upstream's own override) -> 8.8.1 (major)
+#   - ws 8.21.0 -> 8.23.2 (GHSA-37g9-w4hg-h9qr / CVE-2026-140009)
+#   - minimatch 11.0.9 -> 11.0.12 (GHSA-cf2h-pxjq-68xw / CVE-2026-140008,
 #     GHSA-c859-jr93-m5j4 / CVE-2026-140006, GHSA-hqmv-qgp3-jx75 /
-#     CVE-2026-140007; pulls @isaacs/nonrecursive-glob-match 1.0.3 -> 1.1.0)
-#   - cross-spawn 7.0.6 -> 7.1.0 (GHSA-ghv9-86vm-4v8m / CVE-2026-137199)
+#     CVE-2026-140007 fixed by 11.0.8; @isaacs/nonrecursive-glob-match 1.1.0)
+#   - cross-spawn 7.1.2 -> 8.0.0 (major; GHSA-ghv9-86vm-4v8m /
+#     CVE-2026-137199; pulls path-key 4.0.0, drops which/isexe)
 # The lock was regenerated with `npm install --package-lock-only` (no
-# `npm update`) using node 22.23.5 / npm 12.2.3 from the pins below inside
-# the fedora@sha256:a7d72ba2 base; only those four entries changed version.
+# `npm update`) using node 22.24.0 / npm 12.2.3 from the pins below inside
+# the fedora@sha256:a7d72ba2 base; only those four entries (and their
+# dependency trees) changed.
 # Every entry carries a SHA-512, so `npm ci` installs exactly these bytes.
 # Lifecycle scripts are skipped (esbuild/protobufjs/@google/genai do not need
 # them at runtime; platform binaries arrive as optionalDependencies).
@@ -310,8 +313,8 @@ RUN set -eu; cd /tmp; \
 # release locks undici < 8.12.4 or brace-expansion < 5.0.12, update
 # PI_VERSION and PI_LOCK_SHA256 (= sha256sum fcguest/pi/install/package-lock.json)
 # here, in Dockerfile.guest and in verify-rootfs.sh.
-ARG PI_VERSION=1.6.1
-ARG PI_LOCK_SHA256=86d92879c2eb43d59abb106d99bb96894a68553d99d92dc5830073179047c092
+ARG PI_VERSION=1.9.0
+ARG PI_LOCK_SHA256=58daf0f06b5424138b5f7295827ca0db986fbbc2bdae5a1cc593b6d19c8ba24c
 COPY fcguest/pi/install/package.json fcguest/pi/install/package-lock.json /opt/pi/
 RUN set -eu; cd /opt/pi; \
     printf '%s  package-lock.json\n' "$PI_LOCK_SHA256" | sha256sum -c -; \
