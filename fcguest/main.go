@@ -1079,6 +1079,39 @@ func portBridge(port uint32) {
 	})
 }
 
+// noTelemetryEnv disables telemetry, error reporting, feedback surveys and
+// update checks in every agent harness the guest runs (claude code, pi,
+// codex, npm-installed tools). Every name was verified to exist in the
+// pinned claude-code 2.1.337 binary (see the PR body). It is applied to the
+// agent turn environment (entrypointEnviron, inherited by cs-subagent and
+// cs-job) and to every other worker exec (exec, run_script, the shared shell
+// harness). The image carries the same set system-wide in
+// /etc/claude-code/managed-settings.json and /etc/profile.d, so a claude an
+// operator starts by hand is covered as well. Keep the three in sync.
+var noTelemetryEnv = []string{
+	"DISABLE_TELEMETRY=1",
+	"DISABLE_ERROR_REPORTING=1",
+	"DISABLE_BUG_COMMAND=1",
+	"DISABLE_FEEDBACK_COMMAND=1",
+	"CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1",
+	"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
+	"DISABLE_AUTOUPDATER=1",
+	"DISABLE_UPDATES=1",
+	"DISABLE_GROWTHBOOK=1",
+	"CLAUDE_CODE_DISABLE_FEATURE_FLAGS=1",
+	"CLAUDE_CODE_ENABLE_TELEMETRY=0",
+	"DO_NOT_TRACK=1",
+	"NO_UPDATE_NOTIFIER=1",
+}
+
+// workerEnv is the fc-agent environment plus the worker identity and the
+// no-telemetry policy, for worker execs that inherit the agent's env.
+func workerEnv(extra ...string) []string {
+	env := append(os.Environ(), "HOME="+wsDir, "USER=node", "LOGNAME=node")
+	env = append(env, noTelemetryEnv...)
+	return append(env, extra...)
+}
+
 func entrypointEnviron(env map[string]string) []string {
 	out := []string{
 		"PATH=" + workerPATH,
@@ -1102,6 +1135,7 @@ func entrypointEnviron(env map[string]string) []string {
 		"TMPDIR=" + wsDir + "/.tmp",      // writable temp on disk (podman stages
 		//                                     image blobs here; /var/tmp is read-only)
 	}
+	out = append(out, noTelemetryEnv...)
 	for k, v := range env {
 		out = append(out, k+"="+v)
 	}
@@ -1235,7 +1269,7 @@ func execAsWorker(script string) *exec.Cmd {
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		Credential: &syscall.Credential{Uid: workerUID, Gid: workerGID},
 	}
-	cmd.Env = append(os.Environ(), "HOME="+wsDir, "USER=node", "LOGNAME=node")
+	cmd.Env = workerEnv()
 	return cmd
 }
 
@@ -1459,7 +1493,7 @@ func handleRunScript(c *vconn, script string) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		Credential: &syscall.Credential{Uid: workerUID, Gid: workerGID},
 	}
-	cmd.Env = append(os.Environ(), "HOME="+wsDir, "USER=node", "LOGNAME=node")
+	cmd.Env = workerEnv()
 	cmd.Stdout = pw
 	cmd.Stderr = pw
 	pid, ch, err := startTracked(cmd)
@@ -1613,7 +1647,7 @@ func handleShellAttach(c *vconn, r *bufio.Reader, req *pb.ShellAttachReq) {
 		// time — so it succeeds even after Credential drops to uid 1000.
 		Setctty: true,
 	}
-	cmd.Env = append(os.Environ(), "HOME="+wsDir, "USER=node", "LOGNAME=node", "TERM=xterm-256color", "LANG=C.UTF-8")
+	cmd.Env = workerEnv("TERM=xterm-256color", "LANG=C.UTF-8")
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = slave, slave, slave
 	pid, ch, err := startTracked(cmd)
 	slave.Close() // child holds the controlling reference now
