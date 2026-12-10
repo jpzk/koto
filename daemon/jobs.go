@@ -136,9 +136,10 @@ func fcReadJobs(g string) ([]JobInfo, error) {
 }
 
 // jobsMaxPerGroup bounds how many job records the daemon will carry for one
-// group (audit 2026-09-11 L58). CS_MAX_JOBS limits jobs RUNNING at once, not
-// jobs that have ever run, and a completed directory stays listable until
-// `cs-job clean` — so a caller could mint short-lived jobs indefinitely and
+// group (audit 2026-09-11 L58). cs-job has no cap on how many jobs run at once
+// (operator decision 2026-12-10; the group VM size is the resource bound), and
+// a completed directory stays listable until `cs-job clean` — so a caller
+// could mint jobs indefinitely and
 // every one of them would be parsed, cached, hashed on each state tick,
 // serialised into every List and changed WatchState frame, and copied by every
 // TUI. The newest are kept, because that is what the tree shows.

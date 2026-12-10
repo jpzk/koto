@@ -40,7 +40,6 @@ set -e
 
 JOBS=/workspace/.cs/jobs
 LOCK="$JOBS/.lock"
-MAX=${CS_MAX_JOBS:-8}
 # Byte cap on one `peek`. A peek lands in the agent's context, so an output
 # firehose must not be able to blow the turn: we print the TAIL of the slice
 # and say how much was skipped.
@@ -65,7 +64,6 @@ chkid() {
 }
 
 jstatus() { cat "$JOBS/$1/status" 2>/dev/null || echo unknown; }
-count_running() { c=0; for d in "$JOBS"/*/; do [ "$(cat "$d/status" 2>/dev/null)" = running ] && c=$((c+1)); done; echo "$c"; }
 
 cmd=${1:-}; [ $# -gt 0 ] && shift || true
 case "$cmd" in
@@ -80,13 +78,11 @@ case "$cmd" in
     esac
     [ "${1:-}" = "--" ] && shift
     [ $# -eq 0 ] && { echo "cs-job run: no command" >&2; exit 2; }
-    # Atomic cap check + dir mint under flock so parallel `run &` can't exceed MAX.
+    # No concurrency cap (operator decision 2026-12-10, reversing audit
+    # 2026-09-11 L58): the resource bound on running jobs is the group VM
+    # size. The dir mint stays under flock so `clean` (which takes the same
+    # lock) never sees a half-initialised job dir.
     exec 9>"$LOCK"; flock 9
-    running=$(count_running)
-    if [ "$running" -ge "$MAX" ]; then
-      echo "cs-job: job cap reached ($running/$MAX running); wait or raise CS_MAX_JOBS" >&2
-      exit 1
-    fi
     D=$(mktemp -d "$JOBS/XXXXXXXX")
     id=$(basename "$D")
     { printf '%s ' "$@"; echo; } > "$D/cmd"

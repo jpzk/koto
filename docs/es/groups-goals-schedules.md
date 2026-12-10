@@ -121,9 +121,10 @@ La línea de uso del script lista estos comandos:
   alfanumérico se rechaza con `cs-job: invalid job id: <id>` (`chkid`). La
   comprobación del daemon es `jobIDRE = ^[A-Za-z0-9]{1,32}$`
   (`daemon/jobs.go`).
-- **Tope de concurrencia.** Como máximo `CS_MAX_JOBS` jobs pueden correr a
-  la vez (por defecto 8, `MAX=${CS_MAX_JOBS:-8}`). Por encima:
-  `cs-job: job cap reached (<n>/<max> running); wait or raise CS_MAX_JOBS`.
+- **Sin tope de concurrencia.** No hay límite de jobs corriendo a la vez;
+  `cs-job run` nunca rechaza por carga. El límite de recursos es el tamaño
+  de la VM del grupo (vCPUs, memoria, disco). El antiguo tope de 8 jobs y su
+  variable de entorno se eliminaron (decisión del operador 2026-12-10).
 - **Directorio del job.** Cada job recibe `/workspace/.cs/jobs/<id>/`, que
   contiene `cmd`, `started`, `session`, `status`, `pgid`, `out` (stdout y
   stderr juntos), `rc`, y los marcadores `notify` / `notifying`.
