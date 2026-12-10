@@ -64,6 +64,20 @@ FC_GIT="${FC_GIT:-https://github.com/firecracker-microvm/firecracker}"
 # is itself a docker wrapper and would nest engines for no gain.
 DEVCTR="${DEVCTR:-public.ecr.aws/firecracker/fcuvm@sha256:36d81dd62f79c2f3ae5f97429d4c1504999539daa27c4797c993efc799702720}"
 FC_TARGET=x86_64-unknown-linux-musl
+# Firecracker's Cargo.lock at FC_COMMIT, with vulnerable crates moved forward
+# while the VMM release stays put: serde_json 1.0.151 -> 1.0.157
+# (RUSTSEC-2026-0649/0650/0659) and rustix 1.1.4 -> 1.1.6 (RUSTSEC-2026-0486).
+# Generated once in the DEVCTR below from upstream's lock with
+#   cargo update -p serde_json --precise 1.0.157
+#   cargo update -p rustix --precise 1.1.6
+# and committed, so the build never resolves anything itself: the file is
+# checked against FC_LOCK_SHA256, copied over upstream's, and cargo runs
+# --locked. Re-running `cargo update` at build time would instead pick up
+# whatever transitive versions are newest that day. Regenerate (or drop, if
+# upstream's lock already has the fixes) when FC_COMMIT moves. The
+# FC_PREBUILT=1 path ships upstream's binary and so upstream's lock.
+FC_LOCK="$HERE/fcguest/firecracker/Cargo.lock"
+FC_LOCK_SHA256="${FC_LOCK_SHA256:-c8f5b55c5f5ea3112db8ba9db85f02d629441d3c546b45f3819f4d5a7b4333e2}"
 
 if [ -x "$OUT/firecracker" ] && [ "${FC_FORCE:-}" != "1" ]; then
   "$OUT/firecracker" --version | head -1
@@ -82,10 +96,16 @@ if [ "${FC_PREBUILT:-}" != "1" ]; then
   else
     CHOWN_TO="$(id -u):$(id -g)"
   fi
+  GOT=$(sha256sum "$FC_LOCK" | cut -d' ' -f1)
+  if [ "$GOT" != "$FC_LOCK_SHA256" ]; then
+    echo "!! $FC_LOCK sha256 $GOT != FC_LOCK_SHA256 $FC_LOCK_SHA256" >&2
+    exit 1
+  fi
   echo "==> building firecracker $FC_VERSION from source  [$(basename "$CONTAINER"), fcuvm]"
   mkdir -p "$HERE/.cargocache"
   "$CONTAINER" run --rm --security-opt label=disable \
     -v "$OUT:/out" -v "$HERE/.cargocache:/cargo" \
+    -v "$FC_LOCK:/koto-Cargo.lock:ro" -e FC_LOCK_SHA256="$FC_LOCK_SHA256" \
     -e CARGO_HOME=/cargo -e CARGO_TARGET_DIR=/target \
     -e FC_VERSION="$FC_VERSION" -e FC_COMMIT="$FC_COMMIT" -e FC_GIT="$FC_GIT" \
     -e FC_TARGET="$FC_TARGET" -e CHOWN_TO="$CHOWN_TO" \
@@ -102,7 +122,9 @@ if [ "${FC_PREBUILT:-}" != "1" ]; then
       # redirects output to build/cargo_target, so the conventional
       # target/<triple>/release path does not exist and the install has
       # nothing to copy.
-      cargo build --release --target "$FC_TARGET" --bin firecracker
+      cp /koto-Cargo.lock Cargo.lock
+      echo "$FC_LOCK_SHA256  Cargo.lock" | sha256sum -c -
+      cargo build --locked --release --target "$FC_TARGET" --bin firecracker
       install -m 755 "/target/$FC_TARGET/release/firecracker" /out/firecracker
       chown "$CHOWN_TO" /out/firecracker
     '

@@ -3,7 +3,7 @@
 //
 //	koto (root)
 //	├─ koto, koto-tui                    Go, from cyclonedx-gomod (-std)
-//	├─ firecracker                       Rust, crates from Cargo.lock @ FC_COMMIT
+//	├─ firecracker                       Rust, crates from fcguest/firecracker/Cargo.lock
 //	├─ vmlinux (linux)                   kernel.org linux-KERNEL_VERSION.tar.xz
 //	└─ guest.img
 //	   ├─ fc-agent                       Go, from cyclonedx-gomod (-std)
@@ -29,11 +29,8 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
-	"io"
-	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -54,7 +51,7 @@ var (
 	arch     = flag.String("arch", "x86_64", "arch")
 	commit   = flag.String("commit", "", "40-char git commit of the source tree")
 	epoch    = flag.Int64("epoch", 0, "commit time, unix seconds")
-	cargoArg = flag.String("cargo-lock", "", "Firecracker Cargo.lock at FC_COMMIT (fetched by commit if empty)")
+	cargoArg = flag.String("cargo-lock", "", "Firecracker Cargo.lock (default fcguest/firecracker/Cargo.lock; must match FC_LOCK_SHA256)")
 )
 
 func die(f string, a ...any) { fmt.Fprintf(os.Stderr, "sbomagg: "+f+"\n", a...); os.Exit(1) }
@@ -340,26 +337,6 @@ func firecracker(d *doc, lock []byte, fcVer, fcCommit string) string {
 	}
 	fmt.Fprintf(os.Stderr, "sbomagg: firecracker %s: %d crates (%d workspace-local folded)\n", fcVer, len(cs)-locals, locals)
 	return fcRef
-}
-
-func fetch(u string) []byte {
-	cl := &http.Client{Timeout: 60 * time.Second}
-	var last error
-	for i := 0; i < 3; i++ {
-		resp, err := cl.Get(u)
-		if err == nil {
-			b, rerr := io.ReadAll(resp.Body)
-			resp.Body.Close()
-			if resp.StatusCode == 200 && rerr == nil {
-				return b
-			}
-			err = errors.Join(rerr, fmt.Errorf("HTTP %d", resp.StatusCode))
-		}
-		last = err
-		time.Sleep(time.Duration(i+1) * 2 * time.Second)
-	}
-	die("fetch %s: %v", u, last)
-	return nil
 }
 
 // --- guest.img -------------------------------------------------------------
@@ -724,16 +701,21 @@ func main() {
 
 	fcf := filepath.Join(*root, "fcguest/build-firecracker.sh")
 	fp := readPins(fcf, shPin)
-	need(fp, fcf, "FC_VERSION", "FC_COMMIT")
+	need(fp, fcf, "FC_VERSION", "FC_COMMIT", "FC_LOCK_SHA256")
 	fcCommit := must(hex40, fp["FC_COMMIT"], "FC_COMMIT")
-	var lock []byte
+	// The committed lock is what build-firecracker.sh builds with (--locked),
+	// not upstream's at FC_COMMIT, so the SBOM describes the same crates.
+	lockPath := filepath.Join(*root, "fcguest/firecracker/Cargo.lock")
 	if *cargoArg != "" {
-		var err error
-		if lock, err = os.ReadFile(*cargoArg); err != nil {
-			die("%v", err)
-		}
-	} else {
-		lock = fetch("https://raw.githubusercontent.com/firecracker-microvm/firecracker/" + fcCommit + "/Cargo.lock")
+		lockPath = *cargoArg
+	}
+	lock, err := os.ReadFile(lockPath)
+	if err != nil {
+		die("%v", err)
+	}
+	lockSum := sha256.Sum256(lock)
+	if got, want := hex.EncodeToString(lockSum[:]), must(hex64, fp["FC_LOCK_SHA256"], "FC_LOCK_SHA256"); got != want {
+		die("cargo: %s sha256 %s != FC_LOCK_SHA256 %s (build-firecracker.sh)", lockPath, got, want)
 	}
 	fcRef := firecracker(d, lock, fp["FC_VERSION"], fcCommit)
 

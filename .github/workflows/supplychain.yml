@@ -16,8 +16,8 @@
 #                imports (a dependency added by hand, or one left behind).
 #   govulncheck  reachable vulnerabilities (call graph) = failure.
 #   osv-scanner  full inventory (not just reachable code) against OSV, for the
-#                four go.mod files AND Firecracker's Cargo.lock at the
-#                FC_COMMIT that build-firecracker.sh builds — the Rust
+#                four go.mod files AND fcguest/firecracker/Cargo.lock, the
+#                lock build-firecracker.sh builds with (--locked) — the Rust
 #                component ships in the release and has no other scanner.
 #                Findings fail; exceptions only via osv-scanner.toml
 #                [[IgnoredVulns]] with a reason and an ignoreUntil expiry.

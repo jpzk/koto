@@ -1001,7 +1001,7 @@ pki-client:
 # The tradeoff is that a build script newer than the asset it produced now
 # rebuilds, where a stale marker would have stayed quiet. That is make being
 # right: the asset really is out of date.
-$(FCASSETS)/firecracker: fcguest/build-firecracker.sh
+$(FCASSETS)/firecracker: fcguest/build-firecracker.sh fcguest/firecracker/Cargo.lock
 	./fcguest/build-firecracker.sh
 
 firecracker: $(FCASSETS)/firecracker
