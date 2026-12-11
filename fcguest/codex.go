@@ -70,24 +70,10 @@ var codexHome = filepath.Join(wsDir, ".codex")
 // The daemon's session clear removes both.
 // ensureCodexHome creates CODEX_HOME for the worker on first use: codex
 // refuses to start when CODEX_HOME names a missing path. fc-agent runs as
-// root, so it must not follow a worker-planted symlink: Mkdir + Lchown only
-// on a directory it just created, and a non-directory there is an error.
+// root, so it must not follow a worker-planted symlink in any component; a
+// non-directory there is an error.
 func ensureCodexHome() error {
-	err := os.Mkdir(codexHome, 0o700)
-	if err == nil {
-		return os.Lchown(codexHome, workerUID, workerGID)
-	}
-	if !os.IsExist(err) {
-		return err
-	}
-	fi, err := os.Lstat(codexHome)
-	if err != nil {
-		return err
-	}
-	if !fi.IsDir() {
-		return fmt.Errorf("%s exists and is not a directory", codexHome)
-	}
-	return nil
+	return ensureWorkerDir(codexHome) // no-follow in every component (VG-1)
 }
 
 func codexIDFile(sess string) string {

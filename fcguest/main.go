@@ -33,6 +33,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -282,8 +283,8 @@ func mountWorkspace() error {
 	// entrypoint.sh runs as uid 1000 with HOME=/workspace; a root-owned
 	// mount root would break every write.
 	var st unix.Stat_t
-	if unix.Stat(wsDir, &st) == nil && st.Uid != workerUID {
-		_ = os.Chown(wsDir, workerUID, workerGID)
+	if unix.Lstat(wsDir, &st) == nil && st.Uid != workerUID {
+		_ = chownNoFollow(wsDir, workerUID, workerGID)
 	}
 	return nil
 }
@@ -308,50 +309,60 @@ func setupCS() {
 	// The rootfs being read-only bounds this (nothing under / can be changed)
 	// and KVM bounds it further — but "no path to root" is what root=no
 	// promises inside the guest, and this was one.
-	if fi, err := os.Lstat(csDir); err == nil && !fi.IsDir() {
-		logf("%s is not a directory (mode %s) — replacing it", csDir, fi.Mode().Type())
-		_ = os.Remove(csDir)
-	}
-	_ = os.MkdirAll(csDir, 0o755)
-	if fi, err := os.Lstat(csDir); err != nil || !fi.IsDir() {
+	//
+	// Every step below goes through the no-follow helpers (nofollow.go): the
+	// same applies to memory/ and .tmp/, which the worker can equally replace
+	// with a link (audit vuln-guest VG-1).
+	if err := ensureDirNoFollow(csDir, 0o755, workerUID, workerGID, true); err != nil {
 		logf("FATAL %s could not be established as a directory: %v", csDir, err)
 		return
 	}
-	_ = os.Chown(csDir, workerUID, workerGID)
 	// Only the ctl FIFO remains: turns are delivered over the agent RPC and
 	// their output leaves as TurnFrames (turn.go); no in/log FIFOs.
-	for _, name := range []string{"ctl"} {
-		p := filepath.Join(csDir, name)
-		if st, err := os.Stat(p); err == nil && st.Mode()&os.ModeNamedPipe == 0 {
-			_ = os.Remove(p)
-		}
-		if _, err := os.Stat(p); os.IsNotExist(err) {
-			if err := unix.Mkfifo(p, 0o644); err != nil {
-				logf("mkfifo %s: %v", p, err)
+	if dfd, err := openDirNoFollow(csDir); err != nil {
+		logf("open %s: %v", csDir, err)
+	} else {
+		for _, name := range []string{"ctl"} {
+			var st unix.Stat_t
+			if err := unix.Fstatat(dfd, name, &st, unix.AT_SYMLINK_NOFOLLOW); err == nil && st.Mode&unix.S_IFMT != unix.S_IFIFO {
+				_ = unix.Unlinkat(dfd, name, 0)
+			}
+			if err := unix.Mkfifoat(dfd, name, 0o644); err != nil && !errors.Is(err, unix.EEXIST) {
+				logf("mkfifo %s: %v", filepath.Join(csDir, name), err)
+			}
+			if os.Geteuid() == 0 {
+				_ = unix.Fchownat(dfd, name, workerUID, workerGID, unix.AT_SYMLINK_NOFOLLOW)
 			}
 		}
-		_ = os.Chown(p, workerUID, workerGID)
+		unix.Close(dfd)
 	}
 	out := filepath.Join(csDir, "ctl.out")
-	if f, err := openCtlOut(out, os.O_CREATE|os.O_WRONLY); err == nil {
-		f.Close()
-	} else {
+	f, err := openCtlOut(out, os.O_CREATE|os.O_WRONLY)
+	if err != nil {
 		// Not a regular file (the worker left a FIFO or a symlink) — replace
 		// it, then try once more. A FIFO here is the interesting case: see
 		// openCtlOut.
 		logf("ctl.out unusable (%v) — replacing it", err)
-		_ = os.Remove(out)
-		if f, err := openCtlOut(out, os.O_CREATE|os.O_WRONLY); err == nil {
-			f.Close()
+		if dfd, derr := openDirNoFollow(csDir); derr == nil {
+			_ = unix.Unlinkat(dfd, "ctl.out", 0) // the entry itself, never a link target
+			unix.Close(dfd)
 		}
+		f, err = openCtlOut(out, os.O_CREATE|os.O_WRONLY)
 	}
-	_ = os.Chown(out, workerUID, workerGID)
-	_ = os.MkdirAll(filepath.Join(wsDir, "memory"), 0o755)
-	_ = os.Chown(filepath.Join(wsDir, "memory"), workerUID, workerGID)
+	if err == nil {
+		if os.Geteuid() == 0 {
+			_ = f.Chown(workerUID, workerGID)
+		}
+		f.Close()
+	}
+	if err := ensureDirNoFollow(filepath.Join(wsDir, "memory"), 0o755, workerUID, workerGID, false); err != nil {
+		logf("memory dir: %v", err)
+	}
 	// Writable TMPDIR on the workspace disk (podman stages image blobs here;
 	// /var/tmp is on the read-only rootfs). See entrypointEnviron.
-	_ = os.MkdirAll(filepath.Join(wsDir, ".tmp"), 0o700)
-	_ = os.Chown(filepath.Join(wsDir, ".tmp"), workerUID, workerGID)
+	if err := ensureDirNoFollow(filepath.Join(wsDir, ".tmp"), 0o700, workerUID, workerGID, false); err != nil {
+		logf(".tmp dir: %v", err)
+	}
 }
 
 // loopbackUp brings lo up so the in-guest TCP proxy bridge (127.0.0.1:18888)
@@ -716,29 +727,14 @@ func appendCtlOut(line []byte) {
 // ctl forwarder never start, and at runtime means the single response loop
 // stops answering (audit M120). O_NONBLOCK makes that open fail instead, and
 // fstat on the resulting descriptor rejects a FIFO, device or directory that
-// got there another way. O_NOFOLLOW covers the symlink case.
-//
-// O_NONBLOCK is cleared afterwards: it affects subsequent writes on the
-// descriptor, and a regular file should be written the ordinary blocking way.
+// got there another way. The open goes through openFileNoFollow (nofollow.go):
+// a symlink in ANY component is refused, not only the final one, so a worker
+// that swaps .cs itself for a link cannot aim root's create/append elsewhere
+// (VG-1). O_NONBLOCK is cleared afterwards: it affects subsequent writes on
+// the descriptor, and a regular file should be written the ordinary blocking
+// way.
 func openCtlOut(path string, flag int) (*os.File, error) {
-	f, err := os.OpenFile(path, flag|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0o644)
-	if err != nil {
-		return nil, err
-	}
-	fi, err := f.Stat()
-	if err != nil || !fi.Mode().IsRegular() {
-		f.Close()
-		if err == nil {
-			err = fmt.Errorf("%s is not a regular file (%s)", path, fi.Mode().Type())
-		}
-		return nil, err
-	}
-	if fd := int(f.Fd()); fd >= 0 {
-		if fl, e := unix.FcntlInt(uintptr(fd), unix.F_GETFL, 0); e == nil {
-			_, _ = unix.FcntlInt(uintptr(fd), unix.F_SETFL, fl&^unix.O_NONBLOCK)
-		}
-	}
-	return f, nil
+	return openFileNoFollow(path, flag, 0o644)
 }
 
 // ---- agent RPC server ----------------------------------------------------------
@@ -933,18 +929,19 @@ func enableRoot() error {
 // init must never stack a second overlay on a half-applied set.
 func overlayRootDirs() error {
 	base := filepath.Join(wsDir, ".rootovl")
-	if err := os.MkdirAll(base, 0o700); err != nil {
+	// The workspace root is node-owned: the layer tree root must be root's,
+	// and no component of it may be a link the worker left there (VG-1).
+	if err := ensureDirNoFollow(base, 0o700, 0, 0, false); err != nil {
 		return err
 	}
-	_ = os.Chown(base, 0, 0) // workspace root is node-owned; keep the layer tree root's
 	var mounted []string
 	for _, d := range []string{"usr", "etc", "var", "opt"} {
 		upper := filepath.Join(base, d, "upper")
 		work := filepath.Join(base, d, "work")
 		target := "/" + d
 		var err error
-		for _, p := range []string{upper, work} {
-			if err = os.MkdirAll(p, 0o755); err != nil {
+		for _, p := range []string{filepath.Join(base, d), upper, work} {
+			if err = ensureDirNoFollow(p, 0o755, 0, 0, false); err != nil {
 				break
 			}
 		}
@@ -965,9 +962,25 @@ func overlayRootDirs() error {
 
 // untarInto extracts a base64 tarball under dest. chownWorker hands the tree
 // to the uid-1000 worker (uploads); false keeps it root-owned + a+rX.
+//
+// For a worker tree dest lives under the worker-owned .cs, so it is pinned as
+// a real directory without following links, and tar itself runs AS the
+// worker: root never resolves a path inside the tree, and the files are the
+// worker's from the start (no recursive chown as root, VG-1).
 func untarInto(raw []byte, dest string, chownWorker bool) error {
-	_ = os.MkdirAll(dest, 0o755)
 	cmd := exec.Command("tar", "-C", dest, "-xf", "-")
+	if chownWorker {
+		if err := ensureDirNoFollow(dest, 0o755, workerUID, workerGID, true); err != nil {
+			return err
+		}
+		if os.Geteuid() == 0 {
+			cmd.SysProcAttr = &syscall.SysProcAttr{
+				Credential: &syscall.Credential{Uid: workerUID, Gid: workerGID, Groups: []uint32{}},
+			}
+		}
+	} else {
+		_ = os.MkdirAll(dest, 0o755)
+	}
 	cmd.Stdin = bytes.NewReader(raw)
 	_, ch, err := startTracked(cmd)
 	if err != nil {
@@ -976,9 +989,6 @@ func untarInto(raw []byte, dest string, chownWorker bool) error {
 	ws := <-ch
 	if ws.ExitStatus() != 0 {
 		return fmt.Errorf("tar exit %d", ws.ExitStatus())
-	}
-	if chownWorker {
-		_ = runReaped("chown", "-R", fmt.Sprintf("%d:%d", workerUID, workerGID), dest)
 	}
 	return nil
 }
@@ -994,7 +1004,12 @@ func runReaped(name string, args ...string) error {
 // explicit pipe handleExec uses — os/exec's own capture needs Cmd.Wait(),
 // which this agent never calls (audit 2026-09-11 L110).
 func runReapedOut(name string, args ...string) (string, int, error) {
-	cmd := exec.Command(name, args...)
+	return runReapedCmd(exec.Command(name, args...))
+}
+
+// runReapedCmd is runReapedOut for a caller-built command (credentials, env).
+func runReapedCmd(cmd *exec.Cmd) (string, int, error) {
+	name := cmd.Path
 	pr, pw, perr := os.Pipe()
 	if perr != nil {
 		return "", -1, perr
@@ -1046,8 +1061,14 @@ const shellSessionMax = 24
 // the session already exists (that is an attach), yes if the guest is under
 // the cap, no otherwise. A tmux that is not running yet has no sessions, which
 // is the first attach and must succeed.
+//
+// The query must reach the SAME tmux server the sessions live on. tmux picks
+// its socket from the caller's uid (${TMUX_TMPDIR:-/tmp}/tmux-<uid>/default),
+// so it runs through tmuxCmd exactly like the spawn: as the worker, with the
+// worker env. Run as root it would ask an absent root server, error, and
+// admit everything.
 func tmuxSessionAdmit(name string) (bool, int) {
-	out, _, err := runReapedOut("tmux", "list-sessions", "-F", "#{session_name}")
+	out, _, err := runReapedCmd(tmuxCmd("list-sessions", "-F", "#{session_name}"))
 	if err != nil {
 		// No server yet (or tmux failed): nothing to be over the cap with.
 		return true, 0
@@ -1064,6 +1085,18 @@ func tmuxSessionAdmit(name string) (bool, int) {
 		n++
 	}
 	return n < shellSessionMax, n
+}
+
+// tmuxCmd builds a tmux invocation as the worker with the worker env. Every
+// tmux call (session spawn and admit query) goes through it so they all
+// address one server socket.
+func tmuxCmd(args ...string) *exec.Cmd {
+	cmd := exec.Command("tmux", args...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{
+		Credential: &syscall.Credential{Uid: workerUID, Gid: workerGID},
+	}
+	cmd.Env = workerEnv("TERM=xterm-256color", "LANG=C.UTF-8")
+	return cmd
 }
 
 // portBridge exposes an in-guest TCP service on a guest vsock port: the
@@ -1213,27 +1246,12 @@ func writeWorkerFile(path string, data []byte) {
 	// open, and the two renames raced — leaving a turn reading a truncated,
 	// half-written or missing config and silently falling back to defaults.
 	// The rename onto `path` is atomic; what was not atomic was getting there.
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp*")
-	if err != nil {
-		logf("write %s: %v", path, err)
-		return
-	}
-	tmpName := tmp.Name()
-	f := tmp
-	if _, err := f.Write(data); err != nil {
-		f.Close()
-		_ = os.Remove(tmpName)
-		return
-	}
-	// CreateTemp makes the file 0600; the worker reads these.
-	_ = f.Chmod(0o644)
-	_ = f.Chown(workerUID, workerGID)
-	if err := f.Close(); err != nil {
-		_ = os.Remove(tmpName)
-		return
-	}
-	if err := os.Rename(tmpName, path); err != nil {
-		_ = os.Remove(tmpName)
+	//
+	// The parent directory is worker-owned too (.cs can be swapped for a link
+	// between turns), so the whole path is pinned without following symlinks
+	// (writeFileNoFollow, audit vuln-guest VG-1).
+	if err := writeFileNoFollow(path, data, 0o644, workerUID, workerGID); err != nil {
+		logf("%v", err)
 	}
 }
 
@@ -1324,28 +1342,35 @@ const uploadsKeepBytes = 256 << 20
 // pruneUploads deletes the oldest attachments until the directory fits the
 // budget. Best effort: an unreadable directory or a file that will not unlink
 // is logged by its absence, never fatal to the turn being delivered.
+//
+// The directory is worker-owned, so it is read and pruned through one
+// descriptor pinned without following links: root never unlinks inside a
+// directory the worker swapped in by name (VG-1).
 func pruneUploads(dir string, max int64) {
-	ents, err := os.ReadDir(dir)
+	dfd, err := openDirNoFollow(dir)
+	if err != nil {
+		return
+	}
+	d := os.NewFile(uintptr(dfd), dir)
+	defer d.Close()
+	names, err := d.Readdirnames(-1)
 	if err != nil {
 		return
 	}
 	type up struct {
-		path string
+		name string
 		mod  time.Time
 		size int64
 	}
 	var files []up
 	var total int64
-	for _, e := range ents {
-		if e.IsDir() {
+	for _, n := range names {
+		var st unix.Stat_t
+		if unix.Fstatat(dfd, n, &st, unix.AT_SYMLINK_NOFOLLOW) != nil || st.Mode&unix.S_IFMT != unix.S_IFREG {
 			continue
 		}
-		fi, ferr := e.Info()
-		if ferr != nil || !fi.Mode().IsRegular() {
-			continue
-		}
-		files = append(files, up{filepath.Join(dir, e.Name()), fi.ModTime(), fi.Size()})
-		total += fi.Size()
+		files = append(files, up{n, time.Unix(st.Mtim.Unix()), st.Size})
+		total += st.Size
 	}
 	if total <= max {
 		return
@@ -1355,9 +1380,9 @@ func pruneUploads(dir string, max int64) {
 		if total <= max {
 			return
 		}
-		if os.Remove(f.path) == nil {
+		if unix.Unlinkat(dfd, f.name, 0) == nil {
 			total -= f.size
-			logf("uploads: pruned %s (%d bytes) to stay under %d", filepath.Base(f.path), f.size, max)
+			logf("uploads: pruned %s (%d bytes) to stay under %d", f.name, f.size, max)
 		}
 	}
 }
@@ -1629,32 +1654,29 @@ func handleShellAttach(c *vconn, r *bufio.Reader, req *pb.ShellAttachReq) {
 		slave.Close()
 		return
 	}
-	cmd := exec.Command("tmux", "-u", "new-session", "-A", "-s", session, ";", "set-option", "-g", "mouse", "on")
+	// tmuxCmd: worker uid + worker env, the same server the admit query asked.
+	cmd := tmuxCmd("-u", "new-session", "-A", "-s", session, ";", "set-option", "-g", "mouse", "on")
 	cmd.Dir = wsDir
-	cmd.SysProcAttr = &syscall.SysProcAttr{
-		Credential: &syscall.Credential{Uid: workerUID, Gid: workerGID},
-		Setsid:     true,
-		// Setctty IS needed, despite the tmux-manages-its-own-ptys reasoning
-		// this comment used to make: without it, this pty never becomes a
-		// session's controlling terminal, so it has no foreground process
-		// group — and TIOCSWINSZ only delivers SIGWINCH to a foreground
-		// process group. Verified: without Setctty, sending a resize updated
-		// the kernel's winsize struct fine, but tmux never re-queried and
-		// stayed at its original size (confirmed via `tmux list-clients`
-		// still reporting the old geometry seconds after a resize).
-		//
-		// The EPERM this was originally pulled to avoid was a false lead:
-		// it was actually startTracked's unconditional Setpgid conflicting
-		// with Setsid (POSIX forbids a session leader changing its own
-		// process group) — fixed there instead (see startTracked's doc
-		// comment). With that fixed, TIOCSCTTY's forced-steal ioctl (arg=1,
-		// which Go's runtime issues unconditionally) only needs CAP_SYS_ADMIN
-		// when the target pty already belongs to another session — never
-		// true here, since this is a freshly allocated /dev/ptmx pty every
-		// time — so it succeeds even after Credential drops to uid 1000.
-		Setctty: true,
-	}
-	cmd.Env = workerEnv("TERM=xterm-256color", "LANG=C.UTF-8")
+	cmd.SysProcAttr.Setsid = true
+	// Setctty IS needed, despite the tmux-manages-its-own-ptys reasoning
+	// this comment used to make: without it, this pty never becomes a
+	// session's controlling terminal, so it has no foreground process
+	// group — and TIOCSWINSZ only delivers SIGWINCH to a foreground
+	// process group. Verified: without Setctty, sending a resize updated
+	// the kernel's winsize struct fine, but tmux never re-queried and
+	// stayed at its original size (confirmed via `tmux list-clients`
+	// still reporting the old geometry seconds after a resize).
+	//
+	// The EPERM this was originally pulled to avoid was a false lead:
+	// it was actually startTracked's unconditional Setpgid conflicting
+	// with Setsid (POSIX forbids a session leader changing its own
+	// process group) — fixed there instead (see startTracked's doc
+	// comment). With that fixed, TIOCSCTTY's forced-steal ioctl (arg=1,
+	// which Go's runtime issues unconditionally) only needs CAP_SYS_ADMIN
+	// when the target pty already belongs to another session — never
+	// true here, since this is a freshly allocated /dev/ptmx pty every
+	// time — so it succeeds even after Credential drops to uid 1000.
+	cmd.SysProcAttr.Setctty = true
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = slave, slave, slave
 	pid, ch, err := startTracked(cmd)
 	slave.Close() // child holds the controlling reference now

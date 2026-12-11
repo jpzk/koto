@@ -38,10 +38,11 @@ func TestFcDstAllowed(t *testing.T) {
 		{"0.0.0.0", false, false, false},         // unspecified: a local connect (audit H2)
 		{"::", false, false, false},              // v6 unspecified
 		{"::ffff:0.0.0.0", false, false, false},  // v4-mapped unspecified
-		// gw — only the gateway's own address (DNS at .1); the rest of the
+		// gw — the bare gateway address carries no port, so it is LAN here;
+		// only TCP/UDP :53 to .1 is the carve-out (fcClassifyPkt). The rest of the
 		// /24 is real RFC1918 space the forwarder would dial on the host
 		// (audit L2), so it is LAN like any other 192.168 address.
-		{"192.168.127.1", true, true, true},
+		{"192.168.127.1", false, true, true},
 		{"192.168.127.2", false, true, true},
 		{"192.168.127.200", false, true, true},
 		// LAN — allowed only under lan|full
@@ -166,9 +167,9 @@ func TestFcEgressConnFilters(t *testing.T) {
 }
 
 func TestFcEgressConnWANDropsLAN(t *testing.T) {
-	// Under wan: a LAN frame is dropped, the gateway-subnet frame survives
-	// (DNS must work), and a public frame survives.
-	gw := ethFrame("192.168.127.1")
+	// Under wan: a LAN frame is dropped, DNS to the gateway survives
+	// (UDP :53 is the only carve-out), and a public frame survives.
+	gw := udpFrame("192.168.127.1", 53)
 	lan := ethFrame("192.168.1.5")
 	pub := ethFrame("1.1.1.1")
 
