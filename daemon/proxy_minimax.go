@@ -166,7 +166,7 @@ func (h *handler) serveMinimax(w http.ResponseWriter, r *http.Request) {
 	}
 	defer resp.Body.Close()
 	usage, tally := relayAnthropicStream(w, resp, h.group, probe, drain)
-	proxyNoteUnfinished(h.group, usage, tally, resp.StatusCode, len(body), drain)
+	proxyNoteUnfinished(h.group, usage, tally, resp.StatusCode, body, drain)
 	dur := time.Since(t0)
 	reqID := resp.Header.Get("request-id")
 	if reqID == "" {

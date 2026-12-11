@@ -17,6 +17,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"sync"
 	"sync/atomic"
@@ -89,9 +90,13 @@ type relayTally struct {
 // that ended without its usage trailer (guest hang-up past the drain grace,
 // upstream cut, provider that omits usage): about 4 bytes per token for the
 // request body (input) and the streamed data payload (output; JSON framing
-// makes this an over-count). Never lowers a figure the stream did report.
-// Returns whether an estimate was applied.
-func proxyChargeUnfinished(usage map[string]any, t relayTally, status, reqBytes int) bool {
+// makes this an over-count). Reasoning tokens are billed as output but never
+// streamed as payload, so when the request declared an output limit
+// (maxOut > 0, see proxyRequestMaxOutput) the output estimate is that limit:
+// the provider cannot bill more output than it. Without a declared limit the
+// payload estimate is the best available bound. Never lowers a figure the
+// stream did report. Returns whether an estimate was applied.
+func proxyChargeUnfinished(usage map[string]any, t relayTally, status, reqBytes, maxOut int) bool {
 	if !t.streamed || t.final || status < 200 || status >= 300 {
 		return false
 	}
@@ -102,7 +107,11 @@ func proxyChargeUnfinished(usage map[string]any, t relayTally, status, reqBytes 
 		usage[k] = est
 	}
 	raise("input_tokens", (reqBytes+3)/4)
-	raise("output_tokens", (t.dataBytes+3)/4)
+	out := (t.dataBytes + 3) / 4
+	if maxOut > out {
+		out = maxOut
+	}
+	raise("output_tokens", out)
 	return true
 }
 
@@ -130,10 +139,44 @@ func proxyRelayLine(out *proxyStallWriter, flusher http.Flusher, line []byte, d 
 
 // proxyNoteUnfinished applies proxyChargeUnfinished and tells the operator's
 // log when an estimate was booked.
-func proxyNoteUnfinished(group string, usage map[string]any, t relayTally, status, reqBytes int, d *upstreamDrain) {
-	if proxyChargeUnfinished(usage, t, status, reqBytes) {
+func proxyNoteUnfinished(group string, usage map[string]any, t relayTally, status int, reqBody []byte, d *upstreamDrain) {
+	if proxyChargeUnfinished(usage, t, status, len(reqBody), proxyRequestMaxOutput(reqBody)) {
 		emitLogfG("llm", group, "warn",
 			"[%s] stream ended without its usage trailer (guest gone=%v); charged an estimate of %v in / %v out tokens",
 			group, d.isGone(), usage["input_tokens"], usage["output_tokens"])
 	}
+}
+
+// proxyRequestMaxOutput returns the output-token limit a request body
+// declares (openai responses max_output_tokens, chat max_completion_tokens,
+// anthropic/chat max_tokens), or 0 when it declares none or is not JSON.
+// The largest positive value wins; values are clamped so the estimate can
+// never overflow.
+func proxyRequestMaxOutput(body []byte) int {
+	var req struct {
+		MaxOutputTokens     *json.Number `json:"max_output_tokens"`
+		MaxCompletionTokens *json.Number `json:"max_completion_tokens"`
+		MaxTokens           *json.Number `json:"max_tokens"`
+	}
+	if len(body) == 0 || json.Unmarshal(body, &req) != nil {
+		return 0
+	}
+	const ceiling = 1 << 30
+	best := 0
+	for _, n := range []*json.Number{req.MaxOutputTokens, req.MaxCompletionTokens, req.MaxTokens} {
+		if n == nil {
+			continue
+		}
+		v, err := n.Int64()
+		if err != nil || v <= 0 {
+			continue
+		}
+		if v > ceiling {
+			v = ceiling
+		}
+		if int(v) > best {
+			best = int(v)
+		}
+	}
+	return best
 }

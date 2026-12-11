@@ -1711,7 +1711,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer resp.Body.Close()
 
 	usage, tally := relayAnthropicStream(w, resp, h.group, probe, drain)
-	proxyNoteUnfinished(h.group, usage, tally, resp.StatusCode, len(body), drain)
+	proxyNoteUnfinished(h.group, usage, tally, resp.StatusCode, body, drain)
 	dur := time.Since(t0)
 	reqID := resp.Header.Get("request-id")
 	if reqID == "" {
@@ -1882,7 +1882,7 @@ func (h *handler) serveVenice(w http.ResponseWriter, r *http.Request) {
 	// A stream without the usage chunk (hang-up past the drain grace, or a
 	// request that left out stream_options.include_usage) is charged an
 	// estimate rather than 0.
-	proxyNoteUnfinished(h.group, usage, tally, resp.StatusCode, len(body), drain)
+	proxyNoteUnfinished(h.group, usage, tally, resp.StatusCode, body, drain)
 	dur := time.Since(t0)
 	logMetricKey(h.group, budgetKeyFor(groupProvider(h.group)), model, r.URL.Path, resp.StatusCode, resp.Header, usage, dur)
 	logProxyError(h.group, r.URL.Path, resp.StatusCode, dur, "")

@@ -208,7 +208,7 @@ func (h *handler) serveOpenAI(w http.ResponseWriter, r *http.Request) {
 		_, _ = out.Write(data)
 		openaiScanUsage(data, usage)
 	}
-	proxyNoteUnfinished(h.group, usage, tally, resp.StatusCode, len(body), drain)
+	proxyNoteUnfinished(h.group, usage, tally, resp.StatusCode, body, drain)
 	dur := time.Since(t0)
 	reqID := resp.Header.Get("x-request-id")
 	logMetricKey(h.group, budgetKey{providerOpenAI, openaiKindAuth(cred.Kind)}, model, r.URL.Path, resp.StatusCode, openaiBudgetHeaders(resp.Header), usage, dur)

@@ -329,6 +329,17 @@ func budgetRecordSpend(key budgetKey, model string, usage map[string]any, cfg *b
 		ms = &budgetModelSpend{Tokens: map[string]*budgetTokCount{}}
 		m[d.Model] = ms
 	}
+	// Tokens this model spent before it had a USD record (unpriced, before
+	// a USD cap made fallback pricing apply) are not in any USD sum. Keep
+	// that knowledge when the USD record is created now, so the totals stay
+	// a lower bound for the current day/month.
+	var priorDay, priorMonth bool
+	if ms.USD == nil {
+		for _, c := range ms.Tokens {
+			priorDay = priorDay || (c.Day == day && c.DayTok > 0)
+			priorMonth = priorMonth || (c.Month == month && c.MonthTok > 0)
+		}
+	}
 	usd, complete := 0.0, priced
 	for typ, n := range d.Tokens {
 		c := ms.Tokens[typ]
@@ -361,6 +372,17 @@ func budgetRecordSpend(key budgetKey, model string, usage map[string]any, cfg *b
 		} else {
 			ms.USD.IncompleteDay, ms.USD.IncompleteMonth = day, month
 		}
+		if priorDay {
+			ms.USD.IncompleteDay = day
+		}
+		if priorMonth {
+			ms.USD.IncompleteMonth = month
+		}
+	} else if ms.USD != nil {
+		// Priced earlier (e.g. under a USD cap), unpriced now: these tokens
+		// are missing from the USD sum.
+		ms.USD.roll(day, month)
+		ms.USD.IncompleteDay, ms.USD.IncompleteMonth = day, month
 	}
 	spendSaveLocked()
 	return d

@@ -228,7 +228,7 @@ func TestProxyChargeUnfinished(t *testing.T) {
 	}
 	for _, c := range cases {
 		u := mk()
-		est := proxyChargeUnfinished(u, c.t, c.status, 400)
+		est := proxyChargeUnfinished(u, c.t, c.status, 400, 0)
 		in, _ := anyAsInt(u["input_tokens"])
 		out, _ := anyAsInt(u["output_tokens"])
 		if est != c.est || int(in) != c.in || int(out) != c.out {
@@ -237,7 +237,7 @@ func TestProxyChargeUnfinished(t *testing.T) {
 	}
 	// No usage at all (venice without include_usage): both sides estimated.
 	u := map[string]any{}
-	if !proxyChargeUnfinished(u, relayTally{streamed: true, dataBytes: 400}, 200, 4000) {
+	if !proxyChargeUnfinished(u, relayTally{streamed: true, dataBytes: 400}, 200, 4000, 0) {
 		t.Fatal("no estimate for a stream without usage")
 	}
 	if in, _ := anyAsInt(u["input_tokens"]); in != 1000 {
@@ -245,5 +245,47 @@ func TestProxyChargeUnfinished(t *testing.T) {
 	}
 	if out, _ := anyAsInt(u["output_tokens"]); out != 100 {
 		t.Errorf("output estimate %d, want 100", out)
+	}
+}
+
+// A cut stream's output estimate covers the declared output limit: reasoning
+// tokens are billed as output but never streamed as payload.
+func TestProxyChargeUnfinishedUsesDeclaredLimit(t *testing.T) {
+	for _, c := range []struct {
+		body string
+		want int
+	}{
+		{`{"model":"m","max_output_tokens":32000}`, 32000},
+		{`{"model":"m","max_tokens":8192}`, 8192},
+		{`{"model":"m","max_completion_tokens":4096,"max_tokens":100}`, 4096},
+		{`{"model":"m"}`, 0},
+		{`{"model":"m","max_tokens":-5}`, 0},
+		{`{"model":"m","max_tokens":1e40}`, 0},
+		{`not json`, 0},
+	} {
+		if got := proxyRequestMaxOutput([]byte(c.body)); got != c.want {
+			t.Errorf("proxyRequestMaxOutput(%s) = %d, want %d", c.body, got, c.want)
+		}
+	}
+	if got := proxyRequestMaxOutput([]byte(`{"max_tokens":99999999999999}`)); got != 1<<30 {
+		t.Errorf("huge limit not clamped: %d", got)
+	}
+	u := map[string]any{}
+	if !proxyChargeUnfinished(u, relayTally{streamed: true, dataBytes: 400}, 200, 400, 32000) {
+		t.Fatal("no estimate")
+	}
+	if out, _ := anyAsInt(u["output_tokens"]); out != 32000 {
+		t.Errorf("output estimate %d, want the declared limit 32000", out)
+	}
+	// The payload estimate still wins when it is larger.
+	u = map[string]any{}
+	proxyChargeUnfinished(u, relayTally{streamed: true, dataBytes: 400_000}, 200, 400, 1000)
+	if out, _ := anyAsInt(u["output_tokens"]); out != 100_000 {
+		t.Errorf("output estimate %d, want 100000", out)
+	}
+	// A trailer that arrived is never replaced.
+	u = map[string]any{"output_tokens": 7}
+	if proxyChargeUnfinished(u, relayTally{streamed: true, final: true}, 200, 400, 32000) {
+		t.Error("estimate applied although the trailer arrived")
 	}
 }
