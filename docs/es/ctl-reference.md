@@ -105,6 +105,24 @@ un helper aparte.
   de uso dice que la VM, la conversación y el turno en vuelo quedan intactos.
   `-session` drena solo esa sesión (`-`/`default` = por defecto). Sin él se
   drenan todas las sesiones del grupo. RPC `Drain`.
+- **`steer [-session S] <group> <msg...>`**: redirige una conversación: el
+  mensaje va a la CABEZA de la cola de esa sesión y el turno en vuelo se
+  interrumpe (sesión ociosa = envío prioritario). RPC `Steer`. ACL: permiso
+  `steer`, o `send` e `interrupt` a la vez. Las sesiones de goal se rechazan.
+- **`steer -queued [-session S] <group> [msg...]`**: promueve a steer un
+  prompt que ya está ENCOLADO en la sesión, en lugar de un texto nuevo
+  (`daemon/steer_queued.go`). El daemon lo saca de la cola y lo pone en el
+  carril de steer en UN solo paso bajo lock y luego corta el turno en vuelo
+  como `steer`: el prompt no puede ejecutarse dos veces ni perderse (lo que
+  `drain` seguido de `steer <texto>` no garantiza). Sin `msg` se promueve el
+  prompt encolado más reciente; con `msg`, el más reciente cuyo texto sea
+  idéntico. Si no hay nada (que coincida) o ya empezó: `no queued prompt to
+  promote in this session`. Mismo RPC (`Steer` con `SendReq.queued`), mismo
+  ACL y mismo rechazo de sesiones de goal; `SteerResp.text` nombra el
+  prompt promovido. En la TUI: `/steer` sin texto, o `ctrl+b`, promueve el
+  prompt encolado más reciente de la sesión en pantalla (sin cola, `/steer`
+  muestra el uso y `ctrl+b` una pista). Con el prefijo por defecto de tmux:
+  `C-b C-b`.
 
 `stop`, `interrupt`, `destroy` y `restart` toman exactamente un argumento:
 ``usage: koto ctl <verb> <group>`` (`groupVerb`).

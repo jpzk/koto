@@ -430,14 +430,19 @@ func ctlCliMain(args []string) {
 		// Redirect one conversation: head-of-queue + interrupt (steer.go).
 		fs := flag.NewFlagSet("steer", flag.ExitOnError)
 		session := fs.String("session", "", "chat session within the group (\"\" = default)")
+		queued := fs.Bool("queued", false, "promote the most recent QUEUED prompt of the session (msg, if given, must match it exactly)")
 		fs.Parse(rest)
-		if fs.NArg() < 2 {
-			ctlFatal(2, "usage: koto ctl steer [-session S] <group> <msg...>")
+		if fs.NArg() < 2 && !(*queued && fs.NArg() == 1) {
+			ctlFatal(2, "usage: koto ctl steer [-session S] <group> <msg...>\n       koto ctl steer -queued [-session S] <group> [msg...]")
 		}
 		cl := ctlClient()
 		ctx, cancel := ctlCtx()
 		defer cancel()
-		resp, err := cl.Steer(ctx, &pb.SendReq{Group: fs.Arg(0), Msg: ctlMsgArg(fs.Args()[1:]), Session: *session})
+		msg := ""
+		if fs.NArg() > 1 {
+			msg = ctlMsgArg(fs.Args()[1:])
+		}
+		resp, err := cl.Steer(ctx, &pb.SendReq{Group: fs.Arg(0), Msg: msg, Session: *session, Queued: *queued})
 		ctlPrint(resp, err)
 
 	case "ask":

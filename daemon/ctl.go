@@ -359,7 +359,17 @@ func ctlDispatchInner(owner string, line []byte) any {
 		if err := ctlRequireRegistered(owner, req.Group); err != nil {
 			return errResp(err.Error())
 		}
-		res, err := steerRequestBy(req.Group, req.Session, req.Msg, owner+"/"+sessionMarkerName(from))
+		by := owner + "/" + sessionMarkerName(from)
+		if req.Queued {
+			// Promote a prompt already queued in the target session
+			// (steer_queued.go): same ACL as above, msg = optional match.
+			res, _, err := steerQueuedRequestBy(req.Group, req.Session, req.Msg, by)
+			if err != nil {
+				return errResp("ctl: " + err.Error())
+			}
+			return steerCtlResp{baseResp: baseResp{OK: true}, Interrupted: res.Interrupted}
+		}
+		res, err := steerRequestBy(req.Group, req.Session, req.Msg, by)
 		if err != nil {
 			return errResp("ctl: " + err.Error())
 		}

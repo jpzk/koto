@@ -58,6 +58,10 @@ turn 和报告。
   `group "<g>" already has <n> bytes queued (max <max>); retry later`。
 - **每会话排队消息数：** 最多 `sendQueueDepth = 64`。超过时：
   `group "<g>" send queue full (64 pending); retry later`。
+- **提升排队提示：** `koto ctl steer -queued <g>`（TUI：不带参数的
+  `/steer` 或 `ctrl+b`）在同一个加锁步骤中把会话最近一条排队提示移出队列
+  并作为 steer：正在运行的 turn 被截断，该文本随后执行。不会重复或丢失；
+  目标会话与 `/steer` 一样被拒绝。
 - **组正在停止：** 错误为
   `group "<g>" is stopping; retry once it is down`。
 - **卡死（wedged）的会话：** 若会话的上一个 turn 卡住且组未能恢复，

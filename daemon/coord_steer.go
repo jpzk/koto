@@ -103,6 +103,7 @@ func steerAudit(ev auditEvent, line []byte, resp any) {
 		Session     string `json:"session"`
 		Name        string `json:"name"`
 		FromSession string `json:"from_session"`
+		Queued      bool   `json:"queued"`
 	}
 	_ = json.Unmarshal(line, &req) // malformed fields: record what parsed
 	g := ev.Group
@@ -122,5 +123,8 @@ func steerAudit(ev auditEvent, line []byte, resp any) {
 		}
 	}
 	ev.Args["steer_target"] = auditScalar(target)
+	if req.Queued {
+		ev.Args["queued"] = "true" // promoted a queued prompt (steer_queued.go)
+	}
 	audit(ev)
 }

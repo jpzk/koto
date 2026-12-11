@@ -139,10 +139,17 @@ func steerSessionBy(g, session, msg, by string) (steerResult, error) {
 	default: // a wake is already pending; the worker drains the whole lane
 	}
 	queuesMu.Unlock()
+	return steerCutTurn(g, session, job, turn), nil
+}
 
+// steerCutTurn is the second half of every steer, run after its job is in the
+// lane and queuesMu released: cancel the in-flight turn observed under the
+// insert's lock (nil = none, the steer is a priority send) and SIGINT the
+// session.
+func steerCutTurn(g, session string, job sendJob, turn chan struct{}) steerResult {
 	res := steerResult{Done: job.done}
 	if turn == nil {
-		return res, nil
+		return res
 	}
 	// cancelTurnThen names the exact turn observed above; if it retired in
 	// between, the worker's next in-flight mark already runs the steer first,
@@ -161,7 +168,7 @@ func steerSessionBy(g, session, msg, by string) (steerResult, error) {
 		job.steerCut.Store(true)
 		hold = holdTurnRetireLocked(turn)
 	}) {
-		return res, nil
+		return res
 	}
 	defer hold.Done()
 	res.Interrupted = true
@@ -173,7 +180,7 @@ func steerSessionBy(g, session, msg, by string) (steerResult, error) {
 		emitLogfG("send", g, "info", "steer group=%s session=%s: %v (cancel armed; abort loop takes over)",
 			g, sessionMarkerName(session), err)
 	}
-	return res, nil
+	return res
 }
 
 // popSteer takes the oldest pending steer of g/session.

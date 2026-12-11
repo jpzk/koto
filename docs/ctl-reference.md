@@ -128,6 +128,23 @@ helper is given.
     (claude/codex/pi/venice pin files under `.cs/`), the steer still runs, in
     a fresh conversation; the daemon logs a warning and emits a
     `steer_context_lost` event instead of losing the context silently.
+- **`steer -queued [-session S] <group> [msg...]`**: promote a prompt that
+  is already QUEUED in the session to a steer, instead of steering with new
+  text (`daemon/steer_queued.go`). The daemon takes the prompt out of the
+  session queue and puts it in the steer lane in ONE locked step, then cuts
+  the in-flight turn exactly like `steer`: the prompt can neither run twice
+  (once queued, once as the steer) nor be lost, which `drain` followed by
+  `steer <text>` could not promise. Without `msg` the most recent queued
+  prompt of the session is promoted; with `msg` the most recent queued
+  prompt whose text equals it exactly. Nothing (matching) queued, or the
+  prompt already started: `no queued prompt to promote in this session`.
+  The promoted prompt keeps its original producer (a `send`, ctl `send` or
+  schedule still gets its one result). Same RPC (`Steer` with
+  `SendReq.queued`), same ACL and the same goal-session refusal as `steer`;
+  `SteerResp.text` names the promoted prompt. `Send` refuses `queued`.
+  In the TUI: bare `/steer`, or `ctrl+b`, promotes the most recent queued
+  prompt of the session on screen (with nothing queued, `/steer` prints its
+  usage and `ctrl+b` a hint). Under tmux's default prefix press `C-b C-b`.
 - **`ask [-timeout D] [-json] [-session S] <group> <msg...>`**: send, stream
   the reply, and exit when the turn ends (`ctlAsk`).
   - `-timeout`: default `30m` (`30*time.Minute`). On expiry:
@@ -448,7 +465,7 @@ allowed for non-main groups: <verb>`.
 - **`goal_pause` / `goal_interrupt` / `goal_resume` / `goal_cancel`**
   `{"group"?,"name"?}`. Non-main callers are forced to themselves. Main may
   steer any group.
-- **`steer`** `{"group"?,"msg","session"?,"from_session"?}` — every group's
+- **`steer`** `{"group"?,"msg","session"?,"from_session"?,"queued"?}` — every group's
   COORDINATOR (its non-goal sessions). Same target ACL as `goal_interrupt`:
   a non-main caller is forced to ITSELF (any of its own sessions; `group` is
   overwritten, never trusted); main may steer any registered group, itself
@@ -475,6 +492,10 @@ allowed for non-main groups: <verb>`.
   rate limit, as send has none. Guest images older than this verb reject it
   in the guest adapter (`ctl: unknown verb` / unknown field `from_session`);
   the host-side CLI works regardless.
+  `"queued":true` promotes the target session's most recent queued prompt
+  (`msg` = optional exact match) instead of steering with new text, in one
+  locked step (see `koto ctl steer -queued`); it is framed as a coordinator
+  steer and audited with `queued=true`.
 - **`goal_steer`** `{"group"?,"name"?,"text","from_session"?}` — COORDINATOR
   steer of a goal run (operator decision 2026-11-19: quicker turns into the
   right direction). Self-targeted for non-main callers; main may name a
