@@ -590,24 +590,15 @@ func runWorkerClock(tw *turnConn, w *worker, parse func(line []byte), clk *worke
 // .cs is worker-owned, so uid 1000 can replace sessions/ with a symlink
 // between turns. The old MkdirAll+Chown pair resolved that link as PID 1 and
 // handed its target (/run, say) to the worker — audit 1.7.1
-// guest/sessdir-chown-follows-symlink. ensureWorkerDir is Mkdir + Lstat +
-// Lchown: nothing here dereferences the final component. A non-directory in
+// guest/sessdir-chown-follows-symlink. ensureDirNoFollow (nofollow.go) pins
+// the parent with openat2 and fchowns the new directory's descriptor: no
+// component is dereferenced through a link (VG-1). A non-directory in
 // the way is removed (the link itself, never its target) and the dir made
 // once more, the same repair setupCS applies to .cs.
 func prepareSessDir(dir string) error {
-	err := ensureWorkerDir(dir)
-	if err == nil {
-		return nil
-	}
-	fi, lerr := os.Lstat(dir)
-	if lerr != nil || fi.IsDir() {
-		return err
-	}
-	logf("%s is not a directory (mode %s) — replacing it", dir, fi.Mode().Type())
-	if rerr := os.Remove(dir); rerr != nil {
-		return fmt.Errorf("%s: %w (remove: %v)", dir, err, rerr)
-	}
-	return ensureWorkerDir(dir)
+	// replace=true: a non-directory in the way is unlinked through the pinned
+	// parent descriptor, so a swapped .cs can never aim the unlink elsewhere.
+	return ensureDirNoFollow(dir, 0o700, workerUID, workerGID, true)
 }
 
 // startClaudeWorker starts the claude worker: startWorker (a test seam).
@@ -1051,12 +1042,16 @@ func reconcileOrphanJobs() {
 		if !jobStatusIsRunning(st) {
 			continue
 		}
-		f, err := os.OpenFile(st, os.O_WRONLY|os.O_TRUNC|unix.O_NOFOLLOW, 0o644)
+		// No symlink in ANY component (jobs/ and <id>/ are worker-owned too),
+		// and only a regular file (VG-1).
+		f, err := openFileNoFollow(st, os.O_WRONLY|os.O_TRUNC, 0o644)
 		if err != nil {
 			continue
 		}
 		_, _ = f.WriteString("orphaned\n")
-		_ = f.Chown(workerUID, workerGID)
+		if os.Geteuid() == 0 {
+			_ = f.Chown(workerUID, workerGID)
+		}
 		f.Close()
 	}
 }
@@ -1075,15 +1070,11 @@ func reconcileOrphanJobs() {
 // a FIFO; fstat then requires a regular file; and the read is bounded. A
 // status marker is one short word, so the bound can be tiny.
 func jobStatusIsRunning(path string) bool {
-	f, err := os.OpenFile(path, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
+	f, err := openFileNoFollow(path, os.O_RDONLY, 0) // regular file, no link in any component
 	if err != nil {
 		return false
 	}
 	defer f.Close()
-	fi, err := f.Stat()
-	if err != nil || !fi.Mode().IsRegular() {
-		return false
-	}
 	var buf [64]byte
 	n, _ := io.ReadFull(io.LimitReader(f, int64(len(buf))), buf[:])
 	return strings.TrimSpace(string(buf[:n])) == "running"
