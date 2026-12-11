@@ -58,7 +58,7 @@ referenced below point there.
   `KOTO_DEFAULT_*_MODEL`; `model` is deliberately NOT seeded into config.json.
   Provider is read per request — no restart to flip. Venice is stateless
   upstream: the guest keeps `venice-history-<session>.json` and replays it;
-  it has `bash` and `file` tools (25 calls/message cap) rendered with the same
+  it has `bash` and `file` tools (no per-message call cap; byte caps + turnTimeout bound it) rendered with the same
   `[[tool]]` framing as claude.
 - **Guests never see credentials**: `ANTHROPIC_API_KEY=proxied` sentinel +
   `ANTHROPIC_BASE_URL` → vsock 9000.
