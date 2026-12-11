@@ -7116,10 +7116,12 @@ func TestHistoryLimitIsBoundedAtBothEnds(t *testing.T) {
 	}
 }
 
-// 2026-09-11 L58: CS_MAX_JOBS caps jobs RUNNING, not jobs that have ever run,
-// and a completed job dir stays listable until `cs-job clean` — so the parsed
-// mirror grew without limit and was re-hashed, re-serialised and re-copied to
-// every client on every state tick.
+// 2026-09-11 L58: cs-job does not bound how many jobs exist (and, since the
+// 2026-12-10 operator decision, not how many run at once either), and a
+// completed job dir stays listable until `cs-job clean` — so the parsed mirror
+// grew without limit and was re-hashed, re-serialised and re-copied to every
+// client on every state tick. This bound on RECORDS stays; it is not a cap on
+// running jobs.
 func TestParsedJobMirrorIsBounded(t *testing.T) {
 	var b strings.Builder
 	const n = jobsMaxPerGroup + 500
@@ -7137,6 +7139,81 @@ func TestParsedJobMirrorIsBounded(t *testing.T) {
 	}
 	if jobs[0].ID != fmt.Sprintf("job%06d", n-jobsMaxPerGroup) {
 		t.Fatalf("cap did not trim from the oldest end; first = %q", jobs[0].ID)
+	}
+}
+
+// Operator decision 2026-12-10 (reverses the audit 2026-09-11 L58 running-job
+// cap): cs-job has NO limit on concurrent running jobs. The old default of 8
+// refused the 9th `cs-job run` with a cap error; the resource bound is
+// now the group VM size. Runs the real sidecar script against a temp job dir
+// and starts well over 8 concurrent jobs: every one must be accepted and be
+// running at the same time.
+func TestCsJobHasNoConcurrencyCap(t *testing.T) {
+	for _, bin := range []string{"sh", "flock", "setsid", "mktemp", "sleep"} {
+		if _, err := exec.LookPath(bin); err != nil {
+			t.Skipf("%s not on PATH: %v", bin, err)
+		}
+	}
+	src, err := os.ReadFile("../sidecar/cs-job")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Spelled split so the repo-wide grep for the removed knob stays empty.
+	for _, gone := range []string{"CS_MAX_" + "JOBS", "job cap " + "reached"} {
+		if bytes.Contains(src, []byte(gone)) {
+			t.Fatalf("sidecar/cs-job still mentions %q", gone)
+		}
+	}
+	const jobsLine = "JOBS=/workspace/.cs/jobs\n"
+	if !bytes.Contains(src, []byte(jobsLine)) {
+		t.Fatalf("sidecar/cs-job no longer sets %q; update this test", strings.TrimSpace(jobsLine))
+	}
+	dir := t.TempDir()
+	jobs := filepath.Join(dir, "jobs")
+	script := filepath.Join(dir, "cs-job")
+	patched := bytes.Replace(src, []byte(jobsLine), []byte("JOBS="+jobs+"\n"), 1)
+	if err := os.WriteFile(script, patched, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	csJob := func(args ...string) (string, error) {
+		cmd := exec.Command("sh", append([]string{script}, args...)...)
+		// A leftover setting of the removed cap knob must not matter.
+		cmd.Env = append(os.Environ(), "CS_MAX_"+"JOBS=1", "KOTO_SESSION=nocap")
+		out, err := cmd.CombinedOutput()
+		return strings.TrimSpace(string(out)), err
+	}
+
+	const n = 20 // > the old default cap of 8, and > the knob value of 1 above
+	var ids []string
+	t.Cleanup(func() {
+		for _, id := range ids {
+			csJob("rm", id) // terminates the job's process group
+		}
+	})
+	seen := map[string]bool{}
+	for i := 0; i < n; i++ {
+		out, err := csJob("run", "--no-notify", "--", "sleep", "60")
+		if err != nil {
+			t.Fatalf("cs-job run #%d refused with %d already running: %v: %s", i+1, len(ids), err, out)
+		}
+		if !jobIDRE.MatchString(out) || seen[out] {
+			t.Fatalf("cs-job run #%d returned a bad or duplicate id %q", i+1, out)
+		}
+		seen[out] = true
+		ids = append(ids, out)
+	}
+	running := 0
+	for _, id := range ids {
+		st, err := csJob("status", id)
+		if err != nil {
+			t.Fatalf("cs-job status %s: %v: %s", id, err, st)
+		}
+		if st == "running" {
+			running++
+		}
+	}
+	if running != n {
+		t.Fatalf("%d/%d jobs running concurrently; want all of them", running, n)
 	}
 }
 
