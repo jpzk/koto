@@ -19,9 +19,11 @@
 # (the grpc and protobuf runtimes are pinned in the go.mod files.)
 PROTOC_GEN_GO_VER      := v1.36.12
 PROTOC_GEN_GO_GRPC_VER := v1.6.2
-# protoc itself comes from the alpine apk repo of GO_IMAGE (alpine 3.24):
+# protoc itself comes from the alpine apk repo of GO_IMAGE (alpine 3.25):
 # pin the exact apk release so proto-gen reproduces "protoc v6.31.1" headers.
-PROTOBUF_APK_VER       := 31.1-r1
+# 31.1-r4 (apk build 2026-09-09): the repo no longer carries 31.1-r1, which
+# broke proto-gen after the golang image bump. protoc stays libprotoc 31.1.
+PROTOBUF_APK_VER       := 31.1-r4
 
 # --- first run ---------------------------------------------------------------
 # GETTING koto RUNNING IS THREE STAGES, and each one owns exactly its own job:
