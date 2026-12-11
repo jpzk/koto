@@ -1635,12 +1635,16 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// mkReqFor binds the credential headers: the builder is rebuilt with a
 	// rotated OAuth token for the single 401 refresh-retry (retryOAuth401).
+	drain := newUpstreamDrain(r.Context())
+	defer drain.close()
 	mkReqFor := func(ah map[string]string) func() (*http.Request, error) {
 		return func() (*http.Request, error) {
-			// WithContext: the upstream call inherits the GUEST's request, so a
-			// disconnect cancels the credentialed work it was doing on its behalf
-			// rather than running it to completion against the provider (M92).
-			req, err := http.NewRequestWithContext(r.Context(), r.Method, anthropicUpstreamURL(r.URL.RequestURI()), bytes.NewReader(body))
+			// The upstream call follows the GUEST's request with a bounded
+			// grace: a disconnect cancels the credentialed work proxyDrainGrace
+			// later instead of running it to completion (M92), and the grace
+			// lets the usage trailer of an answer already generated be read
+			// (proxy_drain.go). Retry backoff still waits on r.Context().
+			req, err := http.NewRequestWithContext(drain.ctx, r.Method, anthropicUpstreamURL(r.URL.RequestURI()), bytes.NewReader(body))
 			if err != nil {
 				return nil, err
 			}
@@ -1688,7 +1692,8 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	defer resp.Body.Close()
 
-	usage := relayAnthropicResponse(w, resp, h.group, probe)
+	usage, tally := relayAnthropicStream(w, resp, h.group, probe, drain)
+	proxyNoteUnfinished(h.group, usage, tally, resp.StatusCode, len(body), drain)
 	dur := time.Since(t0)
 	reqID := resp.Header.Get("request-id")
 	if reqID == "" {
@@ -1744,8 +1749,11 @@ func (h *handler) serveVenice(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the venice credential is not available on this host; ask the operator", http.StatusServiceUnavailable)
 		return
 	}
+	// Upstream on a detached context with a bounded drain (proxy_drain.go).
+	drain := newUpstreamDrain(r.Context())
+	defer drain.close()
 	mkReq := func() (*http.Request, error) {
-		req, err := http.NewRequestWithContext(r.Context(), r.Method, target, bytes.NewReader(body))
+		req, err := http.NewRequestWithContext(drain.ctx, r.Method, target, bytes.NewReader(body))
 		if err != nil {
 			return nil, err
 		}
@@ -1808,21 +1816,21 @@ func (h *handler) serveVenice(w http.ResponseWriter, r *http.Request) {
 	defer out.clear()
 
 	usage := map[string]any{}
+	var tally relayTally
 	if strings.Contains(resp.Header.Get("Content-Type"), "event-stream") {
+		tally.streamed = true
 		scanner := bufio.NewScanner(resp.Body)
 		scanner.Buffer(make([]byte, 1024*1024), 16*1024*1024)
 		for scanner.Scan() {
 			line := scanner.Bytes()
-			if _, err := out.Write(append(line, '\n')); err != nil {
+			if !proxyRelayLine(out, flusher, line, drain) {
 				break
-			}
-			if flusher != nil {
-				flusher.Flush()
 			}
 			s := bytes.TrimSpace(line)
 			if !bytes.HasPrefix(s, []byte("data:")) {
 				continue
 			}
+			tally.dataBytes += len(s) - 5
 			probe.firstByte()
 			// Venice emits usage only on the final chunk — same gate as the
 			// Anthropic loop, which also skips "[DONE]" for free.
@@ -1837,6 +1845,7 @@ func (h *handler) serveVenice(w http.ResponseWriter, r *http.Request) {
 			// (after the model has stopped emitting deltas).
 			if u, ok := ev["usage"].(map[string]any); ok {
 				normalizeVeniceUsage(u, usage)
+				tally.final = true
 			}
 		}
 		// A scanner that stopped on an error relayed a TRUNCATED response and
@@ -1857,6 +1866,10 @@ func (h *handler) serveVenice(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	// A stream without the usage chunk (hang-up past the drain grace, or a
+	// request that left out stream_options.include_usage) is charged an
+	// estimate rather than 0.
+	proxyNoteUnfinished(h.group, usage, tally, resp.StatusCode, len(body), drain)
 	dur := time.Since(t0)
 	logMetricKey(h.group, budgetKeyFor(groupProvider(h.group)), model, r.URL.Path, resp.StatusCode, resp.Header, usage, dur)
 	logProxyError(h.group, r.URL.Path, resp.StatusCode, dur, "")

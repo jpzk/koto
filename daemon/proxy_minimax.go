@@ -140,8 +140,11 @@ func (h *handler) serveMinimax(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	bearer := r.Header.Get("Authorization") != ""
+	// Upstream on a detached context with a bounded drain (proxy_drain.go).
+	drain := newUpstreamDrain(r.Context())
+	defer drain.close()
 	mkReq := func() (*http.Request, error) {
-		req, err := http.NewRequestWithContext(r.Context(), r.Method, minimaxUpstream+r.URL.RequestURI(), bytes.NewReader(body))
+		req, err := http.NewRequestWithContext(drain.ctx, r.Method, minimaxUpstream+r.URL.RequestURI(), bytes.NewReader(body))
 		if err != nil {
 			return nil, err
 		}
@@ -162,7 +165,8 @@ func (h *handler) serveMinimax(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer resp.Body.Close()
-	usage := relayAnthropicResponse(w, resp, h.group, probe)
+	usage, tally := relayAnthropicStream(w, resp, h.group, probe, drain)
+	proxyNoteUnfinished(h.group, usage, tally, resp.StatusCode, len(body), drain)
 	dur := time.Since(t0)
 	reqID := resp.Header.Get("request-id")
 	if reqID == "" {

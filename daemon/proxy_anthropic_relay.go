@@ -18,6 +18,16 @@ import (
 // usage block merged from message_start / message_delta (streamed) or the
 // top-level usage (buffered).
 func relayAnthropicResponse(w http.ResponseWriter, resp *http.Response, group string, probe *llmProbe) map[string]any {
+	usage, _ := relayAnthropicStream(w, resp, group, probe, nil)
+	return usage
+}
+
+// relayAnthropicStream is relayAnthropicResponse with the drain contract
+// (proxy_drain.go): once the guest has gone (d), lines are still read and
+// scanned for usage but no longer written. The tally says whether the
+// usage-final message_delta was seen.
+func relayAnthropicStream(w http.ResponseWriter, resp *http.Response, group string, probe *llmProbe, d *upstreamDrain) (map[string]any, relayTally) {
+	var tally relayTally
 	skip := map[string]bool{
 		"content-encoding":  true,
 		"transfer-encoding": true,
@@ -41,18 +51,17 @@ func relayAnthropicResponse(w http.ResponseWriter, resp *http.Response, group st
 	if strings.Contains(resp.Header.Get("Content-Type"), "event-stream") {
 		scanner := bufio.NewScanner(resp.Body)
 		scanner.Buffer(make([]byte, 1024*1024), 16*1024*1024)
+		tally.streamed = true
 		for scanner.Scan() {
 			line := scanner.Bytes()
-			if _, err := out.Write(append(line, '\n')); err != nil {
+			if !proxyRelayLine(out, flusher, line, d) {
 				break
-			}
-			if flusher != nil {
-				flusher.Flush()
 			}
 			s := bytes.TrimSpace(line)
 			if !bytes.HasPrefix(s, []byte("data:")) {
 				continue
 			}
+			tally.dataBytes += len(s) - 5
 			// First payload line = the model has started answering. Headers
 			// come back earlier than this, so `client.Do` returning is NOT the
 			// end of the wait — this is.
@@ -80,6 +89,13 @@ func relayAnthropicResponse(w http.ResponseWriter, resp *http.Response, group st
 					for k, v := range m {
 						usage[k] = v
 					}
+				}
+			}
+			// message_delta carries the final output count; message_start's
+			// output_tokens is a placeholder.
+			if ev["type"] == "message_delta" {
+				if _, ok := ev["usage"].(map[string]any); ok {
+					tally.final = true
 				}
 			}
 			// Thinking framing for the group log is produced by the guest's
@@ -110,5 +126,5 @@ func relayAnthropicResponse(w http.ResponseWriter, resp *http.Response, group st
 			}
 		}
 	}
-	return usage
+	return usage, tally
 }
