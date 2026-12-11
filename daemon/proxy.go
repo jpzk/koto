@@ -1014,6 +1014,24 @@ var hopByHop = map[string]bool{
 	"accept-encoding":   true,
 }
 
+// veniceFwdHeaders are the guest request headers relayed upstream on the
+// Venice leg, plus the x-stainless-* SDK telemetry family
+// (veniceForwardHeader). The clients of this leg send nothing else worth
+// relaying: sidecar/venice_stream.js sends Content-Type and Accept (its
+// traceparent is consumed by the proxy), and pi's openai SDK adds User-Agent
+// and X-Stainless-*. serveVenice sets Authorization, Content-Type and
+// accept-encoding itself; nothing else the guest sends is relayed.
+var veniceFwdHeaders = map[string]bool{
+	"accept":       true,
+	"content-type": true,
+	"user-agent":   true,
+}
+
+func veniceForwardHeader(k string) bool {
+	lk := strings.ToLower(k)
+	return veniceFwdHeaders[lk] || strings.HasPrefix(lk, "x-stainless-")
+}
+
 // injectThinkingDisplay sets thinking.display="summarized" on a /v1/messages
 // request that already has thinking enabled but left display unset, so the API
 // returns a readable reasoning summary instead of the default empty-text
@@ -1758,15 +1776,10 @@ func (h *handler) serveVenice(w http.ResponseWriter, r *http.Request) {
 			return nil, err
 		}
 		for k, vs := range r.Header {
-			lk := strings.ToLower(k)
-			if hopByHop[lk] || lk == "authorization" || lk == "x-api-key" {
-				continue
-			}
-			// Anthropic-specific headers leak nothing useful upstream and Venice's
-			// validator may complain — strip the lot. The sidecar's venice script
-			// doesn't send these anyway; this only matters if someone curls the
-			// proxy directly.
-			if strings.HasPrefix(lk, "anthropic-") {
+			// Allowlist, as on the Anthropic leg: only veniceForwardHeader
+			// headers are relayed. Credentials, hop-by-hop headers and anything else the
+			// guest invents stay here; the key and content type are set below.
+			if !veniceForwardHeader(k) {
 				continue
 			}
 			for _, v := range vs {
