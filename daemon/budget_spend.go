@@ -23,8 +23,10 @@ package main
 // daemon restart does not hand a tokens_per_day cap a fresh day.
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -78,14 +80,69 @@ func budgetSanitizeModel(s string) string {
 
 // budgetModelFromBody pulls the top-level "model" of a JSON request body
 // (Anthropic Messages, OpenAI Responses and Venice chat all name it there).
+//
+// The name decides the price, so it must be the name the provider serves.
+// Go's struct decoding matches keys case-insensitively and keeps the last
+// duplicate, which a provider's parser need not do: {"model":"a","MODEL":"b"}
+// would be served as "a" and priced as "b". So the top level is walked key
+// by key: only the exact key "model" counts, and a second "model" or any
+// case variant of it makes the name ambiguous ("other", never priced). A
+// name that is not already in canonical form (lower case, no padding) is
+// also "other": koto must not price "GPT-X" as "gpt-x" when the provider may
+// treat them differently. Unpriced names are charged conservatively under a
+// USD cap (budgetRecordSpend).
 func budgetModelFromBody(body []byte) string {
-	var m struct {
-		Model string `json:"model"`
-	}
-	if len(body) == 0 || json.Unmarshal(body, &m) != nil {
+	if len(body) == 0 {
 		return budgetModelUnknown
 	}
-	return budgetSanitizeModel(m.Model)
+	dec := json.NewDecoder(bytes.NewReader(body))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return budgetModelUnknown
+	}
+	var model string
+	seen, ambiguous := false, false
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return budgetModelUnknown
+		}
+		k, ok := tok.(string)
+		if !ok {
+			return budgetModelUnknown
+		}
+		var raw json.RawMessage
+		if err := dec.Decode(&raw); err != nil {
+			return budgetModelUnknown
+		}
+		switch {
+		case k == "model":
+			if seen {
+				ambiguous = true
+			}
+			seen = true
+			if json.Unmarshal(raw, &model) != nil {
+				model = "" // not a string: no usable name (unknown)
+			}
+		case strings.EqualFold(k, "model"):
+			ambiguous = true
+		}
+	}
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('}') {
+		return budgetModelUnknown
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return budgetModelUnknown // trailing data: not one JSON object
+	}
+	if ambiguous {
+		return budgetModelOther
+	}
+	if !seen || model == "" {
+		return budgetModelUnknown
+	}
+	if s := budgetSanitizeModel(model); s == model {
+		return s
+	}
+	return budgetModelOther
 }
 
 func budgetDay(t time.Time) string   { return t.UTC().Format("2006-01-02") }
@@ -258,10 +315,30 @@ func budgetRecordSpend(key budgetKey, model string, usage map[string]any, cfg *b
 		d.Model = budgetModelOther
 		price, priced = cfg.price(key.Provider, d.Model) // never priced: validate refuses "other"
 	}
+	// Under a USD cap an unpriced model, or an unpriced token type of a
+	// priced one, must not add $0: the guest picks the model name, so that
+	// would let it spend past the cap. Charge the provider's highest known
+	// price instead (budgetConfig.capPrice).
+	if cp := cfg.caps(key); cp.USDPerDay > 0 || cp.USDPerMonth > 0 {
+		if full, ok := cfg.capPrice(key.Provider, price, priced); ok {
+			price, priced = full, true
+		}
+	}
 	ms := m[d.Model]
 	if ms == nil {
 		ms = &budgetModelSpend{Tokens: map[string]*budgetTokCount{}}
 		m[d.Model] = ms
+	}
+	// Tokens this model spent before it had a USD record (unpriced, before
+	// a USD cap made fallback pricing apply) are not in any USD sum. Keep
+	// that knowledge when the USD record is created now, so the totals stay
+	// a lower bound for the current day/month.
+	var priorDay, priorMonth bool
+	if ms.USD == nil {
+		for _, c := range ms.Tokens {
+			priorDay = priorDay || (c.Day == day && c.DayTok > 0)
+			priorMonth = priorMonth || (c.Month == month && c.MonthTok > 0)
+		}
 	}
 	usd, complete := 0.0, priced
 	for typ, n := range d.Tokens {
@@ -295,6 +372,17 @@ func budgetRecordSpend(key budgetKey, model string, usage map[string]any, cfg *b
 		} else {
 			ms.USD.IncompleteDay, ms.USD.IncompleteMonth = day, month
 		}
+		if priorDay {
+			ms.USD.IncompleteDay = day
+		}
+		if priorMonth {
+			ms.USD.IncompleteMonth = month
+		}
+	} else if ms.USD != nil {
+		// Priced earlier (e.g. under a USD cap), unpriced now: these tokens
+		// are missing from the USD sum.
+		ms.USD.roll(day, month)
+		ms.USD.IncompleteDay, ms.USD.IncompleteMonth = day, month
 	}
 	spendSaveLocked()
 	return d

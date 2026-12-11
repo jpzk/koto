@@ -126,8 +126,11 @@ func (h *handler) serveOpenAI(w http.ResponseWriter, r *http.Request) {
 	// log the real upstream (base + relative path), not base + guest path.
 	llmFlowLog(h.group, r.Method, openaiUpstreamURL(cred.Kind, r.URL.Path, ""), "")
 
+	// Upstream on a detached context with a bounded drain (proxy_drain.go).
+	drain := newUpstreamDrain(r.Context())
+	defer drain.close()
 	mkReq := func() (*http.Request, error) {
-		req, err := http.NewRequestWithContext(r.Context(), r.Method, target, bytes.NewReader(body))
+		req, err := http.NewRequestWithContext(drain.ctx, r.Method, target, bytes.NewReader(body))
 		if err != nil {
 			return nil, err
 		}
@@ -174,24 +177,27 @@ func (h *handler) serveOpenAI(w http.ResponseWriter, r *http.Request) {
 	defer out.clear()
 
 	usage := map[string]any{}
+	var tally relayTally
 	respBody := bufio.NewReaderSize(resp.Body, 64*1024)
 	if openaiIsEventStream(resp.Header.Get("Content-Type"), respBody) {
+		tally.streamed = true
 		scanner := bufio.NewScanner(respBody)
 		scanner.Buffer(make([]byte, 1024*1024), 16*1024*1024)
 		for scanner.Scan() {
 			line := scanner.Bytes()
-			if _, err := out.Write(append(line, '\n')); err != nil {
+			if !proxyRelayLine(out, flusher, line, drain) {
 				break
-			}
-			if flusher != nil {
-				flusher.Flush()
 			}
 			s := bytes.TrimSpace(line)
 			if !bytes.HasPrefix(s, []byte("data:")) {
 				continue
 			}
+			tally.dataBytes += len(s) - 5
 			probe.firstByte()
 			openaiScanUsage(s[5:], usage)
+			if _, ok := usage["output_tokens"]; ok {
+				tally.final = true
+			}
 		}
 		if err := scanner.Err(); err != nil {
 			emitLogfG("llm", h.group, "warn", "upstream stream ended early: %v", err)
@@ -202,6 +208,7 @@ func (h *handler) serveOpenAI(w http.ResponseWriter, r *http.Request) {
 		_, _ = out.Write(data)
 		openaiScanUsage(data, usage)
 	}
+	proxyNoteUnfinished(h.group, usage, tally, resp.StatusCode, body, drain)
 	dur := time.Since(t0)
 	reqID := resp.Header.Get("x-request-id")
 	logMetricKey(h.group, budgetKey{providerOpenAI, openaiKindAuth(cred.Kind)}, model, r.URL.Path, resp.StatusCode, openaiBudgetHeaders(resp.Header), usage, dur)
