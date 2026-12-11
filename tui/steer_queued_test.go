@@ -21,9 +21,9 @@ import (
 	"koto-protocol/pb"
 )
 
-// runCmds executes cmd (descending into batches) and returns every
+// collectResps executes cmd (descending into batches) and returns every
 // daemonRespMsg it produced.
-func runCmds(cmd tea.Cmd) []daemonRespMsg {
+func collectResps(cmd tea.Cmd) []daemonRespMsg {
 	if cmd == nil {
 		return nil
 	}
@@ -33,7 +33,7 @@ func runCmds(cmd tea.Cmd) []daemonRespMsg {
 		out = append(out, v)
 	case tea.BatchMsg:
 		for _, c := range v {
-			out = append(out, runCmds(c)...)
+			out = append(out, collectResps(c)...)
 		}
 	}
 	return out
@@ -126,7 +126,7 @@ func TestSteerQueuedHotkeyPromotes(t *testing.T) {
 	m.input.SetValue("a draft")
 	nm, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlB})
 	m = nm.(Model)
-	msgs := runCmds(cmd)
+	msgs := collectResps(cmd)
 	if len(msgs) != 1 || msgs[0].op != "steer_queued" {
 		t.Fatalf("ctrl+b produced %+v, want one steer_queued", msgs)
 	}
@@ -144,7 +144,7 @@ func TestSteerQueuedHotkeyNoQueueHints(t *testing.T) {
 	m := inputModel(t, "")
 	nm, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlB})
 	m = nm.(Model)
-	if msgs := runCmds(cmd); len(msgs) != 0 {
+	if msgs := collectResps(cmd); len(msgs) != 0 {
 		t.Fatalf("ctrl+b with no queue sent %+v", msgs)
 	}
 	if len(f.got) != 0 {
