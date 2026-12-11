@@ -245,3 +245,45 @@ func saveBudgetConfig(c *budgetConfig) error {
 	}
 	return os.Rename(tmp, path)
 }
+
+// capPrice completes p for spend under a USD cap: every token type without a
+// price of its own (all of them when the model is unpriced) gets the
+// provider's highest price for that type, or failing that the provider's
+// highest price of any type.
+// ok=false only when the provider has no price at all (budgetEvalCaps
+// refuses that combination up front).
+func (c *budgetConfig) capPrice(provider string, p budgetPrice, priced bool) (budgetPrice, bool) {
+	if c == nil || len(c.Prices[provider]) == 0 {
+		return p, false
+	}
+	if !priced {
+		p = budgetPrice{}
+	}
+	var perType [4]float64
+	var has [4]bool
+	anyMax := 0.0
+	for _, mp := range c.Prices[provider] {
+		for i, v := range []*float64{mp.In, mp.Out, mp.CacheRead, mp.CacheWrite} {
+			if v == nil {
+				continue
+			}
+			if !has[i] || *v > perType[i] {
+				perType[i], has[i] = *v, true
+			}
+			if *v > anyMax {
+				anyMax = *v
+			}
+		}
+	}
+	for i, f := range []**float64{&p.In, &p.Out, &p.CacheRead, &p.CacheWrite} {
+		if *f != nil {
+			continue
+		}
+		v := anyMax
+		if has[i] {
+			v = perType[i]
+		}
+		*f = &v
+	}
+	return p, true
+}
