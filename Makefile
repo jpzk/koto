@@ -131,7 +131,7 @@ GO_BUILD_RUN = $(CONTAINER) run --rm --security-opt label=disable \
 	  -v $(CURDIR):/src -w /src \
 	  -v $(CURDIR)/.gocache:/gocache -v $(CURDIR)/.gomodcache:/gomodcache \
 	  -e GOCACHE=/gocache -e GOMODCACHE=/gomodcache -e HOME=/tmp \
-	  -e CGO_ENABLED=0 -e GOFLAGS= \
+	  -e CGO_ENABLED=0 -e GOFLAGS= -e GOTELEMETRY=off \
 	  $(GO_IMAGE)
 
 define need-container
@@ -821,9 +821,9 @@ $(DEV)/.stamp:
 # fast iteration when you already have Go. Everything a user needs to install
 # and run koto goes through the containerized build instead.
 run:
-	go run ./daemon daemon
+	GOTELEMETRY=off go run ./daemon daemon
 proxy:
-	go run ./daemon proxy
+	GOTELEMETRY=off go run ./daemon proxy
 
 # koto ctl: host-side CLI client for agents (same binary, `ctl` subcommand).
 # Kept as an alias for `koto` so the muscle memory still works; it builds in
@@ -885,7 +885,7 @@ secrets-scan:
 proto-gen:
 	$(CONTAINER) run --rm --security-opt label=disable \
 	  -v $(CURDIR):/src -w /src/protocol \
-	  -v $(CURDIR)/.gocache:/root/.cache/go-build \
+	  -v $(CURDIR)/.gocache:/root/.cache/go-build -e GOTELEMETRY=off \
 	  $(GO_IMAGE) sh -euc '\
 	    apk add --no-cache protobuf=$(PROTOBUF_APK_VER) protobuf-dev=$(PROTOBUF_APK_VER) >/dev/null; \
 	    protoc --version | grep -qx "libprotoc 31.1"; \

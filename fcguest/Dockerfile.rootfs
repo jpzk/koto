@@ -270,7 +270,7 @@ RUN set -eu; cd /tmp; \
     chmod 0755 /usr/local/bin/codex-code-mode-host; \
     rm -f codex.tgz cmhost.tgz; \
     mkdir -p /etc/codex; \
-    printf 'check_for_update_on_startup = false\n\n[analytics]\nenabled = false\n\n[features]\ncode_mode_host = true\n' \
+    printf 'check_for_update_on_startup = false\n\n[analytics]\nenabled = false\n\n[feedback]\nenabled = false\n\n[otel]\nexporter = "none"\ntrace_exporter = "none"\nmetrics_exporter = "none"\n\n[features]\ncode_mode_host = true\n' \
       > /etc/codex/managed_config.toml; \
     chmod 0644 /etc/codex/managed_config.toml; \
     test "$(codex --version)" = "codex-cli $CODEX_VERSION"; \
@@ -344,6 +344,26 @@ ENV PI_OFFLINE=1 \
 # a placeholder key — the real provider key stays on the host.
 COPY fcguest/pi/models.minimax.json /usr/local/share/koto/pi/models.minimax.json
 RUN chmod 0644 /usr/local/share/koto/pi/models.minimax.json
+
+# Claude Code / generic no-telemetry policy, system-wide (same set as
+# noTelemetryEnv in main.go): managed-settings env block (managed tier, not
+# overridable by user settings), login-shell profile.d, and image ENV.
+COPY fcguest/guest/claude-managed-settings.json /etc/claude-code/managed-settings.json
+COPY fcguest/guest/koto-no-telemetry.sh /etc/profile.d/koto-no-telemetry.sh
+RUN chmod 0644 /etc/claude-code/managed-settings.json /etc/profile.d/koto-no-telemetry.sh
+ENV DISABLE_TELEMETRY=1 \
+    DISABLE_ERROR_REPORTING=1 \
+    DISABLE_BUG_COMMAND=1 \
+    DISABLE_FEEDBACK_COMMAND=1 \
+    CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1 \
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
+    DISABLE_AUTOUPDATER=1 \
+    DISABLE_UPDATES=1 \
+    DISABLE_GROWTHBOOK=1 \
+    CLAUDE_CODE_DISABLE_FEATURE_FLAGS=1 \
+    CLAUDE_CODE_ENABLE_TELEMETRY=0 \
+    DO_NOT_TRACK=1 \
+    NO_UPDATE_NOTIFIER=1
 
 # Same uid/gid contract as the podman sidecar: every worker (claude, venice_stream.js, jobs) runs as node
 # (uid 1000) because `claude --dangerously-skip-permissions` refuses root.

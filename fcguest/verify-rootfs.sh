@@ -50,6 +50,17 @@ NPM_TAR=7.5.22
     test "$PI_OFFLINE" = 1
     test "$PI_TELEMETRY" = 0
     test "$PI_SKIP_VERSION_CHECK" = 1
+    ms=/etc/claude-code/managed-settings.json
+    for kv in DISABLE_TELEMETRY=1 DISABLE_ERROR_REPORTING=1 DISABLE_BUG_COMMAND=1 \
+      DISABLE_FEEDBACK_COMMAND=1 CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1 \
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 DISABLE_AUTOUPDATER=1 DISABLE_UPDATES=1 \
+      DISABLE_GROWTHBOOK=1 CLAUDE_CODE_DISABLE_FEATURE_FLAGS=1 CLAUDE_CODE_ENABLE_TELEMETRY=0 \
+      DO_NOT_TRACK=1 NO_UPDATE_NOTIFIER=1; do
+      k=${kv%%=*}; v=${kv#*=}
+      test "$(jq -r --arg k "$k" ".env[\$k]" "$ms")" = "$v"
+      grep -qx "export $kv" /etc/profile.d/koto-no-telemetry.sh
+      test "$(printenv "$k")" = "$v"
+    done
     m=/usr/local/share/koto/pi/models.minimax.json
     test "$(jq -r .providers.minimax.baseUrl "$m")" = http://127.0.0.1:18888/anthropic
     test "$(jq -r .providers.minimax.apiKey "$m")" = proxied

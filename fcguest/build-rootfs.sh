@@ -63,7 +63,7 @@ mkdir -p "$HERE/.gocache/mod"
 "$CONTAINER" run --rm --security-opt label=disable \
   -v "$HERE:/src" -w /src/fcguest \
   -v "$HERE/.gocache:/gocache" -v "$HERE/.gocache/mod:/gomodcache" \
-  -e GOCACHE=/gocache -e GOMODCACHE=/gomodcache -e HOME=/tmp \
+  -e GOCACHE=/gocache -e GOMODCACHE=/gomodcache -e HOME=/tmp -e GOTELEMETRY=off \
   "$GO_IMAGE" \
   sh -c 'GOWORK=off CGO_ENABLED=0 go build -ldflags="-s -w" -o fc-agent .'
 

@@ -177,7 +177,7 @@ RUN set -eu; cd /tmp; \
     printf '%s  codex.tgz\n%s  cmhost.tgz\n' "$CODEX_SHA256" "$CODEX_CODE_MODE_HOST_SHA256" | sha256sum -c -; \
     tar -xzOf codex.tgz "$a" > /g/bin/codex; tar -xzOf cmhost.tgz "$h" > /g/bin/codex-code-mode-host; \
     chmod 0755 /g/bin/codex /g/bin/codex-code-mode-host; rm -f codex.tgz cmhost.tgz; \
-    printf 'check_for_update_on_startup = false\n\n[analytics]\nenabled = false\n\n[features]\ncode_mode_host = true\n' \
+    printf 'check_for_update_on_startup = false\n\n[analytics]\nenabled = false\n\n[feedback]\nenabled = false\n\n[otel]\nexporter = "none"\ntrace_exporter = "none"\nmetrics_exporter = "none"\n\n[features]\ncode_mode_host = true\n' \
       > /g/etc/codex/managed_config.toml; \
     test "$(codex --version)" = "codex-cli $CODEX_VERSION"; \
     codex-code-mode-host --help | grep -qF -- '--listen <URL>'
@@ -201,6 +201,12 @@ RUN set -eu; cd /g/opt/pi; \
 RUN cp /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem /g/etc/ssl/ca-bundle.crt
 COPY fcguest/pi/models.minimax.json /g/share/koto/pi/models.minimax.json
 COPY fcguest/guest/tmux.conf /g/share/koto/tmux.conf
+# Claude Code / generic no-telemetry policy, system-wide: claude reads its
+# env block from /etc/claude-code/managed-settings.json (managed tier, not
+# overridable by user settings) and login shells source profile.d. fc-agent
+# symlinks both into /etc on boot (image.go). Same set as noTelemetryEnv.
+COPY fcguest/guest/claude-managed-settings.json /g/etc/claude-code/managed-settings.json
+COPY fcguest/guest/koto-no-telemetry.sh /g/etc/profile.d/koto-no-telemetry.sh
 COPY --from=tmux /out/tmux /g/bin/tmux
 COPY --from=tmux /out/terminfo /g/share/terminfo
 COPY sidecar/ /g/sidecar/

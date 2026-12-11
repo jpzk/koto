@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -27,6 +28,55 @@ func TestEntrypointEnvironEnforcesPiRuntimePolicy(t *testing.T) {
 		if got[key] != value {
 			t.Errorf("%s = %q, want %q", key, got[key], value)
 		}
+	}
+}
+
+// The claude-code kill switches (verified present in the pinned 2.1.337)
+// must reach every agent launch path: the turn env (inherited by cs-subagent
+// and cs-job) and the worker execs that inherit fc-agent's env (exec,
+// run_script, the shared shell harness).
+var wantNoTelemetry = map[string]string{
+	"DISABLE_TELEMETRY":                        "1",
+	"DISABLE_ERROR_REPORTING":                  "1",
+	"DISABLE_BUG_COMMAND":                      "1",
+	"DISABLE_FEEDBACK_COMMAND":                 "1",
+	"CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY":      "1",
+	"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+	"DISABLE_AUTOUPDATER":                      "1",
+	"DISABLE_UPDATES":                          "1",
+	"DISABLE_GROWTHBOOK":                       "1",
+	"CLAUDE_CODE_DISABLE_FEATURE_FLAGS":        "1",
+	"CLAUDE_CODE_ENABLE_TELEMETRY":             "0",
+	"DO_NOT_TRACK":                             "1",
+	"NO_UPDATE_NOTIFIER":                       "1",
+}
+
+func envMap(env []string) map[string]string {
+	got := make(map[string]string)
+	for _, assignment := range env {
+		if key, value, ok := strings.Cut(assignment, "="); ok {
+			got[key] = value // last wins, like execve consumers
+		}
+	}
+	return got
+}
+
+func TestClaudeNoTelemetryEnvOnEveryLaunchPath(t *testing.T) {
+	paths := map[string][]string{
+		"entrypointEnviron": entrypointEnviron(nil),
+		"workerEnv":         workerEnv(),
+		"workerEnv(shell)":  workerEnv("TERM=xterm-256color", "LANG=C.UTF-8"),
+	}
+	for name, env := range paths {
+		got := envMap(env)
+		for key, value := range wantNoTelemetry {
+			if got[key] != value {
+				t.Errorf("%s: %s = %q, want %q", name, key, got[key], value)
+			}
+		}
+	}
+	if len(noTelemetryEnv) != len(wantNoTelemetry) {
+		t.Errorf("noTelemetryEnv has %d entries, test expects %d: keep them in sync", len(noTelemetryEnv), len(wantNoTelemetry))
 	}
 }
 
@@ -135,6 +185,44 @@ func TestShouldProvisionWaitsForL3(t *testing.T) {
 	} {
 		if got := shouldProvision(c.net, c.netUp, c.started); got != c.want {
 			t.Errorf("shouldProvision(%q, netUp=%v, started=%v) = %v, want %v", c.net, c.netUp, c.started, got, c.want)
+		}
+	}
+}
+
+// guest/claude-managed-settings.json and guest/koto-no-telemetry.sh are the
+// system-wide copies of noTelemetryEnv baked into the images; they must
+// carry exactly the same set.
+func TestNoTelemetryImageFilesMatchEnv(t *testing.T) {
+	raw, err := os.ReadFile("guest/claude-managed-settings.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ms struct {
+		Env map[string]string `json:"env"`
+	}
+	if err := json.Unmarshal(raw, &ms); err != nil {
+		t.Fatal(err)
+	}
+	sh, err := os.ReadFile("guest/koto-no-telemetry.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	exports := map[string]string{}
+	for _, line := range strings.Split(string(sh), "\n") {
+		if kv, ok := strings.CutPrefix(line, "export "); ok {
+			k, v, _ := strings.Cut(kv, "=")
+			exports[k] = v
+		}
+	}
+	want := envMap(noTelemetryEnv)
+	for name, got := range map[string]map[string]string{"managed-settings env": ms.Env, "profile.d": exports} {
+		if len(got) != len(want) {
+			t.Errorf("%s has %d vars, noTelemetryEnv %d", name, len(got), len(want))
+		}
+		for k, v := range want {
+			if got[k] != v {
+				t.Errorf("%s: %s = %q, want %q", name, k, got[k], v)
+			}
 		}
 	}
 }
