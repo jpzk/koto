@@ -136,13 +136,19 @@ func invalidateMarkdownCache() {
 // it wants raw escape codes (colored diff output etc.) that glamour/chroma
 // would otherwise scrub.
 //
-// The result is always passed through scrubVT (SGR-only): glamour decodes
-// HTML numeric character references (&#27; &#x1b; &#7;) into raw C0 bytes,
+// The result is always passed through scrubVTStrict (SGR-only, and only the
+// M141 attribute allowlist): glamour decodes HTML numeric and named character
+// references (&#27; &#x1b; &#91; &lsqb;) and backslash escapes into raw bytes,
 // and ```ansi``` fences are model-authored, so without the scrub model output
 // could smuggle OSC 52 clipboard writes, title sets or other non-SGR escapes
-// into the operator's terminal (audit 1.7.1 tui/glamour-charref-terminal-escape).
+// into the operator's terminal (audit 1.7.1 tui/glamour-charref-terminal-escape),
+// or an all-printable source could decode into conceal, reverse or blink SGR
+// (5/6/7/8 and their resets) inside the chat transcript and the peek pane,
+// where they are deception rather than styling. Glamour's own styling (256
+// colour, bold, italic, underline, reset) is inside the allowlist, so the
+// strict scrub leaves rendered markdown unchanged.
 func renderMarkdown(src string, width int) string {
-	return scrubVT(renderMarkdownRaw(src, width))
+	return scrubVTStrict(renderMarkdownRaw(src, width))
 }
 
 // renderMarkdownRaw is renderMarkdown without the final scrub. Never write its
