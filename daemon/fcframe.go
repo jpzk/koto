@@ -59,9 +59,38 @@ func fcReadFrame(r io.Reader, max uint32, m proto.Message) error {
 	if n > max {
 		return fmt.Errorf("frame of %d bytes exceeds the %d-byte channel maximum", n, max)
 	}
-	b := make([]byte, n)
-	if _, err := io.ReadFull(r, b); err != nil {
+	b, err := fcReadFrameBody(r, n)
+	if err != nil {
 		return err
 	}
 	return proto.Unmarshal(b, m)
+}
+
+// fcFrameReadChunk is the most a frame read allocates before the peer has sent
+// bytes to fill it. The declared length is only a claim: a peer that declares
+// the channel maximum and then stalls must not pin that much memory up front
+// (audit vuln-guest VG-3). The buffer grows, at most doubling, as the body arrives,
+// so what a reader holds is bounded by what the peer actually sent.
+const fcFrameReadChunk = 64 << 10
+
+func fcReadFrameBody(r io.Reader, n uint32) ([]byte, error) {
+	b := make([]byte, 0, min(n, fcFrameReadChunk))
+	for uint32(len(b)) < n {
+		if len(b) == cap(b) {
+			nb := make([]byte, len(b), min(uint64(cap(b))*2, uint64(n)))
+			copy(nb, b)
+			b = nb
+		}
+		k, err := io.ReadFull(r, b[len(b):cap(b)])
+		b = b[:len(b)+k]
+		if err != nil {
+			// io.ReadFull on the whole body reports io.EOF only when no
+			// body byte arrived; keep that contract for the callers.
+			if err == io.EOF && len(b) > 0 {
+				err = io.ErrUnexpectedEOF
+			}
+			return nil, err
+		}
+	}
+	return b, nil
 }

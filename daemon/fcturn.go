@@ -36,6 +36,10 @@ const fcMarkerMaxBody = 64 << 10
 // exists only so the field cannot be a payload (audit M162).
 const fcMarkerMaxName = 256
 
+// fcTurnOpenMax bounds the first frame of a turn stream, which must be a
+// TurnOpen: a few bytes today, generous for any field added later.
+const fcTurnOpenMax = 4 << 10
+
 // truncateBytes cuts s to at most n bytes on a rune boundary, marking the cut.
 func truncateBytes(s string, n int) string {
 	if len(s) <= n {
@@ -52,8 +56,12 @@ func truncateBytes(s string, n int) string {
 func fcTurnSink(g string, c net.Conn) {
 	defer c.Close()
 	br := bufio.NewReader(c)
+	// The opening frame is a TurnOpen (one varint slot). It is read with a
+	// tiny maximum: nothing about this stream is trusted until its slot is
+	// checked against an outstanding turn below, so it must not be able to
+	// make the daemon accept a guest-max frame first (audit vuln-guest VG-3).
 	first := &pb.TurnFrame{}
-	if err := fcReadFrameBounded(br, c, fcFrameMaxGuest, first); err != nil {
+	if err := fcReadFrameBounded(br, c, fcTurnOpenMax, first); err != nil {
 		return
 	}
 	open := first.GetOpen()
