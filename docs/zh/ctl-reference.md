@@ -96,6 +96,20 @@ HOME=/var/lib/koto KOTO_CLIENT=tui KOTO_TOKEN=$(cat /var/lib/koto/creds/token-tu
 - **`drain [-session S] <group>`**：丢弃排队的提示。用法文本说 VM、会话
   和进行中的 turn 均不受影响。`-session` 只排空该会话（`-`/`default` =
   默认）。不带它时，组内每个会话都被排空。RPC `Drain`。
+- **`steer [-session S] <group> <msg...>`**：重定向一个会话：消息被放到该会话
+  队列的最前面，并中断进行中的 turn（会话空闲 = 优先发送）。RPC `Steer`。
+  ACL：`steer` 授权，或同时拥有 `send` 和 `interrupt`。goal 会话被拒绝。
+- **`steer -queued [-session S] <group> [msg...]`**：把会话中已经排队
+  （QUEUED）的提示提升为 steer，而不是用新文本（`daemon/steer_queued.go`）。
+  守护进程在一次加锁步骤中把该提示从队列移入 steer 通道，然后像 `steer`
+  一样切断进行中的 turn：提示既不会执行两次，也不会丢失（`drain` 再
+  `steer <text>` 无法保证这一点）。不带 `msg` 时提升最近排队的提示；带
+  `msg` 时提升文本完全相同的最近一条。没有（匹配的）排队提示或它已开始：
+  `no queued prompt to promote in this session`。同一个 RPC（`Steer` 加
+  `SendReq.queued`）、同样的 ACL、同样拒绝 goal 会话；`SteerResp.text`
+  给出被提升的提示。在 TUI 中：不带文本的 `/steer` 或 `ctrl+b` 提升当前
+  会话最近排队的提示（无排队时 `/steer` 显示用法，`ctrl+b` 显示提示）。
+  在 tmux 默认前缀下按 `C-b C-b`。
 
 `stop`、`interrupt`、`destroy` 和 `restart` 恰好接受一个参数：
 ``usage: koto ctl <verb> <group>``（`groupVerb`）。

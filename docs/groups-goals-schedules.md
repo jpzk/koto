@@ -59,6 +59,11 @@ callbacks, goal turns and reports.
   `group "<g>" already has <n> bytes queued (max <max>); retry later`.
 - **Queued messages per session:** at most `sendQueueDepth = 64`. Over that:
   `group "<g>" send queue full (64 pending); retry later`.
+- **Promote a queued prompt:** `koto ctl steer -queued <g>` (TUI: bare
+  `/steer` or `ctrl+b`) removes the most recent queued prompt of the
+  session and steers with it in one locked step: the running turn is cut
+  and that text runs next. It is never duplicated or lost; goal sessions
+  are refused like `/steer`.
 - **Group stopping:** the error is
   `group "<g>" is stopping; retry once it is down`.
 - **Wedged session:** if the session's previous turn is stuck and the group
@@ -401,8 +406,10 @@ design in `docs/design/mode-live.md`):
     and agent-authored text such as the handoff stays
     `> `-quoted.
 - **`/goals steer <text>`** (or `koto ctl goal steer`) adds a steer to a
-  running goal with no approval pending (RPC `GoalSteer`, admin-only). Bare
-  `/steer` is the live cut of the session on screen, not a goal steer.
+  running goal with no approval pending (RPC `GoalSteer`, admin-only).
+  `/steer <text>` is the live cut of the session on screen, not a goal
+  steer; bare `/steer` (or `ctrl+b`) promotes that session's most recent
+  queued prompt to such a cut (see `koto ctl steer -queued`).
 - **Live steering of a running goal:**
   - Every goal steer (operator or coordinator, below) is recorded first and
     then also delivered live into the RUNNING work turn at its next tool

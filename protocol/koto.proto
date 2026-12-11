@@ -503,6 +503,13 @@ message SendReq   {
   // it, later sends continue it. Turns across sessions of one group are
   // still serialized by the per-group queue.
   string session    = 7;
+  // Steer only (Send refuses it): promote a prompt already QUEUED in the
+  // session instead of steering with new text. The job leaves the FIFO and
+  // enters the steer lane in one locked step (daemon/steer_queued.go), so it
+  // can neither run twice nor be lost. msg, when set, must equal the queued
+  // text (the most recent match is taken); empty = the most recent queued
+  // prompt of the session.
+  bool   queued     = 8;
 }
 // stop / interrupt / destroy / restart / clear. `session` is read by Clear
 // only: "" = clear the whole group (every session + the full transcript,
@@ -728,7 +735,8 @@ message BaseResp { bool ok = 1; string error = 2; }
 
 // interrupted: a turn was in flight and has been cancelled (the steer runs
 // as soon as it retires). false: the session was idle — a priority send.
-message SteerResp { bool ok = 1; string error = 2; bool interrupted = 3; }
+// text: for a queued promotion (SendReq.queued), the prompt that was promoted.
+message SteerResp { bool ok = 1; string error = 2; bool interrupted = 3; string text = 4; }
 
 message SpawnResp { bool ok = 1; string error = 2; int32 port = 3; }
 

@@ -2395,3 +2395,13 @@ func veniceUSDColor(usd float64) lipgloss.Color {
 	}
 	return cWhite
 }
+
+// pendingSteerHint is the line under the queued ⏳ rows naming the key that
+// promotes the most recent one to a steer (steer_cmd.go keySteerQueued).
+func pendingSteerHint(contentCols int) string {
+	s := "   " + keySteerQueued + " steer now with the last queued prompt (or bare /steer)"
+	if contentCols > 0 && ansi.StringWidth(s) > contentCols {
+		s = ansi.Truncate(s, contentCols, "")
+	}
+	return lipgloss.NewStyle().Foreground(cGray).Faint(true).Render(s)
+}

@@ -71,6 +71,7 @@ func helpSections() []helpSection {
 			{"esc", "interrupt the in-flight turn / close view / close tree"},
 			{"ctrl+shift+r", "reload the TUI (keeps the draft)"},
 			{"ctrl+c", "interrupt the agent's turn (discard it; queued prompts continue)"},
+			{"ctrl+b", "steer with the most recent queued prompt: cut the running turn, run it now (nothing queued: hint; tmux: C-b C-b)"},
 		}},
 		{"CHAT + TREE", []helpEntry{
 			{"enter", "send message (in the tree too, which stays open; empty: no-op)"},
@@ -141,6 +142,7 @@ func helpSections() []helpSection {
 			{"/destroy <g>", "destroy group + workspace (type its name to confirm)"},
 			{"/interrupt", "interrupt the in-flight turn (same as ctrl+c / esc)"},
 			{"/steer <text>", "cut the running turn and continue with <text> (idle: sent as a message)"},
+			{"/steer", "bare: promote the most recent queued prompt to a steer (cut the turn, run it now) - same as ctrl+b"},
 			{"/drain [all]", "discard the session's queued prompts (all = the whole group)"},
 			{"/mode [yolo|plan|confirm]", "permission mode of this session (no arg = picker)"},
 			{"/approve", "open the tool-approval card (same as alt+a; alias /inbox)"},

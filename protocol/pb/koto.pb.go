@@ -1280,7 +1280,14 @@ type SendReq struct {
 	// conversation multiplexed onto the same group/VM: first send creates
 	// it, later sends continue it. Turns across sessions of one group are
 	// still serialized by the per-group queue.
-	Session       string `protobuf:"bytes,7,opt,name=session,proto3" json:"session,omitempty"`
+	Session string `protobuf:"bytes,7,opt,name=session,proto3" json:"session,omitempty"`
+	// Steer only (Send refuses it): promote a prompt already QUEUED in the
+	// session instead of steering with new text. The job leaves the FIFO and
+	// enters the steer lane in one locked step (daemon/steer_queued.go), so it
+	// can neither run twice nor be lost. msg, when set, must equal the queued
+	// text (the most recent match is taken); empty = the most recent queued
+	// prompt of the session.
+	Queued        bool `protobuf:"varint,8,opt,name=queued,proto3" json:"queued,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1362,6 +1369,13 @@ func (x *SendReq) GetSession() string {
 		return x.Session
 	}
 	return ""
+}
+
+func (x *SendReq) GetQueued() bool {
+	if x != nil {
+		return x.Queued
+	}
+	return false
 }
 
 // stop / interrupt / destroy / restart / clear. `session` is read by Clear
@@ -3242,11 +3256,13 @@ func (x *BaseResp) GetError() string {
 
 // interrupted: a turn was in flight and has been cancelled (the steer runs
 // as soon as it retires). false: the session was idle — a priority send.
+// text: for a queued promotion (SendReq.queued), the prompt that was promoted.
 type SteerResp struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
 	Error         string                 `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
 	Interrupted   bool                   `protobuf:"varint,3,opt,name=interrupted,proto3" json:"interrupted,omitempty"`
+	Text          string                 `protobuf:"bytes,4,opt,name=text,proto3" json:"text,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3300,6 +3316,13 @@ func (x *SteerResp) GetInterrupted() bool {
 		return x.Interrupted
 	}
 	return false
+}
+
+func (x *SteerResp) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
 }
 
 type SpawnResp struct {
@@ -6384,7 +6407,7 @@ const file_koto_proto_rawDesc = "" +
 	"\bprovider\x18\x03 \x01(\tR\bprovider\x12\x14\n" +
 	"\x05model\x18\x04 \x01(\tR\x05model\x12\x12\n" +
 	"\x04size\x18\x05 \x01(\tR\x04size\x12\x14\n" +
-	"\x05image\x18\x06 \x01(\tR\x05image\"\xb5\x01\n" +
+	"\x05image\x18\x06 \x01(\tR\x05image\"\xcd\x01\n" +
 	"\aSendReq\x12\x14\n" +
 	"\x05group\x18\x01 \x01(\tR\x05group\x12\x10\n" +
 	"\x03msg\x18\x02 \x01(\tR\x03msg\x12\x14\n" +
@@ -6394,7 +6417,8 @@ const file_koto_proto_rawDesc = "" +
 	"\x05audio\x18\x05 \x01(\fR\x05audio\x12\x1d\n" +
 	"\n" +
 	"audio_mime\x18\x06 \x01(\tR\taudioMime\x12\x18\n" +
-	"\asession\x18\a \x01(\tR\asession\"N\n" +
+	"\asession\x18\a \x01(\tR\asession\x12\x16\n" +
+	"\x06queued\x18\b \x01(\bR\x06queued\"N\n" +
 	"\bGroupReq\x12\x14\n" +
 	"\x05group\x18\x01 \x01(\tR\x05group\x12\x18\n" +
 	"\asession\x18\x02 \x01(\tR\asession\x12\x12\n" +
@@ -6560,11 +6584,12 @@ const file_koto_proto_rawDesc = "" +
 	"\x05goals\x18\x03 \x03(\v2\x0e.koto.GoalItemR\x05goals\"0\n" +
 	"\bBaseResp\x12\x0e\n" +
 	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x14\n" +
-	"\x05error\x18\x02 \x01(\tR\x05error\"S\n" +
+	"\x05error\x18\x02 \x01(\tR\x05error\"g\n" +
 	"\tSteerResp\x12\x0e\n" +
 	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x14\n" +
 	"\x05error\x18\x02 \x01(\tR\x05error\x12 \n" +
-	"\vinterrupted\x18\x03 \x01(\bR\vinterrupted\"E\n" +
+	"\vinterrupted\x18\x03 \x01(\bR\vinterrupted\x12\x12\n" +
+	"\x04text\x18\x04 \x01(\tR\x04text\"E\n" +
 	"\tSpawnResp\x12\x0e\n" +
 	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x14\n" +
 	"\x05error\x18\x02 \x01(\tR\x05error\x12\x12\n" +
