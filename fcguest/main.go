@@ -1004,7 +1004,12 @@ func runReaped(name string, args ...string) error {
 // explicit pipe handleExec uses — os/exec's own capture needs Cmd.Wait(),
 // which this agent never calls (audit 2026-09-11 L110).
 func runReapedOut(name string, args ...string) (string, int, error) {
-	cmd := exec.Command(name, args...)
+	return runReapedCmd(exec.Command(name, args...))
+}
+
+// runReapedCmd is runReapedOut for a caller-built command (credentials, env).
+func runReapedCmd(cmd *exec.Cmd) (string, int, error) {
+	name := cmd.Path
 	pr, pw, perr := os.Pipe()
 	if perr != nil {
 		return "", -1, perr
@@ -1056,8 +1061,14 @@ const shellSessionMax = 24
 // the session already exists (that is an attach), yes if the guest is under
 // the cap, no otherwise. A tmux that is not running yet has no sessions, which
 // is the first attach and must succeed.
+//
+// The query must reach the SAME tmux server the sessions live on. tmux picks
+// its socket from the caller's uid (${TMUX_TMPDIR:-/tmp}/tmux-<uid>/default),
+// so it runs through tmuxCmd exactly like the spawn: as the worker, with the
+// worker env. Run as root it would ask an absent root server, error, and
+// admit everything.
 func tmuxSessionAdmit(name string) (bool, int) {
-	out, _, err := runReapedOut("tmux", "list-sessions", "-F", "#{session_name}")
+	out, _, err := runReapedCmd(tmuxCmd("list-sessions", "-F", "#{session_name}"))
 	if err != nil {
 		// No server yet (or tmux failed): nothing to be over the cap with.
 		return true, 0
@@ -1074,6 +1085,18 @@ func tmuxSessionAdmit(name string) (bool, int) {
 		n++
 	}
 	return n < shellSessionMax, n
+}
+
+// tmuxCmd builds a tmux invocation as the worker with the worker env. Every
+// tmux call (session spawn and admit query) goes through it so they all
+// address one server socket.
+func tmuxCmd(args ...string) *exec.Cmd {
+	cmd := exec.Command("tmux", args...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{
+		Credential: &syscall.Credential{Uid: workerUID, Gid: workerGID},
+	}
+	cmd.Env = workerEnv("TERM=xterm-256color", "LANG=C.UTF-8")
+	return cmd
 }
 
 // portBridge exposes an in-guest TCP service on a guest vsock port: the
@@ -1631,32 +1654,29 @@ func handleShellAttach(c *vconn, r *bufio.Reader, req *pb.ShellAttachReq) {
 		slave.Close()
 		return
 	}
-	cmd := exec.Command("tmux", "-u", "new-session", "-A", "-s", session, ";", "set-option", "-g", "mouse", "on")
+	// tmuxCmd: worker uid + worker env, the same server the admit query asked.
+	cmd := tmuxCmd("-u", "new-session", "-A", "-s", session, ";", "set-option", "-g", "mouse", "on")
 	cmd.Dir = wsDir
-	cmd.SysProcAttr = &syscall.SysProcAttr{
-		Credential: &syscall.Credential{Uid: workerUID, Gid: workerGID},
-		Setsid:     true,
-		// Setctty IS needed, despite the tmux-manages-its-own-ptys reasoning
-		// this comment used to make: without it, this pty never becomes a
-		// session's controlling terminal, so it has no foreground process
-		// group — and TIOCSWINSZ only delivers SIGWINCH to a foreground
-		// process group. Verified: without Setctty, sending a resize updated
-		// the kernel's winsize struct fine, but tmux never re-queried and
-		// stayed at its original size (confirmed via `tmux list-clients`
-		// still reporting the old geometry seconds after a resize).
-		//
-		// The EPERM this was originally pulled to avoid was a false lead:
-		// it was actually startTracked's unconditional Setpgid conflicting
-		// with Setsid (POSIX forbids a session leader changing its own
-		// process group) — fixed there instead (see startTracked's doc
-		// comment). With that fixed, TIOCSCTTY's forced-steal ioctl (arg=1,
-		// which Go's runtime issues unconditionally) only needs CAP_SYS_ADMIN
-		// when the target pty already belongs to another session — never
-		// true here, since this is a freshly allocated /dev/ptmx pty every
-		// time — so it succeeds even after Credential drops to uid 1000.
-		Setctty: true,
-	}
-	cmd.Env = workerEnv("TERM=xterm-256color", "LANG=C.UTF-8")
+	cmd.SysProcAttr.Setsid = true
+	// Setctty IS needed, despite the tmux-manages-its-own-ptys reasoning
+	// this comment used to make: without it, this pty never becomes a
+	// session's controlling terminal, so it has no foreground process
+	// group — and TIOCSWINSZ only delivers SIGWINCH to a foreground
+	// process group. Verified: without Setctty, sending a resize updated
+	// the kernel's winsize struct fine, but tmux never re-queried and
+	// stayed at its original size (confirmed via `tmux list-clients`
+	// still reporting the old geometry seconds after a resize).
+	//
+	// The EPERM this was originally pulled to avoid was a false lead:
+	// it was actually startTracked's unconditional Setpgid conflicting
+	// with Setsid (POSIX forbids a session leader changing its own
+	// process group) — fixed there instead (see startTracked's doc
+	// comment). With that fixed, TIOCSCTTY's forced-steal ioctl (arg=1,
+	// which Go's runtime issues unconditionally) only needs CAP_SYS_ADMIN
+	// when the target pty already belongs to another session — never
+	// true here, since this is a freshly allocated /dev/ptmx pty every
+	// time — so it succeeds even after Credential drops to uid 1000.
+	cmd.SysProcAttr.Setctty = true
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = slave, slave, slave
 	pid, ch, err := startTracked(cmd)
 	slave.Close() // child holds the controlling reference now
