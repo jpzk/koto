@@ -45,3 +45,6 @@ todo.txt
 /.e2e-otel-bin/
 /.e2e-openai/
 /sbom-out/
+
+# notes/e2e/fixes-1171.sh caches and output
+.e2e/
