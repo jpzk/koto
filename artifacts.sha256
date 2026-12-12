@@ -35,8 +35,8 @@
 #   <sha256>  fcassets/firecracker
 #   <sha256>  fcassets/firecracker
 #   <sha256>  fcassets/firecracker
-c6d70e165829885c7139b03a0a81daa94f9cba8c18ccb595ebcdc3176e04eb73  koto
-d52c2d429ae57dc7c5be841bfab05ac6d3f418fa75abe301dd2b0f6820778137  koto-tui
+5d43bd152450700261159498d2fdf879f42683466c8a89c65a6e84c52813ebd3  koto
+f82fd194363870480e4feb9537b20564e97c98bfe7d0e598c99e39b7f09b59fa  koto-tui
 1e4ff6758d947592151ed9b4a584db8f1a1d3bd51dbe14a253f0df332177712e  fcassets/firecracker
 89687fc0b420f9dea6e9f347b41e98bc77186dfb445943d3c4e1debd9dff2900  fcassets/vmlinux
-0ee825496f7d5e422322dbea807596a93eeaa5b5442d537a52b7da215e5c62b5  fcassets/guest.img
+3b56b8357e7b1f30f8f877d30800201038b775457aa52fc70494465f5dd87ea6  fcassets/guest.img
