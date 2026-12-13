@@ -1,0 +1,114 @@
+#!/bin/sh
+# cs-goal — drive goals over the group ctl plane from the CALLING session.
+#
+#   cs-goal set -n <name> -t <text> -c <criteria> [-i <max iterations>]
+#               [-p plan|noplan] [-m yolo|confirm] [-G <group>]
+#   cs-goal status                  [-G <group>]
+#   cs-goal approve|pause|resume|cancel|interrupt [<name>] [-G <group>]
+#   cs-goal steer <name> <text>     [-G <group>]
+#
+# set carries "session":"$KOTO_SESSION" and steer "from_session" the same
+# way (cs-notify / cs-job pattern), so a goal set from a named chat session
+# nests under it in the operator's tree and its finished or terminated
+# handoff turn comes back to THAT session. KOTO_SESSION is inherited by
+# cs-job background jobs, so a job carries its launching session too.
+#
+# Every value is JSON-escaped here (quote, backslash, control bytes);
+# numbers and enums are validated, so no argument can add a key or a verb.
+# Waits up to CS_GOAL_WAIT seconds (default 30) for the daemon's reply in
+# /workspace/.cs/ctl.out and prints it. Exit: 0 ok, 1 error or no reply,
+# 2 usage.
+set -u
+ctl=/workspace/.cs/ctl
+out=/workspace/.cs/ctl.out
+
+usage() { sed -n '3,8p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+die() { echo "cs-goal: $*" >&2; exit 2; }
+
+# esc: a JSON string body. Backslash and quote escaped, newline -> \n, tab
+# -> space, every other control byte dropped.
+esc() {
+  printf '%s' "$1" | tr '\t' ' ' | tr -d '\000-\011\013-\037' \
+    | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' \
+    | sed -e ':a' -e 'N' -e '$!ba' -e 's/\n/\\n/g'
+}
+jstr() { printf '"%s"' "$(esc "$1")"; }
+
+verb=${1:-}
+[ -n "$verb" ] || usage
+shift
+group= name= text= crit= iter= plan= mode=
+case "$verb" in
+  set)
+    while [ $# -gt 0 ]; do
+      [ $# -ge 2 ] || die "option $1 needs a value"
+      case "$1" in
+        -n) name=$2 ;; -t) text=$2 ;; -c) crit=$2 ;; -i) iter=$2 ;;
+        -p) plan=$2 ;; -m) mode=$2 ;; -G) group=$2 ;;
+        *) die "unknown option $1" ;;
+      esac
+      shift 2
+    done
+    [ -n "$text" ] || die "set needs -t <text>"
+    [ -n "$crit" ] || die "set needs -c <criteria>"
+    case "$iter" in ""|[1-9]|[1-9][0-9]|[1-9][0-9][0-9]) ;; *) die "-i must be an integer 1..999" ;; esac
+    case "$plan" in ''|plan|noplan) ;; *) die "-p must be plan or noplan" ;; esac
+    case "$mode" in ''|yolo|confirm) ;; *) die "-m must be yolo or confirm" ;; esac
+    line="{\"cmd\":\"goal_set\""
+    [ -z "$group" ] || line="$line,\"group\":$(jstr "$group")"
+    [ -z "$name" ] || line="$line,\"name\":$(jstr "$name")"
+    line="$line,\"text\":$(jstr "$text"),\"criteria\":$(jstr "$crit")"
+    [ -z "$iter" ] || line="$line,\"max_iterations\":$iter"
+    [ "$plan" != plan ] || line="$line,\"plan\":true"
+    [ "$plan" != noplan ] || line="$line,\"plan\":false"
+    [ -z "$mode" ] || line="$line,\"mode\":\"$mode\""
+    line="$line,\"session\":$(jstr "${KOTO_SESSION:-}")}"
+    ;;
+  status|approve|pause|resume|cancel|interrupt)
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        -G) [ $# -ge 2 ] || die "-G needs a group"; group=$2; shift 2 ;;
+        -*) die "unknown option $1" ;;
+        *) [ -z "$name" ] || die "one goal name at most"; name=$1; shift ;;
+      esac
+    done
+    [ "$verb" != status ] || [ -z "$name" ] || die "status takes no name"
+    line="{\"cmd\":\"goal_$verb\""
+    [ -z "$group" ] || line="$line,\"group\":$(jstr "$group")"
+    [ -z "$name" ] || line="$line,\"name\":$(jstr "$name")"
+    line="$line}"
+    ;;
+  steer)
+    [ $# -ge 2 ] || die "steer needs <name> <text>"
+    name=$1 text=$2; shift 2
+    if [ $# -gt 0 ]; then
+      [ "$1" = -G ] && [ $# -eq 2 ] || die "unexpected argument $1"
+      group=$2
+    fi
+    [ -n "$text" ] || die "steer needs a non-empty text"
+    line="{\"cmd\":\"goal_steer\""
+    [ -z "$group" ] || line="$line,\"group\":$(jstr "$group")"
+    line="$line,\"name\":$(jstr "$name"),\"text\":$(jstr "$text"),\"from_session\":$(jstr "${KOTO_SESSION:-}")}"
+    ;;
+  -h|--help|help) usage ;;
+  *) die "unknown verb $verb (set status approve pause resume cancel interrupt steer)" ;;
+esac
+
+from=$(wc -l < "$out" 2>/dev/null | tr -d ' ')
+from=${from:-0}
+printf '%s\n' "$line" | timeout 30 sh -c "cat > $ctl" 2>/dev/null \
+  || { echo "cs-goal: ctl not reachable" >&2; exit 1; }
+wait=${CS_GOAL_WAIT:-30}
+[ "$wait" != 0 ] || exit 0
+i=0
+while [ "$i" -lt "$wait" ]; do
+  resp=$(tail -n +"$((from + 1))" "$out" 2>/dev/null | head -n 1)
+  if [ -n "$resp" ]; then
+    printf '%s\n' "$resp"
+    case "$resp" in *'"ok":true'*) exit 0 ;; *) exit 1 ;; esac
+  fi
+  sleep 1
+  i=$((i + 1))
+done
+echo "cs-goal: sent; no reply within ${wait}s (check: tail -n 1 $out)" >&2
+exit 1

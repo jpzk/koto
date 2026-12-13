@@ -804,7 +804,16 @@ func ctlDispatchInner(owner string, line []byte) any {
 		// main naming one of ITS sessions on a peer goal would point the
 		// handoff at an unrelated (or same-named) session of the peer. Peer
 		// goals therefore hand off to the peer's default session, as before.
+		// An omitted "session" (raw JSON from an older prompt) is inferred
+		// from the turn that is writing it: when exactly one session of the
+		// group has a turn in flight and it is a named chat session, that is
+		// the writer. Anything else (no turn, several, the default or a goal
+		// session) keeps the default origin. Routing only: the mode check
+		// below already counts every busy session.
 		origin := req.Session
+		if origin == "" && req.Group == owner {
+			origin = soleBusyChatSession(owner)
+		}
 		if req.Group != owner {
 			origin = ""
 		}

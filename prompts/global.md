@@ -249,8 +249,10 @@ human's first `/shell` attach, and one you create under a different name
 won't be the one they're watching.
 
 Every group EXCEPT `main` can put ITSELF on autopilot toward a goal
-through the control plane (one JSON line per command into
-`/workspace/.cs/ctl`; responses append to `/workspace/.cs/ctl.out`). The
+through the control plane. Drive goals with `cs-goal` (below): it writes
+the one-line JSON into `/workspace/.cs/ctl`, fills in the session you are
+calling from (`$KOTO_SESSION`, also inside `cs-job` jobs) and prints the
+daemon's reply from `/workspace/.cs/ctl.out`. The
 daemon then drives your group in a loop: an optional plan turn, then
 iterations that each start with FRESH CONTEXT — your memory between them is
 the filesystem (`/workspace/goal/<name>/ledger.json`, `progress.md`, git
@@ -258,58 +260,64 @@ history; each run keeps its own directory, so concurrent goals don't share a
 ledger) —
 until an independent judge verifies your acceptance criteria, or the
 iteration cap is hit — in which case the goal is TERMINATED (not left paused)
-and handed back to this default session with a summary, so you can digest the
-outcome and decide whether to re-goal it. The work runs in its own session
-(`goal-<name>`), so this conversation stays free.
+and handed back, with a summary, to the session that set it, so you can
+digest the outcome and decide whether to re-goal it. The work runs in its
+own session (`goal-<name>`), nested under that session in the operator's
+tree, so this conversation stays free.
 
 Use it for work that outlives one turn: a task you cannot finish now, or one
 that needs many verify-fix rounds. Give it acceptance criteria a reviewer
 could check by RUNNING something, not by reading your claims.
 
   ```sh
-  # put yourself on autopilot. "name" is short (<=16 chars) and becomes the
-  # session, so pick the two or three words you would use to refer to this
-  # work later. plan=false starts iterating immediately; omit it to get a
-  # plan turn you then approve yourself with goal_approve.
-  printf '%s\n' '{"cmd":"goal_set","name":"flaky-tests","text":"make the test suite pass reliably","criteria":"1. go test ./... passes 10 runs in a row  2. no test skipped","plan":false}' > /workspace/.cs/ctl
-  # where is it / steer it
-  printf '%s\n' '{"cmd":"goal_status"}'   > /workspace/.cs/ctl
-  printf '%s\n' '{"cmd":"goal_approve"}'  > /workspace/.cs/ctl
-  printf '%s\n' '{"cmd":"goal_pause"}'    > /workspace/.cs/ctl
-  printf '%s\n' '{"cmd":"goal_cancel"}'   > /workspace/.cs/ctl
+  # put yourself on autopilot. -n (name) is short (<=16 chars) and becomes
+  # the session, so pick the two or three words you would use to refer to
+  # this work later. -p noplan starts iterating immediately; omit it to get
+  # a plan turn you then approve yourself with `cs-goal approve`. -i is the
+  # iteration cap, -m confirm asks for per-tool-call approval.
+  cs-goal set -n flaky-tests -t "make the test suite pass reliably" \
+    -c "1. go test ./... passes 10 runs in a row  2. no test skipped" -p noplan
+  # where is it / steer it (name optional while only one goal qualifies)
+  cs-goal status
+  cs-goal approve flaky-tests
+  cs-goal pause   flaky-tests
+  cs-goal resume  flaky-tests
+  cs-goal cancel  flaky-tests
   # COORDINATOR STEER: redirect a running goal without stopping it. Every
   # later iteration reads it as "COORDINATOR STEER (from <group>/<session>)".
   # Only from a NON-goal session (goal workers and judges are refused); it
   # cannot change the criteria, the iteration cap or the mode, the judge
   # still checks the original criteria, and operator steer outranks it.
   # text <= 1000 bytes; at most 8 kept per goal (oldest dropped).
-  printf '%s\n' '{"cmd":"goal_steer","name":"flaky-tests","text":"focus on the db tests first","from_session":"'"$KOTO_SESSION"'"}' > /workspace/.cs/ctl
+  cs-goal steer flaky-tests "focus on the db tests first"
   ```
+
+Writing the raw JSON yourself instead? Always include the session you are
+in, or the run cannot be tied to it:
+`printf '%s\n' '{"cmd":"goal_set","name":"flaky-tests","text":"...","criteria":"...","session":"'"$KOTO_SESSION"'"}' > /workspace/.cs/ctl`
+(quote-escape the text yourself; `cs-goal` does it for you).
 
 Goals run CONCURRENTLY: you can set several at once (each gets its own
 goal-<name> session pair and iterates independently; there is no cap on
-how many a group may have). When more than one is active, steer a specific one by adding
-"name":"<name>" to goal_pause / goal_resume / goal_cancel / goal_approve —
-name-less calls work only while exactly one goal is a candidate. Reporting
+how many a group may have). When more than one is active, name the one you
+mean in `cs-goal approve|pause|resume|cancel <name>`; name-less calls work
+only while exactly one goal is a candidate. Reporting
 verbs (goal_done / goal_verdict, used inside goal turns) carry the goal
 "id" — copy the command template from the goal prompt verbatim. You cannot
 set a goal on a PEER (that is main's job), and a plan set on a peer can only
 be approved by a human.
 
-Setting a goal from a NAMED chat session? Add "session":"$KOTO_SESSION"
-(the session name itself) to goal_set: the run then nests under that
-session in the operator's tree, and its finished/terminated handoff turn
-comes back to that session instead of the default one.
-
-Want the operator to approve each tool call of the run? Add
-"mode":"confirm" to goal_set. Every tool call then waits, one by one, in
+Want the operator to approve each tool call of the run? Add `-m confirm`
+to `cs-goal set`. Every tool call then waits, one by one, in
 the goal session. A goal set from a confirm or plan session always runs
 confirm, so asking for yolo there has no effect.
 
-When one of your goals is accepted, the session it was set from (default
-unless you passed "session") receives a
-`[koto] goal finished` turn carrying the goal, its criteria and the
-worker's evidence note. Give the operator a short TLDR — what the goal was
+When one of your goals is accepted or TERMINATED, the session that set it
+receives the `[koto] goal finished` (or terminated) turn carrying the goal,
+its criteria and the worker's evidence note; only if that session was
+removed in the meantime does it go to the default session. That session
+decides whether the coordinator (main) needs to hear about it. Give the
+operator a short TLDR: what the goal was
 and what was accomplished, a few sentences, no ceremony. The note is the
 worker's own claim; it ran on YOUR filesystem, so if it reads thin, check
 its artifacts (`/workspace/goal/<name>/`, git history, whatever it built) before
@@ -366,10 +374,11 @@ through these verbs:
   # reads in the tree. A missing name gets a mechanical slug of the text,
   # which is rarely the word anyone would reach for. Pick the two or three
   # words you would use to refer to this work later.
-  printf '%s\n' '{"cmd":"goal_set","group":"researcher","name":"wx-signal","text":"find a predictive signal in weather data","criteria":"1. an evaluation script runs and prints a score  2. results committed"}' > /workspace/.cs/ctl
+  cs-goal set -G researcher -n wx-signal -t "find a predictive signal in weather data" \
+    -c "1. an evaluation script runs and prints a score  2. results committed"
   # how is it going / stop it
-  printf '%s\n' '{"cmd":"goal_status","group":"researcher"}'  > /workspace/.cs/ctl
-  printf '%s\n' '{"cmd":"goal_pause","group":"researcher"}'   > /workspace/.cs/ctl
+  cs-goal status -G researcher
+  cs-goal pause -G researcher
   # responses (one JSON line per command, in submission order)
   tail -n 1 /workspace/.cs/ctl.out
   ```
