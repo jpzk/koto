@@ -63,12 +63,12 @@ ARG CLAUDE_CODE_LINUX_X64_SHA512=59c7bf0000cf552b17e2dc55b1bb5a8d0f1d1e0a94668e4
 # image), checked against the digests below AND `rpm -K`, and installed before
 # the package set; that install then excludes these names from the repos so
 # nothing upgrades them past the pin.
-# curl/libcurl re-pinned 2026-12-10 (chore/bump-latest, operator override of
+# curl/libcurl + openssl-libs re-pinned 2026-12-13 (chore/bump-1172, operator override of
 # the 6-week rule) to the newest F45 stable build. Earlier: operator
 # re-pinned to latest F45 on 2026-11-18 with the
 # fedora:45 base (earlier fc44 override 2026-10-19, see notes/deps/nogate):
-#   curl, libcurl  8.21.0-12.fc45     Bodhi stable 2026-12-07
-#   openssl-libs   1:4.0.3-1.fc45     built 2026-09-30
+#   curl, libcurl  8.21.0-13.fc45     Bodhi stable 2026-12-11
+#   openssl-libs   1:4.0.4-1.fc45     Bodhi stable 2026-12-13
 #   sudo           1.9.17-18.p2.fc45  built 2026-10-07
 #   tar            2:1.35-10.fc45     built 2026-09-09
 #   libevent       2.1.13-1.fc45      built 2026-09-07
@@ -78,16 +78,16 @@ ARG CLAUDE_CODE_LINUX_X64_SHA512=59c7bf0000cf552b17e2dc55b1bb5a8d0f1d1e0a94668e4
 #   curl -fsSL "$K/<src>/<ver>/<rel>/data/signed/f577861e/x86_64/<sub>-<ver>-<rel>.x86_64.rpm" | sha256sum
 RUN set -eu; mkdir /tmp/rpmpins; cd /tmp/rpmpins; \
     K=https://kojipkgs.fedoraproject.org/packages; S=data/signed/f577861e/x86_64; \
-    curl -fsSLO "$K/curl/8.21.0/12.fc45/$S/curl-8.21.0-12.fc45.x86_64.rpm"; \
-    curl -fsSLO "$K/curl/8.21.0/12.fc45/$S/libcurl-8.21.0-12.fc45.x86_64.rpm"; \
-    curl -fsSLO "$K/openssl/4.0.3/1.fc45/$S/openssl-libs-4.0.3-1.fc45.x86_64.rpm"; \
+    curl -fsSLO "$K/curl/8.21.0/13.fc45/$S/curl-8.21.0-13.fc45.x86_64.rpm"; \
+    curl -fsSLO "$K/curl/8.21.0/13.fc45/$S/libcurl-8.21.0-13.fc45.x86_64.rpm"; \
+    curl -fsSLO "$K/openssl/4.0.4/1.fc45/$S/openssl-libs-4.0.4-1.fc45.x86_64.rpm"; \
     curl -fsSLO "$K/sudo/1.9.17/18.p2.fc45/$S/sudo-1.9.17-18.p2.fc45.x86_64.rpm"; \
     curl -fsSLO "$K/tar/1.35/10.fc45/$S/tar-1.35-10.fc45.x86_64.rpm"; \
     curl -fsSLO "$K/libevent/2.1.13/1.fc45/$S/libevent-2.1.13-1.fc45.x86_64.rpm"; \
     printf '%s  %s\n' \
-      ab1e33c058b0cdbb0a506d7b0d5c98e712888d9ca20da53c6ac8ed27b5d78e18 curl-8.21.0-12.fc45.x86_64.rpm \
-      613932631e5596a6baf127cf29ba04a88f86826f98fe6864f2018c0db07874b7 libcurl-8.21.0-12.fc45.x86_64.rpm \
-      4f8ece27fdbdbf94ced234b088e1f9eb6f1e60cf6732a898c2d8ad156dbc86ae openssl-libs-4.0.3-1.fc45.x86_64.rpm \
+      4583d16fc61b629ac10a2686088c43c91b3c30fad0ac3f4252611bd8092c4498 curl-8.21.0-13.fc45.x86_64.rpm \
+      ba1407ead7a4b62edc13fbf7408ba7e203957559cb90b88eedb5d9b377ad580d libcurl-8.21.0-13.fc45.x86_64.rpm \
+      2a53ee1ebea1b4e38e3f92c0094766d17a83112c60e9e8b5c4c77aef5b243992 openssl-libs-4.0.4-1.fc45.x86_64.rpm \
       58914d7bf11a263cb29dce4306c935d58838e705025799dc61eb152f49a6a9fd sudo-1.9.17-18.p2.fc45.x86_64.rpm \
       9376febe883cefa8f2889abec85000a221b05c90c71405f593760e2e8596fed3 tar-1.35-10.fc45.x86_64.rpm \
       c39698953327e53a5de2f703d4c6d8063e3580cc74dee3e14125319bfc204c6b libevent-2.1.13-1.fc45.x86_64.rpm \
@@ -128,7 +128,7 @@ RUN dnf install -y --setopt=install_weak_deps=False \
  && dnf clean all \
  && rpm --setperms $(rpm -qa) >/dev/null \
  && test -u /usr/bin/sudo \
- && rpm -q curl-8.21.0-12.fc45 libcurl-8.21.0-12.fc45 openssl-libs-4.0.3-1.fc45 \
+ && rpm -q curl-8.21.0-13.fc45 libcurl-8.21.0-13.fc45 openssl-libs-4.0.4-1.fc45 \
       sudo-1.9.17-18.p2.fc45 tar-1.35-10.fc45 libevent-2.1.13-1.fc45 \
  && mkdir -p /usr/share/koto \
  && rpm -qa --qf '%{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\t%{ARCH}\t%{SOURCERPM}\t%{BUILDTIME}\n' \
