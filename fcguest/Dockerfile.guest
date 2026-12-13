@@ -120,8 +120,9 @@ ARG NODE_SHA256=d97f6cf3dcda8aac8401ffc168b0e6b6debb387a10816752e40e4bc88de33fa2
 ARG NPM_VERSION=12.2.3
 ARG NPM_SHA512=a2f98d4517bbe89bdca7513a88e78f43a1fd66be1730eaea81f69e18d86d46f3f75d29762e8fdaf42d4de7f8d194b2ebb2a09e9bfa268067591e96796baca7d5
 # claude, codex, pi: same pins as Dockerfile.rootfs; bump both together.
-# claude 2.1.346 (published 2026-12-11), codex 0.177.4 (2026-12-12) -- NOT
-# age-gated, operator override 2026-12-13 (bump-1172). Before that:
+# claude 2.1.346 (published 2026-12-11), codex 0.177.4 (2026-12-12), pi 1.10.0
+# (2026-12-11) -- NOT age-gated, operator override 2026-12-13 (bump-1172).
+# Before that:
 # claude 2.1.337 (published 2026-12-04), codex 0.175.0 (2026-12-09), pi 1.9.0
 # (2026-12-09) -- NOT age-gated, operator override 2026-12-10 (bump-latest).
 # Previously claude 2.1.332 (published 2026-11-24), codex 0.172.0 (2026-11-24), pi 1.6.1
@@ -132,8 +133,8 @@ ARG CLAUDE_CODE_LINUX_X64_SHA512=43aac5c418512f8b27175884b005640d719841b4840e382
 ARG CODEX_VERSION=0.177.4
 ARG CODEX_SHA256=ce7f935d57c42f85e579062da33705e99bd1f88dd174d2abd866db077e63d22c
 ARG CODEX_CODE_MODE_HOST_SHA256=cef25d7c09536ee5cf7584e8fb0ace45c8ea589079919c6fcdc1dcca9a8190ae
-ARG PI_VERSION=1.9.0
-ARG PI_LOCK_SHA256=58daf0f06b5424138b5f7295827ca0db986fbbc2bdae5a1cc593b6d19c8ba24c
+ARG PI_VERSION=1.10.0
+ARG PI_LOCK_SHA256=a6b92d2fbc3f6b57a7bf671a717324f990d2ec6dc8e35280a7b5f5f90e50f91d
 
 ENV PATH=/g/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
 
