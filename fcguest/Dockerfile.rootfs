@@ -188,14 +188,16 @@ RUN set -eu; cd /tmp; \
 # resolution. Pinned by version AND by the SHA-256 of the release tarball,
 # checked here before anything is unpacked.
 #
-# Pin: rust-v0.175.0, the newest non-prerelease (published 2026-12-09T01:53:45Z)
-# -- NOT age-gated, operator override 2026-12-10 (chore/bump-latest). Asset
+# Pin: rust-v0.177.4, the newest non-prerelease (published 2026-12-12T21:59:07Z)
+# -- NOT age-gated, operator override 2026-12-13 (bump-1172). Asset
 # digests (GitHub "digest", cross-checked by download): codex musl
-# sha256:9ed2110b...299c42 117338284 bytes, code-mode-host musl
-# sha256:be7a350d...bf2bca 23138233 bytes. Previously rust-v0.172.0 (published 2026-11-24T00:03:55Z)
+# sha256:ce7f935d...e63d22c 120137798 bytes, code-mode-host musl
+# sha256:cef25d7c...a8190ae 23140835 bytes. Previously rust-v0.175.0 (published
+# 2026-12-09T01:53:45Z, codex sha256:9ed2110b...299c42, code-mode-host
+# sha256:be7a350d...bf2bca), before that rust-v0.172.0 (published 2026-11-24T00:03:55Z)
 # -- NOT age-gated, operator override 2026-11-26 (earlier: 2026-11-20, 2026-11-16, 2026-10-19). The digest is the
 # "digest" GitHub reports for the asset, cross-checked by downloading it:
-#   T=rust-v0.172.0; A=codex-x86_64-unknown-linux-musl.tar.gz
+#   T=rust-v0.177.4; A=codex-x86_64-unknown-linux-musl.tar.gz
 #   curl -fsSL https://api.github.com/repos/openai/codex/releases/tags/$T \
 #     | jq -r --arg a "$A" '.published_at, (.assets[] | select(.name==$a) | .digest)'
 #   curl -fsSL "https://github.com/openai/codex/releases/download/$T/$A" | sha256sum
@@ -211,7 +213,7 @@ RUN set -eu; cd /tmp; \
 # codex-rs/features/src/lib.rs:1177-1182; the 0.169.1..0.172.0 changelogs list no
 # removal); the managed config and the turn's
 # -c flag (fcguest/codex.go) set it explicitly anyway. Verify:
-#   T=rust-v0.172.0; A=codex-code-mode-host-x86_64-unknown-linux-musl.tar.gz
+#   T=rust-v0.177.4; A=codex-code-mode-host-x86_64-unknown-linux-musl.tar.gz
 #   curl -fsSL https://api.github.com/repos/openai/codex/releases/tags/$T \
 #     | jq -r --arg a "$A" '.published_at, (.assets[] | select(.name==$a) | .digest, .size)'
 #   curl -fsSL "https://github.com/openai/codex/releases/download/$T/$A" | sha256sum
@@ -252,10 +254,18 @@ RUN set -eu; cd /tmp; \
 # byte-identical to 0.172.0; new crates incl. cap-std 3.4.6, oai-statsig-rust-client
 # 0.1.1 (analytics stays disabled via managed_config.toml), url 2.5.9, cookie 0.18.3.
 # cosign bundles NOT re-verified (no pinned cosign on the build host).
+# Bumped 0.175.0 -> 0.177.4 (2026-12-13, bump-1172, operator override of the
+# 6-week rule): Cargo.lock sha256 0cc3dc3d...43ae6ab; exec_events.rs adds an
+# optional agent_message phase and renames the web_search payload id to
+# call_id (koto reads only the item envelope id + query, unaffected); app-server
+# v2 item.rs byte-identical. Crate moves incl. serde_json 1.0.157, webrtc/rtc
+# 0.21.2, zip 9.9.0, zstd 0.14.5, zeroize 1.9.2. Binary still carries the
+# check_for_update_on_startup/analytics/feedback/otel exporter knobs.
+# cosign bundles NOT re-verified (no pinned cosign on the build host).
 # Re-check codex-rs/Cargo.lock for the tag before bumping.
-ARG CODEX_VERSION=0.175.0
-ARG CODEX_SHA256=9ed2110b4f0a2792faa7ee5a6bec2c56c14204470affbdef0f03c4c184299c42
-ARG CODEX_CODE_MODE_HOST_SHA256=be7a350db0abde72fe8a945f8939852b5ef4390dc3e12be0aaa7043f23bf2bca
+ARG CODEX_VERSION=0.177.4
+ARG CODEX_SHA256=ce7f935d57c42f85e579062da33705e99bd1f88dd174d2abd866db077e63d22c
+ARG CODEX_CODE_MODE_HOST_SHA256=cef25d7c09536ee5cf7584e8fb0ace45c8ea589079919c6fcdc1dcca9a8190ae
 
 RUN set -eu; cd /tmp; \
     a=codex-x86_64-unknown-linux-musl; \

@@ -9,7 +9,7 @@ IMAGE=${1:-koto-fcrootfs}
 [ -n "$CONTAINER" ] || { echo "podman or docker is required to verify the rootfs"; exit 1; }
 
 CLAUDE_VERSION=2.1.346
-CODEX_VERSION=0.175.0
+CODEX_VERSION=0.177.4
 PI_VERSION=1.9.0
 PI_LOCK_SHA256=58daf0f06b5424138b5f7295827ca0db986fbbc2bdae5a1cc593b6d19c8ba24c
 PI_UNDICI=8.12.4
