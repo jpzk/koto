@@ -21,7 +21,7 @@ mkdir -p "$OUTDIR"
 
 CONTAINER="${CONTAINER:-$(command -v docker 2>/dev/null || command -v podman 2>/dev/null || true)}"
 [ -n "$CONTAINER" ] || { echo "podman or docker is required to build guest.img"; exit 1; }
-GO_IMAGE="${GO_IMAGE:-docker.io/library/golang@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d}"
+GO_IMAGE="${GO_IMAGE:-docker.io/library/golang@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1}"
 GUEST_VERSION="${GUEST_VERSION:-$(git -C "$HERE" describe --tags --always --dirty 2>/dev/null || echo dev)}"
 SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$HERE" log -1 --format=%ct 2>/dev/null || echo 1700000000)}"
 CPUS="${GUEST_CPUS:-1.5}"
