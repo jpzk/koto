@@ -1,0 +1,137 @@
+// Package backend is the seam between the MyGo client's UI and koto.
+//
+// It follows the shared contract (goal/mygo-plan/contract.md, v0): the UI
+// talks to a Backend; the mock implements it in phase 1, a WebSocket
+// implementation joins the koto-web bridge later. Event mirrors the
+// bridge's server->client frames field for field, so the ws backend can
+// decode frames straight into it.
+package backend
+
+import "context"
+
+// Event kinds, the "t" of a bridge frame. Unknown kinds must be ignored.
+const (
+	EvGroups = "groups"
+	EvMsg    = "msg"
+	EvDelta  = "delta"
+	EvTool   = "tool"
+	EvUsage  = "usage"
+	EvTurn   = "turn"
+	EvErr    = "err"
+)
+
+// Roles of a Msg.
+const (
+	RoleUser      = "user"
+	RoleAssistant = "assistant"
+	RoleSystem    = "system"
+	RoleTool      = "tool"
+)
+
+// Turn states of an EvTurn event.
+const (
+	TurnRunning = "running"
+	TurnIdle    = "idle"
+)
+
+// Goal is an autopilot run attached to a session.
+type Goal struct {
+	Name      string `json:"name"`
+	Status    string `json:"status"`
+	Iteration int    `json:"iteration"`
+	Max       int    `json:"max"`
+}
+
+// Job is a cs-job background job attached to a session.
+type Job struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+	Cmd    string `json:"cmd"`
+}
+
+// Session is a chat session of a group.
+type Session struct {
+	Name   string `json:"name"`
+	Unread int    `json:"unread"`
+	Goals  []Goal `json:"goals"`
+	Jobs   []Job  `json:"jobs"`
+}
+
+// Group is a koto group (one guest VM) with its sessions.
+type Group struct {
+	Name     string    `json:"name"`
+	Running  bool      `json:"running"`
+	Model    string    `json:"model"`
+	Sessions []Session `json:"sessions"`
+}
+
+// Msg is one transcript entry, the "msg" frame without its "t".
+type Msg struct {
+	Group     string  `json:"group"`
+	Session   string  `json:"session"`
+	ID        string  `json:"id"`
+	Role      string  `json:"role"`
+	Text      string  `json:"text"`
+	TS        float64 `json:"ts"`
+	ImageMime string  `json:"image_mime,omitempty"`
+}
+
+// Image is an optional attachment of Send.
+type Image struct {
+	Data []byte
+	Mime string
+}
+
+// Event is one bridge->client frame. T selects which fields are set:
+//
+//	groups: Groups
+//	msg:    Group Session ID Role Text TS ImageMime
+//	delta:  Group Session ID Text            (append Text to msg ID)
+//	tool:   Group Session ID Name Summary Out
+//	usage:  Group Session CtxPct TokensIn TokensOut
+//	turn:   Group Session State              (running|idle)
+//	err:    Msg
+type Event struct {
+	T         string  `json:"t"`
+	Groups    []Group `json:"groups,omitempty"`
+	Group     string  `json:"group,omitempty"`
+	Session   string  `json:"session,omitempty"`
+	ID        string  `json:"id,omitempty"`
+	Role      string  `json:"role,omitempty"`
+	Text      string  `json:"text,omitempty"`
+	TS        float64 `json:"ts,omitempty"`
+	ImageMime string  `json:"image_mime,omitempty"`
+	Name      string  `json:"name,omitempty"`
+	Summary   string  `json:"summary,omitempty"`
+	Out       string  `json:"out,omitempty"`
+	CtxPct    float64 `json:"ctx_pct,omitempty"`
+	TokensIn  int     `json:"tokens_in,omitempty"`
+	TokensOut int     `json:"tokens_out,omitempty"`
+	State     string  `json:"state,omitempty"`
+	Msg       string  `json:"msg,omitempty"`
+}
+
+// AsMsg returns the Msg of a "msg" event.
+func (e Event) AsMsg() Msg {
+	return Msg{Group: e.Group, Session: e.Session, ID: e.ID, Role: e.Role, Text: e.Text, TS: e.TS, ImageMime: e.ImageMime}
+}
+
+// Backend is everything the UI needs from koto. Implementations must be
+// safe for concurrent use; the UI calls them off its main thread.
+type Backend interface {
+	// Groups returns the groups with their sessions, goals and jobs.
+	Groups(ctx context.Context) ([]Group, error)
+	// Subscribe streams a session's events until ctx is done, when the
+	// channel is closed. It starts with the recent transcript as "msg"
+	// and "tool" events, then the current "usage" and "turn".
+	Subscribe(ctx context.Context, group, session string) (<-chan Event, error)
+	// History returns messages older than before (a unix ts in seconds;
+	// 0 means newest), oldest first.
+	History(ctx context.Context, group, session string, before float64) ([]Msg, error)
+	// Send posts a user message; its echo and the reply arrive as events.
+	Send(ctx context.Context, group, session, text string, img *Image) error
+	// Steer injects text into the running turn.
+	Steer(ctx context.Context, group, session, text string) error
+	// Interrupt stops the running turn.
+	Interrupt(ctx context.Context, group, session string) error
+}

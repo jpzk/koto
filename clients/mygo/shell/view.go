@@ -1,0 +1,178 @@
+package shell
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+
+	"koto/clients/mygo/backend"
+)
+
+// Cursor marks the assistant message streaming in the running turn.
+const Cursor = " ▍"
+
+const mono = "ui-monospace, SF Mono, Menlo, monospace"
+
+// View builds the window. Give it to ui.View, or to ui.NewTester.
+func (a *App) View(c *ui.Context) {
+	t := c.Theme()
+	ui.Column(c).Fill().Background(t.Background).Children(func() {
+		ui.Split(c, &a.sidebarW, func() { a.tree(c) }, func() { a.chatPane(c) }).Grow(1)
+		a.statusLine(c)
+	})
+}
+
+func (a *App) tree(c *ui.Context) {
+	t := c.Theme()
+	ui.Scroll(c).Fill().Padding(8).Background(t.Surface).Children(func() {
+		ui.Text(c, "koto").Bold().FontSize(13).TextColor(t.TextMuted)
+		if !a.loaded {
+			ui.Text(c, "loading groups").TextColor(t.TextMuted)
+			return
+		}
+		ui.Tree(c, func() {
+			for _, g := range a.groups {
+				a.groupItem(c, g)
+			}
+		})
+	})
+}
+
+func (a *App) groupItem(c *ui.Context, g *groupNode) {
+	label := g.g.Name
+	if !g.g.Running {
+		label += " (stopped)"
+	}
+	if ui.TreeItem(c.Key("g/"+g.g.Name), label, &g.open, func() {
+		for _, s := range g.sessions {
+			a.sessionItem(c, s)
+		}
+	}).Clicked() {
+		g.open = !g.open
+	}
+}
+
+// SessionLabel is a session's tree label, with its unread count.
+func SessionLabel(s backend.Session) string {
+	if s.Unread > 0 {
+		return fmt.Sprintf("%s [%d]", s.Name, s.Unread)
+	}
+	return s.Name
+}
+
+func (a *App) sessionItem(c *ui.Context, s *sessionNode) {
+	var open *bool
+	var children func()
+	if len(s.s.Goals)+len(s.s.Jobs) > 0 {
+		open = &s.open
+		children = func() {
+			for _, gl := range s.s.Goals {
+				ui.TreeItem(c.Key("goal/"+gl.Name), fmt.Sprintf("goal %s %d/%d %s", gl.Name, gl.Iteration, gl.Max, gl.Status), nil, nil)
+			}
+			for _, j := range s.s.Jobs {
+				ui.TreeItem(c.Key("job/"+j.ID), fmt.Sprintf("job %s %s", j.ID, j.Status), nil, nil).Tooltip(j.Cmd)
+			}
+		}
+	}
+	sel := a.hasSel && a.selected == s.ref
+	if ui.TreeItem(c.Key("s/"+s.ref.String()), SessionLabel(s.s), open, children).Selected(sel).Clicked() {
+		a.Select(s.ref)
+	}
+}
+
+func (a *App) chatPane(c *ui.Context) {
+	t := c.Theme()
+	ch := a.current()
+	ui.Column(c).Fill().Children(func() {
+		// Header: session title and the ctx chip.
+		ui.Row(c).Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+			title := "no session"
+			if a.hasSel {
+				title = a.selected.String()
+			}
+			ui.Text(c, title).Bold().Grow(1)
+			if ch != nil && ch.hasUse {
+				ui.Badge(c, CtxChip(ch.usage))
+			}
+		})
+		ui.Scroll(c).Grow(1).Padding(12).Gap(10).Children(func() {
+			if ch == nil {
+				ui.Text(c, "select a session").TextColor(t.TextMuted)
+				return
+			}
+			for _, it := range ch.items {
+				a.entry(c.Key(it.ID), it, it.ID == ch.streamID)
+			}
+		})
+		// Message bar. While a turn runs, Enter steers it.
+		running := a.running()
+		ui.Row(c).Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+			ph := "Message"
+			if running {
+				ph = "Steer the running turn"
+			}
+			in := ui.TextInput(c.Key("draft"), &a.draft).Placeholder(ph).Label("Message").Grow(1).Disabled(!a.hasSel)
+			if in.Submitted() {
+				a.submit()
+			}
+			btn := "Send"
+			if running {
+				btn = "Steer"
+			}
+			if ui.PrimaryButton(c.Key("send"), btn).Disabled(!a.hasSel || strings.TrimSpace(a.draft) == "").Clicked() {
+				a.submit()
+			}
+			if running && ui.Button(c.Key("interrupt"), "Interrupt").Clicked() {
+				a.interrupt()
+			}
+		})
+	})
+}
+
+func (a *App) entry(c *ui.Context, it *item, streaming bool) {
+	t := c.Theme()
+	ui.Column(c).Gap(2).Children(func() {
+		if it.T == backend.EvTool {
+			ui.Collapsible(c, fmt.Sprintf("tool %s: %s", it.Name, it.Summary), &it.toolOpen, func() {
+				ui.Text(c, it.Out).Font(mono).FontSize(12).TextColor(t.TextMuted)
+			})
+			return
+		}
+		who, col := it.Role, t.TextMuted
+		switch it.Role {
+		case backend.RoleUser:
+			who, col = "you", t.Accent
+		case backend.RoleAssistant:
+			col = t.Success
+		}
+		ui.Text(c, who).FontSize(11).Bold().TextColor(col)
+		body := it.Text
+		if streaming {
+			body += Cursor
+		}
+		ui.Text(c, body).Selectable()
+	})
+}
+
+func (a *App) statusLine(c *ui.Context) {
+	t := c.Theme()
+	parts := []string{"mock backend"}
+	if a.hasSel {
+		parts = append(parts, a.selected.String())
+		if g := a.group(a.selected.Group); g != nil && g.Model != "" {
+			parts = append(parts, g.Model)
+		}
+	}
+	if a.running() {
+		parts = append(parts, "running")
+	} else {
+		parts = append(parts, "idle")
+	}
+	if a.errText != "" {
+		parts = append(parts, "error: "+a.errText)
+	}
+	ui.Row(c).PaddingX(12).PaddingY(4).Background(t.Surface).Children(func() {
+		ui.Text(c, strings.Join(parts, " | ")).FontSize(11).TextColor(t.TextMuted).NoWrap()
+	})
+}

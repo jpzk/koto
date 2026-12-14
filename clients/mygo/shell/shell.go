@@ -1,0 +1,254 @@
+// Package shell is the koto MyGo client's UI: a tree of groups, sessions,
+// goals and jobs on the left, the selected session's chat on the right, a
+// message bar, a ctx/usage chip and a status line, mirroring koto-tui.
+//
+// All state lives in App and is only touched on the UI thread. Backend
+// calls run on goroutines and hand their results back through post, which
+// the window wires to mygo.Window.Update and tests to a queue they drain.
+package shell
+
+import (
+	"context"
+	"fmt"
+
+	"koto/clients/mygo/backend"
+)
+
+// Ref names one session.
+type Ref struct{ Group, Session string }
+
+func (r Ref) String() string { return r.Group + "/" + r.Session }
+
+type sessionNode struct {
+	ref  Ref
+	s    backend.Session
+	open bool
+}
+
+type groupNode struct {
+	g        backend.Group
+	open     bool
+	sessions []*sessionNode
+}
+
+// item is a chat entry: a message, or a tool call (T == "tool").
+type item struct {
+	backend.Event
+	toolOpen bool
+}
+
+type chat struct {
+	items     []*item
+	byID      map[string]*item
+	usage     backend.Event
+	hasUse    bool
+	turn      string
+	streamID  string // assistant message being streamed in the running turn
+	cancel    context.CancelFunc
+}
+
+// App is the UI state.
+type App struct {
+	be   backend.Backend
+	post func(func())
+	ctx  context.Context
+
+	groups   []*groupNode
+	loaded   bool
+	selected Ref
+	hasSel   bool
+	chats    map[Ref]*chat
+	draft    string
+	errText  string
+	sidebarW float32
+}
+
+// New returns the UI state for be. post must run fn on the UI thread and
+// then redraw.
+func New(be backend.Backend, post func(func())) *App {
+	return &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: 260}
+}
+
+// Start loads the tree in the background and selects the first session.
+// Cancelling ctx ends every subscription.
+func (a *App) Start(ctx context.Context) {
+	a.ctx = ctx
+	go func() {
+		groups, err := a.be.Groups(ctx)
+		a.post(func() {
+			if err != nil {
+				a.errText = err.Error()
+				return
+			}
+			a.setGroups(groups)
+			if !a.hasSel && len(a.groups) > 0 && len(a.groups[0].sessions) > 0 {
+				a.Select(a.groups[0].sessions[0].ref)
+			}
+		})
+	}()
+}
+
+// setGroups replaces the tree, keeping what the user folded. UI thread.
+func (a *App) setGroups(groups []backend.Group) {
+	oldG := map[string]bool{}
+	oldS := map[Ref]bool{}
+	for _, g := range a.groups {
+		oldG[g.g.Name] = g.open
+		for _, s := range g.sessions {
+			oldS[s.ref] = s.open
+		}
+	}
+	nodes := make([]*groupNode, 0, len(groups))
+	for _, g := range groups {
+		n := &groupNode{g: g, open: true}
+		if o, ok := oldG[g.Name]; ok {
+			n.open = o
+		}
+		for _, s := range g.Sessions {
+			sn := &sessionNode{ref: Ref{g.Name, s.Name}, s: s, open: len(s.Goals)+len(s.Jobs) > 0}
+			if o, ok := oldS[sn.ref]; ok {
+				sn.open = o
+			}
+			n.sessions = append(n.sessions, sn)
+		}
+		nodes = append(nodes, n)
+	}
+	a.groups, a.loaded = nodes, true
+}
+
+// Select shows a session in the chat pane, subscribing to it the first
+// time. UI thread only.
+func (a *App) Select(ref Ref) {
+	a.selected, a.hasSel = ref, true
+	if sn := a.node(ref); sn != nil {
+		sn.s.Unread = 0
+	}
+	if _, ok := a.chats[ref]; ok {
+		return
+	}
+	ch := &chat{byID: map[string]*item{}}
+	a.chats[ref] = ch
+	ctx, cancel := context.WithCancel(a.ctx)
+	ch.cancel = cancel
+	go func() {
+		events, err := a.be.Subscribe(ctx, ref.Group, ref.Session)
+		if err != nil {
+			a.post(func() { a.errText = err.Error() })
+			return
+		}
+		for ev := range events {
+			a.post(func() { a.apply(ch, ev) })
+		}
+	}()
+}
+
+// apply folds one event into a chat. Unknown kinds are ignored, as the
+// contract asks. UI thread only.
+func (a *App) apply(ch *chat, ev backend.Event) {
+	switch ev.T {
+	case backend.EvMsg, backend.EvTool:
+		if _, dup := ch.byID[ev.ID]; dup {
+			return
+		}
+		it := &item{Event: ev}
+		ch.items = append(ch.items, it)
+		ch.byID[ev.ID] = it
+		if ev.T == backend.EvMsg && ev.Role == backend.RoleAssistant && ch.turn == backend.TurnRunning {
+			ch.streamID = ev.ID
+		}
+	case backend.EvDelta:
+		if it := ch.byID[ev.ID]; it != nil {
+			it.Text += ev.Text
+		}
+	case backend.EvUsage:
+		ch.usage, ch.hasUse = ev, true
+	case backend.EvTurn:
+		ch.turn = ev.State
+		if ev.State != backend.TurnRunning {
+			ch.streamID = ""
+		}
+	case backend.EvGroups:
+		a.setGroups(ev.Groups)
+	case backend.EvErr:
+		a.errText = ev.Msg
+	}
+}
+
+// submit sends the draft, or steers the turn while one runs. UI thread.
+func (a *App) submit() {
+	if !a.hasSel || a.draft == "" {
+		return
+	}
+	ref, text := a.selected, a.draft
+	running := a.running()
+	a.draft = ""
+	go func() {
+		var err error
+		if running {
+			err = a.be.Steer(a.ctx, ref.Group, ref.Session, text)
+		} else {
+			err = a.be.Send(a.ctx, ref.Group, ref.Session, text, nil)
+		}
+		if err != nil {
+			a.post(func() { a.errText = err.Error() })
+		}
+	}()
+}
+
+func (a *App) interrupt() {
+	ref := a.selected
+	go func() {
+		if err := a.be.Interrupt(a.ctx, ref.Group, ref.Session); err != nil {
+			a.post(func() { a.errText = err.Error() })
+		}
+	}()
+}
+
+func (a *App) current() *chat {
+	if !a.hasSel {
+		return nil
+	}
+	return a.chats[a.selected]
+}
+
+func (a *App) running() bool {
+	ch := a.current()
+	return ch != nil && ch.turn == backend.TurnRunning
+}
+
+func (a *App) node(ref Ref) *sessionNode {
+	for _, g := range a.groups {
+		for _, s := range g.sessions {
+			if s.ref == ref {
+				return s
+			}
+		}
+	}
+	return nil
+}
+
+func (a *App) group(name string) *backend.Group {
+	for _, g := range a.groups {
+		if g.g.Name == name {
+			return &g.g
+		}
+	}
+	return nil
+}
+
+// kTokens renders 41200 as 41.2k.
+func kTokens(n int) string {
+	switch {
+	case n >= 1000 && n%1000 == 0:
+		return fmt.Sprintf("%dk", n/1000)
+	case n >= 1000:
+		return fmt.Sprintf("%.1fk", float64(n)/1000)
+	}
+	return fmt.Sprint(n)
+}
+
+// CtxChip is the text of the ctx/usage chip of a "usage" event, as
+// "ctx 21% | in 41.2k out 3.1k".
+func CtxChip(u backend.Event) string {
+	return fmt.Sprintf("ctx %.0f%% | in %s out %s", u.CtxPct, kTokens(u.TokensIn), kTokens(u.TokensOut))
+}

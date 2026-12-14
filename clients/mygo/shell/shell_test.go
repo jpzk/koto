@@ -1,0 +1,250 @@
+package shell
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"koto/clients/mygo/backend"
+	"koto/clients/mygo/backend/mock"
+)
+
+// harness runs the shell over the mock with a tester. post queues work for
+// the "UI thread"; the test drains the queue, so every state change is
+// applied on the test goroutine, as mygo.Window.Update does in the app.
+type harness struct {
+	t   *testing.T
+	q   chan func()
+	app *App
+	tt  *ui.Tester
+}
+
+func newHarness(t *testing.T, delay time.Duration) *harness {
+	t.Helper()
+	h := &harness{t: t, q: make(chan func(), 4096)}
+	be := mock.New(mock.Options{Delay: delay, Now: func() time.Time { return time.Date(2026, 12, 14, 20, 0, 0, 0, time.UTC) }})
+	h.app = New(be, func(fn func()) { h.q <- fn })
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	h.tt = ui.NewTester(h.app.View, 1100, 720)
+	h.app.Start(ctx)
+	h.drainUntil("tree loaded and first session replayed", func() bool {
+		ch := h.app.current()
+		return h.app.loaded && ch != nil && ch.hasUse && ch.turn != ""
+	})
+	return h
+}
+
+// drainUntil applies queued UI work, a frame after each, until cond holds.
+func (h *harness) drainUntil(what string, cond func() bool) {
+	h.t.Helper()
+	deadline := time.After(5 * time.Second)
+	for !cond() {
+		select {
+		case fn := <-h.q:
+			fn()
+			h.tt.Frame()
+		case <-deadline:
+			h.t.Fatalf("timed out waiting for %s; texts %q", what, h.tt.Texts())
+		}
+	}
+	h.tt.Frame()
+}
+
+func (h *harness) click(s string) {
+	h.t.Helper()
+	if err := h.tt.Click(s); err != nil {
+		h.t.Fatalf("click %q: %v; texts %q", s, err, h.tt.Texts())
+	}
+}
+
+func (h *harness) want(s string) {
+	h.t.Helper()
+	if !h.tt.HasText(s) {
+		h.t.Errorf("missing %q; texts %q", s, h.tt.Texts())
+	}
+}
+
+func (h *harness) wantNot(s string) {
+	h.t.Helper()
+	if h.tt.HasText(s) {
+		h.t.Errorf("unexpected %q; texts %q", s, h.tt.Texts())
+	}
+}
+
+// selectSession clicks a session and waits for its replay.
+func (h *harness) selectSession(label string, ref Ref) *chat {
+	h.t.Helper()
+	h.click(label)
+	h.drainUntil(ref.String()+" replayed", func() bool {
+		ch := h.app.chats[ref]
+		return h.app.selected == ref && ch != nil && ch.hasUse && ch.turn != ""
+	})
+	return h.app.chats[ref]
+}
+
+func TestTreeRender(t *testing.T) {
+	h := newHarness(t, 0)
+	// groups > sessions > goals/jobs, as koto-tui shows them.
+	for _, s := range []string{
+		"main", "default", "triage [1]",
+		"researcher", "btc-signal", "goal btc-signal 4/10 running", "job Kq2b9xLm running",
+		"builder (stopped)", "goal-mygo-web", "goal mygo-web 1/8 running", "job vuln01 failed",
+		"job etfvt6fv done",
+	} {
+		h.want(s)
+	}
+	texts := strings.Join(h.tt.Texts(), "\n")
+	if i, j := strings.Index(texts, "researcher"), strings.Index(texts, "builder"); i < 0 || j < 0 || i > j {
+		t.Errorf("groups out of order:\n%s", texts)
+	}
+	h.want("mock backend | main/default | claude-opus-5 | idle")
+}
+
+func TestTreeFoldUnfold(t *testing.T) {
+	h := newHarness(t, 0)
+	h.want("btc-signal")
+	h.click("researcher") // fold the group
+	h.wantNoLabel("btc-signal")
+	h.wantNoLabel("job Kq2b9xLm running")
+	h.want("builder (stopped)")
+	h.click("researcher") // unfold
+	h.want("btc-signal")
+	h.want("job Kq2b9xLm running")
+
+	// The keyboard folds a session's goals/jobs: Left closes the focused
+	// item, Right opens it.
+	h.selectSession("goal-mygo-web", Ref{"builder", "goal-mygo-web"})
+	h.tt.Key(0, ui.KeyLeft)
+	h.tt.Frame()
+	h.wantNoLabel("goal mygo-web 1/8 running")
+	h.tt.Key(0, ui.KeyRight)
+	h.tt.Frame()
+	h.want("goal mygo-web 1/8 running")
+}
+
+func TestSelectSessionSwitchesChatAndCtx(t *testing.T) {
+	h := newHarness(t, 0)
+	h.want("Two goals are active")
+	h.want("ctx 21% | in 41.2k out 3.1k")
+	h.wantNot("Early Sharpe")
+
+	h.selectSession("btc-signal", Ref{"researcher", "btc-signal"})
+	h.want("researcher/btc-signal")
+	h.want("Early Sharpe on the 2024 split")
+	h.want("ctx 76% | in 151.3k out 12.8k")
+	h.wantNot("Two goals are active")
+	h.wantNot("ctx 21%")
+
+	// Tool output is collapsed until opened.
+	h.want("tool bash: go run ./backtest")
+	h.wantNot("loaded 912 days")
+	h.click("tool bash: go run ./backtest")
+	h.tt.Advance(time.Second)
+	h.want("loaded 912 days")
+
+	// Selecting clears the unread count.
+	h.selectSession("triage [1]", Ref{"main", "triage"})
+	h.want("All 5 modules green")
+	h.wantNot("triage [1]")
+
+	// Back to the first session: its chat and chip return, no resubscribe.
+	h.click("default")
+	h.tt.Frame()
+	h.want("Two goals are active")
+	h.want("ctx 21% | in 41.2k out 3.1k")
+	h.wantNot("Early Sharpe")
+}
+
+func TestSendAppendsAndStreamsReply(t *testing.T) {
+	h := newHarness(t, 0)
+	ref := Ref{"main", "triage"}
+	ch := h.selectSession("triage [1]", ref)
+	h.want("ctx 5% | in 9.8k out 640")
+	before := len(ch.items)
+
+	h.click("Message")
+	h.tt.Type("ship the wasm build")
+	h.tt.Key(0, ui.KeyEnter)
+	if h.app.draft != "" {
+		t.Errorf("draft not cleared after send: %q", h.app.draft)
+	}
+
+	h.drainUntil("user echo", func() bool { return len(ch.items) > before })
+	if m := ch.items[before]; m.Role != backend.RoleUser || m.Text != "ship the wasm build" {
+		t.Fatalf("appended %+v, want the user message", m.Event)
+	}
+	h.want("ship the wasm build")
+
+	// Mid-stream: the reply shows partially, with the cursor, and the
+	// status line says the turn runs.
+	h.drainUntil("partial reply", func() bool {
+		return len(ch.items) > before+1 && strings.Contains(ch.items[before+1].Text, "Checking")
+	})
+	reply := ch.items[before+1]
+	if reply.Role != backend.RoleAssistant || ch.streamID != reply.ID {
+		t.Fatalf("reply %+v (streamID %q), want the streaming assistant message", reply.Event, ch.streamID)
+	}
+	full := strings.Join(mock.ReplyChunks("ship the wasm build"), "")
+	if reply.Text == full {
+		t.Fatalf("reply complete before streaming was observed")
+	}
+	h.want(reply.Text + Cursor)
+	h.want("| running")
+	h.want("Steer")
+	h.wantNot("wasm build.")
+
+	// Done: full text, no cursor, tool call collapsed, usage bumped.
+	h.drainUntil("turn idle", func() bool { return ch.turn == backend.TurnIdle })
+	h.want(full)
+	h.wantNot(Cursor)
+	h.want("| idle")
+	h.want("tool bash: count open ledger items")
+	h.wantNot("jq '.items")
+	h.want("ctx 6% | in 11.1k out")
+}
+
+func TestInterruptStopsTurn(t *testing.T) {
+	h := newHarness(t, 40*time.Millisecond)
+	ch := h.app.current()
+	before := len(ch.items)
+	h.click("Message")
+	h.tt.Type("long task")
+	h.click("Send")
+	h.drainUntil("streaming", func() bool {
+		return len(ch.items) > before+1 && ch.items[before+1].Text != ""
+	})
+	h.want("Interrupt")
+	h.click("Interrupt")
+	h.drainUntil("turn idle", func() bool { return ch.turn == backend.TurnIdle })
+	h.want("interrupted")
+	h.wantNot("wasm build.")
+	h.wantNot("Interrupt")
+}
+
+func TestCtxChip(t *testing.T) {
+	for _, c := range []struct {
+		u    backend.Event
+		want string
+	}{
+		{backend.Event{CtxPct: 20.6, TokensIn: 41200, TokensOut: 3100}, "ctx 21% | in 41.2k out 3.1k"},
+		{backend.Event{TokensIn: 999}, "ctx 0% | in 999 out 0"},
+		{backend.Event{CtxPct: 100, TokensIn: 1000000, TokensOut: 2000}, "ctx 100% | in 1000k out 2k"},
+	} {
+		if got := CtxChip(c.u); got != c.want {
+			t.Errorf("CtxChip(%+v) = %q, want %q", c.u, got, c.want)
+		}
+	}
+}
+
+// wantNoLabel fails if an element shows exactly s (HasText matches substrings,
+// which the chat's prose can contain).
+func (h *harness) wantNoLabel(s string) {
+	h.t.Helper()
+	if _, ok := h.tt.Find(s); ok {
+		h.t.Errorf("unexpected element %q; texts %q", s, h.tt.Texts())
+	}
+}

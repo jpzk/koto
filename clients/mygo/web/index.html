@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>koto</title>
+    <style>html, body { margin: 0; height: 100%; } #mygo { width: 100%; height: 100%; }</style>
+    <script src="wasm_exec.js"></script>
+    <script>
+      const go = new Go();
+      WebAssembly.instantiateStreaming(fetch("app.wasm"), go.importObject).then((r) => go.run(r.instance));
+    </script>
+  </head>
+  <body><div id="mygo"></div></body>
+</html>
