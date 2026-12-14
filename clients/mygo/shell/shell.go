@@ -1,0 +1,405 @@
+// Package shell is the koto MyGo client's UI: a tree of groups, sessions,
+// goals and jobs on the left, the selected session's chat on the right, a
+// message bar, a ctx/usage chip and a status line, mirroring koto-tui.
+//
+// All state lives in App and is only touched on the UI thread. Backend
+// calls run on goroutines and hand their results back through post, which
+// the window wires to mygo.Window.Update and tests to a queue they drain.
+package shell
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"koto/clients/mygo/backend"
+)
+
+// Ref names one session.
+type Ref struct{ Group, Session string }
+
+// String is "group/session"; the daemon's default session ("") shows as
+// "default", as in koto-tui.
+func (r Ref) String() string { return r.Group + "/" + sessionName(r.Session) }
+
+// sessionName is how a session is shown: "" is the default session.
+func sessionName(s string) string {
+	if s == "" {
+		return "default"
+	}
+	return s
+}
+
+type sessionNode struct {
+	ref  Ref
+	s    backend.Session
+	open bool
+}
+
+type groupNode struct {
+	g        backend.Group
+	open     bool
+	sessions []*sessionNode
+}
+
+// item is a chat entry: a message, or a tool call (T == "tool").
+type item struct {
+	backend.Event
+	toolOpen bool
+	thumb    *thumb // a sent image, for a user msg with image_mime
+}
+
+type chat struct {
+	items    []*item
+	byID     map[string]*item
+	usage    backend.Event
+	hasUse   bool
+	turn     string
+	streamID string          // assistant message being streamed in the running turn
+	sentImgs []backend.Image // images sent, waiting for their echo
+}
+
+// App is the UI state.
+type App struct {
+	be   backend.Backend
+	post func(func())
+	ctx  context.Context
+
+	groups   []*groupNode
+	loaded   bool
+	selected Ref
+	hasSel   bool
+	chats    map[Ref]*chat
+	draft    string
+	errText  string
+	sidebarW float32
+
+	subRef    Ref
+	subCancel context.CancelFunc
+	link      string // backend / connection state for the status line
+	logout    func() // status line menu "Log out"; nil hides the menu
+	menuOpen  bool
+
+	// Mobile layout (window narrower than MobileWidth): one panel at a
+	// time, the tree or the chat, and app-level drag-to-scroll.
+	mobile     bool
+	mobileChat bool
+	treeScroll dragScroll
+	chatScroll dragScroll
+
+	// Links: the file viewer, and an http URL waiting for confirmation.
+	view        *fileView
+	viewOpen    bool
+	confirmURL  string
+	confirmOpen bool
+
+	// Images: the attachment in the composer, its last error, and the
+	// file picker (nil where there is none).
+	attach    *attachment
+	attachErr string
+	picker    Picker
+
+	// Hooks for the e2e driver and tests: a link click for the next frame
+	// (ClickLink), a confirmed http URL to open, the last frame's width.
+	pendingLink *LinkSpan
+	pendingOpen string
+	width       float32
+}
+
+// New returns the UI state for be. post must run fn on the UI thread and
+// then redraw.
+func New(be backend.Backend, post func(func())) *App {
+	return &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: 260, link: "mock backend", chatScroll: dragScroll{follow: true}}
+}
+
+// Start loads the tree in the background and selects the first session.
+// Cancelling ctx ends every subscription.
+func (a *App) Start(ctx context.Context) {
+	a.ctx = ctx
+	go func() {
+		groups, err := a.be.Groups(ctx)
+		a.post(func() {
+			if err != nil {
+				a.errText = err.Error()
+				return
+			}
+			a.setGroups(groups)
+			if !a.hasSel && len(a.groups) > 0 && len(a.groups[0].sessions) > 0 {
+				a.Select(a.groups[0].sessions[0].ref)
+			}
+		})
+	}()
+}
+
+// setGroups replaces the tree, keeping what the user folded. UI thread.
+func (a *App) setGroups(groups []backend.Group) {
+	oldG := map[string]bool{}
+	oldS := map[Ref]bool{}
+	for _, g := range a.groups {
+		oldG[g.g.Name] = g.open
+		for _, s := range g.sessions {
+			oldS[s.ref] = s.open
+		}
+	}
+	nodes := make([]*groupNode, 0, len(groups))
+	for _, g := range groups {
+		n := &groupNode{g: g, open: true}
+		if o, ok := oldG[g.Name]; ok {
+			n.open = o
+		}
+		for _, s := range g.Sessions {
+			sn := &sessionNode{ref: Ref{g.Name, s.Name}, s: s, open: len(s.Goals)+len(s.Jobs) > 0}
+			if o, ok := oldS[sn.ref]; ok {
+				sn.open = o
+			}
+			n.sessions = append(n.sessions, sn)
+		}
+		nodes = append(nodes, n)
+	}
+	a.groups, a.loaded = nodes, true
+}
+
+// Select shows a session in the chat pane and makes it the subscription.
+// The bridge carries one subscription per socket, so switching sessions
+// ends the previous one and re-subscribes; the replayed transcript merges
+// by id into the chat already on screen. UI thread only.
+func (a *App) Select(ref Ref) {
+	if !a.hasSel || a.selected != ref {
+		a.chatScroll = dragScroll{follow: true} // a new log opens at its end
+	}
+	a.selected, a.hasSel = ref, true
+	if sn := a.node(ref); sn != nil {
+		sn.s.Unread = 0
+	}
+	ch, ok := a.chats[ref]
+	if !ok {
+		ch = &chat{byID: map[string]*item{}}
+		a.chats[ref] = ch
+	}
+	if a.subCancel != nil {
+		if a.subRef == ref {
+			return
+		}
+		a.subCancel()
+	}
+	ctx, cancel := context.WithCancel(a.ctx)
+	a.subRef, a.subCancel = ref, cancel
+	go func() {
+		events, err := a.be.Subscribe(ctx, ref.Group, ref.Session)
+		if err != nil {
+			a.post(func() { a.errText = err.Error() })
+			return
+		}
+		for ev := range events {
+			a.post(func() { a.apply(ch, ev) })
+		}
+	}()
+}
+
+// apply folds one event into a chat. A msg or tool with a known id updates
+// the entry in place (the bridge re-sends a tool with its output, a final
+// msg after the deltas, and the transcript after every resubscribe).
+// Unknown kinds are ignored, as the contract asks. UI thread only.
+func (a *App) apply(ch *chat, ev backend.Event) {
+	switch ev.T {
+	case backend.EvMsg, backend.EvTool:
+		if it, dup := ch.byID[ev.ID]; dup {
+			it.Event = ev
+			// The bridge may learn a user msg's image_mime only from the
+			// line after the prompt, and re-send the msg with it.
+			a.echoImage(ch, it)
+			return
+		}
+		it := &item{Event: ev}
+		ch.items = append(ch.items, it)
+		ch.byID[ev.ID] = it
+		a.echoImage(ch, it)
+		if ev.T == backend.EvMsg && ev.Role == backend.RoleAssistant && ch.turn == backend.TurnRunning {
+			ch.streamID = ev.ID
+		}
+	case backend.EvDelta:
+		if it := ch.byID[ev.ID]; it != nil {
+			it.Text += ev.Text
+			return
+		}
+		// The bridge streams a reply as deltas before its final msg.
+		it := &item{Event: backend.Event{T: backend.EvMsg, Group: ev.Group, Session: ev.Session,
+			ID: ev.ID, Role: backend.RoleAssistant, Text: ev.Text}}
+		ch.items = append(ch.items, it)
+		ch.byID[ev.ID] = it
+		ch.streamID = ev.ID
+	case backend.EvUsage:
+		ch.usage, ch.hasUse = ev, true
+	case backend.EvTurn:
+		ch.turn = ev.State
+		if ev.State != backend.TurnRunning {
+			ch.streamID = ""
+		}
+	case backend.EvGroups:
+		a.setGroups(ev.Groups)
+	case backend.EvErr:
+		a.errText = ev.Msg
+	}
+}
+
+// submit sends the draft, or steers the turn while one runs. UI thread.
+func (a *App) submit() {
+	text := a.draft
+	if a.submitText(text) {
+		a.draft = ""
+	}
+}
+
+// canSubmit reports whether the composer has something to send.
+func (a *App) canSubmit() bool {
+	return a.hasSel && (strings.TrimSpace(a.draft) != "" || a.attach != nil)
+}
+
+// submitText sends text with the attached image, or steers the running
+// turn with text; it reports whether it went. An image cannot steer, so
+// while a turn runs it stays attached. UI thread.
+func (a *App) submitText(text string) bool {
+	if !a.hasSel || (strings.TrimSpace(text) == "" && a.attach == nil) {
+		return false
+	}
+	ref := a.selected
+	running := a.running()
+	var img *backend.Image
+	if a.attach != nil {
+		if running {
+			a.attachErr = "an image cannot steer a running turn: wait for it or interrupt"
+			return false
+		}
+		im := a.attach.img
+		img = &im
+		a.attach, a.attachErr = nil, ""
+		if ch := a.chats[ref]; ch != nil {
+			ch.sentImgs = append(ch.sentImgs, im)
+		}
+	} else if strings.TrimSpace(text) == "" {
+		return false
+	}
+	go func() {
+		var err error
+		if running {
+			err = a.be.Steer(a.ctx, ref.Group, ref.Session, text)
+		} else {
+			err = a.be.Send(a.ctx, ref.Group, ref.Session, text, img)
+		}
+		if err != nil {
+			a.post(func() { a.errText = err.Error() })
+		}
+	}()
+	return true
+}
+
+func (a *App) interrupt() {
+	ref := a.selected
+	go func() {
+		if err := a.be.Interrupt(a.ctx, ref.Group, ref.Session); err != nil {
+			a.post(func() { a.errText = err.Error() })
+		}
+	}()
+}
+
+// Sessions lists every session in tree order.
+func (a *App) Sessions() []Ref {
+	var out []Ref
+	for _, g := range a.groups {
+		for _, s := range g.sessions {
+			out = append(out, s.ref)
+		}
+	}
+	return out
+}
+
+// NextSession selects the session after the selected one in tree order,
+// wrapping around, as ctrl+o does in koto-tui. UI thread only.
+func (a *App) NextSession() {
+	all := a.Sessions()
+	if len(all) == 0 {
+		return
+	}
+	next := all[0]
+	if a.hasSel {
+		for i, r := range all {
+			if r == a.selected {
+				next = all[(i+1)%len(all)]
+				break
+			}
+		}
+	}
+	if g := a.groupNode(next.Group); g != nil {
+		g.open = true
+	}
+	a.Select(next)
+}
+
+func (a *App) groupNode(name string) *groupNode {
+	for _, g := range a.groups {
+		if g.g.Name == name {
+			return g
+		}
+	}
+	return nil
+}
+
+func (a *App) current() *chat {
+	if !a.hasSel {
+		return nil
+	}
+	return a.chats[a.selected]
+}
+
+func (a *App) running() bool {
+	ch := a.current()
+	return ch != nil && ch.turn == backend.TurnRunning
+}
+
+func (a *App) node(ref Ref) *sessionNode {
+	for _, g := range a.groups {
+		for _, s := range g.sessions {
+			if s.ref == ref {
+				return s
+			}
+		}
+	}
+	return nil
+}
+
+func (a *App) group(name string) *backend.Group {
+	for _, g := range a.groups {
+		if g.g.Name == name {
+			return &g.g
+		}
+	}
+	return nil
+}
+
+// kTokens renders 41200 as 41.2k.
+func kTokens(n int) string {
+	switch {
+	case n >= 1000 && n%1000 == 0:
+		return fmt.Sprintf("%dk", n/1000)
+	case n >= 1000:
+		return fmt.Sprintf("%.1fk", float64(n)/1000)
+	}
+	return fmt.Sprint(n)
+}
+
+// CtxChip is the text of the ctx/usage chip of a "usage" event, as
+// "ctx 21% | in 41.2k out 3.1k".
+func CtxChip(u backend.Event) string {
+	return fmt.Sprintf("ctx %.0f%% | in %s out %s", u.CtxPct, kTokens(u.TokensIn), kTokens(u.TokensOut))
+}
+
+// SetLink sets the backend/connection part of the status line, such as
+// "bridge connected" or "reconnecting". UI thread only.
+func (a *App) SetLink(s string) { a.link = s }
+
+// SetLogout installs the status line menu's "Log out" action (POST /logout
+// and back to the login screen). nil hides the menu. UI thread only.
+func (a *App) SetLogout(fn func()) { a.logout = fn }
+
+// MenuOpen reports whether the status line menu is open.
+func (a *App) MenuOpen() bool { return a.menuOpen }

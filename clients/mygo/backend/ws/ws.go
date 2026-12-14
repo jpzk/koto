@@ -1,0 +1,418 @@
+// Package ws is the backend.Backend over the koto-web bridge WebSocket
+// (/ws), per the shared contract (goal/mygo-plan/contract.md).
+//
+// One Client keeps one socket open: it dials, re-dials with exponential
+// backoff when the socket drops, and on every (re)connect sends "list" and
+// re-sends the active "sub" plus a "history" request, so a subscriber sees
+// the transcript again and never silently stops receiving. Frames with an
+// unknown "t" are ignored (forward compatible).
+//
+// The bridge allows one active subscription per socket, so Subscribe
+// replaces the previous one: the older channel is closed.
+package ws
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"sync"
+	"time"
+
+	"koto/clients/mygo/backend"
+)
+
+// Conn is one open WebSocket carrying JSON text frames.
+type Conn interface {
+	// Read blocks for the next text frame.
+	Read() ([]byte, error)
+	// Write sends one text frame. Safe to call from one goroutine at a
+	// time; Client serialises writes.
+	Write([]byte) error
+	Close() error
+}
+
+// Dialer opens a socket to the bridge.
+type Dialer func(ctx context.Context) (Conn, error)
+
+// Options tune a Client.
+type Options struct {
+	// MinBackoff is the first re-dial delay, doubled per failure up to
+	// MaxBackoff and reset after a connection that delivered a frame.
+	// Defaults: 250ms and 10s.
+	MinBackoff, MaxBackoff time.Duration
+	// OnState, if set, is called with true when a socket opens and false
+	// when it drops. It runs on the Client's goroutine; do not block.
+	OnState func(connected bool)
+}
+
+// ErrOffline is returned by calls that need the socket while it is down.
+var ErrOffline = errors.New("ws: not connected to the bridge")
+
+// ErrClosed is returned after Close.
+var ErrClosed = errors.New("ws: client closed")
+
+// Client implements backend.Backend.
+type Client struct {
+	dial Dialer
+	opt  Options
+	ctx  context.Context
+	stop context.CancelFunc
+	done chan struct{}
+
+	wmu  sync.Mutex // serialises Conn.Write
+	mu   sync.Mutex
+	conn Conn
+	sub  *subscription
+	want []chan []backend.Group // Groups calls waiting for the next "groups"
+}
+
+var _ backend.Backend = (*Client)(nil)
+
+// New starts a Client that dials with d until Close.
+func New(d Dialer, opt Options) *Client {
+	if opt.MinBackoff <= 0 {
+		opt.MinBackoff = 250 * time.Millisecond
+	}
+	if opt.MaxBackoff < opt.MinBackoff {
+		opt.MaxBackoff = 10 * time.Second
+		if opt.MaxBackoff < opt.MinBackoff {
+			opt.MaxBackoff = opt.MinBackoff
+		}
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	c := &Client{dial: d, opt: opt, ctx: ctx, stop: stop, done: make(chan struct{})}
+	go c.run()
+	return c
+}
+
+// Close drops the socket, stops re-dialling and closes the subscription.
+func (c *Client) Close() error {
+	c.stop()
+	c.mu.Lock()
+	if c.conn != nil {
+		_ = c.conn.Close()
+	}
+	c.mu.Unlock()
+	<-c.done
+	return nil
+}
+
+// Connected reports whether a socket is open.
+func (c *Client) Connected() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.conn != nil
+}
+
+// Backoff returns the delay before re-dial attempt n (0-based): min * 2^n,
+// capped at max.
+func Backoff(n int, min, max time.Duration) time.Duration {
+	d := min
+	for i := 0; i < n && d < max; i++ {
+		d *= 2
+	}
+	if d > max {
+		d = max
+	}
+	return d
+}
+
+func (c *Client) run() {
+	defer close(c.done)
+	defer func() {
+		c.mu.Lock()
+		if c.sub != nil {
+			c.sub.end()
+			c.sub = nil
+		}
+		c.mu.Unlock()
+	}()
+	fails := 0
+	for c.ctx.Err() == nil {
+		conn, err := c.dial(c.ctx)
+		if err != nil {
+			if !c.sleep(Backoff(fails, c.opt.MinBackoff, c.opt.MaxBackoff)) {
+				return
+			}
+			fails++
+			continue
+		}
+		if c.serve(conn) {
+			fails = 0
+		} else {
+			fails++
+		}
+		if !c.sleep(Backoff(fails, c.opt.MinBackoff, c.opt.MaxBackoff)) {
+			return
+		}
+	}
+}
+
+func (c *Client) sleep(d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return true
+	case <-c.ctx.Done():
+		return false
+	}
+}
+
+// serve runs one socket until it drops. It reports whether any frame
+// arrived, which resets the backoff.
+func (c *Client) serve(conn Conn) (gotFrame bool) {
+	c.mu.Lock()
+	if c.ctx.Err() != nil {
+		c.mu.Unlock()
+		_ = conn.Close()
+		return false
+	}
+	c.conn = conn
+	sub := c.sub
+	c.mu.Unlock()
+	if c.opt.OnState != nil {
+		c.opt.OnState(true)
+	}
+	defer func() {
+		c.mu.Lock()
+		c.conn = nil
+		c.mu.Unlock()
+		_ = conn.Close()
+		if c.opt.OnState != nil {
+			c.opt.OnState(false)
+		}
+	}()
+	// Resubscribe before anything else, then refresh the tree.
+	if sub != nil {
+		if c.writeOn(conn, frame{T: "sub", Group: sub.group, Session: sub.session}) != nil ||
+			c.writeOn(conn, frame{T: "history", Group: sub.group, Session: sub.session}) != nil {
+			return false
+		}
+	}
+	if c.writeOn(conn, frame{T: "list"}) != nil {
+		return false
+	}
+	for {
+		raw, err := conn.Read()
+		if err != nil {
+			return gotFrame
+		}
+		gotFrame = true
+		c.dispatch(raw)
+	}
+}
+
+// dispatch routes one bridge frame. Unknown kinds and frames that do not
+// parse are dropped.
+func (c *Client) dispatch(raw []byte) {
+	var ev backend.Event
+	if json.Unmarshal(raw, &ev) != nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	switch ev.T {
+	case backend.EvGroups:
+		for _, w := range c.want {
+			w <- ev.Groups // buffered 1, each waiter served once
+		}
+		c.want = nil
+		if c.sub != nil {
+			c.sub.push(ev)
+		}
+	case backend.EvErr:
+		if c.sub != nil {
+			c.sub.push(ev)
+		}
+	case backend.EvMsg, backend.EvDelta, backend.EvTool, backend.EvUsage, backend.EvTurn:
+		if c.sub != nil && ev.Group == c.sub.group && ev.Session == c.sub.session {
+			c.sub.push(ev)
+		}
+	}
+}
+
+// frame is a client->bridge frame.
+type frame struct {
+	T         string  `json:"t"`
+	Group     string  `json:"group,omitempty"`
+	Session   string  `json:"session,omitempty"`
+	Text      string  `json:"text,omitempty"`
+	Before    float64 `json:"before,omitempty"`
+	Image     string  `json:"image,omitempty"`
+	ImageMime string  `json:"image_mime,omitempty"`
+}
+
+func (c *Client) writeOn(conn Conn, f frame) error {
+	b, err := json.Marshal(f)
+	if err != nil {
+		return err
+	}
+	c.wmu.Lock()
+	defer c.wmu.Unlock()
+	return conn.Write(b)
+}
+
+func (c *Client) write(f frame) error {
+	if c.ctx.Err() != nil {
+		return ErrClosed
+	}
+	c.mu.Lock()
+	conn := c.conn
+	c.mu.Unlock()
+	if conn == nil {
+		return ErrOffline
+	}
+	return c.writeOn(conn, f)
+}
+
+// Groups asks for the tree and waits for the next "groups" frame. While
+// the socket is down it waits for the reconnect, which sends "list".
+func (c *Client) Groups(ctx context.Context) ([]backend.Group, error) {
+	w := make(chan []backend.Group, 1)
+	c.mu.Lock()
+	c.want = append(c.want, w)
+	conn := c.conn
+	c.mu.Unlock()
+	if conn != nil {
+		_ = c.writeOn(conn, frame{T: "list"}) // on failure the reconnect lists
+	}
+	select {
+	case g := <-w:
+		return g, nil
+	case <-ctx.Done():
+		c.drop(w)
+		return nil, ctx.Err()
+	case <-c.ctx.Done():
+		return nil, ErrClosed
+	}
+}
+
+func (c *Client) drop(w chan []backend.Group) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for i, x := range c.want {
+		if x == w {
+			c.want = append(c.want[:i], c.want[i+1:]...)
+			return
+		}
+	}
+}
+
+// Subscribe makes (group, session) the socket's subscription, replacing
+// (and closing) any previous one. The transcript is requested with
+// "history" and arrives as msg/tool events, as after every reconnect, so
+// subscribers must treat a repeated id as an update. Offline, the sub is
+// sent when the socket comes back.
+func (c *Client) Subscribe(ctx context.Context, group, session string) (<-chan backend.Event, error) {
+	if c.ctx.Err() != nil {
+		return nil, ErrClosed
+	}
+	s := newSubscription(group, session)
+	c.mu.Lock()
+	if c.sub != nil {
+		c.sub.end()
+	}
+	c.sub = s
+	conn := c.conn
+	c.mu.Unlock()
+	if conn != nil {
+		_ = c.writeOn(conn, frame{T: "sub", Group: group, Session: session})
+		_ = c.writeOn(conn, frame{T: "history", Group: group, Session: session})
+	}
+	go func() {
+		select {
+		case <-ctx.Done():
+		case <-s.stop:
+			return
+		}
+		c.mu.Lock()
+		if c.sub == s {
+			c.sub = nil
+		}
+		s.end()
+		c.mu.Unlock()
+	}()
+	return s.out, nil
+}
+
+// History requests older messages. The bridge streams them as "msg"
+// frames on the socket without an end marker, so they are delivered to
+// the active subscription of that session and History returns none.
+func (c *Client) History(_ context.Context, group, session string, before float64) ([]backend.Msg, error) {
+	return nil, c.write(frame{T: "history", Group: group, Session: session, Before: before})
+}
+
+// Send posts a user message, with an optional image.
+func (c *Client) Send(_ context.Context, group, session, text string, img *backend.Image) error {
+	f := frame{T: "send", Group: group, Session: session, Text: text}
+	if img != nil {
+		f.Image, f.ImageMime = base64.StdEncoding.EncodeToString(img.Data), img.Mime
+	}
+	return c.write(f)
+}
+
+// Steer injects text into the running turn.
+func (c *Client) Steer(_ context.Context, group, session, text string) error {
+	return c.write(frame{T: "steer", Group: group, Session: session, Text: text})
+}
+
+// Interrupt stops the running turn.
+func (c *Client) Interrupt(_ context.Context, group, session string) error {
+	return c.write(frame{T: "interrupt", Group: group, Session: session})
+}
+
+// subscription queues events without bounding the reader: the socket
+// goroutine never blocks on a slow UI.
+type subscription struct {
+	group, session string
+	out            chan backend.Event
+	stop           chan struct{}
+	once           sync.Once
+
+	qmu   sync.Mutex
+	queue []backend.Event
+	wake  chan struct{}
+}
+
+func newSubscription(group, session string) *subscription {
+	s := &subscription{group: group, session: session, out: make(chan backend.Event),
+		stop: make(chan struct{}), wake: make(chan struct{}, 1)}
+	go s.pump()
+	return s
+}
+
+func (s *subscription) push(ev backend.Event) {
+	s.qmu.Lock()
+	s.queue = append(s.queue, ev)
+	s.qmu.Unlock()
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (s *subscription) end() { s.once.Do(func() { close(s.stop) }) }
+
+func (s *subscription) pump() {
+	defer close(s.out)
+	for {
+		s.qmu.Lock()
+		q := s.queue
+		s.queue = nil
+		s.qmu.Unlock()
+		for _, ev := range q {
+			select {
+			case s.out <- ev:
+			case <-s.stop:
+				return
+			}
+		}
+		select {
+		case <-s.wake:
+		case <-s.stop:
+			return
+		}
+	}
+}

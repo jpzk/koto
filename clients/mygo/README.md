@@ -1,0 +1,154 @@
+# clients/mygo: koto web client
+
+Native UI written with [MyGo](https://mygo.run) (github.com/egoist/mygo, MIT,
+pure Go, no cgo), compiled to js/wasm and drawn with WebGL2 in the browser.
+In the browser it talks to the koto-web bridge that served the page
+(`bridge/`): one-time code login (POST /auth), then the WebSocket backend
+(`backend/ws`). Native builds and `?mock=1` run over the mock.
+
+## Layout
+
+- `backend/`        `Backend` interface + `Event`/`Msg`/`Group` types (shared contract v0)
+- `backend/mock/`   fixture implementation incl. a streaming assistant reply
+- `backend/ws/`     Backend over the bridge /ws: one socket, re-dial with
+                    exponential backoff (250ms doubling to 10s, reset after a
+                    frame), re-sends sub + history + list on every reconnect,
+                    ignores unknown "t". Transports: browser WebSocket
+                    (syscall/js) and golang.org/x/net/websocket (native, tests).
+                    `LoggedIn`/`Login` probe /file (401 = no cookie) and POST /auth.
+- `shell/`          the UI: group > session > goals/jobs tree (fold/unfold),
+                    chat pane (messages, streaming text, collapsed tool output),
+                    message bar, ctx/usage chip, status line; `login.go` the
+                    code screen. One subscription at a time: switching sessions
+                    re-subscribes, entries merge by id.
+- `web/index.html`  page template: loads the hashed `wasm_exec.<hash>.js` +
+                    `app.<hash>.wasm`, links the manifest, registers `sw.js`
+                    (secure contexts only: https or 127.0.0.1/localhost)
+- `web/sw.js`       hand-written service worker: caches the app shell
+                    (index.html, hashed wasm_exec/app.wasm, manifest, icons)
+                    in a cache named by the content-hash version; NEVER
+                    intercepts `/ws`, `/auth` or `/file` (always network)
+- `web/manifest.webmanifest` PWA manifest (standalone, theme #1e1e2e)
+- `cmd/genicons`    writes the PWA icons with image/png (no external tools):
+                    icon-192, icon-512, icon-maskable-512, apple-touch-icon
+- `build-web.sh`    builds `dist/web/` (POSIX sh; dist/ is gitignored):
+                    wasm + icons, content-hash renames, placeholder substitution
+
+## Pins
+
+- MyGo `v0.7.4` exactly (tag 2026-11-01, newest release older than 6 weeks).
+  Do not move to v0.8+ or v1.0.0-beta.*: the UI API changed after v0.7.4.
+- Toolchain: the repo's pinned image
+  `docker.io/library/golang@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1`
+  (go 1.27.5, Alpine, `GOTOOLCHAIN=local`).
+- No node/npm/bunx and no mygo CLI: plain `go build` plus Go's own
+  `lib/wasm/wasm_exec.js`.
+- Dependency closure with release dates: see `DEPS.md`.
+
+## Module / workspace
+
+This directory is its own module (`koto/clients/mygo`) and is deliberately
+NOT in the root `go.work`, so the existing CI (5 modules, govulncheck, osv)
+is unaffected. Run every go command here with `GOWORK=off`.
+
+## Build and run
+
+All commands from the repo root, inside the pinned container:
+
+```sh
+IMG=docker.io/library/golang@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1
+mkdir -p "$HOME/.cache/go-mygo/mod" "$HOME/.cache/go-mygo/build"
+run() {
+  podman run --rm -v "$PWD":/src -w /src/clients/mygo \
+    -v "$HOME/.cache/go-mygo/mod":/gomodcache -v "$HOME/.cache/go-mygo/build":/gocache \
+    -e GOMODCACHE=/gomodcache -e GOCACHE=/gocache -e GOWORK=off \
+    -e CGO_ENABLED=0 -e GOTOOLCHAIN=local "$IMG" "$@"
+}
+
+# headless view tests (no window needed, MyGo docs/ui/testing.md)
+run go test -count=1 ./...
+
+# web build -> clients/mygo/dist/web/{index.html,sw.js,manifest.webmanifest,icons,
+#   wasm_exec.<hash>.js,app.<hash>.wasm}
+run ./build-web.sh
+```
+
+Serve `dist/web` with any static file server on 127.0.0.1 and open it in a
+browser with WebGL2 (the wasm must be served as `application/wasm`).
+The `koto-web` bridge serves it properly (MIME types, gzip, cache headers).
+
+Size of `app.wasm` (`-trimpath -ldflags=-s -tags mygo_noinspector`, go 1.27.5,
+mygo v0.7.4): **11,758,788 bytes** (gzip -9: 3,182,063 bytes).
+
+Note: the Alpine image lacks libgobject, so tests print a "text will not
+show" warning; the test harness still resolves labels and the tests pass.
+
+## Tests
+
+`shell/shell_test.go`: TestTreeRender, TestTreeFoldUnfold,
+TestSelectSessionSwitchesChatAndCtx, TestSendAppendsAndStreamsReply,
+TestInterruptStopsTurn, TestCtxChip. `backend/mock/mock_test.go`:
+TestHistoryAndUnknown.
+
+Real-browser render check: NOT verified in this phase. headless-shell
+`--screenshot` never returned (likely because the wasm render loop keeps the
+page from going idle). A real-browser check (DevTools driver,
+Page.captureScreenshot after a fixed delay) is done by goal mygo-mobile and
+will be reused by mygo-ui.
+
+## DESIGN: transport to the daemon (phase 2)
+
+The browser must never hold the daemon's mTLS key or the operator token. The
+options differ in where that trust boundary sits.
+
+**A. gRPC-Web / Connect listener on the daemon.**
+The daemon grows an HTTP listener that the wasm calls directly.
+- + no extra process; one code path for the protocol.
+- - the daemon's attack surface grows (HTTP parsing, CORS, browser auth)
+  in the most privileged component.
+- - browsers cannot present the existing client certs cleanly, so a second
+  auth scheme (cookies/bearer tokens) lands inside the daemon.
+- - needs TLS certs the browser trusts; any bind beyond loopback exposes the
+  control plane.
+
+**B. Local bridge `koto web` (CHOSEN, tailnet only).**
+A separate small binary binds 127.0.0.1 (default port 7414), serves the
+wasm + a JSON WebSocket, and talks to the daemon with the existing mTLS
+creds dir like koto-tui. Remote access only through `tailscale serve`
+(never Funnel, no public port). Contract: `goal/mygo-plan/contract.md`
+(one-time code -> HttpOnly/Secure/SameSite=Strict cookie, Origin == Host
+check on /ws and POSTs).
+- + daemon unchanged; mTLS creds stay in the bridge process, never in the
+  browser.
+- + loopback bind + tailnet ACLs give network-level auth before the
+  cookie check; the bridge can be killed without touching the daemon.
+- - one more process to ship/sign; the bridge is a confused-deputy
+  target (CSRF / DNS rebinding), mitigated by Origin/Host checks and the
+  cookie.
+- - anyone on the tailnet with ACL access reaches the login page; the
+  one-time code is the remaining secret.
+
+**C. Other: SSH tunnel / tailscale to the TUI host, or WebTransport.**
+- SSH port forward to a host-local bridge: strong auth, but not usable
+  from a phone browser without extra apps.
+- WebTransport/HTTP3: no clear gain over WebSocket here; less mature in
+  Go std, more parser surface.
+
+Decision (operator, 2026-12-14): **B, tailnet only.**
+
+## End to end in a real browser
+
+    clients/mygo/e2e/run.sh [log file]          # exits 0 and ends with E2E PASS
+
+An isolated daemon (a test binary built from a scratch copy of the tree
+with `e2e/daemon_half_test.go.txt`; never :8443 or /var/lib/koto), the
+real koto-web, the client built with `-tags e2e` (KOTO_TAGS=e2e
+KOTO_OUT=dist/e2e build-web.sh), and headless Chromium (pinned
+chromedp/headless-shell, SwiftShader) driven by `e2e/driver` over the
+DevTools protocol. The driver asserts on `window.__kotoState()` (the
+`shell.Snapshot` JSON; no OCR) and acts through `window.__kotoE2E` (each
+action does what its widget does): login with the code, tree has tg,
+select, hello -> assistant reply, png -> thumbnail, https URL ->
+OpenExternal (window.open recorded), workspace png -> viewer image (GET
+/file -> ReadFile), 390x844 -> mobile layout. Screenshots after fixed
+delays go to `$E2E_OUT`. Release builds contain none of the e2e hooks.

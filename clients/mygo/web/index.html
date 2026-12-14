@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#1e1e2e" />
+    <title>koto</title>
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="icon-192.png" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <style>html, body { margin: 0; height: 100%; background: #1e1e2e; } #mygo { width: 100%; height: 100%; }</style>
+    <script src="__WASM_EXEC__"></script>
+    <script>
+      const go = new Go();
+      WebAssembly.instantiateStreaming(fetch("__APP_WASM__"), go.importObject).then((r) => go.run(r.instance));
+      if ("serviceWorker" in navigator && window.isSecureContext) {
+        navigator.serviceWorker.register("sw.js", { scope: "./" }).catch((e) => console.warn("sw:", e));
+      }
+    </script>
+  </head>
+  <body><div id="mygo"></div></body>
+</html>

@@ -115,18 +115,117 @@ jobs:
           set -euo pipefail
           go test -count=1 -timeout 30m ./...
 
+  # clients/mygo (MyGo GUI, js/wasm + native) and clients/mygo/bridge
+  # (koto-web). Two more go.mod files, but one job: the client and the
+  # bridge ship together (the bridge serves dist/web), and build-web.sh is a
+  # step that only makes sense once. Same env contract as go-test above
+  # (GOWORK=off, CGO_ENABLED=0, -mod=readonly, GOTOOLCHAIN=local).
+  # govulncheck v1.11.0 = the version supplychain.yml pins (2026-12-10,
+  # installed under the same 2026-12-13 operator age waiver noted there);
+  # `go install pkg@vX.Y.Z` is verified by sum.golang.org.
+  mygo:
+    name: go test (clients/mygo + bridge)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      MODULES: clients/mygo clients/mygo/bridge
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 2026-07-20
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0 2026-11-17
+        with:
+          go-version: "1.27.5" # = Makefile GO_IMAGE (golang:1.27.5-alpine digest)
+          cache-dependency-path: |
+            clients/mygo/go.sum
+            clients/mygo/bridge/go.sum
+      - name: assert pinned Go toolchain
+        run: |
+          set -euo pipefail
+          v=$(go env GOVERSION)
+          echo "go: $v  GOTOOLCHAIN=$(go env GOTOOLCHAIN) GOWORK=$(go env GOWORK) GOFLAGS=$(go env GOFLAGS) CGO_ENABLED=$(go env CGO_ENABLED)"
+          if [ "$v" != "go1.27.5" ]; then
+            echo "::error::expected go1.27.5, got $v"; exit 1
+          fi
+      - name: gofmt
+        run: |
+          set -euo pipefail
+          bad=$(gofmt -l clients/mygo)
+          if [ -n "$bad" ]; then
+            echo "::error::gofmt needed:"; echo "$bad"; exit 1
+          fi
+      # mod-verify.sh: the repo wrapper that forgives only Go's spurious
+      # "missing ziphash" for the dot-less local replace koto-protocol
+      # (the bridge has it, like daemon/ and tui/).
+      - name: go mod verify + tidy -diff
+        run: |
+          set -euo pipefail
+          scripts/supplychain/mod-verify.sh $MODULES
+          for m in $MODULES; do
+            echo "::group::tidy $m"
+            (cd "$m" && go mod tidy -diff)
+            echo "::endgroup::"
+          done
+      - name: go vet ./... (native + js/wasm)
+        run: |
+          set -euo pipefail
+          for m in $MODULES; do
+            echo "::group::vet $m"
+            (cd "$m" && go vet ./...)
+            echo "::endgroup::"
+          done
+          (cd clients/mygo && GOOS=js GOARCH=wasm go vet ./...)
+      - name: go test -count=1 ./...
+        run: |
+          set -euo pipefail
+          for m in $MODULES; do
+            echo "::group::test $m"
+            (cd "$m" && go test -count=1 -timeout 20m ./...)
+            echo "::endgroup::"
+          done
+      - name: GOOS=js GOARCH=wasm build (build-web.sh -> dist/web)
+        working-directory: clients/mygo
+        run: |
+          set -euo pipefail
+          bash ./build-web.sh
+          ls -l dist/web
+          for f in index.html sw.js manifest.webmanifest icon-192.png icon-512.png; do
+            [ -s "dist/web/$f" ] || { echo "::error::dist/web/$f missing"; exit 1; }
+          done
+          grep -q '"/ws", "/auth", "/file"' dist/web/sw.js || { echo "::error::sw.js NEVER list"; exit 1; }
+      - name: go build bridge
+        working-directory: clients/mygo/bridge
+        run: |
+          set -euo pipefail
+          go build -trimpath -o "$RUNNER_TEMP/koto-web" .
+      - if: ${{ !cancelled() }}
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+      - name: govulncheck (native + js/wasm)
+        if: ${{ !cancelled() }}
+        run: |
+          rc=0
+          for m in $MODULES; do
+            echo "::group::govulncheck $m"
+            (cd "$m" && govulncheck ./...) || rc=1
+            echo "::endgroup::"
+          done
+          (cd clients/mygo && GOOS=js GOARCH=wasm govulncheck ./...) || rc=1
+          exit $rc
+
   # One stable check name for branch protection, green only if every module is.
   test:
     name: go test
     if: ${{ always() }}
-    needs: go-test
+    needs: [go-test, mygo]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
       - name: every module passed
         env:
           RESULT: ${{ needs.go-test.result }}
+          MYGO: ${{ needs.mygo.result }}
         run: |
           set -euo pipefail
-          echo "go-test matrix: $RESULT"
+          echo "go-test matrix: $RESULT  mygo: $MYGO"
           [ "$RESULT" = success ] || { echo "::error::go test matrix: $RESULT"; exit 1; }
+          [ "$MYGO" = success ] || { echo "::error::mygo: $MYGO"; exit 1; }

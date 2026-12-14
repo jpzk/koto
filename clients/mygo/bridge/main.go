@@ -1,0 +1,88 @@
+// Command koto-web is the HTTP + WebSocket bridge between the MyGo web UI
+// and the koto daemon gRPC API. Contract: goal/mygo-plan/contract.md.
+// It binds 127.0.0.1:7414 by default; remote access goes through
+// `tailscale serve`. Non-loopback binds (0.0.0.0, LAN, tailnet IPs) need an
+// explicit -allow-remote and log a loud warning.
+package main
+
+import (
+	"flag"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+)
+
+func main() {
+	addr := flag.String("addr", defaultAddr, "listen address (IP literal); non-loopback needs -allow-remote")
+	allowRemote := flag.Bool("allow-remote", false, "allow a non-loopback -addr such as 0.0.0.0:7414 (exposes the login page to that network)")
+	tlsCert := flag.String("tls-cert", "", "PEM certificate: serve https directly (needed for the Secure cookie on a remote bind without an https proxy)")
+	tlsKey := flag.String("tls-key", "", "PEM private key for -tls-cert")
+	static := flag.String("static", "dist/web", "directory with the built web UI")
+	creds := flag.String("creds", "/koto-creds", "mTLS creds dir (ca.crt, client.crt, client.key); KOTO_CA/KOTO_CERT/KOTO_KEY override")
+	sessionTTL := flag.Duration("session-ttl", defaultSessionTTL, "login session lifetime (cookie Max-Age); expired sessions are rejected and pruned")
+	var allowHosts stringList
+	flag.Var(&allowHosts, "allow-host", "extra allowed Host header, host or host:port (repeatable), e.g. the tailnet name tailscale serve forwards; loopback names on the listen port are always allowed")
+	flag.Parse()
+	plan, err := planBind(*addr, *allowRemote, *tlsCert, *tlsKey, nil)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, w := range plan.warnings() {
+		log.Print(w)
+	}
+	cli, cc, err := dial(dialConfigFromEnv(*creds))
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer cc.Close()
+
+	if *sessionTTL <= 0 {
+		log.Fatal("-session-ttl must be > 0")
+	}
+	auth := newAuthStore(nil)
+	auth.ttl = *sessionTTL
+	go auth.pruneLoop(pruneEvery, nil)
+	printCode := func(c string) {
+		fmt.Fprintf(os.Stdout, "koto-web login code (single use, expires in %s): %s\n", codeTTL, c)
+	}
+	printCode(auth.rotate())
+	hup := make(chan os.Signal, 1)
+	signal.Notify(hup, syscall.SIGHUP)
+	go func() {
+		for range hup {
+			printCode(auth.rotate())
+		}
+	}()
+
+	srv := newServer(auth, *static, newWSHandler(cli))
+	srv.files = cli
+	// A specific non-loopback bind IP (with -allow-remote) is reachable by
+	// that literal, so allow it; 0.0.0.0 / :: is not a usable Host.
+	extra := append([]string(nil), allowHosts...)
+	if ip, _, err := net.SplitHostPort(plan.Addr); err == nil {
+		if p := net.ParseIP(ip); p != nil && !p.IsLoopback() && !p.IsUnspecified() {
+			extra = append(extra, plan.Addr)
+		}
+	}
+	if srv.hosts, err = newHostAllow(plan.Addr, extra); err != nil {
+		log.Fatal(err)
+	}
+	log.Printf("koto-web allowed hosts: loopback on the listen port + %v", extra)
+	hs := &http.Server{
+		Addr:              plan.Addr,
+		Handler:           srv.handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		MaxHeaderBytes:    64 << 10,
+		TLSConfig:         plan.TLS,
+	}
+	log.Printf("koto-web listening on %s://%s (static %s)", plan.scheme(), plan.Addr, *static)
+	if plan.TLS != nil {
+		log.Fatal(hs.ListenAndServeTLS("", ""))
+	}
+	log.Fatal(hs.ListenAndServe())
+}

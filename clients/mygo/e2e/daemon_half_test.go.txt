@@ -1,0 +1,178 @@
+package main
+
+// mygo_e2e_test.go: the DAEMON half of clients/mygo/e2e/run.sh (the MyGo
+// client in headless Chromium, through koto-web). Same daemon half as
+// clients/mygo/bridge/e2e/daemon_half_test.go.txt, plus: the reply names an
+// https URL and a workspace path, and the ReadFile seams serve the test
+// group's /workspace from $KOTO_MYGO_DIR/ws (the stand-in for the guest's
+// fc-agent; daemon/readfile.go's sniffing, mime check and codes are real).
+//
+// Not part of the daemon tree: run.sh copies this file (from
+// clients/mygo/e2e/daemon_half_test.go.txt) into a SCRATCH copy of the repo
+// and builds the daemon test binary there. Nothing under daemon/ is edited.
+//
+// It runs an ISOLATED daemon (fresh HERE/creds under t.TempDir, the
+// production mTLS gRPC stack on 127.0.0.1:<ephemeral>; never :8443 or
+// /var/lib/koto, no VM). Group "tg" (registered by fcHarness, real tailers).
+// The VM is replaced by the queue's turnFn seam: every Send runs the same
+// steps sendNowTurn takes on the host (slot, slot tailer, turn header with
+// the prompt) and then plays one guest turn through the daemon's REAL turn
+// sink (fcTurnSink): TurnOpen, a partial text line (-> stream), the rest of
+// the line (-> done), one provider call's usage (-> per-session usage that
+// Metrics answers) and TurnEnd (-> turn_end).
+//
+// Skipped unless KOTO_MYGO_E2E=1. Files in $KOTO_MYGO_DIR: writes daemon.env
+// and daemon.ready, serves ws/ as tg's /workspace, waits for client.done.
+
+import (
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
+
+	"koto-protocol/pb"
+)
+
+func TestMyGoE2E(t *testing.T) {
+	if os.Getenv("KOTO_MYGO_E2E") != "1" {
+		t.Skip("KOTO_MYGO_E2E=1 not set (clients/mygo/e2e/run.sh)")
+	}
+	dir := os.Getenv("KOTO_MYGO_DIR")
+	if dir == "" {
+		t.Fatal("KOTO_MYGO_DIR not set")
+	}
+	logf := func(f string, a ...any) { t.Logf("E2E "+f, a...) }
+
+	fcHarness(t)
+	quietLogAlerts(t)
+	goalTestSetup(t)
+	// tg's chat session for the client (the tree lists registered sessions).
+	registerSession("tg", "web")
+	if err := os.MkdirAll(filepath.Join(HERE, "creds"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	turns := 0
+	prev := setTurnFn(func(g, sess, msg string) error {
+		turns++
+		logf("turn %d: group=%s session=%q msg=%q", turns, g, sess, msg)
+		hold, ok := acquireSlot(g, sess, nil)
+		if !ok {
+			return fmt.Errorf("no slot")
+		}
+		defer releaseSlot(hold)
+		ensureSlotTail(g, hold.slot)
+		ensureTail(g)
+		writeTurnHeader(slotLogPath(g, hold.slot), sess, msg)
+		fcExpectTurn(g, hold.slot, sess)
+		host, guest := net.Pipe()
+		done := make(chan struct{})
+		go func() { defer close(done); fcTurnSink(g, host) }()
+		w := func(f *pb.TurnFrame) error { return fcWriteFrame(guest, f) }
+		steps := []struct {
+			f     *pb.TurnFrame
+			pause time.Duration
+		}{
+			{&pb.TurnFrame{Kind: &pb.TurnFrame_Open{Open: &pb.TurnOpen{Slot: int32(hold.slot)}}}, 300 * time.Millisecond},
+			{&pb.TurnFrame{Kind: &pb.TurnFrame_Text{Text: []byte("PONG from ")}}, 1500 * time.Millisecond},
+			{&pb.TurnFrame{Kind: &pb.TurnFrame_Text{Text: []byte("the e2e guest: docs https://example.com/koto-e2e chart e2e/chart.png")}}, 1500 * time.Millisecond},
+			{&pb.TurnFrame{Kind: &pb.TurnFrame_Text{Text: []byte("\n")}}, 300 * time.Millisecond},
+			{&pb.TurnFrame{Kind: &pb.TurnFrame_Usage{Usage: &pb.TurnUsage{InputTokens: 20_000, OutputTokens: 42}}}, 100 * time.Millisecond},
+			{&pb.TurnFrame{Kind: &pb.TurnFrame_TurnEnd{TurnEnd: true}}, 0},
+		}
+		for _, s := range steps {
+			if err := w(s.f); err != nil {
+				guest.Close()
+				return err
+			}
+			time.Sleep(s.pause)
+		}
+		guest.Close()
+		select {
+		case <-done:
+		case <-time.After(10 * time.Second):
+			return fmt.Errorf("turn sink did not finish")
+		}
+		logf("turn %d played (slot %d)", turns, hold.slot)
+		return nil
+	})
+	t.Cleanup(func() { setTurnFn(prev) })
+
+	// The guest's fc-agent for ReadFile: tg's /workspace is dir/ws.
+	ws := filepath.Join(dir, "ws")
+	prevRun, prevCall := readFileRunning, readFileCall
+	readFileRunning = func(g string) bool { return g == "tg" }
+	readFileCall = func(g string, req *pb.AgentRequest, _ time.Duration) (*pb.AgentResponse, error) {
+		rel := req.GetReadFile().GetPath()
+		root, err := os.OpenRoot(ws)
+		if err != nil {
+			return nil, err
+		}
+		defer root.Close()
+		data, err := root.ReadFile(rel)
+		if err != nil {
+			msg := "read " + rel + ": no such file or directory"
+			logf("ReadFile %s %s -> refused (%v)", g, rel, err)
+			return &pb.AgentResponse{Ok: false, Error: msg}, errors.New(msg)
+		}
+		mime, err := readFileSniff(rel, data)
+		if err != nil {
+			return &pb.AgentResponse{Ok: false, Error: err.Error()}, err
+		}
+		logf("ReadFile %s %s -> %s, %d bytes", g, rel, mime, len(data))
+		return &pb.AgentResponse{Ok: true, File: &pb.GuestFile{Mime: mime, Data: data, Mtime: time.Now().Unix()}}, nil
+	}
+	t.Cleanup(func() { readFileRunning, readFileCall = prevRun, prevCall })
+
+	// ---- production gRPC stack, mTLS, ephemeral port ------------------------
+	creds := filepath.Join(HERE, "creds")
+	if err := pkiInit(creds, []string{"DNS:koto-daemon"}); err != nil {
+		t.Fatal(err)
+	}
+	opTok, err := pkiClient(creds, "e2e-mygo", []string{"admin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tlsCfg, err := serverTLSConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := grpc.NewServer(grpc.Creds(credentials.NewTLS(tlsCfg)),
+		grpc.ChainUnaryInterceptor(authUnary), grpc.ChainStreamInterceptor(authStream))
+	pb.RegisterKotoServer(srv, &kotoServer{})
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go srv.Serve(l)
+	t.Cleanup(srv.Stop)
+	go stateWatchLoop()
+
+	env := fmt.Sprintf("export KOTO_ENDPOINT='%s'\nexport KOTO_SERVER_NAME='koto-daemon'\n"+
+		"export KOTO_CA='%s'\nexport KOTO_CERT='%s'\nexport KOTO_KEY='%s'\nexport KOTO_TOKEN='%s'\n",
+		l.Addr(), filepath.Join(creds, "ca.crt"), filepath.Join(creds, "client-e2e-mygo.crt"),
+		filepath.Join(creds, "client-e2e-mygo.key"), opTok)
+	if err := os.WriteFile(filepath.Join(dir, "daemon.env"), []byte(env), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "daemon.ready"), []byte(time.Now().UTC().Format(time.RFC3339)+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	logf("daemon: HERE=%s listen=%s (isolated, mTLS)", HERE, l.Addr())
+
+	dl := time.Now().Add(8 * time.Minute)
+	for time.Now().Before(dl) {
+		if _, err := os.Stat(filepath.Join(dir, "client.done")); err == nil {
+			logf("client.done seen after %d turn(s), shutting down", turns)
+			return
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	t.Fatal("the script never wrote client.done")
+}
