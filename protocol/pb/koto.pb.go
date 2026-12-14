@@ -2237,9 +2237,16 @@ func (x *JobLogsResp) GetTruncated() bool {
 	return false
 }
 
+// session: the chat session whose last-call usage the client shows ("" or
+// absent = the old per-group answer, the newest proxy record of the group
+// whichever session made it; "-" or "default" = the default session). With a
+// session set, MetricsResp.metric.usage is that session's last call as reported
+// on its own turn stream (TurnFrame.usage), and is absent when the session has
+// none yet, instead of another session's value.
 type MetricsReq struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Group         string                 `protobuf:"bytes,1,opt,name=group,proto3" json:"group,omitempty"`
+	Session       string                 `protobuf:"bytes,2,opt,name=session,proto3" json:"session,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2277,6 +2284,13 @@ func (*MetricsReq) Descriptor() ([]byte, []int) {
 func (x *MetricsReq) GetGroup() string {
 	if x != nil {
 		return x.Group
+	}
+	return ""
+}
+
+func (x *MetricsReq) GetSession() string {
+	if x != nil {
+		return x.Session
 	}
 	return ""
 }
@@ -6500,10 +6514,11 @@ const file_koto_proto_rawDesc = "" +
 	"\x05error\x18\x02 \x01(\tR\x05error\x12\x1f\n" +
 	"\x03job\x18\x03 \x01(\v2\r.koto.JobInfoR\x03job\x12\x16\n" +
 	"\x06output\x18\x04 \x01(\tR\x06output\x12\x1c\n" +
-	"\ttruncated\x18\x05 \x01(\bR\ttruncated\"\"\n" +
+	"\ttruncated\x18\x05 \x01(\bR\ttruncated\"<\n" +
 	"\n" +
 	"MetricsReq\x12\x14\n" +
-	"\x05group\x18\x01 \x01(\tR\x05group\"I\n" +
+	"\x05group\x18\x01 \x01(\tR\x05group\x12\x18\n" +
+	"\asession\x18\x02 \x01(\tR\asession\"I\n" +
 	"\vSchedAddReq\x12\x14\n" +
 	"\x05group\x18\x01 \x01(\tR\x05group\x12\x12\n" +
 	"\x04cron\x18\x02 \x01(\tR\x04cron\x12\x10\n" +

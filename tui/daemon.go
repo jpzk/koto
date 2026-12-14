@@ -247,7 +247,7 @@ func callRPC(ctx context.Context, cl pb.KotoClient, cmd string, extra map[string
 	case "providers":
 		return cl.Providers(ctx, &pb.ProvidersReq{})
 	case "metrics":
-		return cl.Metrics(ctx, &pb.MetricsReq{Group: s("group")})
+		return cl.Metrics(ctx, &pb.MetricsReq{Group: s("group"), Session: s("session")})
 	case "job_logs":
 		r := &pb.JobLogsReq{Group: s("group"), Id: s("id")}
 		if v, ok := asFloat(extra["tail"]); ok {

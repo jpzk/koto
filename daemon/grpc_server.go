@@ -616,7 +616,17 @@ func (s *kotoServer) Metrics(ctx context.Context, r *pb.MetricsReq) (*pb.Metrics
 		out.GlobalMetric = toStruct(latestMetricAny())
 	}
 	if r.Group != "" {
-		out.Metric = toStruct(latestMetric(r.Group))
+		if r.Session == "" {
+			// Old clients: the group's newest proxy record, whichever
+			// session (or goal worker, or job) made the call.
+			out.Metric = toStruct(latestMetric(r.Group))
+		} else {
+			s, err := normalizeSession(r.Session)
+			if err != nil {
+				return &pb.MetricsResp{Error: err.Error()}, nil
+			}
+			out.Metric = toStruct(sessionMetric(r.Group, s))
+		}
 	}
 	return out, nil
 }

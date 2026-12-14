@@ -261,6 +261,14 @@ message AgentFrame {
 // a host file).
 message TurnOpen { int32 slot = 1; }
 message ToolUse  { string name = 1; string input = 2; } // input: the tool's JSON args
+// TurnUsage: one provider call's token counts, Anthropic-shaped. Untrusted
+// guest input: the daemon clamps each field before recording it.
+message TurnUsage {
+  int64 input_tokens                = 1;
+  int64 output_tokens               = 2;
+  int64 cache_read_input_tokens     = 3;
+  int64 cache_creation_input_tokens = 4;
+}
 // GuestSpan is untrusted guest input: the daemon forces the trace id,
 // re-parents, bounds sizes, clamps timestamps and strips koto.* attrs
 // before re-exporting it (daemon/otel_guest.go).
@@ -294,6 +302,11 @@ message TurnFrame {
     bool     live_ready = 13;
     // live_input: note <id> was written into the running worker's stdin.
     string   note_delivered = 14;
+    // The harness's token usage for ONE provider call of this turn, sent as
+    // the call starts (claude stream_event message_start). It rides the turn
+    // stream, so the daemon attributes it to the turn's own group+session
+    // (daemon/sessusage.go): the per-session source of the ctx chip.
+    TurnUsage usage = 15;
   }
 }
 

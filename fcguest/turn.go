@@ -814,8 +814,12 @@ func (p *claudeParser) line(b []byte) {
 			} `json:"content"`
 		} `json:"message"`
 		Event *struct {
-			Type         string `json:"type"`
-			Index        int    `json:"index"`
+			Type  string `json:"type"`
+			Index int    `json:"index"`
+			// message_start: the call's usage (input side final, output so far).
+			Message *struct {
+				Usage *claudeUsage `json:"usage"`
+			} `json:"message"`
 			ContentBlock *struct {
 				Type string `json:"type"`
 				Name string `json:"name"`
@@ -943,8 +947,33 @@ func (p *claudeParser) line(b []byte) {
 			delete(p.thinking, e.Index)
 			p.tw.send(&pb.TurnFrame{Kind: &pb.TurnFrame_ThinkEnd{ThinkEnd: int32(t.words)}})
 		}
+	case "message_start":
+		if e.Message != nil && e.Message.Usage != nil {
+			p.tw.send(&pb.TurnFrame{Kind: &pb.TurnFrame_Usage{Usage: e.Message.Usage.frame()}})
+		}
 	case "message_stop":
 		p.tw.text([]byte("\n"))
+	}
+}
+
+// claudeUsage is the Anthropic usage object of one Messages API call. Its
+// message_start copy already has the final input side (fresh input, cache
+// read, cache write), which is what the call's context fill is; output_tokens
+// there is only the first few. The frame is how the daemon learns usage PER
+// SESSION: the proxy sees every call too, but not which session made it.
+type claudeUsage struct {
+	InputTokens              int64 `json:"input_tokens"`
+	OutputTokens             int64 `json:"output_tokens"`
+	CacheReadInputTokens     int64 `json:"cache_read_input_tokens"`
+	CacheCreationInputTokens int64 `json:"cache_creation_input_tokens"`
+}
+
+func (u *claudeUsage) frame() *pb.TurnUsage {
+	return &pb.TurnUsage{
+		InputTokens:              u.InputTokens,
+		OutputTokens:             u.OutputTokens,
+		CacheReadInputTokens:     u.CacheReadInputTokens,
+		CacheCreationInputTokens: u.CacheCreationInputTokens,
 	}
 }
 

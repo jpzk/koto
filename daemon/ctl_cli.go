@@ -87,7 +87,7 @@ config
                                            set keys ("" clears a key)
 
 streams
-  metrics [group]
+  metrics [group [session]]
   resources                                host-side disk/mem/cpu per group
                                            + fleet rollup (admin)
   tail   [-since N] <group>                group event stream
@@ -573,16 +573,20 @@ func ctlCliMain(args []string) {
 		}
 
 	case "metrics":
-		g := ""
-		if len(rest) == 1 {
+		g, s := "", ""
+		switch len(rest) {
+		case 0:
+		case 1:
 			g = rest[0]
-		} else if len(rest) > 1 {
-			ctlFatal(2, "usage: koto ctl metrics [group]")
+		case 2:
+			g, s = rest[0], rest[1]
+		default:
+			ctlFatal(2, "usage: koto ctl metrics [group [session]]")
 		}
 		cl := ctlClient()
 		ctx, cancel := ctlCtx()
 		defer cancel()
-		resp, err := cl.Metrics(ctx, &pb.MetricsReq{Group: g})
+		resp, err := cl.Metrics(ctx, &pb.MetricsReq{Group: g, Session: s})
 		ctlPrint(resp, err)
 
 	case "resources":
