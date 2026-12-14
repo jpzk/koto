@@ -69,7 +69,7 @@ func TestGoalRowNerdFontBullseyeIcon(t *testing.T) {
 	m := iconModel()
 	for _, s := range []string{goalSess, goalSess + "-judge"} {
 		row := sessionRow(t, m, s, false, false)
-		if !strings.Contains(row, bullseyeRune+" 398bb7f1") {
+		if !strings.Contains(row, bullseyeRune+" 398bb7f") {
 			t.Errorf("goal row %q lacks U+F140 marker: %q", s, row)
 		}
 		if strings.Contains(row, branchRune) || strings.Contains(row, "◦") {

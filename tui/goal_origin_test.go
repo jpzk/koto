@@ -92,7 +92,8 @@ func rowIndex(rows []treeRow, g, s, j string) int {
 
 // A goal set from a named session nests under it: worker row, -judge leaf
 // and the goal's jobs all render one level below the origin session row,
-// after the origin's own jobs. A default-origin goal stays at group level.
+// after the origin's own jobs. A default-origin goal nests under the
+// "default" session row.
 func TestTreeNestsGoalUnderOriginSession(t *testing.T) {
 	m := newModel("", 200000)
 	judge := goalSess + "-judge"
@@ -124,7 +125,7 @@ func TestTreeNestsGoalUnderOriginSession(t *testing.T) {
 	if lab < 0 || wk < 0 || jd < 0 || other < 0 {
 		t.Fatalf("missing rows:\n%s", ids)
 	}
-	if !(lab < wk && wk < jd && jd < other) {
+	if !(lab < wk && wk < jd) {
 		t.Fatalf("goal rows not nested after origin:\n%s", ids)
 	}
 	labDepth := len([]rune(branch["work/lab/"]))
@@ -145,13 +146,30 @@ func TestTreeNestsGoalUnderOriginSession(t *testing.T) {
 	if !strings.HasSuffix(branch["work/"+judge+"/"], "└─ ") {
 		t.Errorf("judge (last child of lab) branch %q", branch["work/"+judge+"/"])
 	}
-	// default-origin goal: group level, same depth as plain sessions.
-	if branch["work/goal-other/"] == "" || len([]rune(branch["work/goal-other/"])) != labDepth {
-		t.Errorf("default-origin goal moved: %q vs lab %q", branch["work/goal-other/"], branch["work/lab/"])
+	// default-origin goal: nested under the "default" session row, which is
+	// the group's first child at the same depth as the named sessions.
+	def := -1
+	for i, r := range rows {
+		if r.group == "work" && r.def {
+			def = i
+		}
+	}
+	if def < 0 || def > other || def > lab {
+		t.Fatalf("no default row before goal-other and lab:\n%s", ids)
+	}
+	if d := len([]rune(rows[def].branch)); d != labDepth {
+		t.Errorf("default row depth %d, want %d", d, labDepth)
+	}
+	if d := len([]rune(branch["work/goal-other/"])); d != labDepth+3 {
+		t.Errorf("default-origin goal depth %d (branch %q), want default depth+3 = %d", d, branch["work/goal-other/"], labDepth+3)
+	}
+	if other != def+1 {
+		t.Errorf("goal-other not directly under the default row:\n%s", ids)
 	}
 }
 
-// Origin row absent (cleared/destroyed) -> the goal falls back to the group.
+// Origin row absent (cleared/destroyed) -> the goal falls back to the
+// default session row, where its handoff lands too.
 func TestTreeGoalFallsBackWhenOriginMissing(t *testing.T) {
 	m := newModel("", 200000)
 	m.groups = map[string]GroupInfo{
@@ -162,8 +180,16 @@ func TestTreeGoalFallsBackWhenOriginMissing(t *testing.T) {
 	rows := m.treeRows()
 	a := rowIndex(rows, "work", "alpha", "")
 	g := rowIndex(rows, "work", goalSess, "")
-	if a < 0 || g < 0 || rows[a].branch[:len(rows[a].branch)-len("├─ ")] != rows[g].branch[:len(rows[g].branch)-len("└─ ")] {
-		t.Fatalf("goal with missing origin not at group level:\n%s", strings.Join(rowIDs(rows), "\n"))
+	if a < 0 || g < 1 || !rows[g-1].def || len([]rune(rows[g].branch)) != len([]rune(rows[a].branch))+3 ||
+		len([]rune(rows[g-1].branch)) != len([]rune(rows[a].branch)) {
+		t.Fatalf("goal with missing origin not under the default row:\n%s", strings.Join(rowIDs(rows), "\n"))
+	}
+	// Folded default conversation: neither the default row nor its goals.
+	delete(m.jobsOpen, sessKey("work", ""))
+	for _, r := range m.treeRows() {
+		if r.def || r.session == goalSess {
+			t.Fatalf("folded default still shows %+v", r)
+		}
 	}
 	// A goal session can never be another goal's origin.
 	m.groups["work"] = GroupInfo{Running: true, Sessions: []string{"goal-a", "goal-b"}, SessionOrigins: map[string]string{"goal-b": "goal-a"}}

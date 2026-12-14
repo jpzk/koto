@@ -140,7 +140,7 @@ case "$cmd" in
     # session rides along so the daemon wakes the conversation that launched
     # the job, not the group's default one (notify.go).
     printf '{"cmd":"job_done","id":"%s","rc":"%s","total":%s,"session":"%s","out":"%s"}\n' \
-      "$id" "$rc" "$total" "$sess" "$b64" | timeout 30 sh -c 'cat > /workspace/.cs/ctl' 2>/dev/null || true
+      "$id" "$rc" "$total" "$sess" "$b64" | timeout 30 sh -c 'cat > "${KOTO_CTL:-/workspace/.cs/ctl}"' 2>/dev/null || true
     ;;
   spawn)
     NF=

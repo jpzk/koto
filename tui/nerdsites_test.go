@@ -76,6 +76,9 @@ func nerdSites(t *testing.T) map[string]string {
 	tm.tick = 0
 	for _, r := range tm.treeRows() {
 		key := "tree/" + r.group
+		if r.def {
+			key += "/default"
+		}
 		if r.session != "" {
 			key += "/s:" + r.session
 		}

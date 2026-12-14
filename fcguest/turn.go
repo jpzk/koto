@@ -365,6 +365,11 @@ func runTurn(req *pb.MsgReq, tr *guestTracer) {
 	env := entrypointEnviron(initEnv)
 	initEnvMu.Unlock()
 	env = append(env, "KOTO_SESSION="+sess, "KOTO_SHELL_SESSION="+shellSess)
+	// Per-session ctl endpoint (ctl_endpoint.go): the tools write here, so the
+	// daemon learns the session from the FIFO rather than from the line.
+	if p := ensureCtlEndpoint(sess); p != "" {
+		env = append(env, "KOTO_CTL="+p)
+	}
 
 	cfg := readGroupConfig()
 	tr.workerStart(cfg.Provider, cfg.Model)

@@ -29,4 +29,4 @@ b=$(printf '%s' "${2:-}" | base64 | tr -d '\n')
 # (or the job's launching turn) belongs to — same as cs-job's session file.
 printf '{"cmd":"notify","severity":"%s","title":"%s","msg":"%s","session":"%s"}\n' \
   "$sev" "$t" "$b" "${KOTO_SESSION:-}" \
-  | timeout 30 sh -c 'cat > /workspace/.cs/ctl' 2>/dev/null || true
+  | timeout 30 sh -c 'cat > "${KOTO_CTL:-/workspace/.cs/ctl}"' 2>/dev/null || true

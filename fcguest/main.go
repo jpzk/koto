@@ -107,6 +107,7 @@ func main() {
 	go proxyBridge()
 	go mcpBridge()
 	go ctlForward()
+	ensureCtlEndpoint("default") // ctl_endpoint.go; named sessions on their first turn
 	agentServer() // blocks
 }
 
@@ -599,7 +600,13 @@ func ctlForward() {
 		logf("ctl fifo open: %v", err)
 		return
 	}
-	fifo := os.NewFile(uintptr(fd), "ctl-fifo")
+	ctlPump(os.NewFile(uintptr(fd), "ctl-fifo"), "")
+}
+
+// ctlPump forwards one ctl FIFO. endpoint is the chat session a per-session
+// FIFO belongs to (ctl_endpoint.go), "" for the shared legacy ctl; it is
+// stamped on every request, overwriting whatever the parse produced.
+func ctlPump(fifo *os.File, endpoint string) {
 	r := bufio.NewReaderSize(fifo, 64*1024)
 	var conn *vconn
 	var connR *bufio.Reader
@@ -643,6 +650,7 @@ func ctlForward() {
 			appendCtlOut(ctlErrorJSON(err))
 			continue
 		}
+		req.EndpointSession = endpoint
 		if req.GetAsk() != nil {
 			// A decision request blocks until the operator answers: its own
 			// connection, so every other ctl verb keeps flowing (ctl.go).
@@ -652,7 +660,7 @@ func ctlForward() {
 		// One retry on a stale connection: redial and resend.
 		for attempt := 0; attempt < 2; attempt++ {
 			if conn == nil {
-				conn = dialRetry(portCtl)
+				conn = ctlDial()
 				connR = bufio.NewReader(conn)
 			}
 			if err := writeFrame(conn, req); err != nil {
@@ -710,7 +718,7 @@ var ctlOutMu sync.Mutex
 func appendCtlOut(line []byte) {
 	ctlOutMu.Lock()
 	defer ctlOutMu.Unlock()
-	f, err := openCtlOut(filepath.Join(csDir, "ctl.out"), os.O_APPEND|os.O_CREATE|os.O_WRONLY)
+	f, err := openCtlOut(ctlOutPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY)
 	if err != nil {
 		return
 	}

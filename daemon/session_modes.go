@@ -366,10 +366,15 @@ func enqueueGoalTurn(g, session, msg string, noAsk bool) (<-chan error, error) {
 }
 
 // callerSessionModes are the modes a ctl goal_set inherits from its caller:
-// the session it CLAIMS to come from (agent-reported, so it only ever raises)
-// plus every session of the caller's group with a turn in flight right now —
-// the writer is almost always one of them, and naming a yolo session cannot
-// talk a confirm caller out of its restriction.
+// the session it CLAIMS to come from (agent-reported, so it only ever raises;
+// an omitted session is the DEFAULT session, never "no restriction"), plus
+// every session of the caller's group with a turn in flight right now — the
+// writer is almost always one of them, and naming a yolo session cannot talk
+// a confirm caller out of its restriction — plus every session with a
+// running background job in the last job snapshot: a cs-job launched from a
+// confirm session outlives its turn, so once that turn ended the busy set no
+// longer named it, and a goal_set the job wrote without "session" inherited
+// only the default session's mode.
 func callerSessionModes(owner, claimed string) []string {
 	var out []string
 	if s, err := normalizeSession(strings.TrimSpace(claimed)); err == nil {
@@ -384,8 +389,36 @@ func callerSessionModes(owner, claimed string) []string {
 		}
 	}
 	queuesMu.Unlock()
+	for _, j := range jobsSnapshot(owner) {
+		if j.Status != "running" {
+			continue
+		}
+		if s, err := normalizeSession(strings.TrimSpace(j.Session)); err == nil {
+			busy = append(busy, s)
+		}
+	}
 	for _, s := range busy {
 		out = append(out, sessionMode(owner, s))
 	}
 	return out
+}
+
+// soleBusyChatSession is the origin a ctl goal_set without "session" is
+// given: the one session of owner with a turn in flight, when there is
+// exactly one and it is a named, non-goal chat session. "" otherwise (the
+// default origin, as before). Advisory routing, like any origin.
+func soleBusyChatSession(owner string) string {
+	queuesMu.Lock()
+	defer queuesMu.Unlock()
+	pre := sessKey(owner, "")
+	var busy []string
+	for k, on := range inFlightSess {
+		if on && strings.HasPrefix(k, pre) {
+			busy = append(busy, strings.TrimPrefix(k, pre))
+		}
+	}
+	if len(busy) != 1 || busy[0] == "" || isReservedSession(busy[0]) {
+		return ""
+	}
+	return busy[0]
 }
