@@ -8,9 +8,13 @@ import (
 // MaxFile is the largest file GET /file serves (contract: <= 10 MiB).
 const MaxFile = 10 << 20
 
-// ErrFileUnavailable means the bridge cannot read guest files yet: GET
-// /file answers 404 until the daemon's ReadFile RPC exists.
+// ErrFileUnavailable means the bridge cannot read guest files: GET /file
+// answers 501 (a bridge without the daemon ReadFile RPC).
 var ErrFileUnavailable = errors.New("file viewer not available yet")
+
+// ErrFileNotFound means the file does not exist in the guest /workspace
+// (GET /file 404, the RPC's NotFound).
+var ErrFileNotFound = errors.New("file not found")
 
 // File is a guest /workspace file as GET /file returns it.
 type File struct {

@@ -21,7 +21,8 @@ type fileView struct {
 }
 
 // ViewerState is the viewer's state for tests and the e2e probe: "" when
-// closed, else "loading", "text", "image", "unavailable" or "error".
+// closed, else "loading", "text", "image", "notfound", "unavailable" or
+// "error".
 func (a *App) ViewerState() string {
 	v := a.view
 	switch {
@@ -31,6 +32,8 @@ func (a *App) ViewerState() string {
 		return "loading"
 	case errors.Is(v.err, backend.ErrFileUnavailable):
 		return "unavailable"
+	case errors.Is(v.err, backend.ErrFileNotFound):
+		return "notfound"
 	case v.err != nil:
 		return "error"
 	case v.img != nil:
@@ -100,7 +103,12 @@ func (a *App) viewerBody(c *ui.Context, v *fileView) {
 	case errors.Is(v.err, backend.ErrFileUnavailable):
 		ui.Column(c).Padding(12).Gap(6).Children(func() {
 			ui.Text(c, "not available yet").Bold()
-			ui.Text(c, "koto-web cannot read guest files until the daemon's ReadFile RPC lands.").TextColor(t.TextMuted)
+			ui.Text(c, "this koto-web cannot read guest files (no ReadFile RPC).").TextColor(t.TextMuted)
+		})
+	case errors.Is(v.err, backend.ErrFileNotFound):
+		ui.Column(c).Padding(12).Gap(6).Children(func() {
+			ui.Text(c, "file not found").Bold()
+			ui.Text(c, v.path).TextColor(t.TextMuted).Font(mono).FontSize(12)
 		})
 	case v.err != nil:
 		ui.Text(c, "error: "+v.err.Error()).TextColor(t.Danger).Padding(12)

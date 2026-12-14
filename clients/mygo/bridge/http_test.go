@@ -81,8 +81,9 @@ func TestCookieAttrsAndFile404(t *testing.T) {
 	}
 	r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:7414/file?group=g&path=a.png", nil)
 	r.AddCookie(c)
-	if w := do(h, r); w.Code != http.StatusNotFound {
-		t.Fatalf("/file with cookie: got %d want 404", w.Code)
+	if w := do(h, r); w.Code != http.StatusNotImplemented {
+		t.Fatalf("/file with cookie, no ReadFile: got %d want 501", w.Code)
+
 	}
 }
 

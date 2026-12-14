@@ -363,7 +363,7 @@ func (m *Mock) turn(sd *sessionData, group, session, replyID, toolID, text strin
 }
 
 // ReadFile serves Options.Files, keyed "group/path"; anything else is
-// backend.ErrFileUnavailable, as the bridge answers before ReadFile lands.
+// backend.ErrFileNotFound, as the bridge answers a missing file.
 func (m *Mock) ReadFile(ctx context.Context, group, path string) (backend.File, error) {
 	if err := ctx.Err(); err != nil {
 		return backend.File{}, err
@@ -371,5 +371,5 @@ func (m *Mock) ReadFile(ctx context.Context, group, path string) (backend.File, 
 	if f, ok := m.opt.Files[group+"/"+path]; ok {
 		return f, nil
 	}
-	return backend.File{}, backend.ErrFileUnavailable
+	return backend.File{}, backend.ErrFileNotFound
 }

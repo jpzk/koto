@@ -127,8 +127,8 @@ func TestPathViewer(t *testing.T) {
 	h.tt.Frame() // second frame drops the CPU pixels; it must still draw
 	h.click("Close")
 	h.tt.Frame()
-	open("goal/y/missing.txt", "unavailable")
-	h.want("not available yet")
+	open("goal/y/missing.txt", "notfound")
+	h.want("file not found")
 	h.click("Close")
 	h.tt.Frame()
 	open("goal/y/huge.png", "error")
@@ -154,11 +154,11 @@ func TestMobileViewer(t *testing.T) {
 	h.app.apply(ch, backend.Event{T: backend.EvMsg, ID: "p2", Role: backend.RoleUser, Text: "open notes/x.md"})
 	h.tt.Frame()
 	h.click("notes/x.md")
-	h.drainUntil("viewer", func() bool { return h.app.ViewerState() == "unavailable" })
+	h.drainUntil("viewer", func() bool { return h.app.ViewerState() == "notfound" })
 	if got := h.app.Layout(); got != "mobile-viewer" {
 		t.Fatalf("layout %q", got)
 	}
-	h.want("not available yet")
+	h.want("file not found")
 	if r, ok := h.tt.Find("Back"); !ok || r.H < TouchTarget {
 		t.Errorf("Back %v %v, want >= %d tall", r, ok, TouchTarget)
 	}

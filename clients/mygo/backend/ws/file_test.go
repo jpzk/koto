@@ -32,6 +32,10 @@ func TestReadFile(t *testing.T) {
 		case "big.txt":
 			w.Header().Set("Content-Type", "text/plain")
 			w.Write(big)
+		case "old.txt":
+			http.Error(w, "no ReadFile", http.StatusNotImplemented)
+		case "down.png":
+			http.Error(w, "vm stopped", http.StatusServiceUnavailable)
 		case "nope.txt":
 			http.NotFound(w, r)
 		default:
@@ -48,10 +52,13 @@ func TestReadFile(t *testing.T) {
 	if f, err := ReadFile(ctx, srv.Client(), srv.URL, "g1", "a b/shot.png"); err != nil || f.Mime != "image/png" {
 		t.Fatalf("png: %+v %v", f, err)
 	}
-	if _, err := ReadFile(ctx, srv.Client(), srv.URL, "g1", "nope.txt"); !errors.Is(err, backend.ErrFileUnavailable) {
-		t.Errorf("404: %v, want ErrFileUnavailable", err)
+	if _, err := ReadFile(ctx, srv.Client(), srv.URL, "g1", "nope.txt"); !errors.Is(err, backend.ErrFileNotFound) {
+		t.Errorf("404: %v, want ErrFileNotFound", err)
 	}
-	for _, p := range []string{"evil.html", "big.txt", "other"} {
+	if _, err := ReadFile(ctx, srv.Client(), srv.URL, "g1", "old.txt"); !errors.Is(err, backend.ErrFileUnavailable) {
+		t.Errorf("501: %v, want ErrFileUnavailable", err)
+	}
+	for _, p := range []string{"evil.html", "big.txt", "down.png", "other"} {
 		if _, err := ReadFile(ctx, srv.Client(), srv.URL, "g1", p); err == nil || errors.Is(err, backend.ErrFileUnavailable) {
 			t.Errorf("%s: err %v, want a refusal", p, err)
 		}

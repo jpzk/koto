@@ -104,6 +104,7 @@ type server struct {
 	auth   *authStore
 	static http.Handler
 	ws     http.Handler // set by the WS layer; nil -> 503
+	files  fileReader   // the daemon ReadFile RPC; nil -> /file 501
 }
 
 func newServer(auth *authStore, staticDir string, ws http.Handler) *server {
@@ -158,13 +159,6 @@ func (s *server) handleAuth(w http.ResponseWriter, r *http.Request) {
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode,
 	})
 	w.WriteHeader(http.StatusNoContent)
-}
-
-// handleFile: TODO(mygo-readfile) serve guest /workspace files via the daemon
-// ReadFile RPC once it exists (image/png|jpeg|gif|webp, text/plain|markdown,
-// <=10 MiB). Until then every authenticated request gets 404.
-func (s *server) handleFile(w http.ResponseWriter, r *http.Request) {
-	http.Error(w, "not found: /file needs the daemon ReadFile RPC (goal mygo-readfile)", http.StatusNotFound)
 }
 
 func (s *server) handler() http.Handler {

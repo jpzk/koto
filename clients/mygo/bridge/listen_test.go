@@ -171,7 +171,7 @@ func TestTLSServe(t *testing.T) {
 			t.Fatal(err)
 		}
 		resp.Body.Close()
-		if want := map[bool]int{false: 401, true: 404}[withCookie]; resp.StatusCode != want {
+		if want := map[bool]int{false: 401, true: 501}[withCookie]; resp.StatusCode != want {
 			t.Errorf("cookie=%v: /file %d want %d", withCookie, resp.StatusCode, want)
 		}
 	}

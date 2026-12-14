@@ -70,8 +70,14 @@ the client Host header, so the Origin == Host check holds behind it.
 - Per-socket token bucket (20 frames/s, burst 40) and a 12 MiB max frame
   (images in `send` included). Oversized frames get an `err`, never buffered.
 - Unknown frame types are ignored.
-- `/file` returns 404 for now (TODO(mygo-readfile): needs a daemon ReadFile
-  RPC).
+- `GET /file?group=G&path=P[&session=S]` reads a guest `/workspace` file
+  through the daemon's ReadFile RPC (#219). gRPC NotFound -> 404,
+  PermissionDenied -> 403, InvalidArgument -> 400, Unavailable (VM stopped)
+  -> 503, Unimplemented -> 501, anything else -> 502. The daemon's mime is
+  passed through only if it is png/jpeg/gif/webp/text/plain/text/markdown and
+  the body is <= 10 MiB (else 502). Responses carry `X-Content-Type-Options:
+  nosniff`, `Cache-Control: no-store` and `Content-Security-Policy:
+  default-src 'none'; sandbox`. GET and HEAD only.
 
 ## Wire notes
 

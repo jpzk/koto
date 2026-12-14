@@ -20,7 +20,7 @@ var fileMimes = map[string]bool{
 }
 
 // ReadFile fetches a guest /workspace file from the bridge's GET /file.
-// 404 and 501 mean the daemon cannot read files yet:
+// 404 is backend.ErrFileNotFound, 501 (no ReadFile RPC behind the bridge)
 // backend.ErrFileUnavailable. It refuses bodies over backend.MaxFile and
 // types outside the contract's list.
 func ReadFile(ctx context.Context, hc *http.Client, base, group, path string) (backend.File, error) {
@@ -36,10 +36,18 @@ func ReadFile(ctx context.Context, hc *http.Client, base, group, path string) (b
 	defer resp.Body.Close()
 	switch resp.StatusCode {
 	case http.StatusOK:
-	case http.StatusNotFound, http.StatusNotImplemented:
+	case http.StatusNotFound:
+		return backend.File{}, backend.ErrFileNotFound
+	case http.StatusNotImplemented:
 		return backend.File{}, backend.ErrFileUnavailable
 	case http.StatusUnauthorized:
 		return backend.File{}, errors.New("session expired, reload and log in again")
+	case http.StatusForbidden:
+		return backend.File{}, errors.New("reading this file is not allowed")
+	case http.StatusBadRequest:
+		return backend.File{}, errors.New("not a readable workspace path")
+	case http.StatusServiceUnavailable:
+		return backend.File{}, errors.New("the group's VM is not running")
 	case http.StatusRequestEntityTooLarge:
 		return backend.File{}, errors.New("file larger than 10 MiB")
 	case http.StatusUnsupportedMediaType:

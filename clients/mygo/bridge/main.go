@@ -51,6 +51,7 @@ func main() {
 	}()
 
 	srv := newServer(auth, *static, newWSHandler(cli))
+	srv.files = cli
 	hs := &http.Server{
 		Addr:              plan.Addr,
 		Handler:           srv.handler(),
