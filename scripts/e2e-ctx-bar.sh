@@ -130,6 +130,35 @@ switch() {
   sleep 1.5
 }
 
+# kswitch <label> <filter> <want>: the real ctrl+o jump keybinding (fuzzy
+# group/session picker): ctrl+o, type the filter, Enter on the top match,
+# capture within 1s and assert the chip.
+kswitch() {
+  local label=$1 filt=$2 want=$3 f t0 t1 got
+  n=$((n + 1))
+  f=$(printf '%s/captures/%02d-%s.txt' "$OUT" "$n" "$label")
+  "$TMUX_BIN" -L "$SOCK" send-keys -t tui C-o
+  sleep 0.3
+  "$TMUX_BIN" -L "$SOCK" send-keys -t tui -l "$filt"
+  sleep 0.3
+  cap >"${f%.txt}-picker.txt"
+  t0=$(now_ms)
+  "$TMUX_BIN" -L "$SOCK" send-keys -t tui Enter
+  sleep 0.6
+  cap >"$f"
+  t1=$(now_ms)
+  got=$(chip "$f")
+  if [ $((t1 - t0)) -ge 1000 ]; then
+    say "  FAIL #$n $label: capture took $((t1 - t0))ms after Enter (>=1s)"; bad=1
+  elif [ "$got" != "$want" ]; then
+    say "  FAIL #$n $label (ctrl+o $filt): ctx chip [$got] $((t1 - t0))ms after the switch, want [$want]"; bad=1
+  else
+    say "  ok   #$n $label (ctrl+o $filt): ctx chip [$got] $((t1 - t0))ms after the switch"
+  fi
+  LC_ALL=C grep -m1 'ctx ' "$f" | tee -a "$LOG" >/dev/null || true
+  sleep 1.5
+}
+
 switch to-peer   "/sw peer"         10%
 switch to-lab    "/session lab"     60%
 switch to-def    "/session default" 10%
@@ -137,6 +166,11 @@ switch to-lab    "/session lab"     60%
 switch to-def    "/session default" 10%
 switch to-lab    "/session lab"     60%
 switch to-def    "/session default" 10%
+# Same switches through the real ctrl+o jump keybinding, 2 round trips.
+kswitch key-lab "peer:lab" 60%
+kswitch key-def "peer"     10%
+kswitch key-lab "peer:lab" 60%
+kswitch key-def "peer"     10%
 # After a full poll period the chip must still be the session's own value.
 sleep 6
 cap >"$OUT/captures/99-after-poll.txt"
