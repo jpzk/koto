@@ -777,9 +777,16 @@ type CtlRequest struct {
 	//	*CtlRequest_Steer
 	//	*CtlRequest_GoalSteer
 	//	*CtlRequest_McpView
-	Cmd           isCtlRequest_Cmd `protobuf_oneof:"cmd"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Cmd isCtlRequest_Cmd `protobuf_oneof:"cmd"`
+	// Set by fcguest, never by the caller: the chat session whose per-session
+	// ctl endpoint (/workspace/.cs/ctl.d/<session>) carried this request,
+	// "default" for the default session. Empty = the legacy shared
+	// /workspace/.cs/ctl. It lives outside the cmd oneof, so a JSON line can
+	// not reach it (fcguest wraps the line's keys into the verb message and
+	// strict protojson refuses unknown ones). daemon/ctl_endpoint.go.
+	EndpointSession string `protobuf:"bytes,30,opt,name=endpoint_session,json=endpointSession,proto3" json:"endpoint_session,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *CtlRequest) Reset() {
@@ -1078,6 +1085,13 @@ func (x *CtlRequest) GetMcpView() *CtlMcpViewReq {
 		}
 	}
 	return nil
+}
+
+func (x *CtlRequest) GetEndpointSession() string {
+	if x != nil {
+		return x.EndpointSession
+	}
+	return ""
 }
 
 type isCtlRequest_Cmd interface {
@@ -3407,7 +3421,7 @@ const file_guest_proto_rawDesc = "" +
 	"\aAskResp\x12\x15\n" +
 	"\x06ask_id\x18\x01 \x01(\tR\x05askId\x12\x1a\n" +
 	"\banswered\x18\x02 \x01(\bR\banswered\x12\x16\n" +
-	"\x06answer\x18\x03 \x01(\tR\x06answer\"\x95\v\n" +
+	"\x06answer\x18\x03 \x01(\tR\x06answer\"\xc0\v\n" +
 	"\n" +
 	"CtlRequest\x12&\n" +
 	"\x05spawn\x18\x01 \x01(\v2\x0e.koto.SpawnReqH\x00R\x05spawn\x12&\n" +
@@ -3446,7 +3460,8 @@ const file_guest_proto_rawDesc = "" +
 	"\x05steer\x18\x1b \x01(\v2\x11.koto.CtlSteerReqH\x00R\x05steer\x126\n" +
 	"\n" +
 	"goal_steer\x18\x1c \x01(\v2\x15.koto.CtlGoalSteerReqH\x00R\tgoalSteer\x120\n" +
-	"\bmcp_view\x18\x1d \x01(\v2\x13.koto.CtlMcpViewReqH\x00R\amcpViewB\x05\n" +
+	"\bmcp_view\x18\x1d \x01(\v2\x13.koto.CtlMcpViewReqH\x00R\amcpView\x12)\n" +
+	"\x10endpoint_session\x18\x1e \x01(\tR\x0fendpointSessionB\x05\n" +
 	"\x03cmd\"!\n" +
 	"\vCtlTailResp\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\"I\n" +

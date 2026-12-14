@@ -250,7 +250,9 @@ won't be the one they're watching.
 
 Every group EXCEPT `main` can put ITSELF on autopilot toward a goal
 through the control plane. Drive goals with `cs-goal` (below): it writes
-the one-line JSON into `/workspace/.cs/ctl`, fills in the session you are
+the one-line JSON into your session's own ctl endpoint (`$KOTO_CTL`,
+`/workspace/.cs/ctl.d/<session>`; the shared `/workspace/.cs/ctl` if unset),
+fills in the session you are
 calling from (`$KOTO_SESSION`, also inside `cs-job` jobs) and prints the
 daemon's reply from `/workspace/.cs/ctl.out`. The
 daemon then drives your group in a loop: an optional plan turn, then
@@ -292,9 +294,11 @@ could check by RUNNING something, not by reading your claims.
   cs-goal steer flaky-tests "focus on the db tests first"
   ```
 
-Writing the raw JSON yourself instead? Always include the session you are
-in, or the run cannot be tied to it:
-`printf '%s\n' '{"cmd":"goal_set","name":"flaky-tests","text":"...","criteria":"...","session":"'"$KOTO_SESSION"'"}' > /workspace/.cs/ctl`
+Writing the raw JSON yourself instead? Write it to `$KOTO_CTL`: the daemon
+takes the session from that endpoint, and refuses a "session" that names a
+different one. On the shared `/workspace/.cs/ctl` always include the session
+you are in, or the run cannot be tied to it:
+`printf '%s\n' '{"cmd":"goal_set","name":"flaky-tests","text":"...","criteria":"...","session":"'"$KOTO_SESSION"'"}' > "${KOTO_CTL:-/workspace/.cs/ctl}"`
 (quote-escape the text yourself; `cs-goal` does it for you).
 
 Goals run CONCURRENTLY: you can set several at once (each gets its own

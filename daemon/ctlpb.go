@@ -70,6 +70,18 @@ func ctlLogLine(line []byte, verb string) string {
 }
 
 func ctlDispatchPB(owner string, req *pb.CtlRequest) *pb.CtlResponse {
+	// Per-session endpoint first (ctl_endpoint.go): fill the caller's
+	// session from the endpoint, or refuse a JSON session that disagrees.
+	if err := ctlBindEndpoint(req); err != nil {
+		verb := ""
+		if fd := req.ProtoReflect().WhichOneof(req.ProtoReflect().Descriptor().Oneofs().ByName("cmd")); fd != nil {
+			verb = string(fd.Name())
+		}
+		audit(auditEvent{Verb: auditVerbName(verb), Group: owner, Target: owner,
+			Session: auditScalar(req.GetEndpointSession()), Outcome: AuditRefused, Reason: err.Error()})
+		emitLogfG("ctl", owner, "warn", "[%s] %s refused: %v", owner, verb, err)
+		return &pb.CtlResponse{Error: err.Error()}
+	}
 	line, verb, err := ctlReqEnvelope(req)
 	if err != nil {
 		// Never reaches ctlDispatch, so audit it here: a malformed or

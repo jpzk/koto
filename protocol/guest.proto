@@ -120,6 +120,13 @@ message CtlRequest {
     CtlGoalSteerReq goal_steer    = 28; // daemon/coord_steer.go (coordinator steer)
     CtlMcpViewReq  mcp_view       = 29; // daemon/mcp_view.go (main only, read-only)
   }
+  // Set by fcguest, never by the caller: the chat session whose per-session
+  // ctl endpoint (/workspace/.cs/ctl.d/<session>) carried this request,
+  // "default" for the default session. Empty = the legacy shared
+  // /workspace/.cs/ctl. It lives outside the cmd oneof, so a JSON line can
+  // not reach it (fcguest wraps the line's keys into the verb message and
+  // strict protojson refuses unknown ones). daemon/ctl_endpoint.go.
+  string endpoint_session = 30;
 }
 
 message CtlTailResp { string text = 1; }

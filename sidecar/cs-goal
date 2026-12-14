@@ -19,7 +19,9 @@
 # /workspace/.cs/ctl.out and prints it. Exit: 0 ok, 1 error or no reply,
 # 2 usage.
 set -u
-ctl=/workspace/.cs/ctl
+# KOTO_CTL: this session's own endpoint (/workspace/.cs/ctl.d/<session>, set by
+# fcguest per turn and inherited by cs-job jobs); the shared ctl otherwise.
+ctl=${KOTO_CTL:-/workspace/.cs/ctl}
 out=/workspace/.cs/ctl.out
 
 usage() { sed -n '3,8p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
@@ -96,7 +98,7 @@ esac
 
 from=$(wc -l < "$out" 2>/dev/null | tr -d ' ')
 from=${from:-0}
-printf '%s\n' "$line" | timeout 30 sh -c "cat > $ctl" 2>/dev/null \
+printf '%s\n' "$line" | timeout 30 sh -c 'cat > "$1"' sh "$ctl" 2>/dev/null \
   || { echo "cs-goal: ctl not reachable" >&2; exit 1; }
 wait=${CS_GOAL_WAIT:-30}
 [ "$wait" != 0 ] || exit 0
