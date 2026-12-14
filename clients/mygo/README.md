@@ -135,3 +135,20 @@ check on /ws and POSTs).
   Go std, more parser surface.
 
 Decision (operator, 2026-12-14): **B, tailnet only.**
+
+## End to end in a real browser
+
+    clients/mygo/e2e/run.sh [log file]          # exits 0 and ends with E2E PASS
+
+An isolated daemon (a test binary built from a scratch copy of the tree
+with `e2e/daemon_half_test.go.txt`; never :8443 or /var/lib/koto), the
+real koto-web, the client built with `-tags e2e` (KOTO_TAGS=e2e
+KOTO_OUT=dist/e2e build-web.sh), and headless Chromium (pinned
+chromedp/headless-shell, SwiftShader) driven by `e2e/driver` over the
+DevTools protocol. The driver asserts on `window.__kotoState()` (the
+`shell.Snapshot` JSON; no OCR) and acts through `window.__kotoE2E` (each
+action does what its widget does): login with the code, tree has tg,
+select, hello -> assistant reply, png -> thumbnail, https URL ->
+OpenExternal (window.open recorded), workspace png -> viewer image (GET
+/file -> ReadFile), 390x844 -> mobile layout. Screenshots after fixed
+delays go to `$E2E_OUT`. Release builds contain none of the e2e hooks.

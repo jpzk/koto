@@ -80,3 +80,6 @@ func (l *Login) View(c *ui.Context) {
 		})
 	})
 }
+
+// SetCode replaces the typed code (e2e driver). UI thread.
+func (l *Login) SetCode(s string) { l.code = s }

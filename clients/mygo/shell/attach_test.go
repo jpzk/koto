@@ -126,3 +126,22 @@ func TestImagePicker(t *testing.T) {
 		t.Fatalf("sent %+v", s)
 	}
 }
+
+// A user msg first seen without image_mime and re-sent with it (the bridge
+// learns the image from the line after the prompt) gets the thumbnail.
+func TestImageEchoOnUpdate(t *testing.T) {
+	h := newHarness(t, 0)
+	ch := h.app.current()
+	ch.sentImgs = append(ch.sentImgs, backend.Image{Data: pngBytes(t, 12, 8), Mime: "image/png"})
+	u := backend.Event{T: backend.EvMsg, ID: "u-9", Role: backend.RoleUser, Text: "look"}
+	h.app.apply(ch, u)
+	if ch.byID["u-9"].thumb != nil {
+		t.Fatal("thumb without image_mime")
+	}
+	u.Text, u.ImageMime = "look\n[image: .cs/uploads/img-1-ab.png]", "image/png"
+	h.app.apply(ch, u)
+	h.drainUntil("thumbnail decoded", func() bool { return h.app.ThumbCount() == 1 })
+	if len(ch.sentImgs) != 0 {
+		t.Fatalf("sent image not consumed: %d left", len(ch.sentImgs))
+	}
+}

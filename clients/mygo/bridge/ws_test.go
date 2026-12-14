@@ -369,3 +369,61 @@ func TestAppendDeltaSlidingWindow(t *testing.T) {
 		t.Fatal("no overlap must report !ok")
 	}
 }
+
+// A sent image reaches the transcript as the daemon's "[image: <path>]"
+// prompt line; the user msg frame then carries its image_mime (contract).
+func TestPromptImageMime(t *testing.T) {
+	for _, c := range []struct{ msg, want string }{
+		{"look\n[image: .cs/uploads/img-1765-0a1b2c3d4e5f6071.png]", "image/png"},
+		{"[image: .cs/uploads/img-1-ff.jpg]", "image/jpeg"},
+		{"x\n[image: .cs/uploads/img-1-ff.WEBP]", "image/webp"},
+		{"x\n[image: .cs/uploads/img-1-ff.gif]", "image/gif"},
+		{"x\n[image: .cs/uploads/img-1-ff.bin]", ""},
+		{"x\n[image: notes/x.png]", ""},
+		{"x\n[image: .cs/uploads/sub/img-1.png]", ""},
+		{"[image: .cs/uploads/img-1-ff.png] and more", ""},
+		{"plain hello", ""},
+		{"", ""},
+	} {
+		if got := promptImageMime(c.msg); got != c.want {
+			t.Errorf("promptImageMime(%q) = %q, want %q", c.msg, got, c.want)
+		}
+	}
+}
+
+// The daemon's image line after a prompt (a plain "done" line in its
+// transcript) joins the user msg, which then carries image_mime; it never
+// becomes an assistant segment. Any other line after the prompt is left as
+// it was.
+func TestTranslatorImageLine(t *testing.T) {
+	ev := func(kind, text, msg string, ts float64) *pb.Event {
+		return &pb.Event{Event: kind, Text: text, Msg: msg, Ts: ts}
+	}
+	mark := "[image: .cs/uploads/img-1-0a1b.png]"
+	tr := &translator{group: "tg", session: "", live: true}
+	f := tr.apply(ev("prompt", "", "what is this?", 1))
+	if m, ok := f[len(f)-1].(msgFrame); !ok || m.Role != "user" || m.ImageMime != "" {
+		t.Fatalf("prompt -> %+v", f)
+	}
+	f = tr.apply(ev("done", mark, "", 1.1))
+	m, ok := f[0].(msgFrame)
+	if len(f) != 1 || !ok || m.Role != "user" || m.ID != "u-"+fmtTs(1) || m.ImageMime != "image/png" || m.Text != "what is this?\n"+mark {
+		t.Fatalf("image line -> %+v", f)
+	}
+	f = tr.apply(ev("done", "PONG", "", 1.2))
+	if m, ok := f[0].(msgFrame); !ok || m.Role != "assistant" || m.Text != "PONG" {
+		t.Fatalf("reply -> %+v", f)
+	}
+	// A second marker-looking line later is the assistant's.
+	f = tr.apply(ev("done", mark, "", 1.3))
+	if m, ok := f[0].(msgFrame); !ok || m.Role != "assistant" {
+		t.Fatalf("late marker -> %+v", f)
+	}
+	// Without an image the first line after the prompt is the reply.
+	tr2 := &translator{group: "tg", live: true}
+	tr2.apply(ev("prompt", "", "hello", 2))
+	f = tr2.apply(ev("done", "hi there", "", 2.1))
+	if m, ok := f[0].(msgFrame); !ok || m.Role != "assistant" || m.Text != "hi there" {
+		t.Fatalf("plain reply -> %+v", f)
+	}
+}

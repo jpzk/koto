@@ -204,6 +204,12 @@ type translator struct {
 	toolName       string
 	toolSummary    string
 	toolOut        string
+	// The user msg of the current turn while only its prompt line has been
+	// seen: the daemon writes a sent image as an "[image: <path>]" line
+	// after the ">>> " prompt, which its log parser reports as a plain
+	// "done" line (see promptLine).
+	prompt     *msgFrame
+	promptOpen bool
 }
 
 func fmtTs(ts float64) string { return strconv.FormatFloat(ts, 'f', 6, 64) }
@@ -276,10 +282,15 @@ func (t *translator) apply(ev *pb.Event) []any {
 	if t.turn == "" {
 		t.turn = fmtTs(ev.GetTs())
 	}
+	if f, ok := t.promptLine(ev); ok {
+		return f
+	}
 	switch ev.GetEvent() {
 	case "prompt":
 		t.turn, t.seg, t.lastStream, t.toolID = fmtTs(ev.GetTs()), 0, "", ""
-		f := []any{msgFrame{T: "msg", Group: g, Session: s, ID: "u-" + t.turn, Role: "user", Text: ev.GetMsg(), Ts: ev.GetTs()}}
+		m := msgFrame{T: "msg", Group: g, Session: s, ID: "u-" + t.turn, Role: "user", Text: ev.GetMsg(), Ts: ev.GetTs(), ImageMime: promptImageMime(ev.GetMsg())}
+		t.prompt, t.promptOpen = &m, true
+		f := []any{m}
 		if t.live {
 			f = append([]any{turnFrame{T: "turn", Group: g, Session: s, State: "running"}}, f...)
 		}
@@ -679,4 +690,65 @@ func (c *conn) sendMsg(f inFrame) {
 	defer cancel()
 	r, err := c.h.api.Send(ctx, req)
 	c.result("send", err, r.GetOk(), r.GetError())
+}
+
+// promptLine folds the daemon's image line back into the user msg it
+// belongs to. The daemon appends "[image: .cs/uploads/img-..]" as the last
+// line of a prompt with an image; its transcript parser reports that line
+// as a plain "done" line right after the prompt, which would otherwise
+// become an assistant segment (and be overwritten by the reply sharing its
+// id). Only that exact line, directly after the prompt, is taken: any other
+// event closes the prompt. It returns the updated user msg frame.
+func (t *translator) promptLine(ev *pb.Event) ([]any, bool) {
+	if !t.promptOpen {
+		return nil, false
+	}
+	if ev.GetEvent() == "prompt" {
+		return nil, false
+	}
+	line := ev.GetText()
+	if ev.GetEvent() != "done" || t.prompt == nil || promptImageMime(line) == "" || !strings.HasPrefix(line, "[image: ") {
+		t.promptOpen = false
+		return nil, false
+	}
+	m := *t.prompt
+	m.Text += "\n" + line
+	m.ImageMime = promptImageMime(m.Text)
+	t.prompt, t.promptOpen = &m, false
+	return []any{m}, true
+}
+
+// promptImageMime is the image_mime of a user msg (contract): the daemon
+// stages a sent image and folds it into the prompt as a last line
+// "[image: <path>]" (daemon processAttachments), so the transcript carries
+// the path but no mime. The mime follows the staged file's extension
+// (.cs/uploads/img-<n>-<hex>.<ext>, named from the sent mime); "" when the
+// prompt has no image.
+func promptImageMime(msg string) string {
+	i := strings.LastIndex(msg, "\n[image: ")
+	if i < 0 {
+		if !strings.HasPrefix(msg, "[image: ") {
+			return ""
+		}
+		i = -1
+	}
+	line := strings.TrimSpace(msg[i+1:])
+	if !strings.HasSuffix(line, "]") || strings.Contains(line, "\n") {
+		return ""
+	}
+	p := strings.ToLower(strings.TrimSuffix(strings.TrimPrefix(line, "[image: "), "]"))
+	if !strings.HasPrefix(p, ".cs/uploads/img-") || strings.Count(p, "/") != 2 || strings.ContainsAny(p, " \\") {
+		return ""
+	}
+	switch {
+	case strings.HasSuffix(p, ".png"):
+		return "image/png"
+	case strings.HasSuffix(p, ".jpg"), strings.HasSuffix(p, ".jpeg"):
+		return "image/jpeg"
+	case strings.HasSuffix(p, ".gif"):
+		return "image/gif"
+	case strings.HasSuffix(p, ".webp"):
+		return "image/webp"
+	}
+	return ""
 }

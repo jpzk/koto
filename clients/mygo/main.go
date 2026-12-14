@@ -67,7 +67,6 @@ func main() {
 			app := shell.New(be, post)
 			app.SetPicker(pickImage)
 			r.app, r.login = app, nil
-			exposeState(app)
 			app.Start(context.Background())
 		}
 		win = mygo.NewWindow(mygo.WindowOptions{
@@ -77,6 +76,7 @@ func main() {
 			Content: ui.View(r.View),
 		})
 		close(ready)
+		exposeState(func() *shell.App { return r.app }, func() *shell.Login { return r.login }, post)
 		go func() {
 			ok, err := l.LoggedIn(context.Background())
 			if err != nil {

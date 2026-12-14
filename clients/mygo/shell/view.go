@@ -22,6 +22,8 @@ func (a *App) View(c *ui.Context) {
 		a.NextSession()
 	}
 	w, _ := c.Size()
+	a.width = w
+	a.runPending(c)
 	a.mobile = w < MobileWidth
 	if a.mobile {
 		a.mobileView(c)
@@ -68,9 +70,9 @@ func (a *App) groupItem(c *ui.Context, g *groupNode) {
 // SessionLabel is a session's tree label, with its unread count.
 func SessionLabel(s backend.Session) string {
 	if s.Unread > 0 {
-		return fmt.Sprintf("%s [%d]", s.Name, s.Unread)
+		return fmt.Sprintf("%s [%d]", sessionName(s.Name), s.Unread)
 	}
-	return s.Name
+	return sessionName(s.Name)
 }
 
 func (a *App) sessionItem(c *ui.Context, s *sessionNode) {

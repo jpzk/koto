@@ -18,7 +18,17 @@ import (
 // Ref names one session.
 type Ref struct{ Group, Session string }
 
-func (r Ref) String() string { return r.Group + "/" + r.Session }
+// String is "group/session"; the daemon's default session ("") shows as
+// "default", as in koto-tui.
+func (r Ref) String() string { return r.Group + "/" + sessionName(r.Session) }
+
+// sessionName is how a session is shown: "" is the default session.
+func sessionName(s string) string {
+	if s == "" {
+		return "default"
+	}
+	return s
+}
 
 type sessionNode struct {
 	ref  Ref
@@ -86,6 +96,12 @@ type App struct {
 	attach    *attachment
 	attachErr string
 	picker    Picker
+
+	// Hooks for the e2e driver and tests: a link click for the next frame
+	// (ClickLink), a confirmed http URL to open, the last frame's width.
+	pendingLink *LinkSpan
+	pendingOpen string
+	width       float32
 }
 
 // New returns the UI state for be. post must run fn on the UI thread and
@@ -187,6 +203,9 @@ func (a *App) apply(ch *chat, ev backend.Event) {
 	case backend.EvMsg, backend.EvTool:
 		if it, dup := ch.byID[ev.ID]; dup {
 			it.Event = ev
+			// The bridge may learn a user msg's image_mime only from the
+			// line after the prompt, and re-send the msg with it.
+			a.echoImage(ch, it)
 			return
 		}
 		it := &item{Event: ev}
