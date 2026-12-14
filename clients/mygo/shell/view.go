@@ -31,6 +31,8 @@ func (a *App) View(c *ui.Context) {
 		ui.Split(c, &a.sidebarW, func() { a.tree(c) }, func() { a.chatPane(c) }).Grow(1)
 		a.statusLine(c)
 	})
+	a.viewerModal(c)
+	a.confirmModal(c)
 }
 
 func (a *App) tree(c *ui.Context) {
@@ -191,16 +193,17 @@ func (a *App) entry(c *ui.Context, it *item, streaming bool) {
 			body += Cursor
 		}
 		if it.Role == backend.RoleUser {
-			ui.Text(c, body).Selectable()
+			ui.RichText(c).Selectable().Children(func() { a.linkified(c, body, false, 0) })
 			return
 		}
-		markdown(c, body)
+		a.markdown(c, body)
 	})
 }
 
 // markdown renders markdown-lite: paragraphs with bold and inline code,
-// and fenced code blocks in a monospace box.
-func markdown(c *ui.Context, s string) {
+// and fenced code blocks in a monospace box. URLs and workspace paths in
+// paragraphs, and inline code that is wholly one, are clickable links.
+func (a *App) markdown(c *ui.Context, s string) {
 	t := c.Theme()
 	for i, b := range ParseMarkdown(s) {
 		k := c.Key(i)
@@ -210,18 +213,20 @@ func markdown(c *ui.Context, s string) {
 			})
 			continue
 		}
-		spans := make([]ui.Span, 0, len(b.Inline))
-		for _, in := range b.Inline {
-			sp := ui.Span{Text: in.Text}
-			if in.Bold {
-				sp.Weight = 700
+		ui.RichText(k).Selectable().Children(func() {
+			for j, in := range b.Inline {
+				kj := c.Key([2]int{j, -1})
+				if in.Code {
+					if kind, target := classify(in.Text); kind != LinkPlain {
+						a.linkText(kj, LinkSpan{Kind: kind, Text: in.Text, Target: target}, in.Bold, true)
+						continue
+					}
+					ui.Text(kj, in.Text).Font(mono).Background(t.Surface)
+					continue
+				}
+				a.linkified(c, in.Text, in.Bold, j)
 			}
-			if in.Code {
-				sp.Font, sp.Background, sp.Radius = mono, t.Surface, 3
-			}
-			spans = append(spans, sp)
-		}
-		ui.RichText(k, spans...).Selectable()
+		})
 	}
 }
 

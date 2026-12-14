@@ -45,11 +45,21 @@ func (b bridgeLink) Backend(state func(string)) backend.Backend {
 		return mock.New(mock.Options{Delay: 60 * time.Millisecond})
 	}
 	state("connecting")
-	return ws.New(ws.BrowserDialer(ws.WSURL(b.base)), ws.Options{OnState: func(up bool) {
+	return fileBackend{base: b.base, Backend: ws.New(ws.BrowserDialer(ws.WSURL(b.base)), ws.Options{OnState: func(up bool) {
 		if up {
 			state("bridge connected")
 		} else {
 			state("reconnecting")
 		}
-	}})
+	}})}
+}
+
+// fileBackend adds GET /file to the ws backend for the file viewer.
+type fileBackend struct {
+	backend.Backend
+	base string
+}
+
+func (f fileBackend) ReadFile(ctx context.Context, group, path string) (backend.File, error) {
+	return ws.ReadFile(ctx, http.DefaultClient, f.base, group, path)
 }

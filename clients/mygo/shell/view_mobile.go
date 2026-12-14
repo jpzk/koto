@@ -15,11 +15,13 @@ const MobileWidth = 700
 const TouchTarget = 44
 
 // Layout names the layout the last frame showed: "desktop", or on mobile
-// "mobile-tree" or "mobile-chat".
+// "mobile-tree", "mobile-chat" or "mobile-viewer" (a file).
 func (a *App) Layout() string {
 	switch {
 	case !a.mobile:
 		return "desktop"
+	case a.view != nil:
+		return "mobile-viewer"
 	case a.mobileChat && a.hasSel:
 		return "mobile-chat"
 	}
@@ -42,6 +44,10 @@ func (a *App) Back() { a.mobileChat = false }
 func (a *App) mobileView(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Fill().Background(t.Background).Children(func() {
+		if a.view != nil {
+			a.mobileViewer(c)
+			return
+		}
 		if a.mobileChat && a.hasSel {
 			a.mobileChatPane(c)
 			return
@@ -49,6 +55,7 @@ func (a *App) mobileView(c *ui.Context) {
 		a.mobileTree(c)
 		a.statusLine(c)
 	})
+	a.confirmModal(c)
 }
 
 // header is a mobile title bar TouchTarget tall.

@@ -21,6 +21,8 @@ type Options struct {
 	Delay time.Duration
 	// Now stamps messages; nil uses time.Now.
 	Now func() time.Time
+	// Files are what ReadFile serves, keyed "group/path".
+	Files map[string]backend.File
 }
 
 type key struct{ group, session string }
@@ -43,7 +45,10 @@ type Mock struct {
 	subID  int
 }
 
-var _ backend.Backend = (*Mock)(nil)
+var (
+	_ backend.Backend    = (*Mock)(nil)
+	_ backend.FileReader = (*Mock)(nil)
+)
 
 // ErrUnknownSession is returned for a session the mock does not have.
 var ErrUnknownSession = errors.New("mock: unknown session")
@@ -350,4 +355,16 @@ func (m *Mock) turn(sd *sessionData, group, session, replyID, toolID, text strin
 	u.TokensOut += 4 * len(strings.Join(ReplyChunks(text), ""))
 	u.CtxPct += float64(1200+4*len(text)) / 2000 // of a 200k window
 	emit(u)
+}
+
+// ReadFile serves Options.Files, keyed "group/path"; anything else is
+// backend.ErrFileUnavailable, as the bridge answers before ReadFile lands.
+func (m *Mock) ReadFile(ctx context.Context, group, path string) (backend.File, error) {
+	if err := ctx.Err(); err != nil {
+		return backend.File{}, err
+	}
+	if f, ok := m.opt.Files[group+"/"+path]; ok {
+		return f, nil
+	}
+	return backend.File{}, backend.ErrFileUnavailable
 }

@@ -72,6 +72,12 @@ type App struct {
 	mobileChat bool
 	treeScroll dragScroll
 	chatScroll dragScroll
+
+	// Links: the file viewer, and an http URL waiting for confirmation.
+	view        *fileView
+	viewOpen    bool
+	confirmURL  string
+	confirmOpen bool
 }
 
 // New returns the UI state for be. post must run fn on the UI thread and

@@ -24,8 +24,15 @@ type harness struct {
 
 func newHarness(t *testing.T, delay time.Duration) *harness {
 	t.Helper()
+	return newHarnessWith(t, mock.Options{Delay: delay})
+}
+
+// newHarnessWith is newHarness with mock options (Files); Now is fixed.
+func newHarnessWith(t *testing.T, opt mock.Options) *harness {
+	t.Helper()
 	h := &harness{t: t, q: make(chan func(), 4096)}
-	be := mock.New(mock.Options{Delay: delay, Now: func() time.Time { return time.Date(2026, 12, 14, 20, 0, 0, 0, time.UTC) }})
+	opt.Now = func() time.Time { return time.Date(2026, 12, 14, 20, 0, 0, 0, time.UTC) }
+	be := mock.New(opt)
 	h.app = New(be, func(fn func()) { h.q <- fn })
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
