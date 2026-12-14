@@ -157,7 +157,7 @@ func (a *App) entry(c *ui.Context, it *item, streaming bool) {
 
 func (a *App) statusLine(c *ui.Context) {
 	t := c.Theme()
-	parts := []string{"mock backend"}
+	parts := []string{a.link}
 	if a.hasSel {
 		parts = append(parts, a.selected.String())
 		if g := a.group(a.selected.Group); g != nil && g.Model != "" {

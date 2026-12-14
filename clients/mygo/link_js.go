@@ -1,0 +1,55 @@
+//go:build js
+
+package main
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"strings"
+	"syscall/js"
+	"time"
+
+	"koto/clients/mygo/backend"
+	"koto/clients/mygo/backend/mock"
+	"koto/clients/mygo/backend/ws"
+)
+
+// bridgeLink talks to the koto-web bridge that served the page. Requests
+// are same-origin, so the HttpOnly koto_web cookie rides along.
+type bridgeLink struct {
+	base string
+	mock bool
+}
+
+func newLink() link {
+	loc := js.Global().Get("location")
+	q, _ := url.ParseQuery(strings.TrimPrefix(loc.Get("search").String(), "?"))
+	return bridgeLink{base: loc.Get("origin").String(), mock: q.Get("mock") == "1"}
+}
+
+func (b bridgeLink) LoggedIn(ctx context.Context) (bool, error) {
+	if b.mock {
+		return true, nil
+	}
+	return ws.LoggedIn(ctx, http.DefaultClient, b.base)
+}
+
+func (b bridgeLink) Login(ctx context.Context, code string) error {
+	return ws.Login(ctx, http.DefaultClient, b.base, code)
+}
+
+func (b bridgeLink) Backend(state func(string)) backend.Backend {
+	if b.mock {
+		state("mock backend")
+		return mock.New(mock.Options{Delay: 60 * time.Millisecond})
+	}
+	state("connecting")
+	return ws.New(ws.BrowserDialer(ws.WSURL(b.base)), ws.Options{OnState: func(up bool) {
+		if up {
+			state("bridge connected")
+		} else {
+			state("reconnecting")
+		}
+	}})
+}

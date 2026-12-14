@@ -19,7 +19,7 @@ Closure (path, version, release date, age in days, direct/indirect):
 - golang.org/x/crypto v0.57.0, 2026-09-08, 97d, indirect
 - golang.org/x/image v0.46.0, 2026-09-08, 97d, indirect
 - golang.org/x/mod v0.41.0, 2026-08-24, 112d, indirect
-- golang.org/x/net v0.59.0, 2026-09-08, 97d, indirect
+- golang.org/x/net v0.59.0, 2026-09-08, 97d, direct since mygo-ui (backend/ws uses x/net/websocket in native builds and tests; same version, no new module)
 - golang.org/x/sync v0.24.0, 2026-09-23, 82d, indirect
 - golang.org/x/sys v0.48.0, 2026-08-31, 105d, indirect
 - golang.org/x/term v0.46.0, 2026-09-08, 97d, indirect

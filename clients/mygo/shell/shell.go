@@ -38,13 +38,12 @@ type item struct {
 }
 
 type chat struct {
-	items     []*item
-	byID      map[string]*item
-	usage     backend.Event
-	hasUse    bool
-	turn      string
-	streamID  string // assistant message being streamed in the running turn
-	cancel    context.CancelFunc
+	items    []*item
+	byID     map[string]*item
+	usage    backend.Event
+	hasUse   bool
+	turn     string
+	streamID string // assistant message being streamed in the running turn
 }
 
 // App is the UI state.
@@ -61,12 +60,16 @@ type App struct {
 	draft    string
 	errText  string
 	sidebarW float32
+
+	subRef    Ref
+	subCancel context.CancelFunc
+	link      string // backend / connection state for the status line
 }
 
 // New returns the UI state for be. post must run fn on the UI thread and
 // then redraw.
 func New(be backend.Backend, post func(func())) *App {
-	return &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: 260}
+	return &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: 260, link: "mock backend"}
 }
 
 // Start loads the tree in the background and selects the first session.
@@ -116,20 +119,28 @@ func (a *App) setGroups(groups []backend.Group) {
 	a.groups, a.loaded = nodes, true
 }
 
-// Select shows a session in the chat pane, subscribing to it the first
-// time. UI thread only.
+// Select shows a session in the chat pane and makes it the subscription.
+// The bridge carries one subscription per socket, so switching sessions
+// ends the previous one and re-subscribes; the replayed transcript merges
+// by id into the chat already on screen. UI thread only.
 func (a *App) Select(ref Ref) {
 	a.selected, a.hasSel = ref, true
 	if sn := a.node(ref); sn != nil {
 		sn.s.Unread = 0
 	}
-	if _, ok := a.chats[ref]; ok {
-		return
+	ch, ok := a.chats[ref]
+	if !ok {
+		ch = &chat{byID: map[string]*item{}}
+		a.chats[ref] = ch
 	}
-	ch := &chat{byID: map[string]*item{}}
-	a.chats[ref] = ch
+	if a.subCancel != nil {
+		if a.subRef == ref {
+			return
+		}
+		a.subCancel()
+	}
 	ctx, cancel := context.WithCancel(a.ctx)
-	ch.cancel = cancel
+	a.subRef, a.subCancel = ref, cancel
 	go func() {
 		events, err := a.be.Subscribe(ctx, ref.Group, ref.Session)
 		if err != nil {
@@ -142,12 +153,15 @@ func (a *App) Select(ref Ref) {
 	}()
 }
 
-// apply folds one event into a chat. Unknown kinds are ignored, as the
-// contract asks. UI thread only.
+// apply folds one event into a chat. A msg or tool with a known id updates
+// the entry in place (the bridge re-sends a tool with its output, a final
+// msg after the deltas, and the transcript after every resubscribe).
+// Unknown kinds are ignored, as the contract asks. UI thread only.
 func (a *App) apply(ch *chat, ev backend.Event) {
 	switch ev.T {
 	case backend.EvMsg, backend.EvTool:
-		if _, dup := ch.byID[ev.ID]; dup {
+		if it, dup := ch.byID[ev.ID]; dup {
+			it.Event = ev
 			return
 		}
 		it := &item{Event: ev}
@@ -159,7 +173,14 @@ func (a *App) apply(ch *chat, ev backend.Event) {
 	case backend.EvDelta:
 		if it := ch.byID[ev.ID]; it != nil {
 			it.Text += ev.Text
+			return
 		}
+		// The bridge streams a reply as deltas before its final msg.
+		it := &item{Event: backend.Event{T: backend.EvMsg, Group: ev.Group, Session: ev.Session,
+			ID: ev.ID, Role: backend.RoleAssistant, Text: ev.Text}}
+		ch.items = append(ch.items, it)
+		ch.byID[ev.ID] = it
+		ch.streamID = ev.ID
 	case backend.EvUsage:
 		ch.usage, ch.hasUse = ev, true
 	case backend.EvTurn:
@@ -252,3 +273,7 @@ func kTokens(n int) string {
 func CtxChip(u backend.Event) string {
 	return fmt.Sprintf("ctx %.0f%% | in %s out %s", u.CtxPct, kTokens(u.TokensIn), kTokens(u.TokensOut))
 }
+
+// SetLink sets the backend/connection part of the status line, such as
+// "bridge connected" or "reconnecting". UI thread only.
+func (a *App) SetLink(s string) { a.link = s }

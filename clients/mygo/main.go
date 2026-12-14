@@ -1,37 +1,94 @@
-// Command mygo is the koto MyGo client. Phase 1: UI shell over a mocked
-// backend. Builds for desktops and, with GOOS=js GOARCH=wasm, for browsers
-// (WebGL2).
+// Command mygo is the koto MyGo client. In the browser (GOOS=js
+// GOARCH=wasm, WebGL2) it talks to the koto-web bridge that served the
+// page: login with the one-time code, then the WebSocket backend. Native
+// builds and ?mock=1 run over the in-memory mock.
 package main
 
 import (
 	"context"
 	"log"
-	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"koto/clients/mygo/backend/mock"
+	"koto/clients/mygo/backend"
 	"koto/clients/mygo/shell"
 )
 
+// root switches between the login screen and the shell.
+type root struct {
+	login *shell.Login
+	app   *shell.App
+}
+
+func (r *root) View(c *ui.Context) {
+	if r.app != nil {
+		r.app.View(c)
+		return
+	}
+	if r.login != nil {
+		r.login.View(c)
+		return
+	}
+	ui.Column(c).Fill().Background(c.Theme().Background).Children(func() {
+		ui.Text(c, "connecting to koto-web").TextColor(c.Theme().TextMuted)
+	})
+}
+
+// link is how the app reaches koto (see link_js.go, link_native.go).
+type link interface {
+	// LoggedIn reports whether a session cookie is present.
+	LoggedIn(ctx context.Context) (bool, error)
+	// Login posts the one-time code.
+	Login(ctx context.Context, code string) error
+	// Backend starts the backend; state reports connection changes.
+	Backend(state func(string)) backend.Backend
+}
+
 func main() {
-	be := mock.New(mock.Options{Delay: 60 * time.Millisecond})
+	l := newLink()
+	r := &root{}
 	mygo.App.WhenReady(func() {
 		var win *mygo.Window
 		ready := make(chan struct{})
-		app := shell.New(be, func(fn func()) {
+		post := func(fn func()) {
 			<-ready
 			win.Update(fn)
-		})
+		}
+		start := func() {
+
+			be := l.Backend(func(s string) {
+				post(func() {
+					if r.app != nil {
+						r.app.SetLink(s)
+					}
+				})
+			})
+			app := shell.New(be, post)
+			r.app, r.login = app, nil
+			exposeState(app)
+			app.Start(context.Background())
+		}
 		win = mygo.NewWindow(mygo.WindowOptions{
 			Title:   "koto",
 			Width:   1100,
 			Height:  720,
-			Content: ui.View(app.View),
+			Content: ui.View(r.View),
 		})
 		close(ready)
-		app.Start(context.Background())
+		go func() {
+			ok, err := l.LoggedIn(context.Background())
+			if err != nil {
+				log.Printf("login probe: %v", err)
+			}
+			post(func() {
+				if ok {
+					start()
+					return
+				}
+				r.login = shell.NewLogin(l.Login, post, start)
+			})
+		}()
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)

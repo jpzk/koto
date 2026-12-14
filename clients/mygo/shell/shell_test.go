@@ -151,7 +151,8 @@ func TestSelectSessionSwitchesChatAndCtx(t *testing.T) {
 	h.want("All 5 modules green")
 	h.wantNot("triage [1]")
 
-	// Back to the first session: its chat and chip return, no resubscribe.
+	// Back to the first session: its chat and chip return; the replayed
+	// transcript merges by id, nothing is duplicated.
 	h.click("default")
 	h.tt.Frame()
 	h.want("Two goals are active")

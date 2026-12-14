@@ -1,17 +1,26 @@
-# clients/mygo: koto web client (phase 1)
+# clients/mygo: koto web client
 
 Native UI written with [MyGo](https://mygo.run) (github.com/egoist/mygo, MIT,
 pure Go, no cgo), compiled to js/wasm and drawn with WebGL2 in the browser.
-Phase 1 is scaffold + UI shell only: all data comes from a mocked backend
-(`backend/mock`). Nothing here talks to the daemon yet.
+In the browser it talks to the koto-web bridge that served the page
+(`bridge/`): one-time code login (POST /auth), then the WebSocket backend
+(`backend/ws`). Native builds and `?mock=1` run over the mock.
 
 ## Layout
 
 - `backend/`        `Backend` interface + `Event`/`Msg`/`Group` types (shared contract v0)
 - `backend/mock/`   fixture implementation incl. a streaming assistant reply
+- `backend/ws/`     Backend over the bridge /ws: one socket, re-dial with
+                    exponential backoff (250ms doubling to 10s, reset after a
+                    frame), re-sends sub + history + list on every reconnect,
+                    ignores unknown "t". Transports: browser WebSocket
+                    (syscall/js) and golang.org/x/net/websocket (native, tests).
+                    `LoggedIn`/`Login` probe /file (401 = no cookie) and POST /auth.
 - `shell/`          the UI: group > session > goals/jobs tree (fold/unfold),
                     chat pane (messages, streaming text, collapsed tool output),
-                    message bar, ctx/usage chip, status line
+                    message bar, ctx/usage chip, status line; `login.go` the
+                    code screen. One subscription at a time: switching sessions
+                    re-subscribes, entries merge by id.
 - `web/index.html`  page that loads `wasm_exec.js` + `app.wasm`
 - `build-web.sh`    builds `dist/web/` (POSIX sh; dist/ is gitignored)
 
