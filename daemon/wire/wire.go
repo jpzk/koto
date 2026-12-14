@@ -171,6 +171,10 @@ type SendReq struct {
 	// one uid, like job_done's session field): malformed or reserved values
 	// degrade to the default session, never error.
 	FromSession string `json:"from_session,omitempty"`
+	// Queued (steer only) promotes a prompt already queued in the session
+	// instead of steering with new text (steer_queued.go); Msg, when set,
+	// must equal the queued text.
+	Queued bool `json:"queued,omitempty"`
 }
 
 // GroupReq covers stop / destroy / restart / clear — all take `group`.

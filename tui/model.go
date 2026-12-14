@@ -3759,6 +3759,7 @@ func (m Model) assembleLog(static []string, lastKind string, contentCols int) []
 			out = append(out, "")
 		}
 		out = append(out, renderPendingLines(pend, contentCols)...)
+		out = append(out, pendingSteerHint(contentCols))
 	}
 	return out
 }
@@ -4282,6 +4283,8 @@ func (m *Model) handleDaemonResp(msg daemonRespMsg) tea.Cmd {
 		return listCmd(m.sock) // refresh the tree's running marker promptly
 	case "steer":
 		return m.handleSteerResp(msg)
+	case "steer_queued":
+		return m.handleSteerQueuedResp(msg)
 	case "interrupt":
 		if msg.err != nil {
 			// Interrupt is idempotent: "nothing to interrupt" (no agent
@@ -4726,6 +4729,11 @@ func (m Model) handleKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 		// dialog's own text fields ctrl+e keeps its line-end meaning (the
 		// dialog block above routes keys before this one).
 		return m, m.openEditGroup()
+	}
+	if s == keySteerQueued {
+		// Promote the most recent queued prompt of the session on screen to
+		// a steer (steer_cmd.go); a hint when nothing is queued here.
+		return m, m.steerQueuedKey()
 	}
 	if s == "ctrl+y" {
 		// Toggle the schedules view (sched_view.go). Moved here from ctrl+e,

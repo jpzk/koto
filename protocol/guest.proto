@@ -55,6 +55,7 @@ message CtlSteerReq {
   string msg          = 2;
   string session      = 3;
   string from_session = 4; // the CALLER's own session ($KOTO_SESSION); goal-* refused (coord_steer.go)
+  bool   queued       = 5; // promote the most recent queued prompt (msg = optional exact match), steer_queued.go
 }
 // goal_steer: a COORDINATOR steer of a goal run (daemon/coord_steer.go,
 // goal_steer.go). Labelled "COORDINATOR STEER (from <group>/<session>)";

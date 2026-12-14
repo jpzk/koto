@@ -110,6 +110,7 @@ func (m Model) paletteItems() []paletteItem {
 
 		{title: "interrupt current turn", hint: "ctrl+c / esc", run: "/interrupt"},
 		{title: "steer current turn (cut, continue with text)", hint: "/steer <text>", run: "/steer ", edit: true},
+		{title: "steer with queued prompt (promote most recent ⏳)", hint: "ctrl+b", act: func(m *Model) tea.Cmd { return m.steerQueuedKey() }},
 		{title: "discard queued prompts", hint: "/drain", run: "/drain"},
 		{title: "permission mode of this session", hint: "/mode", run: "/mode"},
 		{title: "tool approvals inbox", hint: "alt+a", act: func(m *Model) tea.Cmd { m.openApprovalCard(); return nil }},

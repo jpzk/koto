@@ -136,6 +136,7 @@ type CtlSteerReq struct {
 	Msg           string                 `protobuf:"bytes,2,opt,name=msg,proto3" json:"msg,omitempty"`
 	Session       string                 `protobuf:"bytes,3,opt,name=session,proto3" json:"session,omitempty"`
 	FromSession   string                 `protobuf:"bytes,4,opt,name=from_session,json=fromSession,proto3" json:"from_session,omitempty"` // the CALLER's own session ($KOTO_SESSION); goal-* refused (coord_steer.go)
+	Queued        bool                   `protobuf:"varint,5,opt,name=queued,proto3" json:"queued,omitempty"`                             // promote the most recent queued prompt (msg = optional exact match), steer_queued.go
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -196,6 +197,13 @@ func (x *CtlSteerReq) GetFromSession() string {
 		return x.FromSession
 	}
 	return ""
+}
+
+func (x *CtlSteerReq) GetQueued() bool {
+	if x != nil {
+		return x.Queued
+	}
+	return false
 }
 
 // goal_steer: a COORDINATOR steer of a goal run (daemon/coord_steer.go,
@@ -3364,12 +3372,13 @@ const file_guest_proto_rawDesc = "" +
 	"\x03msg\x18\x02 \x01(\tR\x03msg\x12\x18\n" +
 	"\asession\x18\x03 \x01(\tR\asession\x12\x14\n" +
 	"\x05reply\x18\x04 \x01(\bR\x05reply\x12!\n" +
-	"\ffrom_session\x18\x05 \x01(\tR\vfromSession\"r\n" +
+	"\ffrom_session\x18\x05 \x01(\tR\vfromSession\"\x8a\x01\n" +
 	"\vCtlSteerReq\x12\x14\n" +
 	"\x05group\x18\x01 \x01(\tR\x05group\x12\x10\n" +
 	"\x03msg\x18\x02 \x01(\tR\x03msg\x12\x18\n" +
 	"\asession\x18\x03 \x01(\tR\asession\x12!\n" +
-	"\ffrom_session\x18\x04 \x01(\tR\vfromSession\"r\n" +
+	"\ffrom_session\x18\x04 \x01(\tR\vfromSession\x12\x16\n" +
+	"\x06queued\x18\x05 \x01(\bR\x06queued\"r\n" +
 	"\x0fCtlGoalSteerReq\x12\x14\n" +
 	"\x05group\x18\x01 \x01(\tR\x05group\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +

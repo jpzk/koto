@@ -61,6 +61,11 @@
   `group "<g>" already has <n> bytes queued (max <max>); retry later`.
 - **세션당 큐 메시지:** 최대 `sendQueueDepth = 64`. 초과 시:
   `group "<g>" send queue full (64 pending); retry later`.
+- **큐 프롬프트 승격:** `koto ctl steer -queued <g>` (TUI: 인자 없는
+  `/steer` 또는 `ctrl+b`)는 세션의 가장 최근 큐 프롬프트를 큐에서 꺼내
+  하나의 잠금 단계에서 steer로 사용합니다. 실행 중인 턴은 잘리고 그
+  텍스트가 다음에 실행됩니다. 중복되거나 유실되지 않으며, 목표 세션은
+  `/steer`와 마찬가지로 거부됩니다.
 - **그룹 중지 중:** 오류는
   `group "<g>" is stopping; retry once it is down`.
 - **꽉 막힌 세션(wedged):** 세션의 이전 턴이 멈춰 있고 그룹이 복구하지
