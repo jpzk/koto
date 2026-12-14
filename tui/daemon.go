@@ -212,6 +212,10 @@ func callRPC(ctx context.Context, cl pb.KotoClient, cmd string, extra map[string
 		// Same RPC and handler as `koto ctl steer` (daemon grpc_server.go
 		// Steer); only group, msg and session are read.
 		return cl.Steer(ctx, &pb.SendReq{Group: s("group"), Msg: s("msg"), Session: s("session")})
+	case "steer_queued":
+		// Promote a queued prompt (bare /steer, ctrl+b): the same Steer RPC
+		// and ACL, with queued set; msg is the optional exact match.
+		return cl.Steer(ctx, &pb.SendReq{Group: s("group"), Msg: s("msg"), Session: s("session"), Queued: true})
 	case "destroy":
 		return cl.Destroy(ctx, &pb.GroupReq{Group: s("group")})
 	case "restart":
@@ -243,7 +247,7 @@ func callRPC(ctx context.Context, cl pb.KotoClient, cmd string, extra map[string
 	case "providers":
 		return cl.Providers(ctx, &pb.ProvidersReq{})
 	case "metrics":
-		return cl.Metrics(ctx, &pb.MetricsReq{Group: s("group")})
+		return cl.Metrics(ctx, &pb.MetricsReq{Group: s("group"), Session: s("session")})
 	case "job_logs":
 		r := &pb.JobLogsReq{Group: s("group"), Id: s("id")}
 		if v, ok := asFloat(extra["tail"]); ok {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 )
 
@@ -103,22 +104,24 @@ func (m Model) ctxFill(group string, metric map[string]any) (float64, bool) {
 	return float64(ctx) / float64(w), true
 }
 
-// ctxWarnCheck runs the one-time pre-compaction warning for a group after a
+// ctxWarnCheck runs the one-time pre-compaction warning for a session after a
 // fresh usage sample. It returns the warning text when it should be printed
-// now, "" otherwise. Keyed per group because the usage snapshot is per group
-// (the last call the group made, whichever session made it).
-func (m *Model) ctxWarnCheck(group string, frac float64) string {
+// now, "" otherwise. Keyed per group AND session: the usage snapshot is the
+// session's own last call (daemon/sessusage.go), and a compact empties one
+// session's context, not its siblings'.
+func (m *Model) ctxWarnCheck(group, session string, frac float64) string {
 	if m.ctxWarned == nil {
 		m.ctxWarned = map[string]bool{}
 	}
+	k := unreadKey(group, session)
 	if frac < ctxRearmFrac {
-		delete(m.ctxWarned, group)
+		delete(m.ctxWarned, k)
 		return ""
 	}
-	if frac < ctxWarnFrac || m.ctxWarned[group] {
+	if frac < ctxWarnFrac || m.ctxWarned[k] {
 		return ""
 	}
-	m.ctxWarned[group] = true
+	m.ctxWarned[k] = true
 	return fmt.Sprintf("context %d%% full — /compact [focus] to summarize now, "+
 		"or the harness will auto-compact on its own terms soon", int(frac*100))
 }
@@ -140,3 +143,87 @@ func (m *Model) compactCommand(v string) (string, map[string]any, bool) {
 func formatCompactNote(text string) string {
 	return ic(icCog) + " " + text
 }
+
+// screenKey is the group+session on screen (unreadKey), "" with no group.
+func (m Model) screenKey() string {
+	if m.cur == "" {
+		return ""
+	}
+	return unreadKey(m.cur, m.activeSession(m.cur))
+}
+
+// metricsFollowScreen is run by Update with the screen key from BEFORE the
+// message: when the message switched the group or session on screen (a /sw,
+// a /session, a tree pick, coming back to a session), it fetches that one's
+// metric at once. Only an actual switch fires, so modal-open and no-op keys
+// still return no command. A switch onto a session this TUI is still
+// creating (alt+n, /session <new>) has no usage to fetch yet: the chip is
+// already blank, and the fetch fires when the create lands (its
+// sessionCreatedMsg), not in the same command as the create request. The
+// held snapshot already reads as blank for the new screen (metricFor), so
+// the chip shows nothing until the answer lands, never another session's
+// value, and never waits for the 5s poll.
+func (m *Model) metricsFollowScreen(before string, raw tea.Msg) tea.Cmd {
+	now := m.screenKey()
+	if now == "" {
+		return nil
+	}
+	s := m.activeSession(m.cur)
+	if r, ok := raw.(sessionCreatedMsg); ok {
+		if r.err != nil || r.group != m.cur || r.session != s {
+			return nil
+		}
+	} else if now == before || m.creating[sessKey(m.cur, s)] != nil {
+		return nil
+	}
+	m.metricSeq++
+	return metricsCmd(m.sock, m.cur, s, m.metricSeq)
+}
+
+// metricFor is the held metric when it belongs to the group+session on
+// screen, nil otherwise (right after a switch, until the fetch lands).
+func (m Model) metricFor() map[string]any {
+	if m.metricGroup != m.cur || m.metricSession != m.activeSession(m.cur) {
+		return nil
+	}
+	return m.metric
+}
+
+// applyMetric folds one metrics answer into the held snapshot. Dropped: an
+// answer for another group or session than the one on screen (it was asked
+// before a switch and arrived after it), and an answer older than the newest
+// one applied. Otherwise, for the same group+session the usage/ratelimit
+// retention of mergeMetric applies; a new group+session replaces the
+// snapshot outright.
+func (m *Model) applyMetric(msg metricsRespMsg) {
+	if msg.group != m.cur || msg.session != m.activeSession(m.cur) {
+		return
+	}
+	if msg.seq < m.metricSeqDone {
+		return
+	}
+	m.metricSeqDone = msg.seq
+	if msg.group == m.metricGroup && msg.session == m.metricSession {
+		// venice credit headers ride in "ratelimit" and are absent from
+		// non-inference calls: retain them like usage.
+		next := msg.metric
+		if _, scoped := msg.metric["session"]; !scoped {
+			// An old daemon's per-group answer: retain usage across the
+			// usage-less lines (see the metric field comment). A
+			// per-session answer without usage means the session has
+			// none (cleared), so it is not papered over.
+			next = mergeMetric(m.metric, next, "usage")
+		}
+		m.metric = mergeMetric(m.metric, next, "ratelimit")
+	} else {
+		m.metric, m.metricGroup, m.metricSession = msg.metric, msg.group, msg.session
+	}
+	if frac, ok := m.ctxFill(m.metricGroup, m.metric); ok {
+		if w := m.ctxWarnCheck(m.metricGroup, m.metricSession, frac); w != "" {
+			m.addLine(logLine{kind: "sys", group: m.metricGroup, text: w})
+		}
+	}
+}
+
+// metricsCallFn is the metrics RPC; a seam for tests.
+var metricsCallFn = daemonCall

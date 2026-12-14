@@ -782,13 +782,11 @@ func (m Model) metricsChips(useBars bool) (left, right string) {
 		return renderMetricColored(label, frac, pctColor(frac))
 	}
 
-	// The retained usage snapshot is per-group; right after a group switch it
-	// still belongs to the PREVIOUS group until the 5s poll catches up —
-	// blank chips for a beat beat wrong attribution.
-	groupMetric := m.metric
-	if m.metricGroup != m.cur {
-		groupMetric = nil
-	}
+	// The retained usage snapshot is per group+session; right after a switch
+	// it still belongs to the PREVIOUS one until the fetch the switch fired
+	// lands (metricsFollowScreen): blank chips for a beat beat wrong
+	// attribution.
+	groupMetric := m.metricFor()
 	if frac, ok := m.ctxFill(m.cur, groupMetric); ok {
 		parts = append(parts, renderMetricColored("ctx", frac, ctxColor(frac)))
 		if hint := ctxHint(frac); hint != "" {
@@ -934,7 +932,7 @@ func (m Model) renderTree(rows int) string {
 			// not "current", and share their session's unread key — both
 			// markers stay on the conversation rows.
 			isCur := r.job == "" && r.group == m.cur && r.session == active
-			unread := r.job == "" && m.isUnread(r.group, r.session)
+			unread := r.job == "" && !r.def && m.isUnread(r.group, r.session)
 			// Bounds-guard on treeIdx: normalizeTreeCursor ran on the way out
 			// of Update, but jobVisible is time-based, so a linger window can
 			// expire between it and this render's treeRows() rebuild —
@@ -1022,10 +1020,13 @@ func (m Model) renderTreeRow(r treeRow, isCur, hov, unread bool, pad func(string
 	info := m.groups[r.group]
 	running, stalled, queued := info.Running, info.Stalled, info.Queued
 	name := r.group
-	isSession := r.session != "" && r.job == ""
+	isSession := (r.session != "" || r.def) && r.job == ""
 	isJob := r.job != ""
 	if isSession {
 		name = r.session
+		if r.def {
+			name = defaultRowName
+		}
 		// The goal run's leaves (daemon-listed while a goal is live) show the
 		// bare run name: the shared "goal-" prefix would spend the narrow
 		// name column on what the tree position already says, while the
@@ -2394,4 +2395,14 @@ func veniceUSDColor(usd float64) lipgloss.Color {
 		return cRose
 	}
 	return cWhite
+}
+
+// pendingSteerHint is the line under the queued ⏳ rows naming the key that
+// promotes the most recent one to a steer (steer_cmd.go keySteerQueued).
+func pendingSteerHint(contentCols int) string {
+	s := "   " + keySteerQueued + " steer now with the last queued prompt (or bare /steer)"
+	if contentCols > 0 && ansi.StringWidth(s) > contentCols {
+		s = ansi.Truncate(s, contentCols, "")
+	}
+	return lipgloss.NewStyle().Foreground(cGray).Faint(true).Render(s)
 }

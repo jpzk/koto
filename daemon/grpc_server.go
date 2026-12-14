@@ -361,6 +361,9 @@ func (s *kotoServer) Send(_ context.Context, r *pb.SendReq) (*pb.BaseResp, error
 	if !validGroupName(r.Group) {
 		return &pb.BaseResp{Error: "invalid group name"}, nil
 	}
+	if r.GetQueued() {
+		return &pb.BaseResp{Error: "queued is a Steer field (promote a queued prompt); Send does not take it"}, nil
+	}
 	session, err := normalizeSession(r.Session)
 	if err != nil {
 		return &pb.BaseResp{Error: err.Error()}, nil
@@ -523,6 +526,15 @@ func (s *kotoServer) Steer(_ context.Context, r *pb.SendReq) (*pb.SteerResp, err
 	if len(r.GetImage()) > 0 || len(r.GetAudio()) > 0 {
 		return &pb.SteerResp{Error: "steer takes no attachments"}, nil
 	}
+	if r.GetQueued() {
+		// Promote a queued prompt (steer_queued.go): one locked step, same
+		// ACL as any steer (the RPC is the same), goal sessions refused.
+		res, text, err := steerQueuedRequestBy(r.Group, r.Session, r.Msg, "")
+		if err != nil {
+			return &pb.SteerResp{Error: err.Error()}, nil
+		}
+		return &pb.SteerResp{Ok: true, Interrupted: res.Interrupted, Text: text}, nil
+	}
 	res, err := steerRequest(r.Group, r.Session, r.Msg)
 	if err != nil {
 		return &pb.SteerResp{Error: err.Error()}, nil
@@ -604,7 +616,17 @@ func (s *kotoServer) Metrics(ctx context.Context, r *pb.MetricsReq) (*pb.Metrics
 		out.GlobalMetric = toStruct(latestMetricAny())
 	}
 	if r.Group != "" {
-		out.Metric = toStruct(latestMetric(r.Group))
+		if r.Session == "" {
+			// Old clients: the group's newest proxy record, whichever
+			// session (or goal worker, or job) made the call.
+			out.Metric = toStruct(latestMetric(r.Group))
+		} else {
+			s, err := normalizeSession(r.Session)
+			if err != nil {
+				return &pb.MetricsResp{Error: err.Error()}, nil
+			}
+			out.Metric = toStruct(sessionMetric(r.Group, s))
+		}
 	}
 	return out, nil
 }

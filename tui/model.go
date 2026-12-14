@@ -306,7 +306,12 @@ type metricsRespMsg struct {
 	// group the `metric` map was fetched for. Carried so the retention in
 	// mergeMetric can be scoped: a poll for a different group replaces the
 	// held usage outright instead of merging another group's into it.
-	group          string
+	group string
+	// session ("" = default) and seq identify the request: a response for
+	// another group/session than the one on screen, or older than the
+	// newest one applied, is dropped (metricsRespMsg handler).
+	session        string
+	seq            uint64
 	metric, global map[string]any
 	err            error
 }
@@ -494,6 +499,13 @@ type Model struct {
 	// metricGroup is the group `metric` belongs to, so a group switch drops
 	// the retained usage rather than showing the previous group's.
 	metricGroup string
+	// metricSession is the session ("" = default) `metric` belongs to: usage
+	// is per session (daemon/sessusage.go), so a session switch drops it too.
+	metricSession string
+	// metricSeq numbers metrics requests, metricSeqDone is the newest one
+	// applied: a switch fetches at once (metricsFollowScreen), and an answer
+	// older than one already applied is dropped.
+	metricSeq, metricSeqDone uint64
 	// resources is the last fleet resource snapshot (Resources RPC), keyed by
 	// group. Feeds the metrics bar's bottom-left cpu/mem/space bars for the
 	// active group, and (with hostRes, the same RPC's fleet rollup) the top
@@ -1597,7 +1609,7 @@ func (m Model) Init() tea.Cmd {
 	// started by the first successful listMsg.
 	return tea.Batch(
 		listCmd(m.sock),
-		metricsCmd(m.sock, m.cur),
+		metricsCmd(m.sock, m.cur, m.activeSession(m.cur), 0),
 		resourcesCmd(),
 		tea.Tick(metricsTickMs*time.Millisecond, func(time.Time) tea.Msg { return metricsTickMsg{} }),
 		tea.Tick(tickMs*time.Millisecond, func(time.Time) tea.Msg { return spinTickMsg{} }),
@@ -1783,15 +1795,27 @@ func resourcesCmd() tea.Cmd {
 	}
 }
 
-func metricsCmd(sock, group string) tea.Cmd {
+// metricsCmd asks for group's metric scoped to session ("" = default, sent
+// as "-": an empty MetricsReq.session means the old per-group answer). A
+// daemon from before per-session usage ignores the field and answers per
+// group, exactly as before.
+func metricsCmd(sock, group, session string, seq uint64) tea.Cmd {
 	return func() tea.Msg {
-		resp, err := daemonCall(sock, "metrics", map[string]any{"group": group})
+		ws := session
+		if ws == "" {
+			ws = "-"
+		}
+		args := map[string]any{"group": group}
+		if group != "" {
+			args["session"] = ws
+		}
+		resp, err := metricsCallFn(sock, "metrics", args)
 		if err != nil {
-			return metricsRespMsg{err: err}
+			return metricsRespMsg{group: group, session: session, seq: seq, err: err}
 		}
 		met, _ := resp["metric"].(map[string]any)
 		gmet, _ := resp["global_metric"].(map[string]any)
-		return metricsRespMsg{group: group, metric: met, global: gmet}
+		return metricsRespMsg{group: group, session: session, seq: seq, metric: met, global: gmet}
 	}
 }
 
@@ -2049,7 +2073,14 @@ func startWatchState() {
 func (m Model) Update(raw tea.Msg) (tea.Model, tea.Cmd) {
 	m.cloneOpenModals()
 	m.keyEditOnly, m.shellOnly, m.bgQuiet = false, false, false
+	screenBefore := m.screenKey()
 	nm, cmd := m.update(raw)
+	// A message that switched the group or session on screen (from any
+	// path) fetches the new screen's metric now rather than on the next
+	// 5s poll (ctxfill.go). Any other message adds no command.
+	if fc := nm.metricsFollowScreen(screenBefore, raw); fc != nil {
+		cmd = tea.Batch(cmd, fc)
+	}
 	if nm.syncInlineApproval() {
 		// The inline approval card came or went (approvals.go): the prompt
 		// box changed height, so the chat viewport is re-sized.
@@ -2182,8 +2213,9 @@ func (m Model) update(raw tea.Msg) (Model, tea.Cmd) {
 		return m, nil
 
 	case metricsTickMsg:
+		m.metricSeq++
 		return m, tea.Batch(
-			metricsCmd(m.sock, m.cur),
+			metricsCmd(m.sock, m.cur, m.activeSession(m.cur), m.metricSeq),
 			resourcesCmd(),
 			tea.Tick(metricsTickMs*time.Millisecond, func(time.Time) tea.Msg { return metricsTickMsg{} }),
 		)
@@ -2211,21 +2243,9 @@ func (m Model) update(raw tea.Msg) (Model, tea.Cmd) {
 
 	case metricsRespMsg:
 		if msg.err == nil {
-			// Group-scoped for `metric` (usage is per-group), unscoped for
-			// `global` (the rate-limit window is account-wide).
-			if msg.group == m.metricGroup {
-				// venice credit headers ride in "ratelimit" and are absent
-				// from non-inference calls: retain them like usage.
-				m.metric = mergeMetric(m.metric, mergeMetric(m.metric, msg.metric, "usage"), "ratelimit")
-			} else {
-				m.metric, m.metricGroup = msg.metric, msg.group
-			}
+			// `global` is unscoped (the rate-limit window is account-wide).
 			m.globalMetric = mergeGlobalMetric(m.globalMetric, msg.global)
-			if frac, ok := m.ctxFill(m.metricGroup, m.metric); ok {
-				if w := m.ctxWarnCheck(m.metricGroup, frac); w != "" {
-					m.addLine(logLine{kind: "sys", group: m.metricGroup, text: w})
-				}
-			}
+			m.applyMetric(msg)
 		}
 		return m, nil
 
@@ -2974,7 +2994,7 @@ func (m Model) update(raw tea.Msg) (Model, tea.Cmd) {
 			m.addLine(logLine{kind: "sys", group: ev.Group, session: ev.Session,
 				text: formatCompactNote(ev.Text), ts: int64(ev.Ts)})
 			if !ev.Historical {
-				delete(m.ctxWarned, ev.Group)
+				delete(m.ctxWarned, unreadKey(ev.Group, ev.Session))
 			}
 		case "mode_changed":
 			// A permission-mode change took effect (daemon/mode_live.go):
@@ -3759,6 +3779,7 @@ func (m Model) assembleLog(static []string, lastKind string, contentCols int) []
 			out = append(out, "")
 		}
 		out = append(out, renderPendingLines(pend, contentCols)...)
+		out = append(out, pendingSteerHint(contentCols))
 	}
 	return out
 }
@@ -4282,6 +4303,8 @@ func (m *Model) handleDaemonResp(msg daemonRespMsg) tea.Cmd {
 		return listCmd(m.sock) // refresh the tree's running marker promptly
 	case "steer":
 		return m.handleSteerResp(msg)
+	case "steer_queued":
+		return m.handleSteerQueuedResp(msg)
 	case "interrupt":
 		if msg.err != nil {
 			// Interrupt is idempotent: "nothing to interrupt" (no agent
@@ -4726,6 +4749,11 @@ func (m Model) handleKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 		// dialog's own text fields ctrl+e keeps its line-end meaning (the
 		// dialog block above routes keys before this one).
 		return m, m.openEditGroup()
+	}
+	if s == keySteerQueued {
+		// Promote the most recent queued prompt of the session on screen to
+		// a steer (steer_cmd.go); a hint when nothing is queued here.
+		return m, m.steerQueuedKey()
 	}
 	if s == "ctrl+y" {
 		// Toggle the schedules view (sched_view.go). Moved here from ctrl+e,
@@ -5337,13 +5365,22 @@ type treeRow struct {
 	job     string
 	branch  string
 	inbox   bool // the "inbox (N)" row above main (inbox.go)
+	// def marks the "default" session row: the group's default conversation
+	// shown as a child row so the goals started from it (and goals whose
+	// origin is not a listed named session, which hand off there too) nest
+	// under a session row like named-session goals do. session is "" on it,
+	// so selecting it is selecting the default conversation.
+	def bool
 }
 
 // id strips the branch prefix, leaving the comparable row identity —
 // the shape treeSel anchors on.
 func (r treeRow) id() treeRow {
-	return treeRow{group: r.group, session: r.session, job: r.job, inbox: r.inbox}
+	return treeRow{group: r.group, session: r.session, job: r.job, inbox: r.inbox, def: r.def}
 }
+
+// defaultRowName is the label of the default session row (treeRow.def).
+const defaultRowName = "default"
 
 func jobKey(g, id string) string { return g + "\x00" + id }
 
@@ -5776,7 +5813,10 @@ func (m *Model) toggleCollapseAll() {
 //
 // A live goal's rows (goal-<name>, its -judge leaf, and their jobs) nest
 // under the named session the goal was set from (GroupInfo.SessionOrigins,
-// see sessionLayout); default-origin goals hang off the group as before.
+// see sessionLayout). Every other goal (set from the default session, or its
+// origin is no longer a listed session: both hand off to the default
+// session) nests under a "default" session row (treeRow.def), the group's
+// first child, shown while the default conversation is unfolded.
 // Jobs whose session has no row are adopted by the group's default
 // conversation (visibleJobs) so they never silently vanish.
 func (m Model) treeRows() []treeRow {
@@ -5839,6 +5879,31 @@ func (m Model) treeRows() []treeRow {
 		}
 		return out
 	}
+	// splitDefault separates the group-level goal sessions (they nest under
+	// the "default" row) from the named chat sessions that stay direct
+	// children of the group.
+	splitDefault := func(top []string) (named, def []string) {
+		for _, s := range top {
+			if goalSession(s) {
+				def = append(def, s)
+			} else {
+				named = append(named, s)
+			}
+		}
+		return named, def
+	}
+	// appendDefault emits the "default" session row and the goal sessions
+	// nested under it, each a full session row with its own jobs.
+	appendDefault := func(g, glyph, cont string, def []string) {
+		rows = append(rows, treeRow{group: g, def: true, branch: glyph})
+		for i, c := range def {
+			b, c2 := cont+"├─ ", cont+"│  "
+			if i == len(def)-1 {
+				b, c2 = cont+"└─ ", cont+"   "
+			}
+			appendSession(g, c, b, c2, nil)
+		}
+	}
 	groups := order
 	var mainSess []string
 	var mainKids map[string][]string
@@ -5880,8 +5945,11 @@ func (m Model) treeRows() []treeRow {
 		}
 		defJobs := jobsOf(g, "")
 		sess, kids := m.sessionLayout(g)
-		sess = topShown(g, sess)
+		sess, defGoals := splitDefault(topShown(g, sess))
 		nGC := len(defJobs) + len(sess)
+		if len(defGoals) > 0 {
+			nGC++
+		}
 		gc := 0
 		gBranch := func() (string, string) {
 			gc++
@@ -5893,6 +5961,10 @@ func (m Model) treeRows() []treeRow {
 		for _, j := range defJobs {
 			b, _ := gBranch()
 			rows = append(rows, treeRow{group: g, job: j.ID, branch: b})
+		}
+		if len(defGoals) > 0 {
+			b, c2 := gBranch()
+			appendDefault(g, b, c2, defGoals)
 		}
 		for _, s2 := range sess {
 			b, c2 := gBranch()
@@ -5908,7 +5980,8 @@ func (m Model) treeRows() []treeRow {
 // nests only when GroupInfo.SessionOrigins names an origin that is itself a
 // non-goal session row of the group; otherwise — default-origin goal, origin
 // cleared or destroyed since, or an older daemon that sends no origins — it
-// stays at the group level, exactly as before origins existed.
+// stays in top, where treeRows nests it under the "default" session row
+// (the session its handoff lands in).
 func (m Model) sessionLayout(g string) (top []string, kids map[string][]string) {
 	sess := m.sessionsOf(g)
 	origins := m.groups[g].SessionOrigins

@@ -19,9 +19,11 @@
 # (the grpc and protobuf runtimes are pinned in the go.mod files.)
 PROTOC_GEN_GO_VER      := v1.36.12
 PROTOC_GEN_GO_GRPC_VER := v1.6.2
-# protoc itself comes from the alpine apk repo of GO_IMAGE (alpine 3.24):
+# protoc itself comes from the alpine apk repo of GO_IMAGE (alpine 3.25):
 # pin the exact apk release so proto-gen reproduces "protoc v6.31.1" headers.
-PROTOBUF_APK_VER       := 31.1-r1
+# 31.1-r4 (apk build 2026-09-09): the repo no longer carries 31.1-r1, which
+# broke proto-gen after the golang image bump. protoc stays libprotoc 31.1.
+PROTOBUF_APK_VER       := 31.1-r4
 
 # --- first run ---------------------------------------------------------------
 # GETTING koto RUNNING IS THREE STAGES, and each one owns exactly its own job:
@@ -276,7 +278,7 @@ DIST_DIR       = dist/$(DIST_VERSION)
 # The release this checkout points at. Was dist/VERSION; it lives here now
 # because nothing under dist/ is checked in — dist/ is build output.
 # "unreleased" makes `make fetch` say so plainly instead of 404ing.
-DIST_VERSION  ?= 1.17.2
+DIST_VERSION  ?= 1.17.3
 
 # Published name -> local path. rootfs is the only one transferred compressed;
 # at ~2G apparent (mostly holes) it is the one where it matters.
@@ -580,7 +582,7 @@ BUILD := .build
 # firecracker guest (baked into the rootfs — see rootfs). They no longer
 # build a standalone podman image (the podman group runtime is retired); this
 # just tracks them as inputs so an edit triggers an rootfs rebuild.
-SIDECAR_SRC := sidecar/stream_filter.js sidecar/venice_stream.js sidecar/cs-job sidecar/cs-subagent sidecar/cs-notify sidecar/cs-ask
+SIDECAR_SRC := sidecar/stream_filter.js sidecar/venice_stream.js sidecar/cs-job sidecar/cs-subagent sidecar/cs-notify sidecar/cs-ask sidecar/cs-goal
 
 # Every image rebuild moves its tag, orphaning the previous build as a
 # dangling <none> image (~650MB per rootfs build — they once accumulated to

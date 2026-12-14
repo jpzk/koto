@@ -63,6 +63,11 @@ callbacks de jobs, turnos de goal y reports.
   `group "<g>" already has <n> bytes queued (max <max>); retry later`.
 - **Mensajes encolados por sesión:** como máximo `sendQueueDepth = 64`. Por
   encima: `group "<g>" send queue full (64 pending); retry later`.
+- **Promover un prompt encolado:** `koto ctl steer -queued <g>` (TUI:
+  `/steer` sin texto o `ctrl+b`) saca de la cola el prompt encolado más
+  reciente de la sesión y lo usa como steer en un único paso bajo lock: el
+  turno en curso se corta y ese texto corre a continuación. Nunca se
+  duplica ni se pierde; las sesiones de goal se rechazan igual que `/steer`.
 - **Grupo deteniéndose:** el error es
   `group "<g>" is stopping; retry once it is down`.
 - **Sesión atascada (wedged):** si el turno anterior de la sesión se quedó

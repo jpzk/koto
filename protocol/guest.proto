@@ -55,6 +55,7 @@ message CtlSteerReq {
   string msg          = 2;
   string session      = 3;
   string from_session = 4; // the CALLER's own session ($KOTO_SESSION); goal-* refused (coord_steer.go)
+  bool   queued       = 5; // promote the most recent queued prompt (msg = optional exact match), steer_queued.go
 }
 // goal_steer: a COORDINATOR steer of a goal run (daemon/coord_steer.go,
 // goal_steer.go). Labelled "COORDINATOR STEER (from <group>/<session>)";
@@ -120,6 +121,13 @@ message CtlRequest {
     CtlGoalSteerReq goal_steer    = 28; // daemon/coord_steer.go (coordinator steer)
     CtlMcpViewReq  mcp_view       = 29; // daemon/mcp_view.go (main only, read-only)
   }
+  // Set by fcguest, never by the caller: the chat session whose per-session
+  // ctl endpoint (/workspace/.cs/ctl.d/<session>) carried this request,
+  // "default" for the default session. Empty = the legacy shared
+  // /workspace/.cs/ctl. It lives outside the cmd oneof, so a JSON line can
+  // not reach it (fcguest wraps the line's keys into the verb message and
+  // strict protojson refuses unknown ones). daemon/ctl_endpoint.go.
+  string endpoint_session = 30;
 }
 
 message CtlTailResp { string text = 1; }
@@ -253,6 +261,14 @@ message AgentFrame {
 // a host file).
 message TurnOpen { int32 slot = 1; }
 message ToolUse  { string name = 1; string input = 2; } // input: the tool's JSON args
+// TurnUsage: one provider call's token counts, Anthropic-shaped. Untrusted
+// guest input: the daemon clamps each field before recording it.
+message TurnUsage {
+  int64 input_tokens                = 1;
+  int64 output_tokens               = 2;
+  int64 cache_read_input_tokens     = 3;
+  int64 cache_creation_input_tokens = 4;
+}
 // GuestSpan is untrusted guest input: the daemon forces the trace id,
 // re-parents, bounds sizes, clamps timestamps and strips koto.* attrs
 // before re-exporting it (daemon/otel_guest.go).
@@ -286,6 +302,11 @@ message TurnFrame {
     bool     live_ready = 13;
     // live_input: note <id> was written into the running worker's stdin.
     string   note_delivered = 14;
+    // The harness's token usage for ONE provider call of this turn, sent as
+    // the call starts (claude stream_event message_start). It rides the turn
+    // stream, so the daemon attributes it to the turn's own group+session
+    // (daemon/sessusage.go): the per-session source of the ctx chip.
+    TurnUsage usage = 15;
   }
 }
 

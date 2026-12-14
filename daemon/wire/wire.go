@@ -112,7 +112,8 @@ type GroupInfo struct {
 	Allow []string `json:"allow,omitempty"`
 	// SessionOrigins maps each live goal session whose goal was set from a
 	// NAMED session to that origin session (goals.go goalSessionOrigins), so
-	// clients can nest the goal rows under it. See koto.proto.
+	// clients can nest the goal rows under it; a goal session absent here
+	// nests under the default session, where its handoff lands. See koto.proto.
 	SessionOrigins map[string]string `json:"session_origins,omitempty"`
 	// SessionModes: per-session permission mode, non-yolo sessions only (key
 	// "" = default session). Host registry (session_modes.go).
@@ -171,6 +172,10 @@ type SendReq struct {
 	// one uid, like job_done's session field): malformed or reserved values
 	// degrade to the default session, never error.
 	FromSession string `json:"from_session,omitempty"`
+	// Queued (steer only) promotes a prompt already queued in the session
+	// instead of steering with new text (steer_queued.go); Msg, when set,
+	// must equal the queued text.
+	Queued bool `json:"queued,omitempty"`
 }
 
 // GroupReq covers stop / destroy / restart / clear — all take `group`.

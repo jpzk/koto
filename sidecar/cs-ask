@@ -47,6 +47,6 @@ for o in "$@"; do
 done
 wc -l < "$out" 2>/dev/null | tr -d ' ' > "$state" || echo 0 > "$state"
 printf '{"cmd":"ask","id":"%s","question":"%s","options":[%s]}\n' "$(esc "$gid")" "$q" "$opts" \
-  | timeout 30 sh -c 'cat > /workspace/.cs/ctl' 2>/dev/null || { echo "cs-ask: ctl not reachable" >&2; rm -f "$state"; exit 1; }
+  | timeout 30 sh -c 'cat > "${KOTO_CTL:-/workspace/.cs/ctl}"' 2>/dev/null || { echo "cs-ask: ctl not reachable" >&2; rm -f "$state"; exit 1; }
 echo "cs-ask: waiting for the operator (no timeout; if this tool call times out, run: cs-ask --wait)" >&2
 wait_answer

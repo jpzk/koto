@@ -101,6 +101,23 @@ accepts for one message` 오류와 함께 종료 코드 2로 실패합니다 (`c
   텍스트에 따르면 VM, 대화, 진행 중인 턴은 건드리지 않습니다. `-session`은
   그 세션만 비웁니다(`-`/`default` = 기본). 없으면 그룹의 모든 세션을
   비웁니다. RPC `Drain`.
+- **`steer [-session S] <group> <msg...>`**: 대화 하나의 방향을 바꿉니다.
+  메시지는 그 세션 큐의 맨 앞에 들어가고 진행 중인 턴은 중단됩니다(유휴
+  세션 = 우선 전송). RPC `Steer`. ACL: `steer` 권한, 또는 `send`와
+  `interrupt` 둘 다. goal 세션은 거부됩니다.
+- **`steer -queued [-session S] <group> [msg...]`**: 새 텍스트 대신 이미
+  세션에 대기 중인(QUEUED) 프롬프트를 steer로 승격합니다
+  (`daemon/steer_queued.go`). 데몬은 프롬프트를 큐에서 꺼내 steer 레인에
+  넣는 작업을 잠금 하의 한 단계로 수행한 뒤 `steer`처럼 진행 중인 턴을
+  끊습니다. 따라서 프롬프트가 두 번 실행되거나 사라질 수 없습니다(`drain`
+  후 `steer <text>`로는 보장되지 않음). `msg`가 없으면 가장 최근에 대기 중인
+  프롬프트를, 있으면 텍스트가 정확히 같은 가장 최근 프롬프트를 승격합니다.
+  (일치하는) 대기 프롬프트가 없거나 이미 시작됐으면 `no queued prompt to
+  promote in this session`. 같은 RPC(`Steer` + `SendReq.queued`), 같은 ACL,
+  같은 goal 세션 거부; `SteerResp.text`가 승격된 프롬프트입니다. TUI에서는
+  텍스트 없는 `/steer` 또는 `ctrl+b`가 화면 세션의 가장 최근 대기 프롬프트를
+  승격합니다(대기 없음: `/steer`는 사용법, `ctrl+b`는 힌트). tmux 기본
+  prefix에서는 `C-b C-b`.
 
 `stop`, `interrupt`, `destroy`, `restart`는 정확히 인자 하나를 받습니다:
 ``usage: koto ctl <verb> <group>`` (`groupVerb`).
