@@ -1,0 +1,154 @@
+package shell
+
+import (
+	"fmt"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// MobileWidth is the window width, in DIPs, below which the client shows
+// the single-panel mobile layout.
+const MobileWidth = 700
+
+// TouchTarget is the minimum height of anything tappable on mobile, in
+// DIPs (Apple HIG 44 pt).
+const TouchTarget = 44
+
+// Layout names the layout the last frame showed: "desktop", or on mobile
+// "mobile-tree" or "mobile-chat".
+func (a *App) Layout() string {
+	switch {
+	case !a.mobile:
+		return "desktop"
+	case a.mobileChat && a.hasSel:
+		return "mobile-chat"
+	}
+	return "mobile-tree"
+}
+
+// OpenChat switches the mobile layout to the selected session's chat.
+func (a *App) OpenChat() {
+	if a.hasSel {
+		a.mobileChat = true
+	}
+}
+
+// Back returns the mobile layout from the chat to the tree.
+func (a *App) Back() { a.mobileChat = false }
+
+// mobileView is one panel at a time: the tree, or a session's chat with
+// a back button, the ctx chip in its header and the message bar at the
+// bottom.
+func (a *App) mobileView(c *ui.Context) {
+	t := c.Theme()
+	ui.Column(c).Fill().Background(t.Background).Children(func() {
+		if a.mobileChat && a.hasSel {
+			a.mobileChatPane(c)
+			return
+		}
+		a.mobileTree(c)
+		a.statusLine(c)
+	})
+}
+
+// header is a mobile title bar TouchTarget tall.
+func header(c *ui.Context, fn func()) {
+	ui.Row(c).MinHeight(TouchTarget).Padding(0, 8).Gap(8).AlignItems(ui.Center).
+		Background(c.Theme().Surface).Children(fn)
+}
+
+func (a *App) mobileTree(c *ui.Context) {
+	t := c.Theme()
+	header(c, func() {
+		ui.Text(c, "koto").Bold().Grow(1)
+		if a.hasSel && ui.Button(c.Key("m/open"), "Chat").MinHeight(TouchTarget).MinWidth(TouchTarget).Clicked() {
+			a.OpenChat()
+		}
+	})
+	a.treeScroll.before()
+	sc := ui.Scroll(c.Key("m/tree")).Grow(1).AlignItems(ui.Stretch).Children(func() {
+		if !a.loaded {
+			ui.Text(c, "loading groups").TextColor(t.TextMuted).Padding(12)
+			return
+		}
+		for _, g := range a.groups {
+			a.mobileGroup(c, g)
+		}
+	})
+	a.treeScroll.attach(c, sc)
+}
+
+// row is a full-width tappable row TouchTarget tall, indented by depth.
+func row(c *ui.Context, depth int, bg ui.Color, fn func()) ui.Element {
+	return ui.Row(c).MinHeight(TouchTarget).Padding(0, 12, 0, 12+float32(depth)*20).Gap(8).
+		AlignItems(ui.Center).Background(bg).Children(fn)
+}
+
+func (a *App) mobileGroup(c *ui.Context, g *groupNode) {
+	t := c.Theme()
+	chev := "▸"
+	if g.open {
+		chev = "▾"
+	}
+	label := g.g.Name
+	if !g.g.Running {
+		label += " (stopped)"
+	}
+	gr := row(c.Key("mg/"+g.g.Name), 0, t.Background, func() {
+		ui.Text(c, chev).TextColor(t.TextMuted)
+		ui.Text(c, label).Bold()
+	}).Label(label)
+	a.treeScroll.grab(c, gr)
+	if gr.Clicked() {
+		g.open = !g.open
+	}
+	if !g.open {
+		return
+	}
+	for _, s := range g.sessions {
+		bg := t.Background
+		if a.hasSel && a.selected == s.ref {
+			bg = t.Selection
+		}
+		lbl := SessionLabel(s.s)
+		sr := row(c.Key("ms/"+s.ref.String()), 1, bg, func() {
+			ui.Text(c, lbl).Grow(1)
+		}).Label(lbl)
+		a.treeScroll.grab(c, sr)
+		if sr.Clicked() {
+			a.Select(s.ref)
+			a.OpenChat()
+		}
+		for _, gl := range s.s.Goals {
+			row(c.Key("mgoal/"+s.ref.String()+"/"+gl.Name), 2, t.Background, func() {
+				ui.Text(c, fmt.Sprintf("goal %s %d/%d %s", gl.Name, gl.Iteration, gl.Max, gl.Status)).FontSize(12).TextColor(t.TextMuted)
+			})
+		}
+		for _, j := range s.s.Jobs {
+			row(c.Key("mjob/"+s.ref.String()+"/"+j.ID), 2, t.Background, func() {
+				ui.Text(c, fmt.Sprintf("job %s %s", j.ID, j.Status)).FontSize(12).TextColor(t.TextMuted)
+			})
+		}
+	}
+}
+
+func (a *App) mobileChatPane(c *ui.Context) {
+	t := c.Theme()
+	ch := a.current()
+	header(c, func() {
+		if ui.Button(c.Key("m/back"), "‹ Back").Label("Back").MinHeight(TouchTarget).MinWidth(TouchTarget).Clicked() {
+			a.Back()
+		}
+		ui.Text(c, a.selected.String()).Bold().Grow(1).Shrink(1).NoWrap()
+		if ch != nil && ch.hasUse {
+			ui.Badge(c, CtxChip(ch.usage))
+		}
+	})
+	if a.errText != "" {
+		ui.Text(c, "error: "+a.errText).FontSize(12).TextColor(t.Danger).Padding(4, 12)
+	}
+	a.chatScroll.before()
+	sc := ui.Scroll(c.Key("m/chat")).Grow(1).Padding(12).Gap(10).Children(func() { a.chatLog(c, ch) })
+	a.chatScroll.attach(c, sc)
+	a.composer(c, true)
+}

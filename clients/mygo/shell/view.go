@@ -21,6 +21,12 @@ func (a *App) View(c *ui.Context) {
 	if c.Shortcut(ui.Ctrl, ui.KeyO) {
 		a.NextSession()
 	}
+	w, _ := c.Size()
+	a.mobile = w < MobileWidth
+	if a.mobile {
+		a.mobileView(c)
+		return
+	}
 	ui.Column(c).Fill().Background(t.Background).Children(func() {
 		ui.Split(c, &a.sidebarW, func() { a.tree(c) }, func() { a.chatPane(c) }).Grow(1)
 		a.statusLine(c)
@@ -86,7 +92,6 @@ func (a *App) sessionItem(c *ui.Context, s *sessionNode) {
 }
 
 func (a *App) chatPane(c *ui.Context) {
-	t := c.Theme()
 	ch := a.current()
 	ui.Column(c).Fill().Children(func() {
 		// Header: session title and the ctx chip.
@@ -100,25 +105,43 @@ func (a *App) chatPane(c *ui.Context) {
 				ui.Badge(c, CtxChip(ch.usage))
 			}
 		})
-		ui.Scroll(c).Grow(1).Padding(12).Gap(10).Children(func() {
-			if ch == nil {
-				ui.Text(c, "select a session").TextColor(t.TextMuted)
-				return
-			}
-			for _, it := range ch.items {
-				a.entry(c.Key(it.ID), it, it.ID == ch.streamID)
-			}
-		})
-		// Message bar. While a turn runs, Enter steers it.
-		running := a.running()
-		ui.Row(c).Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-			ph := "Message"
-			if running {
-				ph = "Steer the running turn"
-			}
-			// Enter sends (or steers), Shift+Enter breaks the line.
-			ui.TextArea(c.Key("draft"), &a.draft).Placeholder(ph).Label("Message").Grow(1).
-				MaxHeight(160).Disabled(!a.hasSel).OnTextKey(func(k ui.TextKey) bool {
+		ui.Scroll(c).Grow(1).Padding(12).Gap(10).Children(func() { a.chatLog(c, ch) })
+		a.composer(c, false)
+	})
+}
+
+// chatLog is the selected session's messages and tool calls.
+func (a *App) chatLog(c *ui.Context, ch *chat) {
+	if ch == nil {
+		ui.Text(c, "select a session").TextColor(c.Theme().TextMuted)
+		return
+	}
+	for _, it := range ch.items {
+		a.entry(c.Key(it.ID), it, it.ID == ch.streamID)
+	}
+}
+
+// composer is the message bar. While a turn runs, sending steers it.
+// On desktop Enter sends and Shift+Enter breaks the line; on touch Enter
+// breaks the line (phone keyboards have no Shift+Enter) and the button
+// sends, and every button is at least TouchTarget tall.
+func (a *App) composer(c *ui.Context, touch bool) {
+	running := a.running()
+	var hmin float32
+	if touch {
+		hmin = TouchTarget
+	}
+	ui.Row(c).Padding(8, 12).Gap(8).AlignItems(ui.Center).Background(c.Theme().Surface).Children(func() {
+		ph := "Message"
+		if running {
+			ph = "Steer the running turn"
+		}
+		ta := ui.TextArea(c.Key("draft"), &a.draft).Placeholder(ph).Label("Message").Grow(1).
+			MaxHeight(160).Disabled(!a.hasSel)
+		if touch {
+			ta.MinHeight(TouchTarget)
+		} else {
+			ta.OnTextKey(func(k ui.TextKey) bool {
 				if k.Key != ui.KeyEnter || k.Mods != 0 {
 					return false
 				}
@@ -131,17 +154,18 @@ func (a *App) chatPane(c *ui.Context) {
 				a.submitText(text)
 				return true
 			})
-			btn := "Send"
-			if running {
-				btn = "Steer"
-			}
-			if ui.PrimaryButton(c.Key("send"), btn).Disabled(!a.hasSel || strings.TrimSpace(a.draft) == "").Clicked() {
-				a.submit()
-			}
-			if running && ui.Button(c.Key("interrupt"), "Interrupt").Clicked() {
-				a.interrupt()
-			}
-		})
+		}
+		btn := "Send"
+		if running {
+			btn = "Steer"
+		}
+		if ui.PrimaryButton(c.Key("send"), btn).Label(btn).MinHeight(hmin).MinWidth(hmin).
+			Disabled(!a.hasSel || strings.TrimSpace(a.draft) == "").Clicked() {
+			a.submit()
+		}
+		if running && ui.Button(c.Key("interrupt"), "Interrupt").Label("Interrupt").MinHeight(hmin).MinWidth(hmin).Clicked() {
+			a.interrupt()
+		}
 	})
 }
 

@@ -65,12 +65,19 @@ type App struct {
 	subRef    Ref
 	subCancel context.CancelFunc
 	link      string // backend / connection state for the status line
+
+	// Mobile layout (window narrower than MobileWidth): one panel at a
+	// time, the tree or the chat, and app-level drag-to-scroll.
+	mobile     bool
+	mobileChat bool
+	treeScroll dragScroll
+	chatScroll dragScroll
 }
 
 // New returns the UI state for be. post must run fn on the UI thread and
 // then redraw.
 func New(be backend.Backend, post func(func())) *App {
-	return &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: 260, link: "mock backend"}
+	return &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: 260, link: "mock backend", chatScroll: dragScroll{follow: true}}
 }
 
 // Start loads the tree in the background and selects the first session.
@@ -125,6 +132,9 @@ func (a *App) setGroups(groups []backend.Group) {
 // ends the previous one and re-subscribes; the replayed transcript merges
 // by id into the chat already on screen. UI thread only.
 func (a *App) Select(ref Ref) {
+	if !a.hasSel || a.selected != ref {
+		a.chatScroll = dragScroll{follow: true} // a new log opens at its end
+	}
 	a.selected, a.hasSel = ref, true
 	if sn := a.node(ref); sn != nil {
 		sn.s.Unread = 0
