@@ -65,6 +65,7 @@ func main() {
 				})
 			})
 			app := shell.New(be, post)
+			app.SetPicker(pickImage)
 			r.app, r.login = app, nil
 			exposeState(app)
 			app.Start(context.Background())

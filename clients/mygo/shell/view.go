@@ -95,7 +95,7 @@ func (a *App) sessionItem(c *ui.Context, s *sessionNode) {
 
 func (a *App) chatPane(c *ui.Context) {
 	ch := a.current()
-	ui.Column(c).Fill().Children(func() {
+	col := ui.Column(c).Fill().Children(func() {
 		// Header: session title and the ctx chip.
 		ui.Row(c).Padding(8, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 			title := "no session"
@@ -110,6 +110,8 @@ func (a *App) chatPane(c *ui.Context) {
 		ui.Scroll(c).Grow(1).Padding(12).Gap(10).Children(func() { a.chatLog(c, ch) })
 		a.composer(c, false)
 	})
+	// Image files dropped anywhere on the chat attach to the composer.
+	a.takeDrops(col)
 }
 
 // chatLog is the selected session's messages and tool calls.
@@ -133,7 +135,12 @@ func (a *App) composer(c *ui.Context, touch bool) {
 	if touch {
 		hmin = TouchTarget
 	}
+	a.attachChip(c, touch)
 	ui.Row(c).Padding(8, 12).Gap(8).AlignItems(ui.Center).Background(c.Theme().Surface).Children(func() {
+		if a.picker != nil && ui.Button(c.Key("attach"), "Attach").Label("Attach image").MinHeight(hmin).MinWidth(hmin).
+			Disabled(!a.hasSel).Clicked() {
+			a.pick()
+		}
 		ph := "Message"
 		if running {
 			ph = "Steer the running turn"
@@ -147,13 +154,10 @@ func (a *App) composer(c *ui.Context, touch bool) {
 				if k.Key != ui.KeyEnter || k.Mods != 0 {
 					return false
 				}
-				text := k.Text()
-				if strings.TrimSpace(text) == "" {
-					return true
+				if a.submitText(k.Text()) {
+					k.SetText("")
+					a.draft = ""
 				}
-				k.SetText("")
-				a.draft = ""
-				a.submitText(text)
 				return true
 			})
 		}
@@ -162,7 +166,7 @@ func (a *App) composer(c *ui.Context, touch bool) {
 			btn = "Steer"
 		}
 		if ui.PrimaryButton(c.Key("send"), btn).Label(btn).MinHeight(hmin).MinWidth(hmin).
-			Disabled(!a.hasSel || strings.TrimSpace(a.draft) == "").Clicked() {
+			Disabled(!a.canSubmit()).Clicked() {
 			a.submit()
 		}
 		if running && ui.Button(c.Key("interrupt"), "Interrupt").Label("Interrupt").MinHeight(hmin).MinWidth(hmin).Clicked() {
@@ -188,6 +192,9 @@ func (a *App) entry(c *ui.Context, it *item, streaming bool) {
 			col = t.Success
 		}
 		ui.Text(c, who).FontSize(11).Bold().TextColor(col)
+		if it.ImageMime != "" {
+			a.thumbView(c, it)
+		}
 		body := it.Text
 		if streaming {
 			body += Cursor

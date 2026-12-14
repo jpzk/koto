@@ -23,6 +23,8 @@ type Options struct {
 	Now func() time.Time
 	// Files are what ReadFile serves, keyed "group/path".
 	Files map[string]backend.File
+	// OnSend, when set, sees every Send (tests check what was sent).
+	OnSend func(group, session, text string, img *backend.Image)
 }
 
 type key struct{ group, session string }
@@ -246,6 +248,9 @@ func (m *Mock) Send(ctx context.Context, group, session, text string, img *backe
 	text = strings.TrimSpace(text)
 	if text == "" && img == nil {
 		return errors.New("mock: empty message")
+	}
+	if m.opt.OnSend != nil {
+		m.opt.OnSend(group, session, text, img)
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()

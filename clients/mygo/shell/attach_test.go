@@ -1,0 +1,128 @@
+package shell
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"koto/clients/mygo/backend"
+	"koto/clients/mygo/backend/mock"
+)
+
+type sent struct {
+	text string
+	img  *backend.Image
+}
+
+func imgHarness(t *testing.T) (*harness, chan sent) {
+	t.Helper()
+	got := make(chan sent, 8)
+	h := newHarnessWith(t, mock.Options{OnSend: func(_, _, text string, img *backend.Image) {
+		got <- sent{text, img}
+	}})
+	return h, got
+}
+
+func writeFile(t *testing.T, name string, data []byte) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(p, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// A png dropped on the chat shows as a chip, rides along with Send as
+// image/image_mime, and shows as a thumbnail that opens full size.
+func TestImageDropSend(t *testing.T) {
+	h, got := imgHarness(t)
+	data := pngBytes(t, 40, 30)
+	if !h.tt.DropFiles(600, 300, writeFile(t, "shot.png", data)) {
+		t.Fatal("chat did not take the drop")
+	}
+	if h.app.Attached() != "shot.png" {
+		t.Fatalf("attached %q, err %q", h.app.Attached(), h.app.AttachError())
+	}
+	h.drainUntil("chip decoded", func() bool { return h.app.attach.bmp != nil })
+	h.want("shot.png 40x30")
+	h.tt.Frame()
+	h.tt.Frame() // chip pixels released after it shows; still draws
+	h.click("Send")
+	s := <-got
+	if s.img == nil || s.img.Mime != "image/png" || len(s.img.Data) != len(data) {
+		t.Fatalf("send carried %+v", s.img)
+	}
+	if h.app.Attached() != "" {
+		t.Fatalf("chip still there after send")
+	}
+	h.drainUntil("thumbnail", func() bool { return h.app.ThumbCount() == 1 })
+	h.tt.Frame()
+	h.tt.Frame()
+	if err := h.tt.Click("image thumbnail"); err != nil {
+		t.Fatalf("click thumbnail: %v", err)
+	}
+	h.drainUntil("full size", func() bool { return h.app.ViewerState() == "image" })
+}
+
+// Refused files show an error and never replace a good attachment.
+func TestImageDropRefused(t *testing.T) {
+	h, _ := imgHarness(t)
+	big := filepath.Join(t.TempDir(), "big.png")
+	f, err := os.Create(big)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(MaxImageBytes + 1); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	cases := []struct{ path, want string }{
+		{big, "larger than 10 MiB"},
+		{writeFile(t, "notes.txt", []byte("hello, not an image")), "not an allowed image type"},
+		{writeFile(t, "x.svg", []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`)), "not an allowed image type"},
+		{writeFile(t, "huge.png", hugePNGHeader()), "over 16384x16384"},
+	}
+	for _, c := range cases {
+		h.tt.DropFiles(600, 300, c.path)
+		h.tt.Frame()
+		if h.app.Attached() != "" {
+			t.Fatalf("%s: attached", c.path)
+		}
+		if !strings.Contains(h.app.AttachError(), c.want) {
+			t.Fatalf("%s: error %q, want %q", c.path, h.app.AttachError(), c.want)
+		}
+		h.want(h.app.AttachError())
+	}
+	// A good file clears the error; a bad one after it keeps it attached.
+	h.tt.DropFiles(600, 300, writeFile(t, "ok.png", pngBytes(t, 8, 8)))
+	if h.app.Attached() != "ok.png" || h.app.AttachError() != "" {
+		t.Fatalf("attached %q err %q", h.app.Attached(), h.app.AttachError())
+	}
+	h.tt.DropFiles(600, 300, big)
+	if h.app.Attached() != "ok.png" || h.app.AttachError() == "" {
+		t.Fatalf("bad drop dropped the attachment: %q %q", h.app.Attached(), h.app.AttachError())
+	}
+	h.tt.Frame()
+	h.click("Remove")
+	if h.app.Attached() != "" {
+		t.Fatal("remove kept the image")
+	}
+}
+
+// The paperclip button shows only with a picker, and attaches its pick.
+func TestImagePicker(t *testing.T) {
+	h, got := imgHarness(t)
+	h.wantNot("Attach")
+	h.app.SetPicker(func(done func(string, []byte, error)) {
+		go done("pick.png", pngBytes(t, 12, 9), nil)
+	})
+	h.tt.Frame()
+	h.click("Attach")
+	h.drainUntil("picked", func() bool { return h.app.Attached() == "pick.png" })
+	// Image alone, no text: Enter in the composer still sends.
+	h.click("Send")
+	if s := <-got; s.img == nil || s.text != "" {
+		t.Fatalf("sent %+v", s)
+	}
+}

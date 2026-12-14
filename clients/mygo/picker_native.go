@@ -1,0 +1,33 @@
+//go:build !js
+
+package main
+
+import (
+	"os"
+	"path/filepath"
+
+	"github.com/egoist/mygo"
+
+	"koto/clients/mygo/shell"
+)
+
+// pickImage is the paperclip natively: the system open dialog.
+func pickImage(done func(name string, data []byte, err error)) {
+	go func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+			Title:   "Attach image",
+			Filters: []mygo.FileFilter{{Name: "Images", Extensions: []string{"png", "jpg", "jpeg", "gif", "webp"}}},
+		})
+		if err != nil || len(paths) == 0 {
+			done("", nil, err)
+			return
+		}
+		fi, err := os.Stat(paths[0])
+		if err == nil && fi.Size() > shell.MaxImageBytes {
+			done(fi.Name(), nil, errTooBig)
+			return
+		}
+		data, err := os.ReadFile(paths[0])
+		done(filepath.Base(paths[0]), data, err)
+	}()
+}

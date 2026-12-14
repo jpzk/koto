@@ -36,6 +36,7 @@ type groupNode struct {
 type item struct {
 	backend.Event
 	toolOpen bool
+	thumb    *thumb // a sent image, for a user msg with image_mime
 }
 
 type chat struct {
@@ -44,7 +45,8 @@ type chat struct {
 	usage    backend.Event
 	hasUse   bool
 	turn     string
-	streamID string // assistant message being streamed in the running turn
+	streamID string          // assistant message being streamed in the running turn
+	sentImgs []backend.Image // images sent, waiting for their echo
 }
 
 // App is the UI state.
@@ -78,6 +80,12 @@ type App struct {
 	viewOpen    bool
 	confirmURL  string
 	confirmOpen bool
+
+	// Images: the attachment in the composer, its last error, and the
+	// file picker (nil where there is none).
+	attach    *attachment
+	attachErr string
+	picker    Picker
 }
 
 // New returns the UI state for be. post must run fn on the UI thread and
@@ -184,6 +192,7 @@ func (a *App) apply(ch *chat, ev backend.Event) {
 		it := &item{Event: ev}
 		ch.items = append(ch.items, it)
 		ch.byID[ev.ID] = it
+		a.echoImage(ch, it)
 		if ev.T == backend.EvMsg && ev.Role == backend.RoleAssistant && ch.turn == backend.TurnRunning {
 			ch.streamID = ev.ID
 		}
@@ -215,31 +224,52 @@ func (a *App) apply(ch *chat, ev backend.Event) {
 // submit sends the draft, or steers the turn while one runs. UI thread.
 func (a *App) submit() {
 	text := a.draft
-	if !a.hasSel || strings.TrimSpace(text) == "" {
-		return
+	if a.submitText(text) {
+		a.draft = ""
 	}
-	a.draft = ""
-	a.submitText(text)
 }
 
-// submitText sends text, or steers the running turn with it. UI thread.
-func (a *App) submitText(text string) {
-	if !a.hasSel || strings.TrimSpace(text) == "" {
-		return
+// canSubmit reports whether the composer has something to send.
+func (a *App) canSubmit() bool {
+	return a.hasSel && (strings.TrimSpace(a.draft) != "" || a.attach != nil)
+}
+
+// submitText sends text with the attached image, or steers the running
+// turn with text; it reports whether it went. An image cannot steer, so
+// while a turn runs it stays attached. UI thread.
+func (a *App) submitText(text string) bool {
+	if !a.hasSel || (strings.TrimSpace(text) == "" && a.attach == nil) {
+		return false
 	}
 	ref := a.selected
 	running := a.running()
+	var img *backend.Image
+	if a.attach != nil {
+		if running {
+			a.attachErr = "an image cannot steer a running turn: wait for it or interrupt"
+			return false
+		}
+		im := a.attach.img
+		img = &im
+		a.attach, a.attachErr = nil, ""
+		if ch := a.chats[ref]; ch != nil {
+			ch.sentImgs = append(ch.sentImgs, im)
+		}
+	} else if strings.TrimSpace(text) == "" {
+		return false
+	}
 	go func() {
 		var err error
 		if running {
 			err = a.be.Steer(a.ctx, ref.Group, ref.Session, text)
 		} else {
-			err = a.be.Send(a.ctx, ref.Group, ref.Session, text, nil)
+			err = a.be.Send(a.ctx, ref.Group, ref.Session, text, img)
 		}
 		if err != nil {
 			a.post(func() { a.errText = err.Error() })
 		}
 	}()
+	return true
 }
 
 func (a *App) interrupt() {

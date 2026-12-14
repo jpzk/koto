@@ -157,5 +157,6 @@ func (a *App) mobileChatPane(c *ui.Context) {
 	a.chatScroll.before()
 	sc := ui.Scroll(c.Key("m/chat")).Grow(1).Padding(12).Gap(10).Children(func() { a.chatLog(c, ch) })
 	a.chatScroll.attach(c, sc)
+	a.takeDrops(sc)
 	a.composer(c, true)
 }
