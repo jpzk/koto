@@ -195,10 +195,12 @@ type server struct {
 	static http.Handler
 	ws     http.Handler // set by the WS layer; nil -> 503
 	files  fileReader   // the daemon ReadFile RPC; nil -> /file 501
+	hosts  *hostAllow   // Host allowlist wrapping every route
 }
 
 func newServer(auth *authStore, staticDir string, ws http.Handler) *server {
-	return &server{auth: auth, static: newStaticHandler(staticDir), ws: ws}
+	hosts, _ := newHostAllow(defaultAddr, nil) // defaultAddr is a valid host:port
+	return &server{auth: auth, static: newStaticHandler(staticDir), ws: ws, hosts: hosts}
 }
 
 func (s *server) hasSession(r *http.Request) bool {
@@ -293,5 +295,5 @@ func (s *server) handler() http.Handler {
 		w.Header().Set("X-Frame-Options", "DENY")
 		s.static.ServeHTTP(w, r)
 	}))
-	return mux
+	return s.hosts.wrap(mux)
 }

@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -24,6 +25,8 @@ func main() {
 	static := flag.String("static", "dist/web", "directory with the built web UI")
 	creds := flag.String("creds", "/koto-creds", "mTLS creds dir (ca.crt, client.crt, client.key); KOTO_CA/KOTO_CERT/KOTO_KEY override")
 	sessionTTL := flag.Duration("session-ttl", defaultSessionTTL, "login session lifetime (cookie Max-Age); expired sessions are rejected and pruned")
+	var allowHosts stringList
+	flag.Var(&allowHosts, "allow-host", "extra allowed Host header, host or host:port (repeatable), e.g. the tailnet name tailscale serve forwards; loopback names on the listen port are always allowed")
 	flag.Parse()
 	plan, err := planBind(*addr, *allowRemote, *tlsCert, *tlsKey, nil)
 	if err != nil {
@@ -58,6 +61,18 @@ func main() {
 
 	srv := newServer(auth, *static, newWSHandler(cli))
 	srv.files = cli
+	// A specific non-loopback bind IP (with -allow-remote) is reachable by
+	// that literal, so allow it; 0.0.0.0 / :: is not a usable Host.
+	extra := append([]string(nil), allowHosts...)
+	if ip, _, err := net.SplitHostPort(plan.Addr); err == nil {
+		if p := net.ParseIP(ip); p != nil && !p.IsLoopback() && !p.IsUnspecified() {
+			extra = append(extra, plan.Addr)
+		}
+	}
+	if srv.hosts, err = newHostAllow(plan.Addr, extra); err != nil {
+		log.Fatal(err)
+	}
+	log.Printf("koto-web allowed hosts: loopback on the listen port + %v", extra)
 	hs := &http.Server{
 		Addr:              plan.Addr,
 		Handler:           srv.handler(),

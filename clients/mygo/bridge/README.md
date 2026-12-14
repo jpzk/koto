@@ -51,6 +51,13 @@ expires after 10 minutes; `kill -HUP <pid>` prints a fresh one.
 - `-session-ttl` (default `168h`, 7 days): login session lifetime. The
   cookie gets the matching `Max-Age`; an expired session is rejected (401)
   and dropped, and a background sweep prunes expired sessions every 10 min.
+- `-allow-host` (repeatable, default none): extra allowed `Host` header,
+  `host` (any port) or `host:port` (exact). `127.0.0.1`, `localhost` and
+  `[::1]` on the port the request arrived on are always allowed; with
+  `-allow-remote` on a specific IP that `ip:port` is added too. Every other
+  Host gets `421 Misdirected Request` on every route. Behind
+  `tailscale serve` pass the tailnet name, e.g.
+  `-allow-host koto-vm-koto.burro-beaufort.ts.net`.
 - `-creds` (default `/koto-creds`): mTLS creds dir with `ca.crt`,
   `client.crt`, `client.key` (same as koto-tui).
 
@@ -63,15 +70,21 @@ expires after 10 minutes; `kill -HUP <pid>` prints a fresh one.
 ## Expose on the tailnet
 
     tailscale serve --bg --https=8444 http://127.0.0.1:7414
+    ./koto-web -allow-host <machine>.<tailnet>.ts.net ...
 
 Then open `https://<machine>.<tailnet>.ts.net:8444/`. tailscale serve keeps
-the client Host header, so the Origin == Host check holds behind it.
+the client Host header, so the Origin == Host check holds behind it, and
+that Host must be listed with `-allow-host` or every request gets 421.
 
 ## Security model
 
 - Loopback bind by default; TLS and identity come from tailscale serve.
   `-allow-remote` opens other interfaces (loud warning); pair it with
   `-tls-cert`/`-tls-key` or an https proxy, or login cannot keep its cookie.
+- Host allowlist (DNS-rebinding defence in depth): a page on an attacker
+  domain that rebinds to 127.0.0.1 still sends its own Host, so it gets 421
+  before any route runs, static UI and `/auth` included. Allowed: loopback
+  names on the listen port plus `-allow-host` entries.
 - One-time code -> session cookie; no cookie or an unknown one -> 401 on
   `/ws`, `/file` and `/logout`. Sessions expire after `-session-ttl`; at most
   32 are live at once, a new login past that evicts the oldest.
