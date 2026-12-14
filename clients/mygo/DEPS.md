@@ -25,3 +25,20 @@ Closure (path, version, release date, age in days, direct/indirect):
 - golang.org/x/term v0.46.0, 2026-09-08, 97d, indirect
 - golang.org/x/text v0.43.0, 2026-10-09, 66d, indirect
 - golang.org/x/tools v0.51.0, 2026-10-02, 73d, indirect
+
+## mygo-ui update (2026-12-14)
+
+- No new module in either closure. clients/mygo/go.mod only promotes
+  golang.org/x/image v0.46.0 and golang.org/x/net v0.59.0 from indirect to
+  direct (same versions, go.sum unchanged in content). The e2e driver
+  (clients/mygo/e2e/driver, build tag !js) speaks CDP over
+  golang.org/x/net/websocket, already in the closure.
+- clients/mygo/bridge/go.mod and go.sum are unchanged from feat/mygo-bridge.
+- MyGo stays github.com/egoist/mygo v0.7.4.
+- Flagged (< 42 days): none.
+- Tooling note: govulncheck v1.11.0 (released 2026-12-10, under 42 days) is
+  the version mandated by the goal and pinned repo-wide under the operator
+  waiver in .github/workflows/supplychain.yml. It is a CI tool run via
+  `go run`, not a module dependency of either closure.
+- Headless browser for e2e: chromedp/headless-shell pinned by digest
+  (sha256:3eedf3fa...), local only, not in CI.
