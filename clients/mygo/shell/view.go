@@ -17,6 +17,10 @@ const mono = "ui-monospace, SF Mono, Menlo, monospace"
 // View builds the window. Give it to ui.View, or to ui.NewTester.
 func (a *App) View(c *ui.Context) {
 	t := c.Theme()
+	// ctrl+o walks to the next session, as in koto-tui.
+	if c.Shortcut(ui.Ctrl, ui.KeyO) {
+		a.NextSession()
+	}
 	ui.Column(c).Fill().Background(t.Background).Children(func() {
 		ui.Split(c, &a.sidebarW, func() { a.tree(c) }, func() { a.chatPane(c) }).Grow(1)
 		a.statusLine(c)
@@ -112,10 +116,21 @@ func (a *App) chatPane(c *ui.Context) {
 			if running {
 				ph = "Steer the running turn"
 			}
-			in := ui.TextInput(c.Key("draft"), &a.draft).Placeholder(ph).Label("Message").Grow(1).Disabled(!a.hasSel)
-			if in.Submitted() {
-				a.submit()
-			}
+			// Enter sends (or steers), Shift+Enter breaks the line.
+			ui.TextArea(c.Key("draft"), &a.draft).Placeholder(ph).Label("Message").Grow(1).
+				MaxHeight(160).Disabled(!a.hasSel).OnTextKey(func(k ui.TextKey) bool {
+				if k.Key != ui.KeyEnter || k.Mods != 0 {
+					return false
+				}
+				text := k.Text()
+				if strings.TrimSpace(text) == "" {
+					return true
+				}
+				k.SetText("")
+				a.draft = ""
+				a.submitText(text)
+				return true
+			})
 			btn := "Send"
 			if running {
 				btn = "Steer"
@@ -151,8 +166,39 @@ func (a *App) entry(c *ui.Context, it *item, streaming bool) {
 		if streaming {
 			body += Cursor
 		}
-		ui.Text(c, body).Selectable()
+		if it.Role == backend.RoleUser {
+			ui.Text(c, body).Selectable()
+			return
+		}
+		markdown(c, body)
 	})
+}
+
+// markdown renders markdown-lite: paragraphs with bold and inline code,
+// and fenced code blocks in a monospace box.
+func markdown(c *ui.Context, s string) {
+	t := c.Theme()
+	for i, b := range ParseMarkdown(s) {
+		k := c.Key(i)
+		if b.Code {
+			ui.Column(k).Padding(8).Radius(6).Background(t.Surface).Border(1, t.Border).Children(func() {
+				ui.Text(k, b.Text).Font(mono).FontSize(12).Selectable()
+			})
+			continue
+		}
+		spans := make([]ui.Span, 0, len(b.Inline))
+		for _, in := range b.Inline {
+			sp := ui.Span{Text: in.Text}
+			if in.Bold {
+				sp.Weight = 700
+			}
+			if in.Code {
+				sp.Font, sp.Background, sp.Radius = mono, t.Surface, 3
+			}
+			spans = append(spans, sp)
+		}
+		ui.RichText(k, spans...).Selectable()
+	}
 }
 
 func (a *App) statusLine(c *ui.Context) {

@@ -10,6 +10,7 @@ package shell
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"koto/clients/mygo/backend"
 )
@@ -197,12 +198,21 @@ func (a *App) apply(ch *chat, ev backend.Event) {
 
 // submit sends the draft, or steers the turn while one runs. UI thread.
 func (a *App) submit() {
-	if !a.hasSel || a.draft == "" {
+	text := a.draft
+	if !a.hasSel || strings.TrimSpace(text) == "" {
 		return
 	}
-	ref, text := a.selected, a.draft
-	running := a.running()
 	a.draft = ""
+	a.submitText(text)
+}
+
+// submitText sends text, or steers the running turn with it. UI thread.
+func (a *App) submitText(text string) {
+	if !a.hasSel || strings.TrimSpace(text) == "" {
+		return
+	}
+	ref := a.selected
+	running := a.running()
 	go func() {
 		var err error
 		if running {
@@ -223,6 +233,48 @@ func (a *App) interrupt() {
 			a.post(func() { a.errText = err.Error() })
 		}
 	}()
+}
+
+// Sessions lists every session in tree order.
+func (a *App) Sessions() []Ref {
+	var out []Ref
+	for _, g := range a.groups {
+		for _, s := range g.sessions {
+			out = append(out, s.ref)
+		}
+	}
+	return out
+}
+
+// NextSession selects the session after the selected one in tree order,
+// wrapping around, as ctrl+o does in koto-tui. UI thread only.
+func (a *App) NextSession() {
+	all := a.Sessions()
+	if len(all) == 0 {
+		return
+	}
+	next := all[0]
+	if a.hasSel {
+		for i, r := range all {
+			if r == a.selected {
+				next = all[(i+1)%len(all)]
+				break
+			}
+		}
+	}
+	if g := a.groupNode(next.Group); g != nil {
+		g.open = true
+	}
+	a.Select(next)
+}
+
+func (a *App) groupNode(name string) *groupNode {
+	for _, g := range a.groups {
+		if g.g.Name == name {
+			return g
+		}
+	}
+	return nil
 }
 
 func (a *App) current() *chat {
