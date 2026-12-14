@@ -215,6 +215,16 @@ message ExecStreamReq  { string script = 1; } // raw output follows, no response
 message GuestScriptReq { string script = 1; } // run_script: AgentFrame stream follows
 message ShellAttachReq { string session = 1; uint32 cols = 2; uint32 rows = 3; }
 message ShutdownReq    {}
+// read_file: one capped, read-only file read under /workspace for the
+// ReadFile RPC (fcguest/readfile.go). The guest enforces the path, nofollow,
+// regular-file, size, mime and dimension rules; the host re-checks the
+// returned bytes (daemon/readfile.go) since the guest is untrusted.
+message GuestReadFileReq { string path = 1; } // relative to /workspace, already cleaned by the host
+message GuestFile {
+  string mime  = 1;
+  bytes  data  = 2;
+  int64  mtime = 3; // unix seconds
+}
 
 message AgentRequest {
   oneof op {
@@ -225,6 +235,7 @@ message AgentRequest {
     GuestScriptReq run_script   = 5;
     ShellAttachReq shell_attach = 6;
     ShutdownReq    shutdown     = 7;
+    GuestReadFileReq read_file  = 8;
   }
 }
 
@@ -233,6 +244,7 @@ message AgentResponse {
   string error = 2;
   int32  rc    = 3; // exec
   bytes  out   = 4; // exec: combined stdout+stderr
+  GuestFile file = 5; // read_file
 }
 
 // Stream frame for run_script (guest→host) and shell_attach (both ways).

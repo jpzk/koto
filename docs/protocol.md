@@ -105,6 +105,35 @@ Unary, jobs and schedules:
 - `JobLogs(JobLogsReq{group, id, tail}) → JobLogsResp{job, output,
   truncated}`. `tail` 0 ⇒ `jobLogsDefaultTail = int64(4096)`, capped at
   `jobLogsMaxTail = int64(65536)` (`daemon/jobs.go`).
+- `ReadFile(ReadFileReq{group, session, path}) → ReadFileResp{mime, data,
+  size, mtime}` (`daemon/readfile.go`, guest side `fcguest/readfile.go`).
+  Read-only fetch of one file from the group's guest `/workspace`, so a
+  client can show an image or text the agent wrote. Verb `read_file`,
+  group-scoped like `history` and `job_logs` (a role needs `read_file`
+  itself; `history` does not imply it). `session` is optional, validated,
+  and informational (the workspace is per group). Rules, each refused with a
+  gRPC status, never truncated:
+  - `path` is relative to `/workspace` or absolute inside it; it is cleaned,
+    any `..` component and any hidden (dot) component (`.cs`, `.secrets`,
+    `.ssh`, ...) is refused (`InvalidArgument`).
+  - The guest opens it from a pinned `/workspace` descriptor with openat2
+    `RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS|RESOLVE_NO_MAGICLINKS|RESOLVE_NO_XDEV`
+    and `O_NOFOLLOW|O_NONBLOCK`: a symlink in any component, a mount
+    crossing, a FIFO or any non-regular file is refused.
+  - Size ≤ `readFileMaxSize` (10 MiB), checked on fstat before reading and
+    again on the bytes read.
+  - The mime comes from the content: `image/png`, `image/jpeg`, `image/gif`,
+    `image/webp`, or UTF-8 text without control characters (ESC included)
+    as `text/plain`, `text/markdown` for `.md` / `.markdown`. Anything else
+    is refused.
+  - Images: the header only is decoded (DecodeConfig, WebP chunk header);
+    more than `readFileMaxDim` (16384) pixels per side is refused.
+  - The daemon re-applies size, mime and dimension rules to the bytes the
+    (untrusted) guest returns (`readfile_check.go`, one file kept identical
+    in both modules).
+  - A stopped or unknown group answers `Unavailable` and is never booted.
+    At most `readFileMaxGlobal` (4) reads run at once
+    (`ResourceExhausted` past that).
 - `SchedAdd(SchedAddReq{group, cron, msg}) → SchedAddResp{item}`,
   `SchedList(SchedListReq{group}) → SchedListResp`,
   `SchedDel(SchedIDReq{id})`, `SchedToggle(SchedToggleReq{id, enabled})`,

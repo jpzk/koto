@@ -52,6 +52,7 @@ const (
 	Koto_Jobs_FullMethodName           = "/koto.Koto/Jobs"
 	Koto_JobLogs_FullMethodName        = "/koto.Koto/JobLogs"
 	Koto_JobTail_FullMethodName        = "/koto.Koto/JobTail"
+	Koto_ReadFile_FullMethodName       = "/koto.Koto/ReadFile"
 	Koto_SchedAdd_FullMethodName       = "/koto.Koto/SchedAdd"
 	Koto_SchedList_FullMethodName      = "/koto.Koto/SchedList"
 	Koto_SchedDel_FullMethodName       = "/koto.Koto/SchedDel"
@@ -161,6 +162,18 @@ type KotoClient interface {
 	// ScriptEvent frame vocabulary (data/end/error); data chunks are whole
 	// sanitized lines. Ordinary grantable verb (job_tail), group-scoped.
 	JobTail(ctx context.Context, in *JobTailReq, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ScriptEvent], error)
+	// ReadFile returns one file from a group's guest /workspace so clients can
+	// show images and text the agent wrote (daemon/readfile.go, guest side
+	// fcguest/readfile.go). Read-only: never creates, never boots a stopped VM
+	// (codes.Unavailable). path is relative to /workspace or absolute inside
+	// it; no ".." escape, no hidden (dot) component, no symlink in any
+	// component (openat2 RESOLVE_BENEATH|NO_SYMLINKS|NO_XDEV), regular files
+	// only, <= 10 MiB, mime by content sniff limited to image/png, image/jpeg,
+	// image/gif, image/webp, text/plain, text/markdown (".md" refines a
+	// sniffed text/plain), images <= 16384x16384 by header. The daemon
+	// re-checks size, mime and dimensions on what the guest returns. Ordinary
+	// grantable verb (read_file), group-scoped like history / job_logs.
+	ReadFile(ctx context.Context, in *ReadFileReq, opts ...grpc.CallOption) (*ReadFileResp, error)
 	SchedAdd(ctx context.Context, in *SchedAddReq, opts ...grpc.CallOption) (*SchedAddResp, error)
 	SchedList(ctx context.Context, in *SchedListReq, opts ...grpc.CallOption) (*SchedListResp, error)
 	SchedDel(ctx context.Context, in *SchedIDReq, opts ...grpc.CallOption) (*BaseResp, error)
@@ -529,6 +542,16 @@ func (c *kotoClient) JobTail(ctx context.Context, in *JobTailReq, opts ...grpc.C
 
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type Koto_JobTailClient = grpc.ServerStreamingClient[ScriptEvent]
+
+func (c *kotoClient) ReadFile(ctx context.Context, in *ReadFileReq, opts ...grpc.CallOption) (*ReadFileResp, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReadFileResp)
+	err := c.cc.Invoke(ctx, Koto_ReadFile_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
 
 func (c *kotoClient) SchedAdd(ctx context.Context, in *SchedAddReq, opts ...grpc.CallOption) (*SchedAddResp, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
@@ -982,6 +1005,18 @@ type KotoServer interface {
 	// ScriptEvent frame vocabulary (data/end/error); data chunks are whole
 	// sanitized lines. Ordinary grantable verb (job_tail), group-scoped.
 	JobTail(*JobTailReq, grpc.ServerStreamingServer[ScriptEvent]) error
+	// ReadFile returns one file from a group's guest /workspace so clients can
+	// show images and text the agent wrote (daemon/readfile.go, guest side
+	// fcguest/readfile.go). Read-only: never creates, never boots a stopped VM
+	// (codes.Unavailable). path is relative to /workspace or absolute inside
+	// it; no ".." escape, no hidden (dot) component, no symlink in any
+	// component (openat2 RESOLVE_BENEATH|NO_SYMLINKS|NO_XDEV), regular files
+	// only, <= 10 MiB, mime by content sniff limited to image/png, image/jpeg,
+	// image/gif, image/webp, text/plain, text/markdown (".md" refines a
+	// sniffed text/plain), images <= 16384x16384 by header. The daemon
+	// re-checks size, mime and dimensions on what the guest returns. Ordinary
+	// grantable verb (read_file), group-scoped like history / job_logs.
+	ReadFile(context.Context, *ReadFileReq) (*ReadFileResp, error)
 	SchedAdd(context.Context, *SchedAddReq) (*SchedAddResp, error)
 	SchedList(context.Context, *SchedListReq) (*SchedListResp, error)
 	SchedDel(context.Context, *SchedIDReq) (*BaseResp, error)
@@ -1208,6 +1243,9 @@ func (UnimplementedKotoServer) JobLogs(context.Context, *JobLogsReq) (*JobLogsRe
 }
 func (UnimplementedKotoServer) JobTail(*JobTailReq, grpc.ServerStreamingServer[ScriptEvent]) error {
 	return status.Error(codes.Unimplemented, "method JobTail not implemented")
+}
+func (UnimplementedKotoServer) ReadFile(context.Context, *ReadFileReq) (*ReadFileResp, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReadFile not implemented")
 }
 func (UnimplementedKotoServer) SchedAdd(context.Context, *SchedAddReq) (*SchedAddResp, error) {
 	return nil, status.Error(codes.Unimplemented, "method SchedAdd not implemented")
@@ -1660,6 +1698,24 @@ func _Koto_JobTail_Handler(srv interface{}, stream grpc.ServerStream) error {
 
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type Koto_JobTailServer = grpc.ServerStreamingServer[ScriptEvent]
+
+func _Koto_ReadFile_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReadFileReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(KotoServer).ReadFile(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Koto_ReadFile_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(KotoServer).ReadFile(ctx, req.(*ReadFileReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
 
 func _Koto_SchedAdd_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(SchedAddReq)
@@ -2262,6 +2318,10 @@ var Koto_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "JobLogs",
 			Handler:    _Koto_JobLogs_Handler,
+		},
+		{
+			MethodName: "ReadFile",
+			Handler:    _Koto_ReadFile_Handler,
 		},
 		{
 			MethodName: "SchedAdd",

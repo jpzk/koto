@@ -787,6 +787,8 @@ func agentServer() {
 			// fresh read on `c`: `r` may already have buffered bytes past the
 			// request frame, and reading `c` directly would drop them.
 			handleShellAttach(c, r, op.ShellAttach)
+		case *pb.AgentRequest_ReadFile:
+			handleReadFile(c, op.ReadFile)
 		case *pb.AgentRequest_Shutdown:
 			replyOK(c)
 			c.Close()
