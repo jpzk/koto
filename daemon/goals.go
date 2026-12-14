@@ -710,7 +710,8 @@ func goalHandoffSession(g string, it goalItem) string {
 // goalSessionOrigins maps each live goal session of g (worker, and judge once
 // listed — the same set goalLiveSessions returns) to its goal's origin
 // session, for goals set from a NAMED session. Default-origin goals are
-// absent: their rows hang off the group as before.
+// absent: clients nest them under the default session row, which is also
+// where goalHandoffSession delivers their handoff.
 func goalSessionOrigins(g string) map[string]string {
 	goalLock.Lock()
 	defer goalLock.Unlock()

@@ -934,7 +934,7 @@ func (m Model) renderTree(rows int) string {
 			// not "current", and share their session's unread key — both
 			// markers stay on the conversation rows.
 			isCur := r.job == "" && r.group == m.cur && r.session == active
-			unread := r.job == "" && m.isUnread(r.group, r.session)
+			unread := r.job == "" && !r.def && m.isUnread(r.group, r.session)
 			// Bounds-guard on treeIdx: normalizeTreeCursor ran on the way out
 			// of Update, but jobVisible is time-based, so a linger window can
 			// expire between it and this render's treeRows() rebuild —
@@ -1022,10 +1022,13 @@ func (m Model) renderTreeRow(r treeRow, isCur, hov, unread bool, pad func(string
 	info := m.groups[r.group]
 	running, stalled, queued := info.Running, info.Stalled, info.Queued
 	name := r.group
-	isSession := r.session != "" && r.job == ""
+	isSession := (r.session != "" || r.def) && r.job == ""
 	isJob := r.job != ""
 	if isSession {
 		name = r.session
+		if r.def {
+			name = defaultRowName
+		}
 		// The goal run's leaves (daemon-listed while a goal is live) show the
 		// bare run name: the shared "goal-" prefix would spend the narrow
 		// name column on what the tree position already says, while the

@@ -5337,13 +5337,22 @@ type treeRow struct {
 	job     string
 	branch  string
 	inbox   bool // the "inbox (N)" row above main (inbox.go)
+	// def marks the "default" session row: the group's default conversation
+	// shown as a child row so the goals started from it (and goals whose
+	// origin is not a listed named session, which hand off there too) nest
+	// under a session row like named-session goals do. session is "" on it,
+	// so selecting it is selecting the default conversation.
+	def bool
 }
 
 // id strips the branch prefix, leaving the comparable row identity —
 // the shape treeSel anchors on.
 func (r treeRow) id() treeRow {
-	return treeRow{group: r.group, session: r.session, job: r.job, inbox: r.inbox}
+	return treeRow{group: r.group, session: r.session, job: r.job, inbox: r.inbox, def: r.def}
 }
+
+// defaultRowName is the label of the default session row (treeRow.def).
+const defaultRowName = "default"
 
 func jobKey(g, id string) string { return g + "\x00" + id }
 
@@ -5776,7 +5785,10 @@ func (m *Model) toggleCollapseAll() {
 //
 // A live goal's rows (goal-<name>, its -judge leaf, and their jobs) nest
 // under the named session the goal was set from (GroupInfo.SessionOrigins,
-// see sessionLayout); default-origin goals hang off the group as before.
+// see sessionLayout). Every other goal (set from the default session, or its
+// origin is no longer a listed session: both hand off to the default
+// session) nests under a "default" session row (treeRow.def), the group's
+// first child, shown while the default conversation is unfolded.
 // Jobs whose session has no row are adopted by the group's default
 // conversation (visibleJobs) so they never silently vanish.
 func (m Model) treeRows() []treeRow {
@@ -5839,6 +5851,31 @@ func (m Model) treeRows() []treeRow {
 		}
 		return out
 	}
+	// splitDefault separates the group-level goal sessions (they nest under
+	// the "default" row) from the named chat sessions that stay direct
+	// children of the group.
+	splitDefault := func(top []string) (named, def []string) {
+		for _, s := range top {
+			if goalSession(s) {
+				def = append(def, s)
+			} else {
+				named = append(named, s)
+			}
+		}
+		return named, def
+	}
+	// appendDefault emits the "default" session row and the goal sessions
+	// nested under it, each a full session row with its own jobs.
+	appendDefault := func(g, glyph, cont string, def []string) {
+		rows = append(rows, treeRow{group: g, def: true, branch: glyph})
+		for i, c := range def {
+			b, c2 := cont+"├─ ", cont+"│  "
+			if i == len(def)-1 {
+				b, c2 = cont+"└─ ", cont+"   "
+			}
+			appendSession(g, c, b, c2, nil)
+		}
+	}
 	groups := order
 	var mainSess []string
 	var mainKids map[string][]string
@@ -5880,8 +5917,11 @@ func (m Model) treeRows() []treeRow {
 		}
 		defJobs := jobsOf(g, "")
 		sess, kids := m.sessionLayout(g)
-		sess = topShown(g, sess)
+		sess, defGoals := splitDefault(topShown(g, sess))
 		nGC := len(defJobs) + len(sess)
+		if len(defGoals) > 0 {
+			nGC++
+		}
 		gc := 0
 		gBranch := func() (string, string) {
 			gc++
@@ -5893,6 +5933,10 @@ func (m Model) treeRows() []treeRow {
 		for _, j := range defJobs {
 			b, _ := gBranch()
 			rows = append(rows, treeRow{group: g, job: j.ID, branch: b})
+		}
+		if len(defGoals) > 0 {
+			b, c2 := gBranch()
+			appendDefault(g, b, c2, defGoals)
 		}
 		for _, s2 := range sess {
 			b, c2 := gBranch()
@@ -5908,7 +5952,8 @@ func (m Model) treeRows() []treeRow {
 // nests only when GroupInfo.SessionOrigins names an origin that is itself a
 // non-goal session row of the group; otherwise — default-origin goal, origin
 // cleared or destroyed since, or an older daemon that sends no origins — it
-// stays at the group level, exactly as before origins existed.
+// stays in top, where treeRows nests it under the "default" session row
+// (the session its handoff lands in).
 func (m Model) sessionLayout(g string) (top []string, kids map[string][]string) {
 	sess := m.sessionsOf(g)
 	origins := m.groups[g].SessionOrigins
