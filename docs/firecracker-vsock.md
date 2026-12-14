@@ -51,7 +51,7 @@ entirely; per-group prompt.md + /runscript cover its use cases.)
 | guest → host | 9002  | ctl plane (framed protobuf `CtlRequest`/`CtlResponse`, replies inline)  | `.cs/ctl` + `.cs/ctl.out` |
 | guest → host | 9003  | L3 ethernet frames → gVisor gateway (**`network` ≠ `none`**) | a real NIC |
 | guest → host | 9004  | per-slot turn streams (one per concurrent turn) | — (new: 10 slots) |
-| host → guest | 10000 | agent RPC (framed protobuf `AgentRequest`/`AgentResponse`; ops init/msg/exec/exec_stream/run_script/shell_attach/shutdown) | `.cs/in` FIFO + `podman exec` |
+| host → guest | 10000 | agent RPC (framed protobuf `AgentRequest`/`AgentResponse`; ops init/msg/exec/exec_stream/run_script/shell_attach/read_file/shutdown) | `.cs/in` FIFO + `podman exec` |
 
 **9002 and 10000 speak protobuf (`protocol/guest.proto`), not JSON lines.**
 Every message is one `uint32` big-endian length + one serialized message,
@@ -119,7 +119,9 @@ stream):
   peer-close kills the child — used by background-job tailing), `run_script`
   (its OWN op, backing the admin-only RunScript RPC: framed streaming exec as
   the worker user node/uid 1000 with HOME=/workspace, rather than the agent's
-  root), `shell_attach` (bidi tmux attach behind `/shell`), `shutdown`
+  root), `shell_attach` (bidi tmux attach behind `/shell`), `read_file`
+  (one capped, no-follow, read-only file read under /workspace for the
+  ReadFile RPC, `fcguest/readfile.go`), `shutdown`
   (sync + umount + poweroff — dirty-ext4 protection for workspace.img).
 - PID-1 zombie reaping via a central wait4(-1) loop with a tracked-pid table
   (the catatonit role), children in their own process groups.
