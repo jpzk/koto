@@ -9,7 +9,11 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 )
 
 const defaultAddr = "127.0.0.1:7414"
@@ -45,7 +49,28 @@ func main() {
 		log.Fatal(err)
 	}
 	defer cc.Close()
-	_ = cli
-	_ = static
-	fmt.Fprintln(os.Stderr, "koto-web: skeleton, HTTP layer not wired yet")
+	_ = cli // consumed by the WS layer (ws.go, ledger item 4)
+
+	auth := newAuthStore(nil)
+	printCode := func(c string) {
+		fmt.Fprintf(os.Stdout, "koto-web login code (single use, expires in %s): %s\n", codeTTL, c)
+	}
+	printCode(auth.rotate())
+	hup := make(chan os.Signal, 1)
+	signal.Notify(hup, syscall.SIGHUP)
+	go func() {
+		for range hup {
+			printCode(auth.rotate())
+		}
+	}()
+
+	srv := newServer(auth, *static, nil)
+	hs := &http.Server{
+		Addr:              *addr,
+		Handler:           srv.handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		MaxHeaderBytes:    64 << 10,
+	}
+	log.Printf("koto-web listening on http://%s (static %s)", *addr, *static)
+	log.Fatal(hs.ListenAndServe())
 }
