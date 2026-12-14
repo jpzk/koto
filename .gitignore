@@ -14,6 +14,7 @@ run/
 /koto
 /koto-static
 /koto-tui
+/koto-web
 /tui/koto-tui
 schedules.json
 inbox.json
