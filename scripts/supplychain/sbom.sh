@@ -17,10 +17,14 @@
 #     module, as govulncheck runs), so the module set is the module set linked
 #     into the binary — not the superset in go.mod. -std lists the Go standard
 #     library (most past govulncheck findings were stdlib). Intermediate files:
-#     OUTDIR/parts/{koto,koto-tui,fc-agent}.cdx.json (not release assets).
+#     OUTDIR/parts/{koto,koto-tui,fc-agent,koto-web,koto-web-static}.cdx.json
+#     (not release assets).
 #       koto      daemon/   (make koto)
 #       koto-tui  tui/      (make koto-tui)
 #       fc-agent  fcguest/  (fcguest/build-guest.sh; it ships inside guest.img)
+#       koto-web  clients/mygo/bridge/  (make koto-web, optional asset)
+#       koto-web-static  clients/mygo/, js/wasm: app.wasm in the web client
+#                 bundle (make web-static, optional asset)
 #  2. scripts/supplychain/sbomagg (Go, stdlib only) merges those with the
 #     pinned non-Go inputs: Firecracker's crates from the committed
 #     fcguest/firecracker/Cargo.lock (or SBOM_CARGO_LOCK=<file>), vmlinux
@@ -52,18 +56,24 @@ mkdir -p "$out/parts"; out=$(cd "$out" && pwd)
 if command -v cyclonedx-gomod >/dev/null 2>&1; then
   gen="cyclonedx-gomod"
 else
-  gen="go run github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@$GOMOD_VER"
+  # installed for the HOST into a throwaway GOBIN (not `go run`): the web
+  # client part below runs it with GOOS=js, and `go run` would build the
+  # tool itself for that target
+  tools=$(mktemp -d); trap 'rm -rf "$tools"' EXIT
+  GOWORK=off GOBIN="$tools" go install "github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@$GOMOD_VER"
+  gen="$tools/cyclonedx-gomod"
 fi
 export GOWORK=off CGO_ENABLED=0 GOOS=linux GOARCH=$goarch GOTOOLCHAIN=local
 # the release build passes GOFLAGS= ; -mod=readonly is the default for
 # module mode and is spelled out so a stray -mod=mod cannot sneak in
 export GOFLAGS=-mod=readonly
-for spec in koto:daemon koto-tui:tui fc-agent:fcguest; do
-  name=${spec%%:*}; dir=${spec#*:}
+for spec in koto:daemon:linux/$goarch koto-tui:tui:linux/$goarch fc-agent:fcguest:linux/$goarch \
+  koto-web:clients/mygo/bridge:linux/$goarch koto-web-static:clients/mygo:js/wasm; do
+  name=${spec%%:*}; rest=${spec#*:}; dir=${rest%%:*}; plat=${rest#*:}
   f="$out/parts/$name.cdx.json"
-  echo "==> SBOM part $name ($dir, linux/$goarch) -> $f"
-  # stdout of `go run` build chatter goes to stderr; -output writes the file
-  (cd "$root/$dir" && $gen app -json -output-version 1.6 -licenses -std -output "$f" .)
+  echo "==> SBOM part $name ($dir, $plat) -> $f"
+  # build chatter goes to stderr; -output writes the file
+  (cd "$root/$dir" && GOOS=${plat%/*} GOARCH=${plat#*/} $gen app -json -output-version 1.6 -licenses -std -output "$f" .)
   test -s "$f" || { echo "sbom.sh: $f is empty" >&2; exit 1; }
 done
 agg="$out/koto_${ver}_${arch}.cdx.json"

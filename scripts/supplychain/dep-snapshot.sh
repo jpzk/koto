@@ -13,7 +13,8 @@
 # GITHUB_JOB; SNAPSHOT_SHA / SNAPSHOT_REF = the commit the SBOM was built
 # from and its fully-qualified ref (refs/heads/...).
 #
-# One manifest per shipped root — koto, koto-tui, firecracker, guest.img —
+# One manifest per shipped root (koto, koto-tui, firecracker, guest.img,
+# and the optional web assets koto-web and koto-web-static, i.e. app.wasm),
 # each listing the root's transitive closure from the SBOM's dependency
 # graph, "direct" for the root's own edges. Purl qualifiers are dropped
 # (Dependabot matches on type/namespace/name@version); the Go standard
@@ -76,12 +77,14 @@ snap=$(jq -c \
    manifests: ([
      manifest(rootref(any(.properties[]?; .name == "koto:binary" and .value == "koto")); "koto"; "daemon/go.mod"),
      manifest(rootref(any(.properties[]?; .name == "koto:binary" and .value == "koto-tui")); "koto-tui"; "tui/go.mod"),
+     manifest(rootref(any(.properties[]?; .name == "koto:binary" and .value == "koto-web")); "koto-web"; "clients/mygo/bridge/go.mod"),
+     manifest(rootref(any(.properties[]?; .name == "koto:binary" and .value == "koto-web-static")); "koto-web-static"; "clients/mygo/go.mod"),
      manifest(rootref(.name == "firecracker" and .type == "application"); "firecracker"; "fcguest/build-firecracker.sh"),
      manifest(rootref(.name == "guest.img"); "guest.img"; "fcguest/Dockerfile.guest")
    ] | from_entries)}' "$sbom")
 
 echo "$snap" | jq -r '.manifests[] | "dep-snapshot: manifest \(.name): \(.resolved | length) packages (\([.resolved[] | select(.relationship == "direct")] | length) direct)"'
-for m in koto koto-tui firecracker guest.img; do
+for m in koto koto-tui koto-web firecracker guest.img; do
   n=$(echo "$snap" | jq --arg m "$m" '.manifests[$m].resolved | length')
   [ "$n" -gt 0 ] || { echo "dep-snapshot: manifest $m is empty" >&2; exit 1; }
 done
