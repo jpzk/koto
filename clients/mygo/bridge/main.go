@@ -1,14 +1,14 @@
-// Command koto-web is the loopback HTTP + WebSocket bridge between the MyGo
-// web UI and the koto daemon gRPC API. Contract: goal/mygo-plan/contract.md.
-// It binds 127.0.0.1 only; remote access goes through `tailscale serve`.
+// Command koto-web is the HTTP + WebSocket bridge between the MyGo web UI
+// and the koto daemon gRPC API. Contract: goal/mygo-plan/contract.md.
+// It binds 127.0.0.1:7414 by default; remote access goes through
+// `tailscale serve`. Non-loopback binds (0.0.0.0, LAN, tailnet IPs) need an
+// explicit -allow-remote and log a loud warning.
 package main
 
 import (
-	"errors"
 	"flag"
 	"fmt"
 	"log"
-	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -16,33 +16,20 @@ import (
 	"time"
 )
 
-const defaultAddr = "127.0.0.1:7414"
-
-// checkAddr refuses anything that is not an explicit loopback IP literal:
-// 0.0.0.0, ::, empty host, hostnames (which could resolve anywhere) and
-// non-loopback IPs are all rejected.
-func checkAddr(addr string) error {
-	host, port, err := net.SplitHostPort(addr)
-	if err != nil {
-		return fmt.Errorf("-addr %q: %w", addr, err)
-	}
-	if port == "" {
-		return fmt.Errorf("-addr %q: missing port", addr)
-	}
-	ip := net.ParseIP(host)
-	if ip == nil || !ip.IsLoopback() {
-		return errors.New("-addr must be a loopback IP (e.g. 127.0.0.1:7414); refusing " + addr)
-	}
-	return nil
-}
-
 func main() {
-	addr := flag.String("addr", defaultAddr, "listen address, loopback IP only")
+	addr := flag.String("addr", defaultAddr, "listen address (IP literal); non-loopback needs -allow-remote")
+	allowRemote := flag.Bool("allow-remote", false, "allow a non-loopback -addr such as 0.0.0.0:7414 (exposes the login page to that network)")
+	tlsCert := flag.String("tls-cert", "", "PEM certificate: serve https directly (needed for the Secure cookie on a remote bind without an https proxy)")
+	tlsKey := flag.String("tls-key", "", "PEM private key for -tls-cert")
 	static := flag.String("static", "dist/web", "directory with the built web UI")
 	creds := flag.String("creds", "/koto-creds", "mTLS creds dir (ca.crt, client.crt, client.key); KOTO_CA/KOTO_CERT/KOTO_KEY override")
 	flag.Parse()
-	if err := checkAddr(*addr); err != nil {
+	plan, err := planBind(*addr, *allowRemote, *tlsCert, *tlsKey, nil)
+	if err != nil {
 		log.Fatal(err)
+	}
+	for _, w := range plan.warnings() {
+		log.Print(w)
 	}
 	cli, cc, err := dial(dialConfigFromEnv(*creds))
 	if err != nil {
@@ -65,11 +52,15 @@ func main() {
 
 	srv := newServer(auth, *static, newWSHandler(cli))
 	hs := &http.Server{
-		Addr:              *addr,
+		Addr:              plan.Addr,
 		Handler:           srv.handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		MaxHeaderBytes:    64 << 10,
+		TLSConfig:         plan.TLS,
 	}
-	log.Printf("koto-web listening on http://%s (static %s)", *addr, *static)
+	log.Printf("koto-web listening on %s://%s (static %s)", plan.scheme(), plan.Addr, *static)
+	if plan.TLS != nil {
+		log.Fatal(hs.ListenAndServeTLS("", ""))
+	}
 	log.Fatal(hs.ListenAndServe())
 }

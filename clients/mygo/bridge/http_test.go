@@ -146,16 +146,3 @@ func TestStaticPublic(t *testing.T) {
 		t.Fatalf("static: %d %q", w.Code, w.Body.String())
 	}
 }
-
-func TestCheckAddr(t *testing.T) {
-	for _, a := range []string{"0.0.0.0:7414", ":7414", "[::]:7414", "localhost:7414", "192.168.1.5:7414", "100.64.0.1:7414", "127.0.0.1"} {
-		if checkAddr(a) == nil {
-			t.Errorf("checkAddr(%q) accepted", a)
-		}
-	}
-	for _, a := range []string{"127.0.0.1:7414", "[::1]:7414"} {
-		if err := checkAddr(a); err != nil {
-			t.Errorf("checkAddr(%q): %v", a, err)
-		}
-	}
-}

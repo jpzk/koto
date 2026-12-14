@@ -1,10 +1,10 @@
 # koto-web (MyGo bridge)
 
-Loopback HTTP + WebSocket bridge between the MyGo web UI and the koto daemon
+HTTP + WebSocket bridge between the MyGo web UI and the koto daemon
 gRPC API. It implements the contract in the mygo-plan `contract.md`
 (frames `list sub history send steer interrupt` in; `groups msg delta tool
-usage turn err` out). Tailnet only: it binds 127.0.0.1 and is exposed with
-`tailscale serve`, never Funnel, never a public port.
+usage turn err` out). Default: it binds 127.0.0.1 and is exposed with
+`tailscale serve`, never Funnel. Non-loopback binds need `-allow-remote`.
 
 ## Build
 
@@ -28,8 +28,18 @@ expires after 10 minutes; `kill -HUP <pid>` prints a fresh one.
 
 ### Flags
 
-- `-addr` (default `127.0.0.1:7414`): listen address. Must be a loopback IP
-  literal; `0.0.0.0`, `::`, hostnames and LAN IPs are refused.
+- `-addr` (default `127.0.0.1:7414`): listen address, an IP literal
+  (hostnames are refused). Loopback is always allowed. Anything else
+  (`0.0.0.0`, `::`, `:7414`, a LAN or tailnet IP) is refused unless
+  `-allow-remote` is given.
+- `-allow-remote` (default off): permit a non-loopback `-addr` (operator
+  decision 2026-12-14). Startup then logs a loud `WARNING` naming every
+  address the socket answers on (all interface addresses for `0.0.0.0`/`::`).
+- `-tls-cert`, `-tls-key` (both or neither): serve https directly (TLS 1.2+).
+  The session cookie is `Secure`, and browsers drop Secure cookies over plain
+  http on anything but localhost, so a remote bind without these only works
+  behind an https proxy such as `tailscale serve`; koto-web starts anyway and
+  warns about it.
 - `-static` (default `dist/web`): directory with the built web UI, served
   publicly for GET/HEAD.
 - `-creds` (default `/koto-creds`): mTLS creds dir with `ca.crt`,
@@ -50,7 +60,9 @@ the client Host header, so the Origin == Host check holds behind it.
 
 ## Security model
 
-- Loopback bind only; TLS and identity come from tailscale serve.
+- Loopback bind by default; TLS and identity come from tailscale serve.
+  `-allow-remote` opens other interfaces (loud warning); pair it with
+  `-tls-cert`/`-tls-key` or an https proxy, or login cannot keep its cookie.
 - One-time code -> session cookie; no cookie or an unknown one -> 401 on
   `/ws` and `/file`.
 - `Origin` must equal `Host` on `/auth`, `/ws` and any non-GET request
