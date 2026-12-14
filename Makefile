@@ -99,7 +99,8 @@ endif
 # give identical binaries, except for the version string stamped below.
 # Update deliberately: podman/docker pull golang:1.27-alpine, then
 #   podman inspect --format '{{index .RepoDigests 0}}' golang:1.27-alpine
-# golang:1.27.5-alpine (index digest, linux/amd64 child 8880bf9b…; bumped
+# golang:1.27.5-alpine (index digest 116c17d8, re-pushed upstream 2026-12-11,
+# linux/amd64 child 8880bf9b…; re-pinned 2026-12-13 in chore/bump-1172; first bumped
 # 2026-12-10 in chore/bump-latest, operator override: go1.27.5, released
 # 2026-12-08, newest stable). Previously
 # golang:1.27.4-alpine (index digest, linux/amd64 child ea30e256…; bumped
@@ -123,7 +124,7 @@ endif
 # reachable govulncheck finding is taken at once, soak or no soak. Keep in
 # step with the `toolchain` lines in every go.mod / go.work and the
 # go-version in .github/workflows/supplychain.yml.
-GO_IMAGE ?= docker.io/library/golang@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d
+GO_IMAGE ?= docker.io/library/golang@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1
 # Cache paths are passed as env rather than mounted over /root, so the same
 # invocation works whether we are root in the container (podman) or not.
 GO_BUILD_RUN = $(CONTAINER) run --rm --security-opt label=disable \
@@ -275,7 +276,7 @@ DIST_DIR       = dist/$(DIST_VERSION)
 # The release this checkout points at. Was dist/VERSION; it lives here now
 # because nothing under dist/ is checked in — dist/ is build output.
 # "unreleased" makes `make fetch` say so plainly instead of 404ing.
-DIST_VERSION  ?= 1.17.0
+DIST_VERSION  ?= 1.17.2
 
 # Published name -> local path. rootfs is the only one transferred compressed;
 # at ~2G apparent (mostly holes) it is the one where it matters.

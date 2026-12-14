@@ -1115,7 +1115,7 @@ func portBridge(port uint32) {
 // noTelemetryEnv disables telemetry, error reporting, feedback surveys and
 // update checks in every agent harness the guest runs (claude code, pi,
 // codex, npm-installed tools). Every name was verified to exist in the
-// pinned claude-code 2.1.337 binary (see the PR body). It is applied to the
+// pinned claude-code 2.1.346 binary (see the PR body). It is applied to the
 // agent turn environment (entrypointEnviron, inherited by cs-subagent and
 // cs-job) and to every other worker exec (exec, run_script, the shared shell
 // harness). The image carries the same set system-wide in
