@@ -70,6 +70,12 @@ TestSelectSessionSwitchesChatAndCtx, TestSendAppendsAndStreamsReply,
 TestInterruptStopsTurn, TestCtxChip. `backend/mock/mock_test.go`:
 TestHistoryAndUnknown.
 
+Real-browser render check: NOT verified in this phase. headless-shell
+`--screenshot` never returned (likely because the wasm render loop keeps the
+page from going idle). A real-browser check (DevTools driver,
+Page.captureScreenshot after a fixed delay) is done by goal mygo-mobile and
+will be reused by mygo-ui.
+
 ## DESIGN: transport to the daemon (phase 2)
 
 The browser must never hold the daemon's mTLS key or the operator token. The
