@@ -108,7 +108,7 @@ type server struct {
 }
 
 func newServer(auth *authStore, staticDir string, ws http.Handler) *server {
-	return &server{auth: auth, static: http.FileServer(http.Dir(staticDir)), ws: ws}
+	return &server{auth: auth, static: newStaticHandler(staticDir), ws: ws}
 }
 
 func (s *server) hasSession(r *http.Request) bool {

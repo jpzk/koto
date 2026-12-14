@@ -41,7 +41,13 @@ expires after 10 minutes; `kill -HUP <pid>` prints a fresh one.
   behind an https proxy such as `tailscale serve`; koto-web starts anyway and
   warns about it.
 - `-static` (default `dist/web`): directory with the built web UI, served
-  publicly for GET/HEAD.
+  publicly for GET/HEAD through os.Root (no symlink escape, no directory
+  listing). MIME types are explicit (`application/wasm`,
+  `application/manifest+json`, `text/javascript`); html/js/wasm/json over
+  1 KiB are gzip-compressed (stdlib, once per file version, kept in memory)
+  when Accept-Encoding allows; content-hashed names (`app.<16 hex>.wasm`)
+  get `Cache-Control: public, max-age=31536000, immutable`, everything else
+  (index.html, sw.js, manifest, icons) `no-cache`.
 - `-creds` (default `/koto-creds`): mTLS creds dir with `ca.crt`,
   `client.crt`, `client.key` (same as koto-tui).
 

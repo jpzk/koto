@@ -21,8 +21,18 @@ In the browser it talks to the koto-web bridge that served the page
                     message bar, ctx/usage chip, status line; `login.go` the
                     code screen. One subscription at a time: switching sessions
                     re-subscribes, entries merge by id.
-- `web/index.html`  page that loads `wasm_exec.js` + `app.wasm`
-- `build-web.sh`    builds `dist/web/` (POSIX sh; dist/ is gitignored)
+- `web/index.html`  page template: loads the hashed `wasm_exec.<hash>.js` +
+                    `app.<hash>.wasm`, links the manifest, registers `sw.js`
+                    (secure contexts only: https or 127.0.0.1/localhost)
+- `web/sw.js`       hand-written service worker: caches the app shell
+                    (index.html, hashed wasm_exec/app.wasm, manifest, icons)
+                    in a cache named by the content-hash version; NEVER
+                    intercepts `/ws`, `/auth` or `/file` (always network)
+- `web/manifest.webmanifest` PWA manifest (standalone, theme #1e1e2e)
+- `cmd/genicons`    writes the PWA icons with image/png (no external tools):
+                    icon-192, icon-512, icon-maskable-512, apple-touch-icon
+- `build-web.sh`    builds `dist/web/` (POSIX sh; dist/ is gitignored):
+                    wasm + icons, content-hash renames, placeholder substitution
 
 ## Pins
 
@@ -58,13 +68,14 @@ run() {
 # headless view tests (no window needed, MyGo docs/ui/testing.md)
 run go test -count=1 ./...
 
-# web build -> clients/mygo/dist/web/{index.html,wasm_exec.js,app.wasm}
+# web build -> clients/mygo/dist/web/{index.html,sw.js,manifest.webmanifest,icons,
+#   wasm_exec.<hash>.js,app.<hash>.wasm}
 run ./build-web.sh
 ```
 
 Serve `dist/web` with any static file server on 127.0.0.1 and open it in a
 browser with WebGL2 (the wasm must be served as `application/wasm`).
-Phase 2 replaces this with the `koto-web` bridge (see DESIGN).
+The `koto-web` bridge serves it properly (MIME types, gzip, cache headers).
 
 Size of `app.wasm` (`-trimpath -ldflags=-s -tags mygo_noinspector`, go 1.27.5,
 mygo v0.7.4): **11,758,788 bytes** (gzip -9: 3,182,063 bytes).
