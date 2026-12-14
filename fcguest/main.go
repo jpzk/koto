@@ -760,43 +760,46 @@ func replyErr(c *vconn, err error) {
 	reply(c, &pb.AgentResponse{Ok: false, Error: err.Error()})
 }
 
-func agentServer() {
-	vsockAcceptLoop(portAgent, func(c *vconn) {
-		defer c.Close()
-		r := bufio.NewReader(c)
-		req := &pb.AgentRequest{}
-		if err := readFrame(r, frameMaxHost, req); err != nil {
-			return
-		}
-		switch op := req.Op.(type) {
-		case *pb.AgentRequest_Init:
-			handleInit(c, op.Init)
-		case *pb.AgentRequest_Msg:
-			handleMsg(c, op.Msg)
-		case *pb.AgentRequest_Exec:
-			handleExec(c, op.Exec.Script)
-		case *pb.AgentRequest_ExecStream:
-			handleExecStream(c, op.ExecStream.Script)
-		case *pb.AgentRequest_RunScript:
-			handleRunScript(c, op.RunScript.Script)
-		case *pb.AgentRequest_ShellAttach:
-			// Unlike every other op, the host keeps writing to this
-			// connection after the request frame (stdin/resize frames for as
-			// long as the session stays attached) — so reads must continue
-			// on the SAME bufio.Reader `r` used to read the request, not a
-			// fresh read on `c`: `r` may already have buffered bytes past the
-			// request frame, and reading `c` directly would drop them.
-			handleShellAttach(c, r, op.ShellAttach)
-		case *pb.AgentRequest_ReadFile:
-			handleReadFile(c, op.ReadFile)
-		case *pb.AgentRequest_Shutdown:
-			replyOK(c)
-			c.Close()
-			shutdown()
-		default:
-			replyErr(c, fmt.Errorf("unknown op %T", req.Op))
-		}
-	})
+func agentServer() { vsockAcceptLoop(portAgent, agentHandle) }
+
+// agentHandle serves one agent connection: one request frame, then its op.
+// Split out of agentServer so the ReadFile e2e (readfile_e2e_test.go) drives
+// the real dispatch over a unix socket instead of vsock.
+func agentHandle(c *vconn) {
+	defer c.Close()
+	r := bufio.NewReader(c)
+	req := &pb.AgentRequest{}
+	if err := readFrame(r, frameMaxHost, req); err != nil {
+		return
+	}
+	switch op := req.Op.(type) {
+	case *pb.AgentRequest_Init:
+		handleInit(c, op.Init)
+	case *pb.AgentRequest_Msg:
+		handleMsg(c, op.Msg)
+	case *pb.AgentRequest_Exec:
+		handleExec(c, op.Exec.Script)
+	case *pb.AgentRequest_ExecStream:
+		handleExecStream(c, op.ExecStream.Script)
+	case *pb.AgentRequest_RunScript:
+		handleRunScript(c, op.RunScript.Script)
+	case *pb.AgentRequest_ShellAttach:
+		// Unlike every other op, the host keeps writing to this
+		// connection after the request frame (stdin/resize frames for as
+		// long as the session stays attached), so reads must continue
+		// on the SAME bufio.Reader `r` used to read the request, not a
+		// fresh read on `c`: `r` may already have buffered bytes past the
+		// request frame, and reading `c` directly would drop them.
+		handleShellAttach(c, r, op.ShellAttach)
+	case *pb.AgentRequest_ReadFile:
+		handleReadFile(c, op.ReadFile)
+	case *pb.AgentRequest_Shutdown:
+		replyOK(c)
+		c.Close()
+		shutdown()
+	default:
+		replyErr(c, fmt.Errorf("unknown op %T", req.Op))
+	}
 }
 
 // ---- init: ports + entrypoint -----------------------------------------------
