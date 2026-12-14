@@ -114,9 +114,10 @@
 - **작업 id.** id는 `mktemp` 베이스네임입니다. 영숫자가 아닌 id는
   `cs-job: invalid job id: <id>`로 거부됩니다 (`chkid`). 데몬의 검사는
   `jobIDRE = ^[A-Za-z0-9]{1,32}$`입니다 (`daemon/jobs.go`).
-- **동시성 상한.** 한 번에 최대 `CS_MAX_JOBS`개 작업이 실행됩니다 (기본 8,
-  `MAX=${CS_MAX_JOBS:-8}`). 초과 시:
-  `cs-job: job cap reached (<n>/<max> running); wait or raise CS_MAX_JOBS`.
+- **동시성 상한 없음.** 동시에 실행되는 작업 수에 제한이 없으며,
+  `cs-job run`은 부하 때문에 거부하지 않습니다. 자원 한도는 그룹 VM 크기
+  (vCPU, 메모리, 디스크)입니다. 기존 8개 상한과 그 환경 변수는
+  제거되었습니다 (운영자 결정 2026-12-10).
 - **작업 디렉터리.** 각 작업은 `/workspace/.cs/jobs/<id>/`를 갖고, 그 안에
   `cmd`, `started`, `session`, `status`, `pgid`, `out`(stdout과 stderr
   합본), `rc`, 그리고 `notify` / `notifying` 마커가 있습니다.

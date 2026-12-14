@@ -21,7 +21,7 @@ IMG=${GO_IMAGE:-$(sed -n 's/^GO_IMAGE ?= //p' "$REPO/Makefile")}
 LOG=${1:-/dev/null}
 set -o pipefail
 "$C" run --rm --security-opt label=disable -v "$REPO":/src -w /src/daemon \
-  -e GOWORK=/src/go.work -e GOFLAGS=-mod=readonly -e CGO_ENABLED=0 -e GOTOOLCHAIN=local \
+  -e GOWORK=/src/go.work -e GOFLAGS=-mod=readonly -e CGO_ENABLED=0 -e GOTOOLCHAIN=local -e GOTELEMETRY=off \
   -e KOTO_INBOX_E2E=1 ${GOPROXY:+-e GOPROXY="$GOPROXY"} ${E2E_PODMAN_OPTS:-} \
   "$IMG" go test -count=1 -run '^TestInboxE2E$' -v . 2>&1 | tee "$LOG"
 echo "E2E PASS" | tee -a "$LOG"

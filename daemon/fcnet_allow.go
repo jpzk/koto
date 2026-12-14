@@ -36,7 +36,6 @@ package main
 
 import (
 	"encoding/binary"
-	"net"
 	"net/netip"
 	"sync"
 	"time"
@@ -158,8 +157,8 @@ func (a *fcAllow) allowFrame(frame []byte) bool {
 	if !ok {
 		return true // non-IP (ARP) / runt: same as the profile filter
 	}
-	if fcClassifyDst(net.IP(pk.dst.AsSlice())) == fcDstGW {
-		return true // gateway resolver: DNS must work for pinning to
+	if fcGatewayDNS(pk) {
+		return true // gateway resolver (:53 only): DNS must work for pinning to
 	}
 	if p.denyAll {
 		return false

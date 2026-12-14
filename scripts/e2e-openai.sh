@@ -51,7 +51,7 @@ echo "[$(ts)] build test binaries in $IMG"
 mkdir -p "$REPO/.gocache" "$REPO/.gomodcache"
 $CT run --rm --security-opt label=disable -v "$REPO:/src" -v "$D/bin:/out" -w /src \
   -v "$REPO/.gocache:/gocache" -v "$REPO/.gomodcache:/gomodcache" \
-  -e GOCACHE=/gocache -e GOMODCACHE=/gomodcache -e HOME=/tmp -e CGO_ENABLED=0 -e GOFLAGS= \
+  -e GOCACHE=/gocache -e GOMODCACHE=/gomodcache -e HOME=/tmp -e CGO_ENABLED=0 -e GOFLAGS= -e GOTELEMETRY=off \
   "$IMG" sh -ec '
     cd /src/daemon && go test -c -o /out/daemon.test . && go build -o /out/fakeopenai ./e2e/fakeopenai
     cd /src/fcguest && go test -c -o /out/fcguest.test .' || { echo "FAIL: build"; exit 1; }

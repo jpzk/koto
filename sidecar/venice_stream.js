@@ -24,9 +24,16 @@
 //
 // Tool loop: after each assistant turn, if the response contained
 // `tool_calls`, we execute each, append the results as role:tool messages,
-// and re-call Venice. Loops up to TOOL_BUDGET (default 25) per user message
-// to prevent runaway. Trust model unchanged — bash runs as `node` (uid 1000)
-// inside the sidecar container, same blast radius as the claude path's bash.
+// and re-call Venice. There is no iteration cap (operator decision 2026-12-10):
+// the loop ends when the model answers with no tool calls, on an upstream
+// error, or when the worker is killed (fc-agent turnTimeout, interrupt,
+// SIGTERM). What keeps an unbounded loop from growing memory is the byte caps
+// below: each tool result is capped (OUTPUT_CAP_BYTES, FILE_READ_CAP_BYTES),
+// each retained reply and tool-call argument is capped, and the in-flight
+// transcript is trimmed to HISTORY_MAX_BYTES after every round. Spend is
+// bounded by the daemon's budget/credit caps, not here. Trust model
+// unchanged — bash runs as `node` (uid 1000) inside the sidecar container,
+// same blast radius as the claude path's bash.
 
 const fs = require('fs');
 const http = require('http');
@@ -44,7 +51,6 @@ const BASE = process.env.ANTHROPIC_BASE_URL;
 // KOTO_DEFAULT_VENICE_MODEL). This literal is a last-resort fallback only;
 // keep it aligned with defaultVeniceModel in daemon.go.
 const MODEL = process.env.VENICE_MODEL || 'kimi-k2.5';
-const TOOL_BUDGET = 25;
 const BASH_TIMEOUT_MS = 30_000;
 const OUTPUT_CAP_BYTES = 1_000_000;
 const FILE_READ_CAP_BYTES = 1_000_000;
@@ -631,6 +637,28 @@ function streamTurn(messages) {
   });
 }
 
+// trimInFlight applies HISTORY_MAX_BYTES to the in-flight transcript after
+// every tool round. Without an iteration cap, `history` and `messages` would
+// otherwise grow by up to one capped tool result per call for as long as the
+// model keeps calling tools. trimHistory drops whole entries oldest-first (and
+// any orphaned role:tool replies), so the request stays a coherent
+// conversation; `messages` is always [system?] + history, so it is rebuilt
+// from the trimmed history. Logged once per run so a long loop does not spam.
+let trimNoted = false;
+function trimInFlight(messages, history) {
+  const trimmed = trimHistory(history);
+  if (trimmed.length === history.length) return;
+  if (!trimNoted) {
+    writeErr(`venice: in-flight transcript trimmed to the newest ${trimmed.length} of ${history.length} messages (${HISTORY_MAX_BYTES >> 20} MiB cap)`);
+    trimNoted = true;
+  }
+  history.length = 0;
+  history.push(...trimmed);
+  messages.length = 0;
+  if (SYS_PROMPT) messages.push({ role: 'system', content: SYS_PROMPT });
+  messages.push(...history);
+}
+
 // ---- main loop ------------------------------------------------------------
 
 (async () => {
@@ -644,7 +672,9 @@ function streamTurn(messages) {
   // it; tool/assistant turns are appended after each successful round.
   history.push({ role: 'user', content: USER_MSG });
 
-  for (let iter = 0; iter < TOOL_BUDGET; iter++) {
+  // No iteration cap: runs until a turn has no tool calls, an upstream error,
+  // or the worker is killed. Memory stays bounded by trimInFlight below.
+  for (;;) {
     const turn = await streamTurn(messages);
     if (turn.error) {
       writeErr(`venice: ${turn.error}`);
@@ -703,10 +733,7 @@ function streamTurn(messages) {
       messages.push(toolMsg);
       history.push(toolMsg);
     }
+    trimInFlight(messages, history);
     // Loop back: re-call Venice with the appended tool results.
   }
-
-  writeErr(`venice: tool-call budget exhausted (${TOOL_BUDGET}); stopping`);
-  if (ONESHOT) process.exitCode = 1;
-  saveHistory(history);
 })();

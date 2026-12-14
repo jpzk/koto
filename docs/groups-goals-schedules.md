@@ -112,9 +112,10 @@ The usage line in the script lists these commands:
 - **Job ids.** Ids are `mktemp` basenames. Any id that is not alphanumeric is
   refused with `cs-job: invalid job id: <id>` (`chkid`). The daemon's check is
   `jobIDRE = ^[A-Za-z0-9]{1,32}$` (`daemon/jobs.go`).
-- **Concurrency cap.** At most `CS_MAX_JOBS` jobs can run at once (default 8,
-  `MAX=${CS_MAX_JOBS:-8}`). Over that:
-  `cs-job: job cap reached (<n>/<max> running); wait or raise CS_MAX_JOBS`.
+- **No concurrency cap.** There is no limit on how many jobs run at once;
+  `cs-job run` never refuses for load. The resource bound is the group VM
+  size (vCPUs, memory, disk). The old 8-job cap and its environment override
+  were removed (operator decision 2026-12-10).
 - **Job directory.** Each job gets `/workspace/.cs/jobs/<id>/`, containing
   `cmd`, `started`, `session`, `status`, `pgid`, `out` (stdout and stderr
   together), `rc`, and the `notify` / `notifying` markers.

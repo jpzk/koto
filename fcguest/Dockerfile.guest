@@ -120,18 +120,21 @@ ARG NODE_SHA256=d97f6cf3dcda8aac8401ffc168b0e6b6debb387a10816752e40e4bc88de33fa2
 ARG NPM_VERSION=12.2.3
 ARG NPM_SHA512=a2f98d4517bbe89bdca7513a88e78f43a1fd66be1730eaea81f69e18d86d46f3f75d29762e8fdaf42d4de7f8d194b2ebb2a09e9bfa268067591e96796baca7d5
 # claude, codex, pi: same pins as Dockerfile.rootfs; bump both together.
+# claude 2.1.346 (published 2026-12-11), codex 0.177.4 (2026-12-12), pi 1.10.0
+# (2026-12-11) -- NOT age-gated, operator override 2026-12-13 (bump-1172).
+# Before that:
 # claude 2.1.337 (published 2026-12-04), codex 0.175.0 (2026-12-09), pi 1.9.0
 # (2026-12-09) -- NOT age-gated, operator override 2026-12-10 (bump-latest).
 # Previously claude 2.1.332 (published 2026-11-24), codex 0.172.0 (2026-11-24), pi 1.6.1
 # (2026-11-25) -- NOT age-gated, operator override 2026-11-26 (bump-all).
-ARG CLAUDE_CODE_VERSION=2.1.337
-ARG CLAUDE_CODE_SHA512=26e1fbc48e88cccb693866e504540c37d9005b0f561d3e4757caa48362133408d5ff9ecd74bc860124007e6d3594d0e5e6d9d170fd431e707e9beb15990e060b
-ARG CLAUDE_CODE_LINUX_X64_SHA512=59c7bf0000cf552b17e2dc55b1bb5a8d0f1d1e0a94668e493fa0ec913f750541c432c9f394ee28a1d64c5e973cb2496531f21d8fab37b1de8294643a79b9ce02
-ARG CODEX_VERSION=0.175.0
-ARG CODEX_SHA256=9ed2110b4f0a2792faa7ee5a6bec2c56c14204470affbdef0f03c4c184299c42
-ARG CODEX_CODE_MODE_HOST_SHA256=be7a350db0abde72fe8a945f8939852b5ef4390dc3e12be0aaa7043f23bf2bca
-ARG PI_VERSION=1.9.0
-ARG PI_LOCK_SHA256=58daf0f06b5424138b5f7295827ca0db986fbbc2bdae5a1cc593b6d19c8ba24c
+ARG CLAUDE_CODE_VERSION=2.1.346
+ARG CLAUDE_CODE_SHA512=578dd04f80126659d2139268d2052483f24359c8d44b63a140db8da7977650b6148fe36ebd68392d109ce238b35124e7b7adcf722e84fb869938c0d25f9c2154
+ARG CLAUDE_CODE_LINUX_X64_SHA512=43aac5c418512f8b27175884b005640d719841b4840e38246c39a6b4206114762dd4ddefd24ec007447a31915baa4501bd17255f9443f650cd7d832aacfaccf3
+ARG CODEX_VERSION=0.177.4
+ARG CODEX_SHA256=ce7f935d57c42f85e579062da33705e99bd1f88dd174d2abd866db077e63d22c
+ARG CODEX_CODE_MODE_HOST_SHA256=cef25d7c09536ee5cf7584e8fb0ace45c8ea589079919c6fcdc1dcca9a8190ae
+ARG PI_VERSION=1.10.0
+ARG PI_LOCK_SHA256=a6b92d2fbc3f6b57a7bf671a717324f990d2ec6dc8e35280a7b5f5f90e50f91d
 
 ENV PATH=/g/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
 
@@ -177,7 +180,7 @@ RUN set -eu; cd /tmp; \
     printf '%s  codex.tgz\n%s  cmhost.tgz\n' "$CODEX_SHA256" "$CODEX_CODE_MODE_HOST_SHA256" | sha256sum -c -; \
     tar -xzOf codex.tgz "$a" > /g/bin/codex; tar -xzOf cmhost.tgz "$h" > /g/bin/codex-code-mode-host; \
     chmod 0755 /g/bin/codex /g/bin/codex-code-mode-host; rm -f codex.tgz cmhost.tgz; \
-    printf 'check_for_update_on_startup = false\n\n[analytics]\nenabled = false\n\n[features]\ncode_mode_host = true\n' \
+    printf 'check_for_update_on_startup = false\n\n[analytics]\nenabled = false\n\n[feedback]\nenabled = false\n\n[otel]\nexporter = "none"\ntrace_exporter = "none"\nmetrics_exporter = "none"\n\n[features]\ncode_mode_host = true\n' \
       > /g/etc/codex/managed_config.toml; \
     test "$(codex --version)" = "codex-cli $CODEX_VERSION"; \
     codex-code-mode-host --help | grep -qF -- '--listen <URL>'
@@ -201,6 +204,12 @@ RUN set -eu; cd /g/opt/pi; \
 RUN cp /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem /g/etc/ssl/ca-bundle.crt
 COPY fcguest/pi/models.minimax.json /g/share/koto/pi/models.minimax.json
 COPY fcguest/guest/tmux.conf /g/share/koto/tmux.conf
+# Claude Code / generic no-telemetry policy, system-wide: claude reads its
+# env block from /etc/claude-code/managed-settings.json (managed tier, not
+# overridable by user settings) and login shells source profile.d. fc-agent
+# symlinks both into /etc on boot (image.go). Same set as noTelemetryEnv.
+COPY fcguest/guest/claude-managed-settings.json /g/etc/claude-code/managed-settings.json
+COPY fcguest/guest/koto-no-telemetry.sh /g/etc/profile.d/koto-no-telemetry.sh
 COPY --from=tmux /out/tmux /g/bin/tmux
 COPY --from=tmux /out/terminfo /g/share/terminfo
 COPY sidecar/ /g/sidecar/

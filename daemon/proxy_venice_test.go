@@ -98,7 +98,9 @@ func veniceGuestRequest(body string) *http.Request {
 	r.Header.Set("Authorization", "Bearer proxied")
 	r.Header.Set("X-Api-Key", "guest-secret")
 	r.Header.Set("Content-Type", "application/json")
-	r.Header.Set("X-Pi-Header", "preserved")
+	// One header pi's openai SDK sends (allowlisted) and one it does not.
+	r.Header.Set("X-Stainless-Lang", "js")
+	r.Header.Set("X-Pi-Header", "guest-invented")
 	return r
 }
 
@@ -159,8 +161,11 @@ func TestVeniceProxyCredentialIsolationAndPassthrough(t *testing.T) {
 	if got.header.Get("X-Api-Key") != "" || strings.Contains(got.header.Get("Authorization"), "proxied") {
 		t.Errorf("guest credential reached upstream: %v", got.header)
 	}
-	if got.header.Get("X-Pi-Header") != "preserved" {
-		t.Error("ordinary pi header was not relayed")
+	if got.header.Get("X-Stainless-Lang") != "js" {
+		t.Error("allowlisted pi SDK header was not relayed")
+	}
+	if got.header.Get("X-Pi-Header") != "" {
+		t.Error("unlisted guest header was relayed")
 	}
 	if rec.Header().Get("Authorization") != "" || rec.Header().Get("X-Api-Key") != "" || rec.Header().Get("X-Visible") != "yes" {
 		t.Errorf("response header filtering = %v", rec.Header())

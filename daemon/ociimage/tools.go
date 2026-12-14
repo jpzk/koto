@@ -56,6 +56,8 @@ var RootfsToolFiles = []ToolFile{
 	{"/bin/codex-code-mode-host", "/usr/local/bin/codex-code-mode-host", 0o755, true},
 	{"/etc/ssl/ca-bundle.crt", "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem", 0o644, false},
 	{"/etc/codex/managed_config.toml", "/etc/codex/managed_config.toml", 0o644, true},
+	{"/etc/claude-code/managed-settings.json", "/etc/claude-code/managed-settings.json", 0o644, true},
+	{"/etc/profile.d/koto-no-telemetry.sh", "/etc/profile.d/koto-no-telemetry.sh", 0o644, true},
 }
 
 // ToolsSidecarDir is copied recursively from rootfs.img into tools.img.

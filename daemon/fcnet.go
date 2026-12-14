@@ -33,8 +33,8 @@ package main
 //
 //   ctl  loopback / link-local / cs_host's own interface IPs (daemon gRPC +
 //        every proxy port) — ALWAYS dropped, every profile.
-//   gw   192.168.127.0/24, the guest↔gateway subnet (DNS at .1) — always
-//        allowed; carved out because it sits inside the 192.168/16 LAN range.
+//   gw   TCP/UDP :53 to the gateway 192.168.127.1 (the resolver) — always
+//        allowed. Any other packet to .1 and the rest of the /24 is lan.
 //   lan  RFC1918 + IPv6 ULA + multicast + limited broadcast + CGNAT 100.64/10
 //        (the tailnet — treated as host-reachable infra, same trust tier as
 //        the LAN) — the host LAN. Allowed for lan|full, dropped for wan.
@@ -148,7 +148,7 @@ type fcDstClass int
 
 const (
 	fcDstCtl fcDstClass = iota // control plane — blocked under every profile
-	fcDstGW                    // guest↔gateway subnet — always allowed (frame layer)
+	fcDstGW                    // the gateway address; only TCP/UDP :53 is allowed (fcClassifyPkt)
 	fcDstLAN                   // private ranges / multicast / broadcast / tailnet — the host LAN
 	fcDstWAN                   // everything else
 )
@@ -223,10 +223,45 @@ func fcClassifyDst(ip net.IP) fcDstClass {
 	return fcDstWAN
 }
 
-// fcDstAllowed is the frame-layer policy table: may a guest under the given
-// network profile send to ip?
+// fcGatewayDNS reports whether a parsed guest packet is the one service the
+// gateway carve-out exists for: TCP or UDP to port 53 on the gateway address.
+// Anything else addressed to .1 (other ports, other protocols, non-first
+// fragments, unreadable transports) is not served by the netstack itself: the
+// gvisor-tap-vsock forwarders would dial 192.168.127.1:<port> verbatim from
+// the host, so it is judged as the LAN address it is. The guest runs no DHCP
+// client (fc-agent self-assigns), so no DHCP exception is needed.
+func fcGatewayDNS(pk fcPkt) bool {
+	if !pk.dst.IsValid() || fcClassifyDst(net.IP(pk.dst.AsSlice())) != fcDstGW {
+		return false
+	}
+	return (pk.proto == 6 || pk.proto == 17) && pk.dstPort == 53
+}
+
+// fcClassifyPkt is fcClassifyDst narrowed by the transport: the gateway class
+// applies only to fcGatewayDNS traffic; any other packet to .1 is LAN.
+func fcClassifyPkt(pk fcPkt) fcDstClass {
+	c := fcClassifyDst(net.IP(pk.dst.AsSlice()))
+	if c == fcDstGW && !fcGatewayDNS(pk) {
+		return fcDstLAN
+	}
+	return c
+}
+
+// fcDstAllowed is the address-only policy table: may a guest under the given
+// network profile send to ip? With no port known the gateway address is not
+// the DNS carve-out, so it is judged as LAN; the frame filter grants the :53
+// exception through fcClassifyPkt.
 func fcDstAllowed(ip net.IP, policy string) bool {
-	switch fcClassifyDst(ip) {
+	c := fcClassifyDst(ip)
+	if c == fcDstGW {
+		c = fcDstLAN
+	}
+	return fcClassAllowed(c, policy)
+}
+
+// fcClassAllowed is the frame-layer policy table for a destination class.
+func fcClassAllowed(c fcDstClass, policy string) bool {
+	switch c {
 	case fcDstCtl:
 		return false
 	case fcDstGW:
@@ -597,8 +632,12 @@ type fcFlow struct {
 // and is skipped.
 func (l *fcFlowLogger) record(frame []byte, policy string, allowed bool) {
 	fl, ok := fcParseFlow(frame)
-	if !ok || fcClassifyDst(fl.dst) == fcDstGW {
+	if !ok {
 		return
+	}
+	if fcClassifyDst(fl.dst) == fcDstGW && fl.hasPort && fl.dstPort == 53 &&
+		(fl.proto == "TCP" || fl.proto == "UDP") {
+		return // the resolver carve-out; anything else to .1 is logged as LAN
 	}
 	dst := fl.dst.String()
 	if fl.hasPort {
@@ -799,12 +838,14 @@ func fcFrameAllowed(frame []byte, policy string) bool {
 		if len(frame) < 34 {
 			return true
 		}
-		return fcDstAllowed(net.IP(frame[30:34]), policy)
+		pk, _ := fcParsePkt(frame)
+		return fcClassAllowed(fcClassifyPkt(pk), policy)
 	case 0x86DD: // IPv6
 		if len(frame) < 54 {
 			return true
 		}
-		return fcDstAllowed(net.IP(frame[38:54]), policy)
+		pk, _ := fcParsePkt(frame)
+		return fcClassAllowed(fcClassifyPkt(pk), policy)
 	case 0x8100, 0x88A8: // 802.1Q / 802.1ad VLAN tag — would evade the parser
 		return false
 	default:

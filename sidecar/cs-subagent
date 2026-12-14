@@ -111,7 +111,11 @@ case "$PROVIDER" in
       -c 'model_providers.koto.supports_websockets=false' \
       -c 'model_providers.koto.requires_openai_auth=false' \
       -c 'check_for_update_on_startup=false' \
-      -c 'analytics.enabled=false'
+      -c 'analytics.enabled=false' \
+      -c 'otel.exporter="none"' \
+      -c 'otel.trace_exporter="none"' \
+      -c 'otel.metrics_exporter="none"' \
+      -c 'feedback.enabled=false'
     [ -n "$OM" ]  && set -- "$@" -c "model=\"$(tq "$OM")\""
     [ -n "$SYS" ] && set -- "$@" -c "developer_instructions=\"$(tq "$SYS")\""
     printf '%s' "$PROMPT" | CODEX_HOME=/workspace/.codex "$@" - >&2

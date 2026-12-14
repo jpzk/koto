@@ -70,24 +70,10 @@ var codexHome = filepath.Join(wsDir, ".codex")
 // The daemon's session clear removes both.
 // ensureCodexHome creates CODEX_HOME for the worker on first use: codex
 // refuses to start when CODEX_HOME names a missing path. fc-agent runs as
-// root, so it must not follow a worker-planted symlink: Mkdir + Lchown only
-// on a directory it just created, and a non-directory there is an error.
+// root, so it must not follow a worker-planted symlink in any component; a
+// non-directory there is an error.
 func ensureCodexHome() error {
-	err := os.Mkdir(codexHome, 0o700)
-	if err == nil {
-		return os.Lchown(codexHome, workerUID, workerGID)
-	}
-	if !os.IsExist(err) {
-		return err
-	}
-	fi, err := os.Lstat(codexHome)
-	if err != nil {
-		return err
-	}
-	if !fi.IsDir() {
-		return fmt.Errorf("%s exists and is not a directory", codexHome)
-	}
-	return nil
+	return ensureWorkerDir(codexHome) // no-follow in every component (VG-1)
 }
 
 func codexIDFile(sess string) string {
@@ -170,6 +156,12 @@ func codexConfigArgs(baseURL, model, effort, systemPrompt string) []string {
 		// No update check (the guest has no egress, and the binary is pinned).
 		"-c", "check_for_update_on_startup=false",
 		"-c", "analytics.enabled=false",
+		// No OTel export and no /feedback upload (both knobs exist in pinned
+		// 0.177.4; see the no-telemetry PR evidence).
+		"-c", "otel.exporter=\"none\"",
+		"-c", "otel.trace_exporter=\"none\"",
+		"-c", "otel.metrics_exporter=\"none\"",
+		"-c", "feedback.enabled=false",
 		// Code mode (gpt-5.6-* are code_mode_only) runs tool calls through the
 		// codex-code-mode-host process the rootfs ships next to codex. The
 		// feature is Stable and default-on in rust-v0.163.0

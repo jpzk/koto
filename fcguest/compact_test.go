@@ -114,7 +114,8 @@ func TestCodexAppServerArgs(t *testing.T) {
 	j := strings.Join(a, " ")
 	for _, want := range []string{`model_provider="koto"`, `base_url="http://10.0.2.2:1/v1"`,
 		`env_key="KOTO_OPENAI_API_KEY"`, `model="gpt-6.1-sol"`, `developer_instructions="be koto"`,
-		"check_for_update_on_startup=false"} {
+		"check_for_update_on_startup=false", "analytics.enabled=false",
+		`otel.exporter="none"`, "feedback.enabled=false"} {
 		if !strings.Contains(j, want) {
 			t.Errorf("missing %s in %s", want, j)
 		}

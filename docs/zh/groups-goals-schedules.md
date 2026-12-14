@@ -108,9 +108,9 @@ turn 和报告。
 - **任务 id。** id 是 `mktemp` 的基名。任何非字母数字的 id 都被拒绝：
   `cs-job: invalid job id: <id>`（`chkid`）。守护进程的检查是
   `jobIDRE = ^[A-Za-z0-9]{1,32}$`（`daemon/jobs.go`）。
-- **并发上限。** 最多 `CS_MAX_JOBS` 个任务同时运行（默认 8，
-  `MAX=${CS_MAX_JOBS:-8}`）。超过时：
-  `cs-job: job cap reached (<n>/<max> running); wait or raise CS_MAX_JOBS`。
+- **无并发上限。** 同时运行的任务数量没有限制；`cs-job run` 不会因负载
+  而拒绝。资源上限由组 VM 的规格（vCPU、内存、磁盘）决定。原先的 8 个任务
+  上限及其环境变量已移除（运营者决定 2026-12-10）。
 - **任务目录。** 每个任务得到 `/workspace/.cs/jobs/<id>/`，包含
   `cmd`、`started`、`session`、`status`、`pgid`、`out`（stdout 和
   stderr 合并）、`rc`，以及 `notify` / `notifying` 标记。

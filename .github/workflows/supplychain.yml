@@ -33,9 +33,10 @@
 # verified by sum.golang.org.
 #   actions/checkout                 v7.0.1   2026-07-20
 #   actions/setup-go                 v7.1.0   2026-11-17
-#   golang.org/x/vuln (govulncheck)  v1.10.0  2026-11-17
+#   golang.org/x/vuln (govulncheck)  v1.11.0  2026-12-10
 #   google/osv-scanner/v2            v2.7.1   2026-11-09
 # (2026-11-26 chore/bump-all: operator waived the 6-week age rule for this bump)
+# (2026-12-13 chore/bump-1172: same waiver, govulncheck v1.10.0 -> v1.11.0)
 name: supplychain
 
 on:
@@ -127,7 +128,7 @@ jobs:
           exit $rc
       # !cancelled(): govulncheck coverage must not depend on the tidy/verify steps.
       - if: ${{ !cancelled() }}
-        run: go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
       # The loop fails the job on a module with a reachable finding
       # (govulncheck exits 3) but still runs the rest so the log shows every
       # module's state.

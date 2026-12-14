@@ -127,6 +127,13 @@ func budgetEvalCaps(key budgetKey, cfg *budgetConfig) *budgetRefusal {
 	if caps.TokensPerDay == 0 && caps.USDPerDay == 0 && caps.USDPerMonth == 0 {
 		return nil
 	}
+	if (caps.USDPerDay > 0 || caps.USDPerMonth > 0) && len(cfg.Prices[key.Provider]) == 0 {
+		// Nothing to price with: spend would add $0 and the cap could never
+		// trip (budgetRecordSpend / capPrice). Fail closed.
+		return &budgetRefusal{Kind: budgetCapConfigFail, Msg: fmt.Sprintf(
+			"koto budget has a USD cap for %s but no %s model is priced, so spend cannot be bounded and the request is refused; ask the operator to set a price with `koto budget`",
+			key, key.Provider)}
+	}
 	t := budgetSpendTotalsFor(key)
 	if caps.TokensPerDay > 0 && t.DayTok >= caps.TokensPerDay {
 		return &budgetRefusal{Kind: budgetCapTokensDay, Msg: fmt.Sprintf(

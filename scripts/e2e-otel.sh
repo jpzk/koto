@@ -73,7 +73,7 @@ fi
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 W=${E2E_OTEL_DIR:-$REPO/.e2e-otel}
 PHASES=${E2E_OTEL_PHASES:-daemon microvm}
-GO_IMAGE=docker.io/library/golang@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d
+GO_IMAGE=docker.io/library/golang@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1
 CONTAINER=${CONTAINER:-podman}
 # Go build cache for the pinned container (E2E_OTEL_GOCACHE, e.g. a tmpfs dir
 # when /workspace is short on space; default the repo-local .gocache).
@@ -93,7 +93,7 @@ mkdir -p "$W"
 gorun(){ local src=$1 wd=$2; shift 2
   "$CONTAINER" run --rm --security-opt label=disable -v "$src:/src" -w "$wd" \
     -v "$GOCACHE_DIR:/gocache" -v "$REPO/.gomodcache:/gomodcache" \
-    -e GOCACHE=/gocache -e GOMODCACHE=/gomodcache -e HOME=/tmp -e CGO_ENABLED=0 -e GOFLAGS= \
+    -e GOCACHE=/gocache -e GOMODCACHE=/gomodcache -e HOME=/tmp -e CGO_ENABLED=0 -e GOFLAGS= -e GOTELEMETRY=off \
     "$GO_IMAGE" "$@"; }
 mkdir -p "$GOCACHE_DIR" "$REPO/.gomodcache"
 

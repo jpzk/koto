@@ -189,6 +189,7 @@ func TestTurnWorkersOnlyStartViaStartWorker(t *testing.T) {
 		"handleExec": true, "handleExecStream": true, "handleRunScript": true, "handleShellAttach": true,
 		"runReapedOut": true, "untarInto": true, "mountWorkspace": true, "execAsWorker": true,
 		"provisionOnce": true, "provisionCmd": true, "startTracked": true,
+		"runReapedCmd": true, "tmuxCmd": true, // short reaped helpers; tmux as the worker
 	}
 	fset := token.NewFileSet()
 	files, _ := filepath.Glob("*.go")

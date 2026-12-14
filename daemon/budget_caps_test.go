@@ -146,8 +146,10 @@ func TestBudgetCapUSDUnderAtOver(t *testing.T) {
 func TestBudgetCapUSDLowerBound(t *testing.T) {
 	capsTestEnv(t)
 	prices := map[string]map[string]budgetPrice{providerClaude: {"claude-sonnet-5": {In: fp(1)}}}
+	// Spend recorded while no USD cap was set stays unpriced (no invented
+	// price); a cap set later reports the total as a lower bound.
+	budgetRecordSpend(kAPI, "mystery-model", usageOf(50_000_000, 0, 0, 0), &budgetConfig{Prices: prices}) // unpriced
 	cfg := &budgetConfig{Prices: prices, Caps: map[string]budgetCaps{kAPI.String(): {USDPerDay: 1}}}
-	budgetRecordSpend(kAPI, "mystery-model", usageOf(50_000_000, 0, 0, 0), cfg) // unpriced
 	if r := budgetEvalCaps(kAPI, cfg); r != nil {
 		t.Fatalf("unpriced spend must not be priced: %+v", r)
 	}
@@ -155,6 +157,20 @@ func TestBudgetCapUSDLowerBound(t *testing.T) {
 	r := budgetEvalCaps(kAPI, cfg)
 	if r == nil || r.Kind != budgetCapUSDDay || !strings.Contains(r.Msg, "at least") {
 		t.Fatalf("lower bound at cap: %+v", r)
+	}
+}
+
+// Under a USD cap, spend on an unpriced model is charged at the provider's
+// highest known price, so it trips the cap.
+func TestBudgetCapUSDChargesUnpricedUnderCap(t *testing.T) {
+	capsTestEnv(t)
+	prices := map[string]map[string]budgetPrice{providerClaude: {"claude-sonnet-5": {In: fp(1)}}}
+	cfg := &budgetConfig{Prices: prices, Caps: map[string]budgetCaps{kAPI.String(): {USDPerDay: 1}}}
+	if d := budgetRecordSpend(kAPI, "mystery-model", usageOf(1_000_000, 0, 0, 0), cfg); !d.Priced || d.USD != 1 {
+		t.Fatalf("unpriced under cap: %+v, want $1 at the highest known price", d)
+	}
+	if r := budgetEvalCaps(kAPI, cfg); r == nil || r.Kind != budgetCapUSDDay {
+		t.Fatalf("cap must trip: %+v", r)
 	}
 }
 
@@ -407,4 +423,35 @@ func TestBudgetCapProxyVeniceRefusesBeforeUpstream(t *testing.T) {
 		t.Fatalf("upstream got %d", up.hits.Load())
 	}
 	assertRefusal(t, rec, true, budgetCapUSDMonth, secret)
+}
+
+// Same model: unpriced usage recorded before a USD cap existed, then
+// fallback-priced usage under the cap. The earlier tokens are not in the USD
+// sum, so the total must still be reported as a lower bound.
+func TestBudgetCapUSDLowerBoundSameModelTransition(t *testing.T) {
+	capsTestEnv(t)
+	prices := map[string]map[string]budgetPrice{providerClaude: {"claude-sonnet-5": {In: fp(1)}}}
+	budgetRecordSpend(kAPI, "mystery-model", usageOf(50_000_000, 0, 0, 0), &budgetConfig{Prices: prices}) // unpriced
+	cfg := &budgetConfig{Prices: prices, Caps: map[string]budgetCaps{kAPI.String(): {USDPerDay: 1}}}
+	if d := budgetRecordSpend(kAPI, "mystery-model", usageOf(1_000_000, 0, 0, 0), cfg); !d.Priced {
+		t.Fatalf("fallback price not applied: %+v", d)
+	}
+	tot := budgetSpendTotalsFor(kAPI)
+	if !tot.UnpricedDay || !tot.UnpricedMonth {
+		t.Fatalf("earlier unpriced usage lost its lower-bound marker: %+v", tot)
+	}
+	r := budgetEvalCaps(kAPI, cfg)
+	if r == nil || r.Kind != budgetCapUSDDay || !strings.Contains(r.Msg, "at least") {
+		t.Fatalf("lower bound at cap: %+v", r)
+	}
+	// And the reverse: priced under a cap, then unpriced once the cap is gone.
+	cfgSub := &budgetConfig{Prices: prices, Caps: map[string]budgetCaps{kSub.String(): {USDPerDay: 1}}}
+	budgetRecordSpend(kSub, "mystery-model", usageOf(1_000, 0, 0, 0), cfgSub)
+	if tot := budgetSpendTotalsFor(kSub); tot.UnpricedDay {
+		t.Fatalf("fully priced key flagged: %+v", tot)
+	}
+	budgetRecordSpend(kSub, "mystery-model", usageOf(1_000, 0, 0, 0), &budgetConfig{Prices: prices})
+	if tot := budgetSpendTotalsFor(kSub); !tot.UnpricedDay || !tot.UnpricedMonth {
+		t.Fatalf("unpriced usage after a priced record not flagged: %+v", tot)
+	}
 }

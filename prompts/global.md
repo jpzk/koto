@@ -217,8 +217,8 @@ their attention right now, raise it from the wake-up turn with
 `cs-notify "deploy done" "v1.4 live"`; a build broke and you can't fix
 it: `cs-notify -s high "build broken" "main red since 14:02, needs you"`.
 
-Notes: jobs are capped at `CS_MAX_JOBS`
-(default 8) concurrent; a sub-agent (`spawn`) does NOT see or alter your
+Notes: there is no cap on concurrent jobs (the group VM size is the
+only bound, so don't fan out more than it can carry); a sub-agent (`spawn`) does NOT see or alter your
 main conversation; and jobs are killed if your container restarts (their
 status then shows `orphaned`, partial output preserved).
 

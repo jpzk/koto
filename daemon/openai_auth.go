@@ -292,24 +292,100 @@ func openaiRefresh(ctx context.Context, f *openaiAuthFile) error {
 	return openaiWriteAuthFile(f)
 }
 
+// openaiRefreshTimeout bounds one detached refresh (request + reply +
+// persist). It is NOT tied to any guest request: see openaiRefreshShared.
+const openaiRefreshTimeout = 60 * time.Second
+
+// openaiRefreshCall is one in-flight refresh that any number of callers can
+// wait on.
+type openaiRefreshCall struct {
+	done chan struct{}
+	err  error
+}
+
+var (
+	openaiRefreshMu  sync.Mutex
+	openaiRefreshCur *openaiRefreshCall
+)
+
+// openaiRefreshShared runs (or joins) THE refresh. Refresh tokens are
+// single-use: once the issuer has rotated it, the new token exists only in
+// the reply, so the reply must be read and persisted no matter what happens
+// to the request that triggered it. The refresh therefore runs on its own
+// goroutine with a context detached from ctx (values kept, cancellation and
+// deadline dropped, own timeout) and is single-flighted, so a guest hang-up,
+// a Codex abort or a turn timeout only stops the caller from WAITING; the
+// refresh still finishes and writes the rotated token to disk. Concurrent
+// callers share one refresh instead of queueing a second one.
+func openaiRefreshShared(ctx context.Context) error {
+	openaiRefreshMu.Lock()
+	c := openaiRefreshCur
+	if c == nil {
+		c = &openaiRefreshCall{done: make(chan struct{})}
+		openaiRefreshCur = c
+		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), openaiRefreshTimeout)
+		go func() {
+			defer cancel()
+			c.err = openaiRefreshLocked(rctx)
+			openaiRefreshMu.Lock()
+			openaiRefreshCur = nil
+			openaiRefreshMu.Unlock()
+			close(c.done)
+		}()
+	}
+	openaiRefreshMu.Unlock()
+	select {
+	case <-c.done:
+		return c.err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// openaiRefreshLocked re-reads the auth file under openaiAuthMu and refreshes
+// only if it still needs it (a refresh that finished meanwhile, or a fresh
+// `koto openai-login`, already rotated it).
+func openaiRefreshLocked(ctx context.Context) error {
+	openaiAuthMu.Lock()
+	defer openaiAuthMu.Unlock()
+	f, err := openaiReadAuthFile()
+	if err != nil {
+		return err
+	}
+	if kind, _ := openaiStoredCred(f, nil); kind != "chatgpt" || !openaiNeedsRefresh(f, openaiNow()) {
+		return nil
+	}
+	return openaiRefresh(ctx, f)
+}
+
 // openaiCredential resolves the credential to inject, refreshing the OAuth
 // access token first when it is about to expire. A transient refresh failure
 // with a still-valid access token degrades to that token (the next request
-// retries); an expired token or a rejected refresh token is an error.
+// retries); an expired token or a rejected refresh token is an error. ctx
+// only bounds how long the caller waits: the refresh itself is detached
+// (openaiRefreshShared), so cancelling ctx never loses a rotated token.
 func openaiCredential(ctx context.Context) (openaiCred, error) {
-	openaiAuthMu.Lock()
-	defer openaiAuthMu.Unlock()
-
 	f, ferr := openaiReadAuthFile()
 	kind, key := openaiStoredCred(f, ferr)
 	if kind == "chatgpt" {
 		now := openaiNow()
 		if openaiNeedsRefresh(f, now) {
-			if err := openaiRefresh(ctx, f); err != nil {
+			rerr := openaiRefreshShared(ctx)
+			if cerr := ctx.Err(); cerr != nil {
+				return openaiCred{}, cerr
+			}
+			// The refresh (ours or a concurrent one) may have rotated the
+			// tokens: use what is on disk now.
+			if f2, err := openaiReadAuthFile(); err == nil {
+				if k, _ := openaiStoredCred(f2, nil); k == "chatgpt" {
+					f = f2
+				}
+			}
+			if rerr != nil {
 				var perm *openaiPermanentErr
 				exp, ok := jwtExp(f.Tokens.AccessToken)
-				if errors.As(err, &perm) || (ok && !exp.After(now)) {
-					return openaiCred{}, err
+				if errors.As(rerr, &perm) || (ok && !exp.After(now)) {
+					return openaiCred{}, rerr
 				}
 			}
 		}

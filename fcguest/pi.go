@@ -80,32 +80,20 @@ func piSessionID(sess string) string {
 }
 
 // ensureWorkerDir creates dir (0700, worker-owned) if missing; an existing
-// directory is kept, and a symlink or file there is refused, never followed.
+// directory is kept (and handed to the worker), and a symlink in any
+// component or a non-directory there is refused, never followed (VG-1).
 func ensureWorkerDir(dir string) error {
-	err := os.Mkdir(dir, 0o700)
-	if err == nil {
-		return chownWorker(dir)
-	}
-	if !os.IsExist(err) {
-		return err
-	}
-	fi, err := os.Lstat(dir)
-	if err != nil {
-		return err
-	}
-	if !fi.IsDir() {
-		return fmt.Errorf("%s exists and is not a directory", dir)
-	}
-	return nil
+	return ensureDirNoFollow(dir, 0o700, workerUID, workerGID, false)
 }
 
-// chownWorker hands a path fc-agent just created to the worker. Off root
-// (unit tests) there is nobody else to hand it to.
+// chownWorker hands a path fc-agent just created to the worker, refusing a
+// symlink in any component. Off root (unit tests) there is nobody else to
+// hand it to.
 func chownWorker(p string) error {
 	if os.Geteuid() != 0 {
 		return nil
 	}
-	return os.Lchown(p, workerUID, workerGID)
+	return chownNoFollow(p, workerUID, workerGID)
 }
 
 // preparePiAgentDir builds this turn's PI_CODING_AGENT_DIR: a new private

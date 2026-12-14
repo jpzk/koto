@@ -6,8 +6,10 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -254,9 +256,13 @@ func aclLogGroup(target string) string {
 // everything. A Spawn that carries --image writes the same image= pin
 // (grpc_server.go Spawn -> setImageConfig), so it takes the same label:
 // otherwise a role holding only `spawn` on a group could re-spawn it with a
-// different image and reset its sys.img.
+// different image and reset its sys.img. A Spawn that carries --size is posture
+// in the same way once the group already exists: seedSpawnConfig overwrites
+// size= in its config.json, so a re-spawn would grant the group more of the
+// host's vCPU, RAM and disk on its next boot, exactly the change Config{size}
+// is refused for. Seeding the size of a NEW group stays a plain `spawn`.
 func postureVerb(verb string, req any) string {
-	if sr, ok := req.(*pb.SpawnReq); ok && verb == "spawn" && sr.Image != "" {
+	if sr, ok := req.(*pb.SpawnReq); ok && verb == "spawn" && (sr.Image != "" || spawnResizesExisting(sr)) {
 		return "config_posture"
 	}
 	cr, ok := req.(*pb.ConfigReq)
@@ -502,4 +508,32 @@ func authStream(srv any, ss grpc.ServerStream, info *grpc.StreamServerInfo, hand
 	}
 	defer streamRelease(id.Name)
 	return handler(srv, &aclStream{ServerStream: idStream{ss, withIdentity(ss.Context(), id)}, id: id, verb: verb})
+}
+
+// spawnResizesExisting reports whether a Spawn would change the size= of a
+// group that already exists (listed in groups.json, or with a config.json on
+// its volume). An equal size is not a change, so an idempotent re-spawn with
+// the group's current --size still needs only `spawn`. Unreadable config of an
+// existing group counts as a change: the decision fails toward posture.
+func spawnResizesExisting(sr *pb.SpawnReq) bool {
+	if sr.Size == "" || !validGroupName(sr.Group) {
+		return false
+	}
+	_, listed := readGroups()[sr.Group]
+	b, err := os.ReadFile(filepath.Join(vol(sr.Group), ".cs", "config.json"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return true
+	}
+	if !listed && err != nil {
+		return false // a new group: seeding its size is part of spawning it
+	}
+	cur := ""
+	if err == nil {
+		var cfg map[string]any
+		if json.Unmarshal(b, &cfg) != nil {
+			return true
+		}
+		cur, _ = cfg["size"].(string)
+	}
+	return strings.ToLower(strings.TrimSpace(cur)) != strings.ToLower(strings.TrimSpace(sr.Size))
 }
