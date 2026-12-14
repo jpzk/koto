@@ -134,6 +134,12 @@ func fcTurnSink(g string, c net.Conn) {
 			}
 			continue
 		}
+		if u, ok := f.Kind.(*pb.TurnFrame_Usage); ok {
+			// One provider call's usage (sessusage.go): this stream's
+			// session, from the slot, never the guest's say-so.
+			recordSessionUsage(g, sess, u.Usage)
+			continue
+		}
 		if nd, ok := f.Kind.(*pb.TurnFrame_NoteDelivered); ok {
 			liveNoteDelivered(g, sess, nd.NoteDelivered)
 			continue

@@ -782,13 +782,11 @@ func (m Model) metricsChips(useBars bool) (left, right string) {
 		return renderMetricColored(label, frac, pctColor(frac))
 	}
 
-	// The retained usage snapshot is per-group; right after a group switch it
-	// still belongs to the PREVIOUS group until the 5s poll catches up —
-	// blank chips for a beat beat wrong attribution.
-	groupMetric := m.metric
-	if m.metricGroup != m.cur {
-		groupMetric = nil
-	}
+	// The retained usage snapshot is per group+session; right after a switch
+	// it still belongs to the PREVIOUS one until the fetch the switch fired
+	// lands (metricsFollowScreen): blank chips for a beat beat wrong
+	// attribution.
+	groupMetric := m.metricFor()
 	if frac, ok := m.ctxFill(m.cur, groupMetric); ok {
 		parts = append(parts, renderMetricColored("ctx", frac, ctxColor(frac)))
 		if hint := ctxHint(frac); hint != "" {

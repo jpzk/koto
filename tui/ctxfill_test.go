@@ -65,7 +65,7 @@ func TestCtxWarnHysteresis(t *testing.T) {
 		{0.83, true},
 	}
 	for i, s := range seq {
-		got := m.ctxWarnCheck("main", s.frac)
+		got := m.ctxWarnCheck("main", "", s.frac)
 		if (got != "") != s.fire {
 			t.Fatalf("step %d frac=%v: warning=%q, want fire=%v", i, s.frac, got, s.fire)
 		}
@@ -74,7 +74,7 @@ func TestCtxWarnHysteresis(t *testing.T) {
 		}
 	}
 	// Per group.
-	if m.ctxWarnCheck("other", 0.9) == "" {
+	if m.ctxWarnCheck("other", "", 0.9) == "" {
 		t.Fatal("another group's first crossing must warn too")
 	}
 }

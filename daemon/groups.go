@@ -989,6 +989,8 @@ exit $?`
 	} else if rc != 0 {
 		return errResp(fmt.Sprintf("clear: guest deletion failed (rc=%d): %s", rc, truncateBytes(strings.TrimSpace(out), 400)))
 	}
+	// The conversation is gone, so its last call no longer describes it.
+	forgetSessionUsage(g, sess)
 	return baseResp{OK: true}
 }
 

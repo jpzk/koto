@@ -176,8 +176,11 @@ helper is given.
 
 #### Streams and inspection
 
-- **`metrics [group]`**: RPC `Metrics`. Without a group, the request has an
-  empty group.
+- **`metrics [group [session]]`**: RPC `Metrics`. Without a group, the request has an
+  empty group. With a session (`-` or `default` = the default session) the
+  answer's `usage` is that session's last provider call, as reported on its
+  own turn stream, and is absent when the session has made none yet; without
+  one it is the group's newest proxy record, whichever session made it.
 - **`resources`**: host-side disk, memory and CPU per group, plus the fleet
   rollup. The usage text marks it `(admin)`. Takes no arguments. RPC
   `Resources`.
