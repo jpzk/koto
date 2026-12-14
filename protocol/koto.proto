@@ -91,6 +91,18 @@ service Koto {
   // ScriptEvent frame vocabulary (data/end/error); data chunks are whole
   // sanitized lines. Ordinary grantable verb (job_tail), group-scoped.
   rpc JobTail     (JobTailReq)     returns (stream ScriptEvent);
+  // ReadFile returns one file from a group's guest /workspace so clients can
+  // show images and text the agent wrote (daemon/readfile.go, guest side
+  // fcguest/readfile.go). Read-only: never creates, never boots a stopped VM
+  // (codes.Unavailable). path is relative to /workspace or absolute inside
+  // it; no ".." escape, no hidden (dot) component, no symlink in any
+  // component (openat2 RESOLVE_BENEATH|NO_SYMLINKS|NO_XDEV), regular files
+  // only, <= 10 MiB, mime by content sniff limited to image/png, image/jpeg,
+  // image/gif, image/webp, text/plain, text/markdown (".md" refines a
+  // sniffed text/plain), images <= 16384x16384 by header. The daemon
+  // re-checks size, mime and dimensions on what the guest returns. Ordinary
+  // grantable verb (read_file), group-scoped like history / job_logs.
+  rpc ReadFile    (ReadFileReq)    returns (ReadFileResp);
   rpc SchedAdd    (SchedAddReq)    returns (SchedAddResp);
   rpc SchedList   (SchedListReq)   returns (SchedListResp);
   rpc SchedDel    (SchedIDReq)     returns (BaseResp);
@@ -606,6 +618,18 @@ message JobLogsReq {
   string group = 1;
   string id    = 2;
   int64  tail  = 3; // output bytes from the end; 0 => 4096, capped at 65536
+}
+// ReadFile (see the ReadFile rpc comment and daemon/readfile.go).
+message ReadFileReq {
+  string group   = 1;
+  string session = 2; // optional; validated, informational (the workspace is per group)
+  string path    = 3; // relative to /workspace, or absolute inside it
+}
+message ReadFileResp {
+  string mime  = 1; // image/png | image/jpeg | image/gif | image/webp | text/plain | text/markdown
+  bytes  data  = 2;
+  int64  size  = 3; // == len(data); files over the cap are refused, never truncated
+  int64  mtime = 4; // unix seconds
 }
 message JobTailReq {
   string group = 1;

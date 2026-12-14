@@ -282,6 +282,8 @@ func targetOf(req any) (target string, targeted bool) {
 		return r.Group, true
 	case *pb.JobTailReq:
 		return r.Group, true
+	case *pb.ReadFileReq: // read_file: same group-scoped check as history / job_logs
+		return r.Group, true
 	case *pb.SchedAddReq:
 		return r.Group, true
 	case *pb.SchedListReq:
