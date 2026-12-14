@@ -485,7 +485,16 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 			return false
 		})
 	}
-	flow("png", err, fmt.Sprintf("attach chip dot.png, sent, user msg image_mime image/png, thumbs=%d", st.App.Thumbs))
+	if err == nil {
+		// The thumbnail stands for the daemon's "[image: .cs/uploads/..]"
+		// marker: the internal path must not show in the chat.
+		for _, m := range st.App.Messages {
+			if m.Role == "user" && m.ImageMime == "image/png" && strings.Contains(m.Text, ".cs/uploads") {
+				err = fmt.Errorf("png user msg shows the upload path: %q", trunc(m.Text, 120))
+			}
+		}
+	}
+	flow("png", err, fmt.Sprintf("attach chip dot.png, sent, user msg image_mime image/png, thumbs=%d, no .cs/uploads text", st.App.Thumbs))
 	desk, serr := c.shot("desktop.png", 2*time.Second)
 	if serr != nil {
 		return serr

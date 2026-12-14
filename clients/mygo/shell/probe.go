@@ -67,7 +67,7 @@ func (a *App) Snapshot() Snapshot {
 	}
 	if ch := a.current(); ch != nil {
 		for _, it := range ch.items {
-			m := SnapMessage{T: it.T, Role: it.Role, Text: it.Text, ImageMime: it.ImageMime,
+			m := SnapMessage{T: it.T, Role: it.Role, Text: shownText(it), ImageMime: it.ImageMime,
 				Thumb: it.thumb != nil && it.thumb.bmp != nil}
 			if it.T == backend.EvTool {
 				m.Text = it.Name + " " + it.Summary

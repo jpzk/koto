@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/ui"
+
 	"koto/clients/mygo/backend"
 	"koto/clients/mygo/backend/mock"
 )
@@ -143,5 +145,47 @@ func TestImageEchoOnUpdate(t *testing.T) {
 	h.drainUntil("thumbnail decoded", func() bool { return h.app.ThumbCount() == 1 })
 	if len(ch.sentImgs) != 0 {
 		t.Fatalf("sent image not consumed: %d left", len(ch.sentImgs))
+	}
+	// The thumbnail stands for the daemon's marker line: the internal
+	// .cs/uploads path is neither drawn nor in the state, the prompt is,
+	// and the thumbnail still opens full size.
+	h.tt.Frame()
+	h.want("look")
+	h.wantNot(".cs/uploads")
+	for _, m := range h.app.Snapshot().Messages {
+		if strings.Contains(m.Text, ".cs/uploads") {
+			t.Fatalf("snapshot msg %q shows the upload path", m.Text)
+		}
+	}
+	h.tt.Frame()
+	if err := h.tt.Click("image thumbnail"); err != nil {
+		t.Fatalf("click thumbnail: %v", err)
+	}
+	h.drainUntil("full size", func() bool { return h.app.ViewerState() == "image" })
+}
+
+// Without a thumbnail (an image another client sent) the marker line is
+// all there is, so it stays; only the exact trailing marker is dropped.
+func TestShownText(t *testing.T) {
+	bmp := &thumb{bmp: &ui.Bitmap{}}
+	for _, c := range []struct {
+		text string
+		th   *thumb
+		role string
+		want string
+	}{
+		{"look\n[image: .cs/uploads/img-1-ab.png]", bmp, backend.RoleUser, "look"},
+		{"[image: .cs/uploads/img-1-ab.png]", bmp, backend.RoleUser, ""},
+		{"look\n[image: .cs/uploads/img-1-ab.png]", nil, backend.RoleUser, "look\n[image: .cs/uploads/img-1-ab.png]"},
+		{"look\n[image: .cs/uploads/img-1-ab.png]", &thumb{}, backend.RoleUser, "look\n[image: .cs/uploads/img-1-ab.png]"},
+		{"look\n[image: .cs/uploads/img-1-ab.png]", bmp, backend.RoleAssistant, "look\n[image: .cs/uploads/img-1-ab.png]"},
+		{"[image: .cs/uploads/x.png] then more", bmp, backend.RoleUser, "[image: .cs/uploads/x.png] then more"},
+		{"look\n[image: /etc/passwd]", bmp, backend.RoleUser, "look\n[image: /etc/passwd]"},
+	} {
+		it := &item{thumb: c.th}
+		it.Text, it.Role = c.text, c.role
+		if got := shownText(it); got != c.want {
+			t.Errorf("shownText(%q, thumb=%v, %s) = %q, want %q", c.text, c.th != nil, c.role, got, c.want)
+		}
 	}
 }

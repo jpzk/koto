@@ -197,7 +197,7 @@ func (a *App) entry(c *ui.Context, it *item, streaming bool) {
 		if it.ImageMime != "" {
 			a.thumbView(c, it)
 		}
-		body := it.Text
+		body := shownText(it)
 		if streaming {
 			body += Cursor
 		}

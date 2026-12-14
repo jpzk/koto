@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 
@@ -221,6 +222,25 @@ func (a *App) ThumbCount() int {
 		}
 	}
 	return n
+}
+
+// shownText is the text a chat entry shows. A user msg whose image shows
+// as a thumbnail drops the daemon's trailing "[image: .cs/uploads/..]"
+// marker line: the thumbnail stands for it and the internal path is not
+// the user's business. Without a thumbnail the marker is all there is.
+func shownText(it *item) string {
+	if it.thumb == nil || it.thumb.bmp == nil || it.Role != backend.RoleUser {
+		return it.Text
+	}
+	i := strings.LastIndex(it.Text, "\n")
+	line := it.Text[i+1:]
+	if !strings.HasPrefix(line, "[image: .cs/uploads/") || !strings.HasSuffix(line, "]") {
+		return it.Text
+	}
+	if i < 0 {
+		return ""
+	}
+	return it.Text[:i]
 }
 
 // echoImage gives a user msg with image_mime the bytes this client sent,
