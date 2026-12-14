@@ -20,9 +20,9 @@ toolchain go1.27.5
 //     and the e2e client use golang.org/x/net/websocket from this module, so
 //     the WebSocket choice costs zero new modules.
 require (
-	golang.org/x/net v0.65.0 // indirect
+	golang.org/x/net v0.65.0
 	google.golang.org/grpc v1.85.1
-	google.golang.org/protobuf v1.36.12 // indirect
+	google.golang.org/protobuf v1.36.12
 	koto-protocol v0.0.0
 )
 

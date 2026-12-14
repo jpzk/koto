@@ -49,7 +49,6 @@ func main() {
 		log.Fatal(err)
 	}
 	defer cc.Close()
-	_ = cli // consumed by the WS layer (ws.go, ledger item 4)
 
 	auth := newAuthStore(nil)
 	printCode := func(c string) {
@@ -64,7 +63,7 @@ func main() {
 		}
 	}()
 
-	srv := newServer(auth, *static, nil)
+	srv := newServer(auth, *static, newWSHandler(cli))
 	hs := &http.Server{
 		Addr:              *addr,
 		Handler:           srv.handler(),
