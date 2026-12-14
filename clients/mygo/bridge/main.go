@@ -23,6 +23,7 @@ func main() {
 	tlsKey := flag.String("tls-key", "", "PEM private key for -tls-cert")
 	static := flag.String("static", "dist/web", "directory with the built web UI")
 	creds := flag.String("creds", "/koto-creds", "mTLS creds dir (ca.crt, client.crt, client.key); KOTO_CA/KOTO_CERT/KOTO_KEY override")
+	sessionTTL := flag.Duration("session-ttl", defaultSessionTTL, "login session lifetime (cookie Max-Age); expired sessions are rejected and pruned")
 	flag.Parse()
 	plan, err := planBind(*addr, *allowRemote, *tlsCert, *tlsKey, nil)
 	if err != nil {
@@ -37,7 +38,12 @@ func main() {
 	}
 	defer cc.Close()
 
+	if *sessionTTL <= 0 {
+		log.Fatal("-session-ttl must be > 0")
+	}
 	auth := newAuthStore(nil)
+	auth.ttl = *sessionTTL
+	go auth.pruneLoop(pruneEvery, nil)
 	printCode := func(c string) {
 		fmt.Fprintf(os.Stdout, "koto-web login code (single use, expires in %s): %s\n", codeTTL, c)
 	}

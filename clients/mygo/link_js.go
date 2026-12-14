@@ -39,6 +39,19 @@ func (b bridgeLink) Login(ctx context.Context, code string) error {
 	return ws.Login(ctx, http.DefaultClient, b.base, code)
 }
 
+func (b bridgeLink) Logout(ctx context.Context) error {
+	if b.mock {
+		return nil
+	}
+	if err := ws.Logout(ctx, http.DefaultClient, b.base); err != nil {
+		return err
+	}
+	// A fresh load drops the socket and the app state and lands on the
+	// login screen (the cookie is gone).
+	js.Global().Get("location").Call("reload")
+	return nil
+}
+
 func (b bridgeLink) Backend(state func(string)) backend.Backend {
 	if b.mock {
 		state("mock backend")

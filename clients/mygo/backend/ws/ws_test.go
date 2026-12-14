@@ -368,6 +368,17 @@ func TestLogin(t *testing.T) {
 				return
 			}
 			http.NotFound(w, r)
+		case "/logout":
+			if r.Method != http.MethodPost {
+				http.Error(w, "method", http.StatusMethodNotAllowed)
+				return
+			}
+			if !authed {
+				http.Error(w, "unauthorized", http.StatusUnauthorized)
+				return
+			}
+			authed = false
+			w.WriteHeader(http.StatusNoContent)
 		}
 	}))
 	defer srv.Close()
@@ -387,6 +398,15 @@ func TestLogin(t *testing.T) {
 	}
 	if ok, err := LoggedIn(ctx, hc, srv.URL); err != nil || !ok {
 		t.Fatalf("LoggedIn after = %v %v", ok, err)
+	}
+	if err := Logout(ctx, hc, srv.URL); err != nil {
+		t.Fatalf("logout: %v", err)
+	}
+	if ok, err := LoggedIn(ctx, hc, srv.URL); err != nil || ok {
+		t.Fatalf("LoggedIn after logout = %v %v", ok, err)
+	}
+	if err := Logout(ctx, hc, srv.URL); err != nil {
+		t.Fatalf("second logout (already gone) = %v", err)
 	}
 }
 

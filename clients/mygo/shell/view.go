@@ -256,7 +256,23 @@ func (a *App) statusLine(c *ui.Context) {
 	if a.errText != "" {
 		parts = append(parts, "error: "+a.errText)
 	}
-	ui.Row(c).PaddingX(12).PaddingY(4).Background(t.Surface).Children(func() {
-		ui.Text(c, strings.Join(parts, " | ")).FontSize(11).TextColor(t.TextMuted).NoWrap()
+	var hmin float32
+	if a.mobile {
+		hmin = TouchTarget
+	}
+	if a.logout != nil && a.menuOpen {
+		ui.Row(c).PaddingX(12).PaddingY(4).Gap(8).Background(t.Surface).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "").Grow(1)
+			if ui.Button(c.Key("menu/logout"), "Log out").Label("Log out").MinHeight(hmin).MinWidth(hmin).Clicked() {
+				a.menuOpen = false
+				a.logout()
+			}
+		})
+	}
+	ui.Row(c).PaddingX(12).PaddingY(4).Gap(8).Background(t.Surface).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, strings.Join(parts, " | ")).FontSize(11).TextColor(t.TextMuted).NoWrap().Grow(1)
+		if a.logout != nil && ui.Button(c.Key("menu"), "Menu").Label("Menu").MinHeight(hmin).MinWidth(hmin).Clicked() {
+			a.menuOpen = !a.menuOpen
+		}
 	})
 }

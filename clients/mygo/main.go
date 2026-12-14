@@ -41,6 +41,9 @@ type link interface {
 	LoggedIn(ctx context.Context) (bool, error)
 	// Login posts the one-time code.
 	Login(ctx context.Context, code string) error
+	// Logout ends the session (POST /logout) and reloads to the login
+	// screen. Only returns on failure, or where there is no bridge.
+	Logout(ctx context.Context) error
 	// Backend starts the backend; state reports connection changes.
 	Backend(state func(string)) backend.Backend
 }
@@ -66,6 +69,13 @@ func main() {
 			})
 			app := shell.New(be, post)
 			app.SetPicker(pickImage)
+			app.SetLogout(func() {
+				go func() {
+					if err := l.Logout(context.Background()); err != nil {
+						post(func() { app.SetLink("log out failed: " + err.Error()) })
+					}
+				}()
+			})
 			r.app, r.login = app, nil
 			app.Start(context.Background())
 		}

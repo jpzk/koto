@@ -77,6 +77,8 @@ type App struct {
 	subRef    Ref
 	subCancel context.CancelFunc
 	link      string // backend / connection state for the status line
+	logout    func() // status line menu "Log out"; nil hides the menu
+	menuOpen  bool
 
 	// Mobile layout (window narrower than MobileWidth): one panel at a
 	// time, the tree or the chat, and app-level drag-to-scroll.
@@ -394,3 +396,10 @@ func CtxChip(u backend.Event) string {
 // SetLink sets the backend/connection part of the status line, such as
 // "bridge connected" or "reconnecting". UI thread only.
 func (a *App) SetLink(s string) { a.link = s }
+
+// SetLogout installs the status line menu's "Log out" action (POST /logout
+// and back to the login screen). nil hides the menu. UI thread only.
+func (a *App) SetLogout(fn func()) { a.logout = fn }
+
+// MenuOpen reports whether the status line menu is open.
+func (a *App) MenuOpen() bool { return a.menuOpen }

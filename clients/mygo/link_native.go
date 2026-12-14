@@ -17,6 +17,7 @@ func newLink() link { return mockLink{} }
 
 func (mockLink) LoggedIn(context.Context) (bool, error) { return true, nil }
 func (mockLink) Login(context.Context, string) error    { return nil }
+func (mockLink) Logout(context.Context) error           { return nil }
 func (mockLink) Backend(func(string)) backend.Backend {
 	return mock.New(mock.Options{Delay: 60 * time.Millisecond})
 }

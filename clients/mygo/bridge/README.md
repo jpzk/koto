@@ -48,6 +48,9 @@ expires after 10 minutes; `kill -HUP <pid>` prints a fresh one.
   when Accept-Encoding allows; content-hashed names (`app.<16 hex>.wasm`)
   get `Cache-Control: public, max-age=31536000, immutable`, everything else
   (index.html, sw.js, manifest, icons) `no-cache`.
+- `-session-ttl` (default `168h`, 7 days): login session lifetime. The
+  cookie gets the matching `Max-Age`; an expired session is rejected (401)
+  and dropped, and a background sweep prunes expired sessions every 10 min.
 - `-creds` (default `/koto-creds`): mTLS creds dir with `ca.crt`,
   `client.crt`, `client.key` (same as koto-tui).
 
@@ -70,7 +73,10 @@ the client Host header, so the Origin == Host check holds behind it.
   `-allow-remote` opens other interfaces (loud warning); pair it with
   `-tls-cert`/`-tls-key` or an https proxy, or login cannot keep its cookie.
 - One-time code -> session cookie; no cookie or an unknown one -> 401 on
-  `/ws` and `/file`.
+  `/ws`, `/file` and `/logout`. Sessions expire after `-session-ttl`; at most
+  32 are live at once, a new login past that evicts the oldest.
+- `POST /logout` (cookie + same Origin required) deletes the session
+  server-side and expires the cookie; the UI's status line Menu has Log out.
 - `Origin` must equal `Host` on `/auth`, `/ws` and any non-GET request
   (missing or `null` Origin refused): blocks cross-site WebSocket hijacking.
 - Per-socket token bucket (20 frames/s, burst 40) and a 12 MiB max frame

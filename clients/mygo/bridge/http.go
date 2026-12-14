@@ -17,6 +17,12 @@ const (
 	cookieName  = "koto_web"
 	codeTTL     = 10 * time.Minute
 	maxAuthBody = 4 << 10
+	// defaultSessionTTL is how long an issued cookie session stays valid.
+	defaultSessionTTL = 7 * 24 * time.Hour
+	// maxSessions caps live sessions; past it the oldest is evicted.
+	maxSessions = 32
+	// pruneEvery is the period of the background expired-session sweep.
+	pruneEvery = 10 * time.Minute
 )
 
 // authStore holds the one-time login code and the issued cookie sessions.
@@ -27,14 +33,89 @@ type authStore struct {
 	now      func() time.Time
 	code     string
 	issued   time.Time
-	sessions map[string]struct{}
+	sessions map[string]time.Time // session -> issue time
+	ttl      time.Duration        // session lifetime; <= 0 means defaultSessionTTL
+	maxLive  int                  // live-session cap; <= 0 means maxSessions
 }
 
 func newAuthStore(now func() time.Time) *authStore {
 	if now == nil {
 		now = time.Now
 	}
-	return &authStore{now: now, sessions: map[string]struct{}{}}
+	return &authStore{now: now, sessions: map[string]time.Time{}, ttl: defaultSessionTTL, maxLive: maxSessions}
+}
+
+// sessionTTL returns the effective session lifetime.
+func (a *authStore) sessionTTL() time.Duration {
+	if a.ttl <= 0 {
+		return defaultSessionTTL
+	}
+	return a.ttl
+}
+
+// expiredLocked reports whether a session issued at t is past its TTL.
+func (a *authStore) expiredLocked(t time.Time) bool {
+	return a.now().Sub(t) >= a.sessionTTL()
+}
+
+// pruneLocked drops expired sessions; caller holds mu.
+func (a *authStore) pruneLocked() {
+	for s, t := range a.sessions {
+		if a.expiredLocked(t) {
+			delete(a.sessions, s)
+		}
+	}
+}
+
+// prune drops every expired session. Run periodically by pruneLoop.
+func (a *authStore) prune() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.pruneLocked()
+}
+
+// pruneLoop sweeps expired sessions every interval until stop is closed.
+func (a *authStore) pruneLoop(interval time.Duration, stop <-chan struct{}) {
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-t.C:
+			a.prune()
+		}
+	}
+}
+
+// addLocked stores a new session, pruning expired ones and evicting the
+// oldest live sessions so the map never exceeds the cap. Caller holds mu.
+func (a *authStore) addLocked(s string) {
+	a.pruneLocked()
+	limit := a.maxLive
+	if limit <= 0 {
+		limit = maxSessions
+	}
+	for len(a.sessions) >= limit {
+		var oldest string
+		var ot time.Time
+		for k, t := range a.sessions {
+			if oldest == "" || t.Before(ot) {
+				oldest, ot = k, t
+			}
+		}
+		delete(a.sessions, oldest)
+	}
+	a.sessions[s] = a.now()
+}
+
+// revoke deletes a session (logout). Reports whether it existed.
+func (a *authStore) revoke(s string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	_, ok := a.sessions[s]
+	delete(a.sessions, s)
+	return ok
 }
 
 func randHex(n int) string {
@@ -71,18 +152,27 @@ func (a *authStore) redeem(code string) (string, bool) {
 	}
 	a.code = ""
 	s := randHex(32)
-	a.sessions[s] = struct{}{}
+	a.addLocked(s)
 	return s, true
 }
 
+// valid reports whether s is a live, unexpired session. An expired session
+// is deleted on sight.
 func (a *authStore) valid(s string) bool {
 	if s == "" {
 		return false
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	_, ok := a.sessions[s]
-	return ok
+	t, ok := a.sessions[s]
+	if !ok {
+		return false
+	}
+	if a.expiredLocked(t) {
+		delete(a.sessions, s)
+		return false
+	}
+	return true
 }
 
 // sameOrigin reports whether the Origin header is present and its host:port
@@ -156,6 +246,25 @@ func (s *server) handleAuth(w http.ResponseWriter, r *http.Request) {
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name: cookieName, Value: sess, Path: "/",
+		MaxAge:   int(s.auth.sessionTTL() / time.Second),
+		HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode,
+	})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleLogout: POST, same-origin, valid cookie (enforced by requireAuth).
+// Deletes the session server-side and expires the cookie.
+func (s *server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if c, err := r.Cookie(cookieName); err == nil {
+		s.auth.revoke(c.Value)
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: cookieName, Value: "", Path: "/", MaxAge: -1,
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode,
 	})
 	w.WriteHeader(http.StatusNoContent)
@@ -164,6 +273,7 @@ func (s *server) handleAuth(w http.ResponseWriter, r *http.Request) {
 func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/auth", s.handleAuth)
+	mux.Handle("/logout", s.requireAuth(true, http.HandlerFunc(s.handleLogout)))
 	mux.Handle("/file", s.requireAuth(false, http.HandlerFunc(s.handleFile)))
 	mux.Handle("/ws", s.requireAuth(true, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.ws == nil {

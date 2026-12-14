@@ -71,3 +71,24 @@ func WSURL(base string) string {
 	}
 	return base + "/ws"
 }
+
+// Logout posts to /logout; the bridge deletes the session and expires the
+// cookie (204). 401 means the session was already gone, which is fine.
+func Logout(ctx context.Context, hc *http.Client, base string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(base, "/")+"/logout", nil)
+	if err != nil {
+		return err
+	}
+	resp, err := hc.Do(req)
+	if err != nil {
+		return err
+	}
+	resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusNoContent, http.StatusOK, http.StatusUnauthorized:
+		return nil
+	case http.StatusForbidden:
+		return errors.New("logout: cross-origin request refused")
+	}
+	return fmt.Errorf("logout: bridge answered %s", resp.Status)
+}
