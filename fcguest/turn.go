@@ -809,8 +809,8 @@ func (p *claudeParser) line(b []byte) {
 			} `json:"content"`
 		} `json:"message"`
 		Event *struct {
-			Type         string `json:"type"`
-			Index        int    `json:"index"`
+			Type  string `json:"type"`
+			Index int    `json:"index"`
 			// message_start: the call's usage (input side final, output so far).
 			Message *struct {
 				Usage *claudeUsage `json:"usage"`
