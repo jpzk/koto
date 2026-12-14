@@ -585,6 +585,14 @@ func (c *conn) sub(group, session string) {
 		c.errf("sub: " + err.Error())
 		return
 	}
+	// The daemon sends headers only once the subscriber is registered
+	// (grpc_server.go SubscribeGroup). Waiting for them means a send the
+	// client issues after this sub cannot emit its prompt into the gap.
+	if _, err := st.Header(); err != nil {
+		cancel()
+		c.errf("sub: " + err.Error())
+		return
+	}
 	go c.pump(ctx, st, group, session)
 }
 

@@ -13,6 +13,7 @@ import (
 
 	"golang.org/x/net/websocket"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/types/known/structpb"
 	"koto-protocol/pb"
 )
@@ -23,6 +24,9 @@ type fakeStream[T any] struct {
 	ctx context.Context
 	ch  chan *T
 }
+
+// Header: the real daemon sends headers once the subscriber is registered.
+func (s *fakeStream[T]) Header() (metadata.MD, error) { return metadata.MD{}, nil }
 
 func (s *fakeStream[T]) Recv() (*T, error) {
 	select {
