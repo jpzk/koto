@@ -63,10 +63,6 @@ func (a *App) mobileList(c *ui.Context) {
 	ui.Row(c).MinHeight(TouchTarget).PaddingX(14).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, "koto").FontSize(16).Bold()
 		ui.Text(c, "web").FontSize(16).TextColor(t.TextMuted)
-		ui.Spacer(c)
-		if a.hasSel && ui.Button(c.Key("m/open"), "Chat").MinHeight(TouchTarget).MinWidth(TouchTarget).Clicked() {
-			a.OpenChat()
-		}
 	})
 	ui.Row(c).PaddingX(10).PaddingY(4).Children(func() {
 		ui.SearchField(c.Key("m/search"), &a.search).Placeholder("Search").Label("Search sessions").Grow(1).MinHeight(TouchTarget)
@@ -105,9 +101,6 @@ func (a *App) mobileTree(c *ui.Context) {
 	t := c.Theme()
 	header(c, func() {
 		ui.Text(c, "koto").Bold().Grow(1)
-		if a.hasSel && ui.Button(c.Key("m/open"), "Chat").MinHeight(TouchTarget).MinWidth(TouchTarget).Clicked() {
-			a.OpenChat()
-		}
 	})
 	a.treeScroll.before()
 	sc := ui.Scroll(c.Key("m/tree")).Grow(1).AlignItems(ui.Stretch).Children(func() {
