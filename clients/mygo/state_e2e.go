@@ -76,6 +76,10 @@ func exposeState(app func() *shell.App, login func() *shell.Login, zoom *shell.Z
 		a.Submit()
 		return "ok"
 	}))
+	e.Set("setDraft", withApp(func(a *shell.App, args []js.Value) any {
+		a.SetDraft(args[0].String())
+		return "ok"
+	}))
 	e.Set("attach", withApp(func(a *shell.App, args []js.Value) any {
 		data, err := base64.StdEncoding.DecodeString(args[1].String())
 		if err != nil {

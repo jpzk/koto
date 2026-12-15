@@ -5,7 +5,9 @@
 // already a dependency of this module) against the MyGo client served by
 // koto-web, built with -tags e2e. It asserts on window.__kotoState (the
 // shell.Snapshot as JSON) rather than on pixels, acts through
-// window.__kotoE2E (each action does what its widget does), resizes with
+// window.__kotoE2E (each action does what its widget does) or real input
+// (Input.dispatchKeyEvent / dispatchMouseEvent / dispatchTouchEvent: the
+// composer is clicked, typed into and sent with Enter), resizes with
 // real device emulation, records OpenExternal as the page's window.open
 // calls, and takes screenshots after fixed delays (never "wait for idle":
 // SwiftShader never idles reliably). Each flow prints "FLOW <name>: PASS"
@@ -157,8 +159,10 @@ type state struct {
 			Name     string   `json:"name"`
 			Sessions []string `json:"sessions"`
 		} `json:"groups"`
-		Selected string `json:"selected"`
-		Running  bool   `json:"running"`
+		Selected string     `json:"selected"`
+		Running  bool       `json:"running"`
+		Draft    string     `json:"draft"`
+		Composer [4]float64 `json:"composer"`
 		Messages []struct {
 			T         string `json:"t"`
 			Role      string `json:"role"`
@@ -446,13 +450,25 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 		return err
 	}
 
-	// ---- hello -> assistant reply ---------------------------------------------
-	err = c.act(`window.__kotoE2E.send("hello")`)
+	// ---- hello -> assistant reply, typed and sent with a real Enter ------------
+	// Click into the message box; Shift+Enter must keep a newline in the
+	// draft (then the draft is reset); type "hello" as key events and a
+	// plain Enter (Input.dispatchKeyEvent key/code Enter, vk 13) must send.
+	var shift string
+	err = c.focusComposer(false)
+	if err == nil {
+		shift, err = c.shiftEnterKeepsNewline("1280x800")
+	}
+	flow("shift-enter", err, shift)
+	if err != nil {
+		return err
+	}
+	err = c.enterSends("hello", "1280x800")
 	if err == nil {
 		st, err = c.until("the assistant reply", 45*time.Second, func(s state) bool {
 			user, asst := false, false
 			for _, m := range s.App.Messages {
-				user = user || (m.Role == "user" && strings.HasPrefix(m.Text, "hello"))
+				user = user || (m.Role == "user" && m.Text == "hello")
 				asst = asst || (user && m.Role == "assistant" && strings.Contains(m.Text, *reply1))
 			}
 			return user && asst && !s.App.Running
@@ -460,7 +476,8 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 	}
 	detail := ""
 	if err == nil {
-		detail = "user msg \"hello\" then assistant: " + trunc(st.App.Messages[len(st.App.Messages)-1].Text, 120)
+		detail = "typed \"hello\" + CDP Enter at 1280x800 -> user msg \"hello\", draft empty, then assistant: " +
+			trunc(st.App.Messages[len(st.App.Messages)-1].Text, 120)
 	}
 	flow("hello", err, detail)
 	if err != nil {
@@ -557,6 +574,26 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 	if serr != nil {
 		return serr
 	}
+
+	// ---- 390x844: tap the message box, Shift+Enter, type, Enter sends ---------
+	err = nil
+	if st.App == nil || st.App.Layout != "mobile-chat" {
+		err = fmt.Errorf("layout %v, want mobile-chat", st.App)
+	}
+	if err == nil {
+		err = c.focusComposer(true)
+	}
+	var mshift string
+	if err == nil {
+		mshift, err = c.shiftEnterKeepsNewline("390x844")
+	}
+	if err == nil {
+		err = c.enterSends("hi from the phone", "390x844")
+	}
+	if err == nil {
+		_, err = c.until("the mobile turn to finish", 45*time.Second, func(s state) bool { return !s.App.Running })
+	}
+	flow("mobile-enter", err, "tap message box; "+mshift+"; typed \"hi from the phone\" + CDP Enter at 390x844 -> user msg, draft empty")
 	if err := c.act(`window.__kotoE2E.back()`); err == nil {
 		if _, err := c.until("the mobile tree", 10*time.Second, func(s state) bool { return s.App.Layout == "mobile-tree" }); err == nil {
 			_, _ = c.shot("mobile-tree.png", 2*time.Second)
@@ -642,5 +679,167 @@ func zoomFlow(c *cdp) error {
 		}
 	}
 	flow("zoom-reset", err, fmt.Sprintf("ctrl+0 -> zoom %v, content width %v, localStorage koto.zoom %v", st.Zoom, st.App.Width, stored))
+	return nil
+}
+
+// focusComposer clicks (or, with touch, taps) the middle of the message
+// box where the last frame drew it, as a user does before typing.
+func (c *cdp) focusComposer(touch bool) error {
+	st, err := c.until("the message box", 10*time.Second, func(s state) bool { return s.App.Composer[2] > 0 && s.App.Composer[3] > 0 })
+	if err != nil {
+		return err
+	}
+	r := st.App.Composer
+	x, y := r[0]+r[2]/2, r[1]+r[3]/2
+	if touch {
+		logf("message box at %v, tap at %.0f,%.0f", r, x, y)
+		for _, ev := range []map[string]any{
+			{"type": "touchStart", "touchPoints": []map[string]any{{"x": x, "y": y}}},
+			{"type": "touchEnd", "touchPoints": []map[string]any{}},
+		} {
+			if _, err := c.call("Input.dispatchTouchEvent", ev); err != nil {
+				return err
+			}
+		}
+	} else {
+		logf("message box at %v, click at %.0f,%.0f", r, x, y)
+		for _, typ := range []string{"mouseMoved", "mousePressed", "mouseReleased"} {
+			if _, err := c.call("Input.dispatchMouseEvent", map[string]any{"type": typ, "x": x, "y": y, "button": "left", "buttons": 1, "clickCount": 1}); err != nil {
+				return err
+			}
+		}
+	}
+	time.Sleep(300 * time.Millisecond)
+	return nil
+}
+
+// typeText types s (lower-case letters, digits and spaces) as key events,
+// keyDown with its text then keyUp, as a keyboard does.
+func (c *cdp) typeText(s string) error {
+	for _, r := range s {
+		code, vk := "", 0
+		switch {
+		case r >= 'a' && r <= 'z':
+			code, vk = "Key"+strings.ToUpper(string(r)), int(r-'a'+'A')
+		case r >= '0' && r <= '9':
+			code, vk = "Digit"+string(r), int(r)
+		case r == ' ':
+			code, vk = "Space", 32
+		default:
+			return fmt.Errorf("typeText: no key for %q", r)
+		}
+		k := string(r)
+		for _, ev := range []map[string]any{
+			{"type": "keyDown", "key": k, "code": code, "windowsVirtualKeyCode": vk, "nativeVirtualKeyCode": vk, "text": k, "unmodifiedText": k},
+			{"type": "keyUp", "key": k, "code": code, "windowsVirtualKeyCode": vk, "nativeVirtualKeyCode": vk},
+		} {
+			if _, err := c.call("Input.dispatchKeyEvent", ev); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// enter presses Enter through DevTools (keyDown with key Enter, code
+// Enter, windowsVirtualKeyCode 13 and its "\r" text, then keyUp), with
+// Shift held around it when shift is set.
+func (c *cdp) enter(shift bool) error {
+	mods := 0
+	var evs []map[string]any
+	if shift {
+		mods = 8
+		evs = append(evs, map[string]any{"type": "rawKeyDown", "key": "Shift", "code": "ShiftLeft", "windowsVirtualKeyCode": 16, "nativeVirtualKeyCode": 16, "modifiers": mods})
+	}
+	evs = append(evs,
+		map[string]any{"type": "keyDown", "key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13, "nativeVirtualKeyCode": 13, "text": "\r", "unmodifiedText": "\r", "modifiers": mods},
+		map[string]any{"type": "keyUp", "key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13, "nativeVirtualKeyCode": 13, "modifiers": mods})
+	if shift {
+		evs = append(evs, map[string]any{"type": "keyUp", "key": "Shift", "code": "ShiftLeft", "windowsVirtualKeyCode": 16, "nativeVirtualKeyCode": 16, "modifiers": 0})
+	}
+	for _, ev := range evs {
+		if _, err := c.call("Input.dispatchKeyEvent", ev); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// userCount counts the user messages that read exactly text.
+func userCount(s state, text string) int {
+	n := 0
+	for _, m := range s.App.Messages {
+		if m.Role == "user" && m.Text == text {
+			n++
+		}
+	}
+	return n
+}
+
+// shiftEnterKeepsNewline types two lines split by Shift+Enter into the
+// focused message box: the draft must hold both with a newline and
+// nothing is sent. The draft is reset after.
+func (c *cdp) shiftEnterKeepsNewline(where string) (string, error) {
+	if err := c.act(`window.__kotoE2E.setDraft("")`); err != nil {
+		return "", err
+	}
+	before, err := c.until("an empty draft", 10*time.Second, func(s state) bool { return s.App.Draft == "" })
+	if err != nil {
+		return "", err
+	}
+	msgs := len(before.App.Messages)
+	if err := c.typeText("line one"); err != nil {
+		return "", err
+	}
+	if err := c.enter(true); err != nil {
+		return "", err
+	}
+	if err := c.typeText("line two"); err != nil {
+		return "", err
+	}
+	want := "line one\nline two"
+	if _, err := c.until("a two-line draft after Shift+Enter at "+where, 10*time.Second, func(s state) bool { return s.App.Draft == want }); err != nil {
+		return "", err
+	}
+	time.Sleep(500 * time.Millisecond)
+	st, err := c.state()
+	if err != nil {
+		return "", err
+	}
+	if len(st.App.Messages) != msgs || st.App.Draft != want {
+		return "", fmt.Errorf("Shift+Enter at %s sent or changed the draft: %d -> %d msgs, draft %q", where, msgs, len(st.App.Messages), st.App.Draft)
+	}
+	if err := c.act(`window.__kotoE2E.setDraft("")`); err != nil {
+		return "", err
+	}
+	if _, err := c.until("the draft reset", 10*time.Second, func(s state) bool { return s.App.Draft == "" }); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("Shift+Enter at %s kept a newline: draft %q, nothing sent", where, want), nil
+}
+
+// enterSends types text into the focused message box and presses Enter:
+// the user message must appear and the draft be empty.
+func (c *cdp) enterSends(text, where string) error {
+	st, err := c.state()
+	if err != nil {
+		return err
+	}
+	n := userCount(st, text)
+	if err := c.typeText(text); err != nil {
+		return err
+	}
+	if _, err := c.until(fmt.Sprintf("draft %q typed at %s", text, where), 10*time.Second, func(s state) bool { return s.App.Draft == text }); err != nil {
+		return err
+	}
+	if err := c.enter(false); err != nil {
+		return err
+	}
+	if _, err := c.until(fmt.Sprintf("user msg %q sent by Enter at %s, draft empty", text, where), 20*time.Second, func(s state) bool {
+		return userCount(s, text) > n && s.App.Draft == ""
+	}); err != nil {
+		return err
+	}
+	logf("Enter at %s sent %q, draft empty", where, text)
 	return nil
 }

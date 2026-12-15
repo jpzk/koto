@@ -169,6 +169,7 @@ func (a *App) composer(c *ui.Context, touch bool) {
 		if touch {
 			ta.MinHeight(TouchTarget)
 		}
+		a.composerBox = ta.Bounds()
 		ta.OnTextKey(func(k ui.TextKey) bool {
 			if k.Key != ui.KeyEnter || k.Mods != 0 {
 				return false
