@@ -351,6 +351,17 @@ func checkOK(base string) error {
 	case !prev.App && !last.App:
 		return fmt.Errorf("overlay removed before the app's canvas showed")
 	}
+	tApp := -1
+	for _, r := range l {
+		if r.App {
+			tApp = r.T
+			break
+		}
+	}
+	if lag := last.T - tApp; tApp < 0 || lag > 3000 {
+		return fmt.Errorf("overlay removed %dms after the app's canvas showed", lag)
+	}
+	fmt.Printf("  overlay removed %dms after the app's canvas showed\n", last.T-tApp)
 	m := dl.FindStringSubmatch(lastDL)
 	if m[1] != m[2] {
 		return fmt.Errorf("download ended at %s of %s MB: baked size != streamed bytes", m[1], m[2])

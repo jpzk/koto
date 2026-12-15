@@ -86,10 +86,12 @@
           const w = document.querySelector("#mygo > .mygo-window");
           if (w && w.style.display !== "none" && w.querySelector("canvas")) {
             done = true;
-            requestAnimationFrame(() => requestAnimationFrame(() => {
-              el.dataset.state = "done";
-              el.remove();
-            }));
+            // one frame for the app to paint under the overlay; rAF is
+            // throttled in hidden tabs, so a timer caps the wait
+            el.dataset.state = "ready";
+            const rm = () => { if (el.isConnected) el.remove(); };
+            requestAnimationFrame(() => requestAnimationFrame(rm));
+            setTimeout(rm, 250);
             return;
           }
           setTimeout(waitApp, 50);
