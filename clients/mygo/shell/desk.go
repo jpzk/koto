@@ -257,6 +257,11 @@ func (a *App) sessionCard(c *ui.Context, cd card, mobile bool) {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, s.ref.String()).FontSize(11).TextColor(t.TextMuted).NoWrap().Ellipsis("…").Shrink(1)
 			ui.Spacer(c)
+			if s.s.Pending > 0 {
+				ui.Text(c, fmt.Sprintf("!%d", s.s.Pending)).FontSize(10).Bold().Font(mono).TextColor(ui.Hex("#000000")).
+					Background(t.Warning).PaddingX(5).Radius(8).Tooltip(fmt.Sprintf("%d tool call(s) wait for approval", s.s.Pending))
+			}
+			modeChip(c, s.s.Mode)
 			n := len(s.s.Goals) + len(s.s.Jobs)
 			if n > 0 {
 				ui.Text(c, fmt.Sprintf("%d·", n)).FontSize(10).TextColor(t.TextMuted)
@@ -595,4 +600,18 @@ func (a *App) touchMin() float32 {
 		return TouchTarget
 	}
 	return 0
+}
+
+// modeChip is a session's permission mode as a small pill: yolo (tools run
+// unasked) gray, plan (read-only) amber, confirm (each tool approved) yellow.
+func modeChip(c *ui.Context, mode string) {
+	t := c.Theme()
+	label, col, tip := "yolo", fade(t.TextMuted, 200), "yolo: tools run unasked"
+	switch mode {
+	case "plan":
+		label, col, tip = "plan", ui.Hex("#e0913a"), "plan: read-only, nothing runs"
+	case "confirm":
+		label, col, tip = "confirm", t.Warning, "confirm: you approve each tool"
+	}
+	ui.Text(c, label).FontSize(10).Font(mono).TextColor(col).Border(1, fade(col, 110)).PaddingX(5).Radius(8).NoWrap().Tooltip(tip)
 }

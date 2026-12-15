@@ -106,13 +106,13 @@ func (m *Mock) seed() {
 		tool("bash", "cs-job list", "$ cs-job list\netfvt6fv  done  rc=0  git clone koto"),
 		assistant("Clone finished in 27s, branch feat/mygo-client is ready."),
 	)
-	m.add(main, backend.Session{Name: "triage", Unread: 1},
+	m.add(main, backend.Session{Name: "triage", Unread: 1, Mode: "confirm", Pending: 1},
 		4.9, 9800, 640,
 		user("anything red in CI?"),
 		assistant("No. All 5 modules green on develop at 14be7fb; govulncheck and osv clean."),
 	)
 	res := &backend.Group{Name: "researcher", Running: true, Model: "claude-opus-5"}
-	m.add(res, backend.Session{Name: "btc-signal",
+	m.add(res, backend.Session{Name: "btc-signal", Mode: "plan",
 		Goals: []backend.Goal{{Name: "btc-signal", Status: "running", Iteration: 4, Max: 10}},
 		Jobs:  []backend.Job{{ID: "Kq2b9xLm", Status: "running", Cmd: "go run ./backtest"}}},
 		75.6, 151300, 12800,

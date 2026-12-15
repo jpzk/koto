@@ -72,12 +72,14 @@ type (
 		Cmd    string `json:"cmd"`
 	}
 	sessionOut struct {
-		Name   string    `json:"name"`
-		Unread int       `json:"unread"`
-		Goals  []goalOut `json:"goals"`
-		Jobs   []jobOut  `json:"jobs"`
-		Title  string    `json:"title,omitempty"` // latest prompt (recent.go)
-		Last   float64   `json:"last,omitempty"`  // latest event, unix seconds
+		Name    string    `json:"name"`
+		Unread  int       `json:"unread"`
+		Goals   []goalOut `json:"goals"`
+		Jobs    []jobOut  `json:"jobs"`
+		Title   string    `json:"title,omitempty"`   // latest prompt (recent.go)
+		Last    float64   `json:"last,omitempty"`    // latest event, unix seconds
+		Mode    string    `json:"mode,omitempty"`    // permission mode: plan | confirm; "" = yolo
+		Pending int       `json:"pending,omitempty"` // open tool approvals
 	}
 	groupOut struct {
 		Name     string       `json:"name"`
@@ -185,6 +187,18 @@ func buildGroups(groups map[string]*pb.GroupInfo, goals []*pb.GoalItem) []groupO
 		for _, j := range gi.GetJobs() {
 			i := add(normSession(j.GetSession()))
 			sess[i].Jobs = append(sess[i].Jobs, jobOut{ID: j.GetId(), Status: j.GetStatus(), Cmd: j.GetCmd()})
+		}
+		// Permission modes and open approvals; only sessions already listed
+		// (a stale registry key does not invent a session).
+		for k, m := range gi.GetSessionModes() {
+			if i, ok := idx[normSession(k)]; ok && m != "yolo" {
+				sess[i].Mode = m
+			}
+		}
+		for k, p := range gi.GetPendingApprovals() {
+			if i, ok := idx[normSession(k)]; ok && p > 0 {
+				sess[i].Pending = int(p)
+			}
 		}
 		out = append(out, groupOut{Name: n, Running: gi.GetRunning(), Model: gi.GetModel(), Sessions: sess})
 	}

@@ -63,6 +63,10 @@ type Session struct {
 	// latest message (unix seconds), when the bridge knows them.
 	Title string  `json:"title,omitempty"`
 	Last  float64 `json:"last,omitempty"`
+	// Mode is the permission mode, "plan" or "confirm"; "" is yolo (tools
+	// run unasked). Pending counts the open tool approvals.
+	Mode    string `json:"mode,omitempty"`
+	Pending int    `json:"pending,omitempty"`
 }
 
 // Group is a koto group (one guest VM) with its sessions.
