@@ -358,7 +358,7 @@ func checkOK(base string) error {
 			break
 		}
 	}
-	if lag := last.T - tApp; tApp < 0 || lag > 3000 {
+	if lag := last.T - tApp; tApp < 0 || lag > 1000 {
 		return fmt.Errorf("overlay removed %dms after the app's canvas showed", lag)
 	}
 	fmt.Printf("  overlay removed %dms after the app's canvas showed\n", last.T-tApp)
