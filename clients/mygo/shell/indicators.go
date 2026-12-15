@@ -164,33 +164,6 @@ func (a *App) headerStatus(c *ui.Context, ch *chat, compact bool) {
 	})
 }
 
-// metricsRow is the bottom row: the VM on the left, the session and the
-// account on the right, each a ring gauge and a percentage.
-func (a *App) metricsRow(c *ui.Context) {
-	ch := a.current()
-	if ch == nil || !ch.hasStats {
-		return
-	}
-	s := ch.stats
-	t := c.Theme()
-	ui.Row(c).PaddingX(12).PaddingY(3).Gap(14).Background(t.Surface).AlignItems(ui.Center).Children(func() {
-		a.meter(c, "cpu", s.CPU, false)
-		a.meter(c, "mem", s.Mem, false)
-		a.meter(c, "space", s.Space, false)
-		ui.Box(c).Grow(1)
-		a.meter(c, "ctx", s.Ctx, false)
-		a.meter(c, "cache", s.Cache, true)
-		a.meter(c, "5h", s.RL5h, false)
-		if s.RL5h >= 0 && s.RL5hEnds > 0 {
-			if left := time.Unix(s.RL5hEnds, 0).Sub(a.now()); left > 0 {
-				ui.Text(c, "↻ "+fmtElapsed(left)).FontSize(11).Font(mono).TextColor(t.TextMuted).NoWrap().
-					Tooltip("the 5h window resets in")
-			}
-		}
-		a.meter(c, "7d", s.RL7d, false)
-	})
-}
-
 // meter is one chip: label, ring gauge, percentage; frac < 0 (unknown)
 // draws nothing. goodHigh flips the colors for the cache, where high is
 // good.
@@ -231,4 +204,42 @@ var meterTip = map[string]string{
 	"cache": "prompt cache hit of the last call",
 	"5h":    "5 hour rate-limit window used",
 	"7d":    "7 day rate-limit window used",
+}
+
+// usageStrip sits under the message box, desktop and phone alike: the
+// group VM's gauges on the left, the budget (context, cache, the 5h and
+// 7d windows) on the right. It wraps on a narrow screen.
+func (a *App) usageStrip(c *ui.Context) {
+	ch := a.current()
+	if ch == nil || (!ch.hasStats && !ch.hasUse) {
+		return
+	}
+	s := ch.stats
+	t := c.Theme()
+	ui.Row(c.Key("usage")).Padding(6, 6, 0, 6).Gap(12).Wrap().AlignItems(ui.Center).Children(func() {
+		if ch.hasStats {
+			a.meter(c, "cpu", s.CPU, false)
+			a.meter(c, "mem", s.Mem, false)
+			a.meter(c, "space", s.Space, false)
+		}
+		ui.Box(c).Grow(1)
+		if ch.hasUse {
+			ui.Text(c, CtxChip(ch.usage)).FontSize(11).Font(mono).TextColor(t.TextMuted).NoWrap()
+		}
+		if !ch.hasStats {
+			return
+		}
+		if !ch.hasUse {
+			a.meter(c, "ctx", s.Ctx, false)
+		}
+		a.meter(c, "cache", s.Cache, true)
+		a.meter(c, "5h", s.RL5h, false)
+		if s.RL5h >= 0 && s.RL5hEnds > 0 {
+			if left := time.Unix(s.RL5hEnds, 0).Sub(a.now()); left > 0 {
+				ui.Text(c, "↻ "+fmtElapsed(left)).FontSize(11).Font(mono).TextColor(t.TextMuted).NoWrap().
+					Tooltip("the 5h window resets in")
+			}
+		}
+		a.meter(c, "7d", s.RL7d, false)
+	})
 }

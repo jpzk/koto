@@ -217,15 +217,12 @@ func (a *App) mobileChatPane(c *ui.Context) {
 	if a.errText != "" {
 		ui.Text(c, "error: "+a.errText).FontSize(12).TextColor(t.Danger).Padding(4, 12)
 	}
-	if ch != nil && ch.hasUse {
-		ui.Text(c, CtxChip(ch.usage)).FontSize(11).Font(mono).TextColor(t.TextMuted).PaddingX(14)
-	}
 	chat := func() {
 		a.chatScroll.beforeLog(logSig(ch))
 		sc := ui.Scroll(c.Key("m/chat")).Grow(1).PaddingX(14).PaddingY(12).Gap(14).Children(func() { a.turnLog(c, ch) })
 		a.chatScroll.attach(c, sc)
 		a.takeDrops(sc)
-		ui.Column(c).PaddingX(10).PaddingY(8).Children(func() { a.composerCard(c) })
+		ui.Column(c).PaddingX(10).PaddingY(8).Children(func() { a.composerCard(c); a.usageStrip(c) })
 	}
 	if !a.termOpen {
 		chat()

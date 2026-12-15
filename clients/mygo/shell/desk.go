@@ -71,9 +71,6 @@ func (a *App) deskView(c *ui.Context) {
 							ui.Column(c).Fill().Background(termBg).Children(func() { a.termView(c, false) })
 						}).Grow(1)
 				})
-				if a.showPanel && a.hasSel {
-					a.rightPanel(c)
-				}
 			})
 		})
 	})
@@ -124,9 +121,6 @@ func (a *App) topBar(c *ui.Context) {
 		if a.CanShell() && a.hasSel && iconButton(c, "top/term", "Terminal", "The shared terminal of this session ("+backend.TmuxSession(a.selected.Session)+")", icTerminal, a.termOpen) {
 			a.ToggleShell()
 			a.termFocus = a.termOpen
-		}
-		if iconButton(c, "top/panel", "Right panel", "Lineage and gauges", icPanel, a.showPanel) {
-			a.showPanel = !a.showPanel
 		}
 		if !a.hideSide && iconButton(c, "top/hide", "Hide sidebar", "Hide the sessions", icSidebar, true) {
 			a.hideSide = true
@@ -373,7 +367,7 @@ func (a *App) centerPane(c *ui.Context) {
 				Children(func() { a.turnLog(c, ch) })
 		}))
 		ui.Column(c).MaxWidth(colW).FillWidth().AlignSelf(ui.Center).PaddingX(24).PaddingY(14).
-			Children(func() { a.composerCard(c) })
+			Children(func() { a.composerCard(c); a.usageStrip(c) })
 	})
 	a.takeDrops(col)
 }
@@ -571,134 +565,6 @@ func (a *App) composerCard(c *ui.Context) {
 			}
 		})
 	})
-}
-
-// ---- right panel ----
-
-func (a *App) rightPanel(c *ui.Context) {
-	t := c.Theme()
-	ch := a.current()
-	ui.Scroll(c.Key("panel")).Width(290).PaddingX(12).PaddingY(4).Children(func() {
-		ui.Column(c).Radius(12).Border(1, t.Border).Background(panelBg).Padding(12).Gap(12).Children(func() {
-			// Session.
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, icGroup).Width(15).Height(15).TextColor(t.TextMuted)
-				ui.Text(c, a.selected.String()).FontSize(13).NoWrap().Ellipsis("…").Shrink(1)
-			})
-			if g := a.group(a.selected.Group); g != nil {
-				state := "stopped"
-				if g.Running {
-					state = "running"
-				}
-				panelRow(c, "model", g.Model)
-				panelRow(c, "vm", state)
-				if ch != nil && ch.hasUse {
-					panelRow(c, "usage", CtxChip(ch.usage))
-				}
-			}
-			divider(c)
-
-			// Lineage: what this session started, and the fleet under main.
-			a.lineage(c)
-
-			if ch != nil && ch.hasStats {
-				divider(c)
-				s := ch.stats
-				sectionHead(c, "This session")
-				ui.Row(c).Gap(14).Wrap().Children(func() {
-					a.meter(c, "ctx", s.Ctx, false)
-					a.meter(c, "cache", s.Cache, true)
-				})
-				sectionHead(c, "VM")
-				ui.Row(c).Gap(14).Wrap().Children(func() {
-					a.meter(c, "cpu", s.CPU, false)
-					a.meter(c, "mem", s.Mem, false)
-					a.meter(c, "space", s.Space, false)
-				})
-				if s.RL5h >= 0 || s.RL7d >= 0 {
-					sectionHead(c, "Account")
-					ui.Row(c).Gap(14).Wrap().AlignItems(ui.Center).Children(func() {
-						a.meter(c, "5h", s.RL5h, false)
-						a.meter(c, "7d", s.RL7d, false)
-						if s.RL5hEnds > 0 {
-							if left := time.Unix(s.RL5hEnds, 0).Sub(a.now()); left > 0 {
-								ui.Text(c, "↻ "+fmtElapsed(left)).FontSize(11).Font(mono).TextColor(t.TextMuted).
-									Tooltip("the 5h window resets in")
-							}
-						}
-					})
-				}
-			}
-		})
-	})
-}
-
-func (a *App) lineage(c *ui.Context) {
-	t := c.Theme()
-	sn := a.node(a.selected)
-	type row struct {
-		icon    *ui.SVG
-		name    string
-		right   string
-		working bool
-		tip     string
-		pick    *Ref
-	}
-	var rows []row
-	if sn != nil {
-		for _, gl := range sn.s.Goals {
-			rows = append(rows, row{icon: icGoal, name: gl.Name, right: fmt.Sprintf("%d/%d", gl.Iteration, gl.Max),
-				working: gl.Status == "running" || gl.Status == "planning", tip: "goal · " + gl.Status})
-		}
-		for _, j := range sn.s.Jobs {
-			rows = append(rows, row{icon: icJob, name: j.Cmd, right: j.Status, working: j.Status == "running", tip: "job " + j.ID})
-		}
-	}
-	if a.selected.Group == "main" {
-		for _, g := range a.groups {
-			if g.g.Name == "main" {
-				continue
-			}
-			ref := Ref{Group: g.g.Name}
-			right := "idle"
-			if b := a.treeBusy(g.g.Name); b != "" {
-				right = b
-			} else if !g.g.Running {
-				right = "stopped"
-			}
-			rows = append(rows, row{icon: icGroup, name: g.g.Name, right: right, working: a.Working(g.g.Name), tip: "peer group", pick: &ref})
-		}
-	}
-	running := 0
-	for _, r := range rows {
-		if r.working {
-			running++
-		}
-	}
-	head := "Lineage"
-	if running > 0 {
-		head += fmt.Sprintf(" · %d running", running)
-	}
-	sectionHead(c, head)
-	if len(rows) == 0 {
-		ui.Text(c, "no goals, jobs or peers").FontSize(12).TextColor(fade(t.TextMuted, 160))
-		return
-	}
-	for i, r := range rows {
-		b := ui.ButtonBase(c.Key(fmt.Sprintf("lin/%d", i))).Label(r.name).Tooltip(r.tip).Gap(8).PaddingY(3).Radius(6).
-			AlignItems(ui.Center).Children(func() {
-			if r.working {
-				spinner(c, fmt.Sprintf("linspin/%d", i), 14, t.Warning, true)
-			} else {
-				ui.Icon(c, r.icon).Width(14).Height(14).TextColor(t.TextMuted)
-			}
-			ui.Text(c, r.name).FontSize(13).NoWrap().Ellipsis("…").Shrink(1).Grow(1)
-			ui.Text(c, r.right).FontSize(11).Font(mono).TextColor(t.TextMuted).NoWrap()
-		})
-		if r.pick != nil && b.Clicked() {
-			a.Select(*r.pick)
-		}
-	}
 }
 
 func sectionHead(c *ui.Context, s string) {
