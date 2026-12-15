@@ -98,5 +98,22 @@ func exposeState(app func() *shell.App, login func() *shell.Login, zoom *shell.Z
 	}))
 	e.Set("closeViewer", withApp(func(a *shell.App, _ []js.Value) any { a.CloseViewer(); return "ok" }))
 	e.Set("back", withApp(func(a *shell.App, _ []js.Value) any { a.Back(); return "ok" }))
+	e.Set("toggleShell", withApp(func(a *shell.App, _ []js.Value) any {
+		if !a.CanShell() {
+			return "no shell backend"
+		}
+		a.ToggleShell()
+		return "ok"
+	}))
+	e.Set("term", withApp(func(a *shell.App, _ []js.Value) any {
+		b, _ := json.Marshal(map[string]any{"open": a.ShellOpen(), "status": a.TermStatus(), "text": a.TermText()})
+		return string(b)
+	}))
+	e.Set("termType", withApp(func(a *shell.App, args []js.Value) any {
+		if !a.TermType(args[0].String()) {
+			return "terminal not live"
+		}
+		return "ok"
+	}))
 	js.Global().Set("__kotoE2E", e)
 }
