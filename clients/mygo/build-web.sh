@@ -4,6 +4,7 @@
 #   index.html, sw.js, manifest.webmanifest   (no-cache, stable names)
 #   wasm_exec.<hash>.js, app.<hash>.wasm      (content-hashed, immutable)
 #   icon-192.png, icon-512.png, icon-maskable-512.png, apple-touch-icon.png
+#   app.<hash>.wasm.gz                         (gzip -9, koto-web serves it as-is)
 # Plain go toolchain only (no node, no mygo CLI, no image tools: the icons
 # come from ./cmd/genicons). Run from clients/mygo, inside the pinned golang
 # container (see README.md).
@@ -36,4 +37,5 @@ if grep -q '__[A-Z_]*__' "$out/index.html" "$out/sw.js"; then
   exit 1
 fi
 ls -l "$out"
-gzip -9 -c "$out/$wasm" | wc -c | awk '{printf "app.wasm gzip -9: %d bytes\n", $1}'
+gzip -9 -c <"$out/$wasm" >"$out/$wasm.gz" # served as-is by koto-web (bridge/static.go sidecar)
+wc -c <"$out/$wasm.gz" | awk '{printf "app.wasm gzip -9: %d bytes\n", $1}'

@@ -150,12 +150,39 @@ func (s *staticHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, rel, st.ModTime(), bytes.NewReader(data))
 }
 
+// sidecar returns a precompressed <rel>.gz written by build-web.sh, if there
+// is one no older than rel. On-demand BestCompression of the ~13MB wasm
+// takes seconds, and -watch-static reloads every open browser straight into
+// that cold path after a deploy; the sidecar makes the first hit as fast as
+// a cached one. Anything odd (missing, not regular, too big, older than
+// the source) falls back to compressing in memory.
+func (s *staticHandler) sidecar(rel string, st fs.FileInfo) ([]byte, bool) {
+	f, err := os.OpenInRoot(s.dir, rel+".gz")
+	if err != nil {
+		return nil, false
+	}
+	defer f.Close()
+	gst, err := f.Stat()
+	if err != nil || !gst.Mode().IsRegular() || gst.Size() > maxStaticFile || gst.ModTime().Before(st.ModTime()) {
+		return nil, false
+	}
+	data, err := io.ReadAll(io.LimitReader(f, maxStaticFile))
+	if err != nil || len(data) < 2 || data[0] != 0x1f || data[1] != 0x8b {
+		return nil, false
+	}
+	return data, true
+}
+
 // gzipped returns the compressed bytes, cached per (path, mtime, size).
 func (s *staticHandler) gzipped(rel string, st fs.FileInfo, f io.Reader) ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if e, ok := s.gz[rel]; ok && e.mod.Equal(st.ModTime()) && e.size == st.Size() {
 		return e.data, nil
+	}
+	if data, ok := s.sidecar(rel, st); ok {
+		s.gz[rel] = gzEntry{mod: st.ModTime(), size: st.Size(), data: data}
+		return data, nil
 	}
 	var buf bytes.Buffer
 	zw, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
