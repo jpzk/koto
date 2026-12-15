@@ -125,13 +125,19 @@ func (a *App) chatPane(c *ui.Context) {
 			}
 			a.shellToggle(c, 0)
 		})
-		if a.termOpen {
-			a.termView(c, false)
+		chat := func() {
+			a.deskChat.beforeLog(logSig(ch))
+			a.deskChat.track(ui.Scroll(c.Key("chat")).Grow(1).Padding(12).Gap(10).Children(func() { a.chatLog(c, ch) }))
+			a.composer(c, false)
+		}
+		if !a.termOpen {
+			chat()
 			return
 		}
-		a.deskChat.beforeLog(logSig(ch))
-		a.deskChat.track(ui.Scroll(c.Key("chat")).Grow(1).Padding(12).Gap(10).Children(func() { a.chatLog(c, ch) }))
-		a.composer(c, false)
+		// Chat and terminal side by side; the divider drags.
+		ui.SplitPercent(c, &a.termSplit,
+			func() { ui.Column(c).Fill().Children(chat) },
+			func() { ui.Column(c).Fill().Children(func() { a.termView(c, false) }) }).Grow(1)
 	})
 	// Image files dropped anywhere on the chat attach to the composer.
 	a.takeDrops(col)

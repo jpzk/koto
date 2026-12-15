@@ -7,9 +7,9 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// The Shell button swaps the chat for the session's terminal, which
+// The Shell button opens the session's terminal beside the chat; it
 // attaches to its tmux session, takes typing (echoed by the mock pty),
-// and Chat detaches it again.
+// and Close shell detaches it again.
 func TestShellToggleAttachType(t *testing.T) {
 	h := newHarness(t, 0)
 	ref := h.app.selected
@@ -21,7 +21,7 @@ func TestShellToggleAttachType(t *testing.T) {
 	if h.app.term.tmux != "koto-shell" || h.app.term.ref != ref {
 		t.Fatalf("attached %v %q", h.app.term.ref, h.app.term.tmux)
 	}
-	h.wantNot("Message") // the composer gives way to the terminal
+	h.want("Message") // the chat stays beside the terminal
 
 	h.app.termFocus = true
 	h.tt.Frame()
@@ -29,10 +29,10 @@ func TestShellToggleAttachType(t *testing.T) {
 	h.tt.Key(0, ui.KeyEnter)
 	h.drainUntil("echo", func() bool { return strings.Contains(h.app.TermText(), "$ ls") })
 
-	h.click("Chat")
+	h.click("Close shell")
 	h.tt.Frame()
 	if h.app.term != nil || h.app.ShellOpen() {
-		t.Fatal("Chat did not detach the terminal")
+		t.Fatal("Close shell did not detach the terminal")
 	}
 	h.want("Message")
 }
@@ -50,7 +50,7 @@ func TestTermKeys(t *testing.T) {
 		{ui.Ctrl, ui.KeyLeft, "\x1b[1;5D", 0, true},
 		{ui.Shift, ui.KeyTab, "\x1b[Z", 0, true},
 		{0, ui.KeyEnter, "\r", 0, true},
-		{0, ui.KeyA, "", 0, true},          // its text comes next
+		{0, ui.KeyA, "", 0, true},            // its text comes next
 		{ui.Ctrl, ui.KeyEqual, "", 0, false}, // zoom
 		{ui.Super, ui.KeyC, "", 0, false},    // the app's copy
 		{ui.Ctrl, ui.KeyF5, "\x1b[15;5~", 0, true},

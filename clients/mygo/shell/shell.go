@@ -118,12 +118,14 @@ type App struct {
 	termOpen          bool
 	termAttachPending bool
 	termFocus         bool
+	termSplit         float32 // desktop: chat width, percent
+	termSplitM        float32 // mobile: chat height, percent
 }
 
 // New returns the UI state for be. post must run fn on the UI thread and
 // then redraw.
 func New(be backend.Backend, post func(func())) *App {
-	return &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: 260, link: "mock backend", chatScroll: dragScroll{follow: true}, deskChat: dragScroll{follow: true}, zoom: NewZoom(nil)}
+	return &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: 260, link: "mock backend", chatScroll: dragScroll{follow: true}, deskChat: dragScroll{follow: true}, zoom: NewZoom(nil), termSplit: 50, termSplitM: 45}
 }
 
 // SetZoom has the app use z, shared with the login screen and kept in its

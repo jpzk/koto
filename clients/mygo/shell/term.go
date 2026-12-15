@@ -55,11 +55,11 @@ type termPane struct {
 // CanShell reports whether the backend has the shared terminal.
 func (a *App) CanShell() bool { _, ok := a.be.(backend.ShellBackend); return ok }
 
-// ShellOpen reports whether the terminal shows instead of the chat.
+// ShellOpen reports whether the terminal pane shows beside the chat.
 func (a *App) ShellOpen() bool { return a.termOpen }
 
-// ToggleShell shows the selected session's terminal in place of its chat,
-// or the chat again (detaching: the tmux session lives on in the VM).
+// ToggleShell opens the selected session's terminal beside its chat,
+// or closes it (detaching: the tmux session lives on in the VM).
 func (a *App) ToggleShell() {
 	if a.termOpen {
 		a.termOpen = false
@@ -553,14 +553,14 @@ func ctrlByte(k ui.Key, shift bool) (byte, bool) {
 	return 0, false
 }
 
-// shellToggle is the chat header's Shell / Chat switch.
+// shellToggle opens and closes the terminal pane beside the chat.
 func (a *App) shellToggle(c *ui.Context, hmin float32) {
 	if !a.CanShell() || !a.hasSel {
 		return
 	}
 	label, tip := "Shell", "Open the shared terminal ("+backend.TmuxSession(a.selected.Session)+")"
 	if a.termOpen {
-		label, tip = "Chat", "Back to the chat (the terminal keeps running in the VM)"
+		label, tip = "Close shell", "Close the terminal pane (tmux keeps running in the VM)"
 	}
 	if ui.Button(c.Key("term/toggle"), label).Label(label).Tooltip(tip).MinHeight(hmin).MinWidth(hmin).Clicked() {
 		a.ToggleShell()

@@ -165,13 +165,19 @@ func (a *App) mobileChatPane(c *ui.Context) {
 	if a.errText != "" {
 		ui.Text(c, "error: "+a.errText).FontSize(12).TextColor(t.Danger).Padding(4, 12)
 	}
-	if a.termOpen {
-		a.termView(c, true)
+	chat := func() {
+		a.chatScroll.beforeLog(logSig(ch))
+		sc := ui.Scroll(c.Key("m/chat")).Grow(1).Padding(12).Gap(10).Children(func() { a.chatLog(c, ch) })
+		a.chatScroll.attach(c, sc)
+		a.takeDrops(sc)
+		a.composer(c, true)
+	}
+	if !a.termOpen {
+		chat()
 		return
 	}
-	a.chatScroll.beforeLog(logSig(ch))
-	sc := ui.Scroll(c.Key("m/chat")).Grow(1).Padding(12).Gap(10).Children(func() { a.chatLog(c, ch) })
-	a.chatScroll.attach(c, sc)
-	a.takeDrops(sc)
-	a.composer(c, true)
+	// Chat above, terminal below; the divider drags.
+	ui.SplitVerticalPercent(c, &a.termSplitM,
+		func() { ui.Column(c).Fill().Children(chat) },
+		func() { ui.Column(c).Fill().Children(func() { a.termView(c, true) }) }).Grow(1)
 }
