@@ -420,3 +420,22 @@ func TestWSURL(t *testing.T) {
 		}
 	}
 }
+
+// A "reload" frame reaches OnReload with its revision and no subscriber.
+func TestReloadFrame(t *testing.T) {
+	fb := newFakeBridge(t)
+	got := make(chan string, 1)
+	c := New(NativeDialer(WSURL(fb.srv.URL), fb.srv.URL, nil), Options{MinBackoff: 5 * time.Millisecond, MaxBackoff: 20 * time.Millisecond,
+		OnReload: func(rev string) { got <- rev }})
+	t.Cleanup(func() { _ = c.Close() })
+	p := fb.accept(t)
+	p.send(t, `{"t":"reload","rev":"abc123"}`)
+	select {
+	case r := <-got:
+		if r != "abc123" {
+			t.Fatalf("rev %q", r)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("OnReload not called")
+	}
+}

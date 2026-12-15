@@ -64,6 +64,11 @@ func (b bridgeLink) Backend(state func(string)) backend.Backend {
 		} else {
 			state("reconnecting")
 		}
+	}, OnReload: func(string) {
+		// A new web build landed (koto-web -watch-static): load it. The
+		// session cookie survives a page reload, so no new login.
+		state("new build, reloading")
+		js.Global().Get("location").Call("reload")
 	}})}
 }
 

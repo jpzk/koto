@@ -44,7 +44,14 @@ type Options struct {
 	// OnState, if set, is called with true when a socket opens and false
 	// when it drops. It runs on the Client's goroutine; do not block.
 	OnState func(connected bool)
+	// OnReload, if set, is called when the bridge reports a new build of
+	// the web UI ("reload" frame, sent only with koto-web -watch-static).
+	// It runs on the Client's goroutine; do not block.
+	OnReload func(rev string)
 }
+
+// EvReload is the bridge frame announcing a new web UI build.
+const EvReload = "reload"
 
 // ErrOffline is returned by calls that need the socket while it is down.
 var ErrOffline = errors.New("ws: not connected to the bridge")
@@ -209,6 +216,16 @@ func (c *Client) serve(conn Conn) (gotFrame bool) {
 func (c *Client) dispatch(raw []byte) {
 	var ev backend.Event
 	if json.Unmarshal(raw, &ev) != nil {
+		return
+	}
+	if ev.T == EvReload {
+		if c.opt.OnReload != nil {
+			var r struct {
+				Rev string `json:"rev"`
+			}
+			_ = json.Unmarshal(raw, &r)
+			c.opt.OnReload(r.Rev)
+		}
 		return
 	}
 	c.mu.Lock()

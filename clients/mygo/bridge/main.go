@@ -24,6 +24,7 @@ func main() {
 	tlsKey := flag.String("tls-key", "", "PEM private key for -tls-cert")
 	static := flag.String("static", "dist/web", "directory with the built web UI")
 	creds := flag.String("creds", "/koto-creds", "mTLS creds dir (ca.crt, client.crt, client.key); KOTO_CA/KOTO_CERT/KOTO_KEY override")
+	watchStatic := flag.Bool("watch-static", false, "poll the -static dir and tell connected UIs to reload when a new build lands there (development: no bridge restart, so no logout)")
 	sessionTTL := flag.Duration("session-ttl", defaultSessionTTL, "login session lifetime (cookie Max-Age); expired sessions are rejected and pruned")
 	var allowHosts stringList
 	flag.Var(&allowHosts, "allow-host", "extra allowed Host header, host or host:port (repeatable), e.g. the tailnet name tailscale serve forwards; loopback names on the listen port are always allowed")
@@ -59,7 +60,12 @@ func main() {
 		}
 	}()
 
-	srv := newServer(auth, *static, newWSHandler(cli))
+	var hub *reloadHub
+	if *watchStatic {
+		hub = newReloadHub()
+		go hub.watch(*static, time.Second, nil, func(rev string) { log.Printf("koto-web: new web build %s, clients told to reload", rev) })
+	}
+	srv := newServer(auth, *static, newWSHandlerReload(cli, hub))
 	srv.files = cli
 	// A specific non-loopback bind IP (with -allow-remote) is reachable by
 	// that literal, so allow it; 0.0.0.0 / :: is not a usable Host.

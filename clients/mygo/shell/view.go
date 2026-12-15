@@ -50,14 +50,21 @@ func (a *App) tree(c *ui.Context) {
 			return
 		}
 		ui.Tree(c, func() {
-			for _, g := range a.groups {
-				a.groupItem(c, g)
+			root, peers := a.treeRoot()
+			if root != nil {
+				a.groupItem(c, root, peers)
+				return
+			}
+			for _, g := range peers {
+				a.groupItem(c, g, nil)
 			}
 		})
 	})
 }
 
-func (a *App) groupItem(c *ui.Context, g *groupNode) {
+// groupItem is a group row with its sessions; peers (main's) nest below
+// them, as in koto-tui.
+func (a *App) groupItem(c *ui.Context, g *groupNode, peers []*groupNode) {
 	label := g.g.Name
 	if !g.g.Running {
 		label += " (stopped)"
@@ -65,6 +72,9 @@ func (a *App) groupItem(c *ui.Context, g *groupNode) {
 	if ui.TreeItem(c.Key("g/"+g.g.Name), label, &g.open, func() {
 		for _, s := range g.sessions {
 			a.sessionItem(c, s)
+		}
+		for _, p := range peers {
+			a.groupItem(c, p, nil)
 		}
 	}).Clicked() {
 		g.open = !g.open
@@ -113,6 +123,7 @@ func (a *App) chatPane(c *ui.Context) {
 				ui.Badge(c, CtxChip(ch.usage))
 			}
 		})
+		a.deskChat.beforeLog(logSig(ch))
 		a.deskChat.track(ui.Scroll(c.Key("chat")).Grow(1).Padding(12).Gap(10).Children(func() { a.chatLog(c, ch) }))
 		a.composer(c, false)
 	})
@@ -132,9 +143,11 @@ func (a *App) chatLog(c *ui.Context, ch *chat) {
 }
 
 // composer is the message bar. While a turn runs, sending steers it.
-// On desktop Enter sends and Shift+Enter breaks the line; on touch Enter
-// breaks the line (phone keyboards have no Shift+Enter) and the button
-// sends, and every button is at least TouchTarget tall.
+// In both layouts Enter sends (or steers) and Shift+Enter breaks the line;
+// a blank draft sends nothing. Keys an input method composes with are its
+// own: MyGo drops them (isComposing, keyCode 229) before OnTextKey, so only
+// a committed Enter with no modifiers sends. The button sends too, and on
+// touch every button is at least TouchTarget tall.
 func (a *App) composer(c *ui.Context, touch bool) {
 	running := a.running()
 	var hmin float32
@@ -155,18 +168,17 @@ func (a *App) composer(c *ui.Context, touch bool) {
 			MaxHeight(160).Disabled(!a.hasSel)
 		if touch {
 			ta.MinHeight(TouchTarget)
-		} else {
-			ta.OnTextKey(func(k ui.TextKey) bool {
-				if k.Key != ui.KeyEnter || k.Mods != 0 {
-					return false
-				}
-				if a.submitText(k.Text()) {
-					k.SetText("")
-					a.draft = ""
-				}
-				return true
-			})
 		}
+		ta.OnTextKey(func(k ui.TextKey) bool {
+			if k.Key != ui.KeyEnter || k.Mods != 0 {
+				return false
+			}
+			if a.submitText(k.Text()) {
+				k.SetText("")
+				a.draft = ""
+			}
+			return true
+		})
 		btn := "Send"
 		if running {
 			btn = "Steer"

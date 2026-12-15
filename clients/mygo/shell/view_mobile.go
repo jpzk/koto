@@ -78,8 +78,13 @@ func (a *App) mobileTree(c *ui.Context) {
 			ui.Text(c, "loading groups").TextColor(t.TextMuted).Padding(12)
 			return
 		}
-		for _, g := range a.groups {
-			a.mobileGroup(c, g)
+		root, peers := a.treeRoot()
+		if root != nil {
+			a.mobileGroup(c, root, 0, peers)
+			return
+		}
+		for _, g := range peers {
+			a.mobileGroup(c, g, 0, nil)
 		}
 	})
 	a.treeScroll.attach(c, sc)
@@ -91,7 +96,9 @@ func row(c *ui.Context, depth int, bg ui.Color, fn func()) ui.Element {
 		AlignItems(ui.Center).Background(bg).Children(fn)
 }
 
-func (a *App) mobileGroup(c *ui.Context, g *groupNode) {
+// mobileGroup is a group row at depth with its sessions; peers (main's)
+// nest below them one level deeper, as in koto-tui.
+func (a *App) mobileGroup(c *ui.Context, g *groupNode, depth int, peers []*groupNode) {
 	t := c.Theme()
 	chev := "▸"
 	if g.open {
@@ -101,7 +108,7 @@ func (a *App) mobileGroup(c *ui.Context, g *groupNode) {
 	if !g.g.Running {
 		label += " (stopped)"
 	}
-	gr := row(c.Key("mg/"+g.g.Name), 0, t.Background, func() {
+	gr := row(c.Key("mg/"+g.g.Name), depth, t.Background, func() {
 		ui.Text(c, chev).TextColor(t.TextMuted)
 		ui.Text(c, label).Bold()
 	}).Label(label)
@@ -118,7 +125,7 @@ func (a *App) mobileGroup(c *ui.Context, g *groupNode) {
 			bg = t.Selection
 		}
 		lbl := SessionLabel(s.s)
-		sr := row(c.Key("ms/"+s.ref.String()), 1, bg, func() {
+		sr := row(c.Key("ms/"+s.ref.String()), depth+1, bg, func() {
 			ui.Text(c, lbl).Grow(1)
 		}).Label(lbl)
 		a.treeScroll.grab(c, sr)
@@ -127,15 +134,18 @@ func (a *App) mobileGroup(c *ui.Context, g *groupNode) {
 			a.OpenChat()
 		}
 		for _, gl := range s.s.Goals {
-			row(c.Key("mgoal/"+s.ref.String()+"/"+gl.Name), 2, t.Background, func() {
+			row(c.Key("mgoal/"+s.ref.String()+"/"+gl.Name), depth+2, t.Background, func() {
 				ui.Text(c, fmt.Sprintf("goal %s %d/%d %s", gl.Name, gl.Iteration, gl.Max, gl.Status)).FontSize(12).TextColor(t.TextMuted)
 			})
 		}
 		for _, j := range s.s.Jobs {
-			row(c.Key("mjob/"+s.ref.String()+"/"+j.ID), 2, t.Background, func() {
+			row(c.Key("mjob/"+s.ref.String()+"/"+j.ID), depth+2, t.Background, func() {
 				ui.Text(c, fmt.Sprintf("job %s %s", j.ID, j.Status)).FontSize(12).TextColor(t.TextMuted)
 			})
 		}
+	}
+	for _, p := range peers {
+		a.mobileGroup(c, p, depth+1, nil)
 	}
 }
 
@@ -154,7 +164,7 @@ func (a *App) mobileChatPane(c *ui.Context) {
 	if a.errText != "" {
 		ui.Text(c, "error: "+a.errText).FontSize(12).TextColor(t.Danger).Padding(4, 12)
 	}
-	a.chatScroll.before()
+	a.chatScroll.beforeLog(logSig(ch))
 	sc := ui.Scroll(c.Key("m/chat")).Grow(1).Padding(12).Gap(10).Children(func() { a.chatLog(c, ch) })
 	a.chatScroll.attach(c, sc)
 	a.takeDrops(sc)

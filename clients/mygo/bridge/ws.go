@@ -401,10 +401,15 @@ func (b *bucket) allow(now time.Time) bool {
 
 type wsHandler struct {
 	api daemonAPI
+	// reloads, if set (-watch-static), pushes new web builds to clients.
+	reloads *reloadHub
 }
 
-func newWSHandler(api daemonAPI) http.Handler {
-	h := &wsHandler{api: api}
+func newWSHandler(api daemonAPI) http.Handler { return newWSHandlerReload(api, nil) }
+
+// newWSHandlerReload is newWSHandler that also pushes reloads from hub (nil: none).
+func newWSHandlerReload(api daemonAPI, hub *reloadHub) http.Handler {
+	h := &wsHandler{api: api, reloads: hub}
 	// Origin==Host is enforced by requireAuth before the upgrade; the
 	// library's default handshake check is replaced by a no-op.
 	return websocket.Server{
@@ -445,6 +450,20 @@ func (h *wsHandler) serve(ws *websocket.Conn) {
 	c := &conn{h: h, ws: ws, ctx: ctx, models: map[string]string{}}
 	c.out = func(v any) error { return websocket.JSON.Send(ws, v) }
 	defer c.stopSub()
+	if h.reloads != nil {
+		rc := h.reloads.sub()
+		defer h.reloads.unsub(rc)
+		go func() {
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case rev := <-rc:
+					_ = c.send(reloadFrame{T: "reload", Rev: rev})
+				}
+			}
+		}()
+	}
 	var b bucket
 	for {
 		var raw []byte

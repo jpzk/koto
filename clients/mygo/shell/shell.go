@@ -10,6 +10,7 @@ package shell
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 
 	"koto/clients/mygo/backend"
@@ -115,7 +116,7 @@ type App struct {
 // New returns the UI state for be. post must run fn on the UI thread and
 // then redraw.
 func New(be backend.Backend, post func(func())) *App {
-	return &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: 260, link: "mock backend", chatScroll: dragScroll{follow: true}, zoom: NewZoom(nil)}
+	return &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: 260, link: "mock backend", chatScroll: dragScroll{follow: true}, deskChat: dragScroll{follow: true}, zoom: NewZoom(nil)}
 }
 
 // SetZoom has the app use z, shared with the login screen and kept in its
@@ -186,6 +187,8 @@ func (a *App) setGroups(groups []backend.Group) {
 		}
 		nodes = append(nodes, n)
 	}
+	// main first, as koto-tui roots its tree at main with the peers below.
+	sort.SliceStable(nodes, func(i, j int) bool { return nodes[i].g.Name == "main" && nodes[j].g.Name != "main" })
 	a.groups, a.loaded = nodes, true
 }
 
@@ -196,6 +199,7 @@ func (a *App) setGroups(groups []backend.Group) {
 func (a *App) Select(ref Ref) {
 	if !a.hasSel || a.selected != ref {
 		a.chatScroll = dragScroll{follow: true} // a new log opens at its end
+		a.deskChat = dragScroll{follow: true}
 	}
 	a.selected, a.hasSel = ref, true
 	if sn := a.node(ref); sn != nil {
@@ -293,6 +297,9 @@ func (a *App) submitText(text string) bool {
 		return false
 	}
 	ref := a.selected
+	// Sending shows the end of the log, where the message lands.
+	a.chatScroll.toEnd()
+	a.deskChat.toEnd()
 	running := a.running()
 	var img *backend.Image
 	if a.attach != nil {
@@ -433,3 +440,33 @@ func (a *App) SetLogout(fn func()) { a.logout = fn }
 
 // MenuOpen reports whether the status line menu is open.
 func (a *App) MenuOpen() bool { return a.menuOpen }
+
+// treeRoot splits the tree as koto-tui shows it: main as the root with
+// the peer groups nested under it. Without a main group every group is a
+// root (root nil).
+func (a *App) treeRoot() (root *groupNode, peers []*groupNode) {
+	if len(a.groups) > 0 && a.groups[0].g.Name == "main" {
+		return a.groups[0], a.groups[1:]
+	}
+	return nil, a.groups
+}
+
+// logSig is a signature of what a chat log shows that changes whenever it
+// grows: new entries, streamed text, tool output, an image. 0 for none.
+func logSig(ch *chat) uint64 {
+	if ch == nil {
+		return 0
+	}
+	h := uint64(len(ch.items)) * 1000003
+	if n := len(ch.items); n > 0 {
+		it := ch.items[n-1]
+		h ^= uint64(len(it.Text))*31 + uint64(len(it.Out))*131 + uint64(len(it.ID))*7
+		if it.toolOpen {
+			h ^= 1 << 40
+		}
+		if it.thumb != nil {
+			h ^= 1 << 41
+		}
+	}
+	return h
+}
