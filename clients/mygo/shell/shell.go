@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/ui"
+
 	"koto/clients/mygo/backend"
 )
 
@@ -76,8 +78,10 @@ type App struct {
 	hasSel   bool
 	chats    map[Ref]*chat
 	draft    string
-	errText  string
-	sidebarW float32
+	// composerBox is where the message box was last frame (Snapshot).
+	composerBox ui.Rect
+	errText     string
+	sidebarW    float32
 
 	subRef    Ref
 	subCancel context.CancelFunc

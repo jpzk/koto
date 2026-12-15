@@ -16,10 +16,12 @@
 #            SwiftShader WebGL, DevTools on 127.0.0.1:<random> with
 #            --remote-allow-origins=http://127.0.0.1.
 #   driver:  e2e/driver, a Go DevTools client: login with the code, tree has
-#            tg, select, send hello -> assistant reply, png -> thumbnail,
+#            tg, select, click the message box, Shift+Enter keeps a newline,
+#            type hello + a real CDP Enter -> assistant reply, png -> thumbnail,
 #            URL -> OpenExternal recorded, workspace png -> viewer image,
 #            ctrl+= twice -> app zoom 1.25 (screenshot differs), ctrl+0 -> 1,
-#            390x844 -> mobile layout; screenshots after fixed delays.
+#            390x844 -> mobile layout, tap the message box, Shift+Enter
+#            newline, type + CDP Enter sends; screenshots after fixed delays.
 #
 # Usage: clients/mygo/e2e/run.sh [log file]
 # Env:   CONTAINER (default podman), GO_IMAGE (default: the Makefile's pin),
@@ -149,7 +151,7 @@ cat "$WORK/chrome.log" >>"$LOG"
 [ "$xrc" -eq 0 ] || die "daemon half rc=$xrc"
 [ "$drc" -eq 0 ] || die "driver rc=$drc"
 grep -q '^DRIVER PASS$' "$WORK/driver.log" || die "driver did not print DRIVER PASS"
-for f in login tree select hello png url viewer zoom-in zoom-reset mobile screenshots; do
+for f in login tree select shift-enter hello png url viewer zoom-in zoom-reset mobile mobile-enter screenshots; do
   grep -q "^FLOW $f: PASS" "$WORK/driver.log" || die "flow $f did not pass"
 done
 for s in desktop.png zoom-100.png zoom-125.png mobile.png; do
