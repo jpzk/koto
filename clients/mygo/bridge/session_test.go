@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -197,5 +198,53 @@ func TestSessionFileSurvivesRestart(t *testing.T) {
 	_ = b3.loadSessions(p)
 	if b3.valid(s) {
 		t.Fatal("logout did not persist")
+	}
+}
+
+// A session file others may write (or in a directory they may write) is
+// refused: its writer could mint a login. A future-dated entry is dropped,
+// and an in-memory one counts as expired.
+func TestSessionFileRefusesForgeable(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "s.json")
+	if err := os.WriteFile(p, []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(p, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := newAuthStore(nil).loadSessions(p); err == nil {
+		t.Fatal("0666 session file loaded")
+	}
+	if err := os.Chmod(p, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := newAuthStore(nil).loadSessions(p); err == nil {
+		t.Fatal("session file in a 0777 directory loaded")
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	future, past := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	now := time.Now()
+	body := fmt.Sprintf(`{%q:%d,%q:%d,"zz":%d}`, future, now.Add(50*365*24*time.Hour).Unix(), past, now.Add(-time.Hour).Unix(), now.Unix())
+	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := newAuthStore(nil)
+	if err := a.loadSessions(p); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := a.sessions[future]; ok {
+		t.Fatal("future-dated session loaded")
+	}
+	if _, ok := a.sessions[past]; !ok || len(a.sessions) != 1 {
+		t.Fatalf("sessions after load: %v", a.sessions)
+	}
+	if !a.expiredLocked(now.Add(time.Hour)) {
+		t.Fatal("a future issue time is not expired")
 	}
 }

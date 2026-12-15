@@ -56,7 +56,9 @@ func (a *authStore) sessionTTL() time.Duration {
 
 // expiredLocked reports whether a session issued at t is past its TTL.
 func (a *authStore) expiredLocked(t time.Time) bool {
-	return a.now().Sub(t) >= a.sessionTTL()
+	// an issue time in the future (beyond clock skew) is no session
+	now := a.now()
+	return now.Sub(t) >= a.sessionTTL() || t.After(now.Add(time.Minute))
 }
 
 // pruneLocked drops expired sessions; caller holds mu.
@@ -102,14 +104,7 @@ func (a *authStore) addLocked(s string) {
 		limit = maxSessions
 	}
 	for len(a.sessions) >= limit {
-		var oldest string
-		var ot time.Time
-		for k, t := range a.sessions {
-			if oldest == "" || t.Before(ot) {
-				oldest, ot = k, t
-			}
-		}
-		delete(a.sessions, oldest)
+		a.evictOldestLocked()
 	}
 	a.sessions[sessKey(s)] = a.now()
 	a.saveLocked()
@@ -306,4 +301,16 @@ func (s *server) handler() http.Handler {
 		s.static.ServeHTTP(w, r)
 	}))
 	return s.hosts.wrap(mux)
+}
+
+// evictOldestLocked drops the longest-issued session; caller holds mu.
+func (a *authStore) evictOldestLocked() {
+	var oldest string
+	var ot time.Time
+	for k, t := range a.sessions {
+		if oldest == "" || t.Before(ot) {
+			oldest, ot = k, t
+		}
+	}
+	delete(a.sessions, oldest)
 }
