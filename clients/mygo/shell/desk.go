@@ -152,16 +152,39 @@ type card struct {
 	title   string
 	last    float64
 	working bool
+	kids    bool // a goal it started is working (sorts it with the working)
 }
 
 func (a *App) cards() []card {
 	var out []card
 	q := strings.ToLower(strings.TrimSpace(a.search))
+	// A goal's session (goal-<name>) hangs under the session that set the
+	// goal, so it is not a card of its own; a search lists everything flat.
+	child := map[Ref]bool{}
+	if q == "" {
+		for _, g := range a.groups {
+			for _, s := range g.sessions {
+				for _, gl := range s.s.Goals {
+					if r := (Ref{Group: s.ref.Group, Session: "goal-" + gl.Name}); r != s.ref {
+						child[r] = true
+					}
+				}
+			}
+		}
+	}
 	for _, g := range a.groups {
 		for _, s := range g.sessions {
+			if child[s.ref] {
+				continue
+			}
 			cd := card{s: s, title: a.sessionTitle(s.ref), last: a.sessionLast(s), working: a.sessionWorking(s.ref)}
 			if q != "" && !strings.Contains(strings.ToLower(cd.title+" "+s.ref.String()), q) {
 				continue
+			}
+			for _, gl := range s.s.Goals {
+				if a.goalWorking(s.ref.Group, gl) {
+					cd.kids = true
+				}
 			}
 			out = append(out, cd)
 		}
@@ -169,8 +192,9 @@ func (a *App) cards() []card {
 	// Working first, then the most recent; main's default session leads
 	// its peers, as the root of the fleet.
 	sort.SliceStable(out, func(i, j int) bool {
-		if out[i].working != out[j].working {
-			return out[i].working
+		wi, wj := out[i].working || out[i].kids, out[j].working || out[j].kids
+		if wi != wj {
+			return wi
 		}
 		if out[i].last != out[j].last {
 			return out[i].last > out[j].last
@@ -197,6 +221,7 @@ func (a *App) sidebar(c *ui.Context) {
 			}
 			for _, cd := range cards {
 				a.sessionCard(c, cd, false)
+				a.goalChildren(c, cd, false)
 			}
 		})
 		working, settled := 0, 0

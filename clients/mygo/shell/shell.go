@@ -141,6 +141,7 @@ type App struct {
 	// Desktop layout (desk.go): the sidebar hidden, the right panel shown,
 	// the sidebar's search.
 	hideSide bool
+	goalFold map[Ref]bool // a card whose goals are folded away
 	search   string
 }
 

@@ -78,6 +78,7 @@ func (a *App) mobileList(c *ui.Context) {
 		}
 		for _, cd := range a.cards() {
 			a.sessionCard(c, cd, true)
+			a.goalChildren(c, cd, true)
 		}
 	})
 	a.treeScroll.attach(c, sc)
