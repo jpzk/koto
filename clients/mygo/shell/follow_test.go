@@ -147,6 +147,7 @@ func TestChatEndOnSend(t *testing.T) {
 
 func TestChatFollowAcrossZoomAndResize(t *testing.T) {
 	h := newHarness(t, 0)
+	h.settleGoals()
 	ch := h.app.current()
 	fill(h, ch, "z", 60)
 	h.tt.Frame()

@@ -141,6 +141,7 @@ func TestMobileDragScroll(t *testing.T) {
 // The tree scrolls by drag too, and a tap (no movement) still selects.
 func TestMobileTreeDrag(t *testing.T) {
 	h := newHarness(t, 0)
+	h.settleGoals()
 	h.tt.SetSize(390, 300)
 	h.tt.Frame()
 	st := &h.app.treeScroll.st

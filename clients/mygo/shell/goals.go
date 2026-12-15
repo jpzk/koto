@@ -13,11 +13,13 @@ import (
 	"koto/clients/mygo/backend"
 )
 
-// goalWorking reports whether a goal is in a turn right now. A goal that is
-// "running" spends most of its hours between turns (the judge, CI waits):
-// only a live turn spins, so an idle fleet asks for no frames (a phone would
-// otherwise redraw at 30fps for as long as any goal runs).
+// goalWorking reports whether a goal is moving: planning or running, or its
+// session is in a turn.
 func (a *App) goalWorking(group string, gl backend.Goal) bool {
+	switch gl.Status {
+	case "running", "planning":
+		return true
+	}
 	return a.sessionWorking(Ref{Group: group, Session: "goal-" + gl.Name})
 }
 
