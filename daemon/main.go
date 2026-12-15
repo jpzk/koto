@@ -11,7 +11,7 @@ var kotoVersion = "dev"
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: koto daemon|ctl|spawn|setup|claude-login|openai-login|venice-login|minimax-login|image|budget|audit|install|update|uninstall|tui|pki|version")
+		fmt.Fprintln(os.Stderr, "usage: koto daemon|ctl|spawn|setup|claude-login|openai-login|venice-login|minimax-login|image|budget|audit|install|update|uninstall|tui|pki|web|version")
 		os.Exit(2)
 	}
 	switch os.Args[1] {
@@ -89,6 +89,10 @@ func main() {
 	case "audit":
 		// Offline verification of the security audit spool (audit.go).
 		auditCliMain(os.Args[2:])
+	case "web":
+		// koto web (the browser client) served by the daemon (web.go):
+		// `koto web pair` shows a pairing QR in this terminal.
+		webCliMain(os.Args[2:])
 	case "version":
 		fmt.Println(kotoVersion)
 	default:

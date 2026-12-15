@@ -38,6 +38,10 @@ type Picker func(done func(name string, data []byte, err error))
 // SetPicker enables the paperclip button; nil hides it.
 func (a *App) SetPicker(p Picker) { a.picker = p }
 
+// SetCamera adds "Camera" to the paperclip on a phone: p opens the camera
+// straight away. nil (native) keeps the paperclip a plain file picker.
+func (a *App) SetCamera(p Picker) { a.camera = p }
+
 // SniffImageMime is the mime of image bytes from their content, the way
 // browsers sniff it; CheckImage then holds the header to it.
 func SniffImageMime(data []byte) string {
@@ -107,8 +111,11 @@ func (a *App) Attached() string {
 func (a *App) AttachError() string { return a.attachErr }
 
 // pick runs the picker and attaches what it returns.
-func (a *App) pick() {
-	p := a.picker
+func (a *App) pick() { a.pickWith(a.picker) }
+
+// pickWith runs picker p (the file dialog or the camera).
+func (a *App) pickWith(p Picker) {
+	a.attachMenu = false
 	if p == nil {
 		return
 	}

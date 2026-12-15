@@ -118,6 +118,7 @@ func (a *App) topBar(c *ui.Context) {
 		if a.hasSel {
 			a.headerStatus(c, a.current(), false)
 		}
+		a.inboxButton(c, "top/inbox", 0)
 		if a.CanShell() && a.hasSel && iconButton(c, "top/term", "Terminal", "The shared terminal of this session ("+backend.TmuxSession(a.selected.Session)+")", icTerminal, a.termOpen) {
 			a.ToggleShell()
 			a.termFocus = a.termOpen
@@ -151,16 +152,39 @@ type card struct {
 	title   string
 	last    float64
 	working bool
+	kids    bool // a goal it started is working (sorts it with the working)
 }
 
 func (a *App) cards() []card {
 	var out []card
 	q := strings.ToLower(strings.TrimSpace(a.search))
+	// A goal's session (goal-<name>) hangs under the session that set the
+	// goal, so it is not a card of its own; a search lists everything flat.
+	child := map[Ref]bool{}
+	if q == "" {
+		for _, g := range a.groups {
+			for _, s := range g.sessions {
+				for _, gl := range s.s.Goals {
+					if r := (Ref{Group: s.ref.Group, Session: "goal-" + gl.Name}); r != s.ref {
+						child[r] = true
+					}
+				}
+			}
+		}
+	}
 	for _, g := range a.groups {
 		for _, s := range g.sessions {
+			if child[s.ref] {
+				continue
+			}
 			cd := card{s: s, title: a.sessionTitle(s.ref), last: a.sessionLast(s), working: a.sessionWorking(s.ref)}
 			if q != "" && !strings.Contains(strings.ToLower(cd.title+" "+s.ref.String()), q) {
 				continue
+			}
+			for _, gl := range s.s.Goals {
+				if a.goalWorking(s.ref.Group, gl) {
+					cd.kids = true
+				}
 			}
 			out = append(out, cd)
 		}
@@ -168,8 +192,9 @@ func (a *App) cards() []card {
 	// Working first, then the most recent; main's default session leads
 	// its peers, as the root of the fleet.
 	sort.SliceStable(out, func(i, j int) bool {
-		if out[i].working != out[j].working {
-			return out[i].working
+		wi, wj := out[i].working || out[i].kids, out[j].working || out[j].kids
+		if wi != wj {
+			return wi
 		}
 		if out[i].last != out[j].last {
 			return out[i].last > out[j].last
@@ -196,6 +221,7 @@ func (a *App) sidebar(c *ui.Context) {
 			}
 			for _, cd := range cards {
 				a.sessionCard(c, cd, false)
+				a.goalChildren(c, cd, false)
 			}
 		})
 		working, settled := 0, 0
@@ -257,6 +283,11 @@ func (a *App) sessionCard(c *ui.Context, cd card, mobile bool) {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, s.ref.String()).FontSize(11).TextColor(t.TextMuted).NoWrap().Ellipsis("…").Shrink(1)
 			ui.Spacer(c)
+			if s.s.Pending > 0 {
+				ui.Text(c, fmt.Sprintf("!%d", s.s.Pending)).FontSize(10).Bold().Font(mono).TextColor(ui.Hex("#000000")).
+					Background(t.Warning).PaddingX(5).Radius(8).Tooltip(fmt.Sprintf("%d tool call(s) wait for approval", s.s.Pending))
+			}
+			modeChip(c, s.s.Mode)
 			n := len(s.s.Goals) + len(s.s.Jobs)
 			if n > 0 {
 				ui.Text(c, fmt.Sprintf("%d·", n)).FontSize(10).TextColor(t.TextMuted)
@@ -531,9 +562,23 @@ func (a *App) composerCard(c *ui.Context) {
 			}
 			return true
 		})
+		if a.attachMenu && a.camera != nil {
+			ui.Row(c).Gap(8).Children(func() {
+				if ui.Button(c.Key("att/file"), "Photo or file").Label("Photo or file").MinHeight(a.touchMin()).Clicked() {
+					a.pickWith(a.picker)
+				}
+				if ui.Button(c.Key("att/cam"), "Camera").Label("Camera").MinHeight(a.touchMin()).Clicked() {
+					a.pickWith(a.camera)
+				}
+			})
+		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			if a.picker != nil && a.hasSel && iconButtonMin(c, "attach", "Attach", "Attach an image", icAttach, false, a.touchMin()) {
-				a.pick()
+				if a.camera != nil && a.mobile {
+					a.attachMenu = !a.attachMenu // file or camera
+				} else {
+					a.pick()
+				}
 			}
 			ui.Spacer(c)
 			if g := a.group(a.selected.Group); a.hasSel && g != nil && g.Model != "" {
@@ -595,4 +640,18 @@ func (a *App) touchMin() float32 {
 		return TouchTarget
 	}
 	return 0
+}
+
+// modeChip is a session's permission mode as a small pill: yolo (tools run
+// unasked) gray, plan (read-only) amber, confirm (each tool approved) yellow.
+func modeChip(c *ui.Context, mode string) {
+	t := c.Theme()
+	label, col, tip := "yolo", fade(t.TextMuted, 200), "yolo: tools run unasked"
+	switch mode {
+	case "plan":
+		label, col, tip = "plan", ui.Hex("#e0913a"), "plan: read-only, nothing runs"
+	case "confirm":
+		label, col, tip = "confirm", t.Warning, "confirm: you approve each tool"
+	}
+	ui.Text(c, label).FontSize(10).Font(mono).TextColor(col).Border(1, fade(col, 110)).PaddingX(5).Radius(8).NoWrap().Tooltip(tip)
 }

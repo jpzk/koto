@@ -9,8 +9,8 @@ import (
 )
 
 // Below 700 DIPs the client shows one panel: the tree, then a session's
-// chat with a back button, the ctx chip in the header and the message bar
-// at the bottom, every tap target at least 44 DIPs tall.
+// chat with a back button, the message bar at the bottom with the usage
+// strip (ctx chip) under it, every tap target at least 44 DIPs tall.
 func TestMobileLayout(t *testing.T) {
 	h := newHarness(t, 0)
 	if got := h.app.Layout(); got != "desktop" {
@@ -38,13 +38,13 @@ func TestMobileLayout(t *testing.T) {
 	if !ok {
 		t.Fatalf("no ctx chip %q; texts %q", chip, h.tt.Texts())
 	}
-	if r.Y > TouchTarget {
-		t.Errorf("ctx chip at y=%v, want in the header", r.Y)
-	}
-	// The message bar sits at the bottom.
+	// The message bar sits at the bottom, the usage strip under it.
 	m, ok := h.tt.Find("Message")
 	if !ok || m.Y+m.H < 844-100 {
 		t.Errorf("message bar at %+v (found %v), want at the bottom", m, ok)
+	}
+	if r.Y < m.Y+m.H || r.Y+r.H > 844 {
+		t.Errorf("ctx chip at %+v, want under the message bar %+v", r, m)
 	}
 	h.tapTarget("Back")
 	h.tapTarget("Send")
@@ -141,6 +141,7 @@ func TestMobileDragScroll(t *testing.T) {
 // The tree scrolls by drag too, and a tap (no movement) still selects.
 func TestMobileTreeDrag(t *testing.T) {
 	h := newHarness(t, 0)
+	h.settleGoals()
 	h.tt.SetSize(390, 300)
 	h.tt.Frame()
 	st := &h.app.treeScroll.st

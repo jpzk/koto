@@ -22,6 +22,8 @@ const (
 	// idle), for every group. EvStats is the subscribed session's Stats.
 	EvActivity = "activity"
 	EvStats    = "stats"
+	// EvInbox is the operator inbox (Items), a full snapshot on each change.
+	EvInbox = "inbox"
 )
 
 // Roles of a Msg.
@@ -63,6 +65,10 @@ type Session struct {
 	// latest message (unix seconds), when the bridge knows them.
 	Title string  `json:"title,omitempty"`
 	Last  float64 `json:"last,omitempty"`
+	// Mode is the permission mode, "plan" or "confirm"; "" is yolo (tools
+	// run unasked). Pending counts the open tool approvals.
+	Mode    string `json:"mode,omitempty"`
+	Pending int    `json:"pending,omitempty"`
 }
 
 // Group is a koto group (one guest VM) with its sessions.
@@ -100,27 +106,28 @@ type Image struct {
 //	turn:   Group Session State              (running|idle)
 //	err:    Msg
 type Event struct {
-	T         string  `json:"t"`
-	Groups    []Group `json:"groups,omitempty"`
-	Group     string  `json:"group,omitempty"`
-	Session   string  `json:"session,omitempty"`
-	ID        string  `json:"id,omitempty"`
-	Role      string  `json:"role,omitempty"`
-	Text      string  `json:"text,omitempty"`
-	TS        float64 `json:"ts,omitempty"`
-	ImageMime string  `json:"image_mime,omitempty"`
-	Name      string  `json:"name,omitempty"`
-	Summary   string  `json:"summary,omitempty"`
-	Out       string  `json:"out,omitempty"`
-	CtxPct    float64 `json:"ctx_pct,omitempty"`
-	TokensIn  int     `json:"tokens_in,omitempty"`
-	TokensOut int     `json:"tokens_out,omitempty"`
-	State     string  `json:"state,omitempty"`
-	Msg       string  `json:"msg,omitempty"`
-	Phase     string  `json:"phase,omitempty"`
-	Detail    string  `json:"detail,omitempty"`
-	Since     float64 `json:"since,omitempty"`
-	Stats     *Stats  `json:"stats,omitempty"`
+	T         string      `json:"t"`
+	Groups    []Group     `json:"groups,omitempty"`
+	Group     string      `json:"group,omitempty"`
+	Session   string      `json:"session,omitempty"`
+	ID        string      `json:"id,omitempty"`
+	Role      string      `json:"role,omitempty"`
+	Text      string      `json:"text,omitempty"`
+	TS        float64     `json:"ts,omitempty"`
+	ImageMime string      `json:"image_mime,omitempty"`
+	Name      string      `json:"name,omitempty"`
+	Summary   string      `json:"summary,omitempty"`
+	Out       string      `json:"out,omitempty"`
+	CtxPct    float64     `json:"ctx_pct,omitempty"`
+	TokensIn  int         `json:"tokens_in,omitempty"`
+	TokensOut int         `json:"tokens_out,omitempty"`
+	State     string      `json:"state,omitempty"`
+	Msg       string      `json:"msg,omitempty"`
+	Phase     string      `json:"phase,omitempty"`
+	Detail    string      `json:"detail,omitempty"`
+	Since     float64     `json:"since,omitempty"`
+	Stats     *Stats      `json:"stats,omitempty"`
+	Items     []InboxItem `json:"items,omitempty"` // EvInbox: the whole inbox
 }
 
 // AsMsg returns the Msg of a "msg" event.
@@ -199,4 +206,36 @@ type Stats struct {
 	CPU      float64 `json:"cpu"`         // the group VM's cpu, all vcpus
 	Mem      float64 `json:"mem"`         // its memory
 	Space    float64 `json:"space"`       // its /workspace filesystem
+}
+
+// InboxItem is one inbox entry. Kind: "approval" (a tool call waiting in a
+// confirm session), "ask" (a decision with Options), "plan" (a goal plan
+// to approve; ID is the goal name) or "note" (a notification).
+type InboxItem struct {
+	Kind     string   `json:"kind"`
+	ID       string   `json:"id"`
+	Group    string   `json:"group"`
+	Session  string   `json:"session"`
+	Title    string   `json:"title"`
+	Body     string   `json:"body,omitempty"`
+	Options  []string `json:"options,omitempty"`
+	Severity string   `json:"severity,omitempty"`
+	TS       float64  `json:"ts"`
+	Deadline float64  `json:"deadline,omitempty"`
+}
+
+// InboxAct answers an inbox item: Allow (approval, plan), Option (ask,
+// 1-based), Text (a note to the agent, or the re-plan reason); for notes
+// it dismisses ID, or every one of IDs.
+type InboxAct struct {
+	Kind, ID, Group, Session string
+	IDs                      []string
+	Allow                    bool
+	Option                   int
+	Text                     string
+}
+
+// InboxBackend is a Backend with the operator inbox.
+type InboxBackend interface {
+	InboxAct(ctx context.Context, act InboxAct) error
 }

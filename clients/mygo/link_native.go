@@ -21,3 +21,6 @@ func (mockLink) Logout(context.Context) error           { return nil }
 func (mockLink) Backend(func(string)) backend.Backend {
 	return mock.New(mock.Options{Delay: 60 * time.Millisecond})
 }
+
+// takePairCode: no address bar natively.
+func takePairCode() string { return "" }

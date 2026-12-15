@@ -82,8 +82,12 @@ type installOpts struct {
 	// migrateClone opts in to moving the clone's creds/ and daemon state
 	// into the state dir. Off by default: the clone is not trusted input.
 	migrateClone bool
-	ui           *setupUI
-	ctx          *setupCtx
+	// web is the --web* flag set for the unit's ExecStart (web_install.go);
+	// nil keeps what an installed unit already has. noWeb drops it.
+	web   *webConfig
+	noWeb bool
+	ui    *setupUI
+	ctx   *setupCtx
 }
 
 func installUsage() {
@@ -98,6 +102,11 @@ preserved).
 flags:
   -state DIR   state directory (default /var/lib/koto)
   -y           accept defaults, never prompt
+  -web ADDR    serve koto web from the daemon (also -web-allow-host,
+               -web-pair-url, -web-shell, -web-tls-cert/-web-tls-key,
+               -web-static, -web-bin: see koto daemon -h). Written into
+               the unit's ExecStart; kept across upgrades.
+  -no-web      remove koto web from an installed unit
   -migrate-clone
                move creds/ and daemon state (groups, groups.json,
                schedules.json, goals.json, metrics.jsonl) from THIS checkout
@@ -113,6 +122,9 @@ func installMain(args []string) {
 	assumeYes := fs.Bool("y", false, "accept defaults")
 	noColor := fs.Bool("no-color", false, "disable color")
 	migrateClone := fs.Bool("migrate-clone", false, "move creds/ and daemon state from this checkout into the state dir (your own dev checkout only)")
+	var web webConfig
+	registerWebFlags(fs, &web)
+	noWeb := fs.Bool("no-web", false, "remove koto web (the --web* flags) from an installed unit")
 	_ = fs.Parse(args)
 
 	// The state path is interpolated into the systemd unit (WorkingDirectory,
@@ -126,6 +138,14 @@ func installMain(args []string) {
 	if err := unitSafeValue(*state); err != nil {
 		ctlFatal(2, "-state: %v", err)
 	}
+	// Same reasoning for the --web* values: they land in ExecStart. Checked
+	// before anything is installed, so a bad one changes nothing.
+	if _, err := webUnitArgs(&web); err != nil {
+		ctlFatal(2, "%v", err)
+	}
+	if *noWeb && web.enabled() {
+		ctlFatal(2, "-no-web and --web together")
+	}
 
 	root, err := os.Getwd()
 	if err != nil {
@@ -137,6 +157,7 @@ func installMain(args []string) {
 	sc := &setupCtx{ui: ui, root: root, ctx: ctx}
 	if err := runInstall(installOpts{
 		stateDir: *state, root: root, ui: ui, ctx: sc, migrateClone: *migrateClone,
+		web: installWebOpt(&web), noWeb: *noWeb,
 	}); err != nil {
 		ctlFatal(1, "install: %v", err)
 	}
@@ -286,7 +307,19 @@ func runInstall(o installOpts) error {
 	// From o.stateDir, not $KOTO_HOME: a `make dev` shell exports KOTO_HOME
 	// to the clone's .dev/, and the unit used to render its sandbox from
 	// that while koto.env named /var/lib/koto (audit L8).
-	unit := renderUnit(me, o.stateDir, claude)
+	web := o.web
+	if web == nil && !o.noWeb {
+		// An upgrade keeps koto web as configured (web_install.go).
+		if cur, rerr := os.ReadFile(unitPath); rerr == nil {
+			if web = webFromUnit(string(cur)); web != nil {
+				u.info("keeping koto web from the installed unit: %s", strings.Join(web.daemonArgs(), " "))
+			}
+		}
+	}
+	unit, err := renderUnit(me, o.stateDir, claude, web)
+	if err != nil {
+		return fmt.Errorf("unit: %w", err)
+	}
 	changed, err := sudoWriteIfChanged(u, unitPath, unit, "0644")
 	if err != nil {
 		return err
@@ -829,7 +862,11 @@ func unitSafeValue(v string) error {
 	return nil
 }
 
-func renderUnit(me *user.User, stateDir, claude string) string {
+func renderUnit(me *user.User, stateDir, claude string, web *webConfig) (string, error) {
+	execArgs, err := webUnitArgs(web)
+	if err != nil {
+		return "", err
+	}
 	gid := me.Gid
 	if g, err := user.LookupGroupId(me.Gid); err == nil {
 		gid = g.Name
@@ -853,7 +890,8 @@ WorkingDirectory=%[5]s
 # token refresh — at the operator's PERSONAL ~/.claude, quietly undoing the
 # trust model's dedicated-credentials property.
 Environment=HOME=%[5]s
-ExecStart=/usr/local/bin/koto daemon
+%[10]s
+ExecStart=/usr/local/bin/koto daemon%[9]s
 
 # Delegate gives this service its own writable cgroup subtree, which is what
 # lets the daemon place each Firecracker process in a vms/<group> leaf with
@@ -942,7 +980,7 @@ RestartSec=5
 
 [Install]
 WantedBy=multi-user.target
-`, me.Username, me.Uid, gid, envFilePath, stateDir, installCPUQuota(), installHomeScoping(claude), installCapBounding())
+`, me.Username, me.Uid, gid, envFilePath, stateDir, installCPUQuota(), installHomeScoping(claude), installCapBounding(), execArgs, webUnitExampleComment), nil
 }
 
 // installHomeScoping renders the unit's view of /home. The default is

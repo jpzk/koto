@@ -104,9 +104,13 @@ type App struct {
 
 	// Images: the attachment in the composer, its last error, and the
 	// file picker (nil where there is none).
-	attach    *attachment
-	attachErr string
-	picker    Picker
+	attach     *attachment
+	attachErr  string
+	picker     Picker
+	camera     Picker              // phone: "Camera" next to the file picker
+	attachMenu bool                // the paperclip's file / camera choice is open
+	inbox      []backend.InboxItem // the operator inbox (EvInbox)
+	inboxOpen  bool
 
 	// Hooks for the e2e driver and tests: a link click for the next frame
 	// (ClickLink), a confirmed http URL to open, the last frame's width.
@@ -137,6 +141,7 @@ type App struct {
 	// Desktop layout (desk.go): the sidebar hidden, the right panel shown,
 	// the sidebar's search.
 	hideSide bool
+	goalFold map[Ref]bool // a card whose goals are folded away
 	search   string
 }
 
@@ -292,6 +297,8 @@ func (a *App) apply(ch *chat, ev backend.Event) {
 		ch.items = append(ch.items, it)
 		ch.byID[ev.ID] = it
 		ch.streamID = ev.ID
+	case backend.EvInbox:
+		a.inbox = ev.Items
 	case backend.EvActivity:
 		a.applyActivity(ev)
 	case backend.EvStats:

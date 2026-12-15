@@ -1,0 +1,207 @@
+package shell
+
+// inbox.go: the operator inbox, as the TUI's. What waits for a decision
+// (tool approvals, asks, goal plans) and the notifications, behind a
+// button with a count; answers go back through backend.InboxBackend.
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"koto/clients/mygo/backend"
+)
+
+// inboxCounts is the items waiting for a decision and the notes.
+func (a *App) inboxCounts() (decide, notes int) {
+	for _, it := range a.inbox {
+		if it.Kind == "note" {
+			notes++
+		} else {
+			decide++
+		}
+	}
+	return
+}
+
+// CanInbox reports whether the backend has an inbox.
+func (a *App) CanInbox() bool {
+	_, ok := a.be.(backend.InboxBackend)
+	return ok
+}
+
+// inboxButton is the inbox toggle with its count: yellow while something
+// waits for a decision, muted when only notes are there.
+func (a *App) inboxButton(c *ui.Context, key string, min float32) {
+	if !a.CanInbox() {
+		return
+	}
+	t := c.Theme()
+	dec, notes := a.inboxCounts()
+	ui.Row(c).AlignItems(ui.Center).Gap(0).Children(func() {
+		tip := fmt.Sprintf("Inbox: %d to decide, %d notes", dec, notes)
+		if iconButtonMin(c, key, "Inbox", tip, icInbox, a.inboxOpen, min) {
+			a.inboxOpen = !a.inboxOpen
+		}
+		switch {
+		case dec > 0:
+			ui.Text(c, fmt.Sprint(dec)).FontSize(10).Bold().Font(mono).TextColor(ui.Hex("#000000")).
+				Background(t.Warning).PaddingX(5).Radius(8)
+		case notes > 0:
+			ui.Text(c, fmt.Sprint(notes)).FontSize(10).Font(mono).TextColor(t.TextMuted).
+				Border(1, t.Border).PaddingX(5).Radius(8)
+		}
+	})
+}
+
+// inboxAct sends one answer; the bridge's next snapshot drops the item.
+func (a *App) inboxAct(act backend.InboxAct) {
+	ib, ok := a.be.(backend.InboxBackend)
+	if !ok {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
+		defer cancel()
+		if err := ib.InboxAct(ctx, act); err != nil {
+			a.post(func() { a.errText = "inbox: " + err.Error() })
+		}
+	}()
+}
+
+func (a *App) inboxModal(c *ui.Context) {
+	if !a.inboxOpen {
+		return
+	}
+	t := c.Theme()
+	hmin := a.touchMin()
+	dec, notes := a.inboxCounts()
+	ui.Modal(c.Key("inbox"), &a.inboxOpen, func() {
+		ui.Column(c).Gap(10).Width(560).MaxWidth(560).Children(func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Icon(c, icInbox).Width(17).Height(17).TextColor(t.Text)
+				ui.Text(c, "Inbox").Bold()
+				ui.Text(c, fmt.Sprintf("%d to decide · %d notes", dec, notes)).FontSize(12).TextColor(t.TextMuted)
+				ui.Spacer(c)
+				if notes > 0 && ui.Button(c.Key("inbox/clear"), "Dismiss notes").Label("Dismiss notes").MinHeight(hmin).Clicked() {
+					var ids []string
+					for _, it := range a.inbox {
+						if it.Kind == "note" {
+							ids = append(ids, it.ID)
+						}
+					}
+					a.inboxAct(backend.InboxAct{Kind: "note", IDs: ids})
+				}
+				if iconButtonMin(c, "inbox/close", "Close", "Close the inbox", icChevDown, false, hmin) {
+					a.inboxOpen = false
+				}
+			})
+			if len(a.inbox) == 0 {
+				ui.Text(c, "Nothing waits for you.").TextColor(t.TextMuted).PaddingY(16)
+				return
+			}
+			ui.Scroll(c.Key("inbox/list")).MaxHeight(560).Gap(8).AlignItems(ui.Stretch).Children(func() {
+				// decisions first, then notes, each oldest first (as they arrived)
+				for _, notes := range []bool{false, true} {
+					for i, it := range a.inbox {
+						if (it.Kind == "note") == notes {
+							a.inboxCard(c.Key(fmt.Sprintf("in/%d/%s/%s", i, it.Kind, it.ID)), it, hmin)
+						}
+					}
+				}
+			})
+		})
+	})
+}
+
+func (a *App) inboxCard(c *ui.Context, it backend.InboxItem, hmin float32) {
+	t := c.Theme()
+	ref := Ref{Group: it.Group, Session: it.Session}
+	kind, col := it.Kind, t.Warning
+	switch it.Kind {
+	case "approval":
+		kind = "approve tool"
+	case "ask":
+		kind = "decide"
+	case "plan":
+		kind = "goal plan"
+	case "note":
+		col = t.TextMuted
+		if it.Severity == "high" {
+			kind, col = "alert", t.Danger
+		}
+	}
+	ui.Column(c).Gap(6).Padding(10).Radius(10).Border(1, fade(col, 120)).Background(panelBg).Children(func() {
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, kind).FontSize(10).Font(mono).TextColor(col).Border(1, fade(col, 110)).PaddingX(5).Radius(8).NoWrap()
+			groupChip(c, it.Group, 14)
+			where := ref.String()
+			if it.Session == "" && it.Kind == "note" {
+				where = it.Group
+			}
+			l := ui.Text(c, where).FontSize(11).TextColor(t.Accent).NoWrap().Ellipsis("…").Shrink(1).Cursor(ui.CursorPointer).
+				Tooltip("open this session")
+			if l.Clicked() {
+				a.Select(ref)
+				a.inboxOpen = false
+				if a.mobile {
+					a.OpenChat()
+				}
+			}
+			ui.Spacer(c)
+			if it.Deadline > 0 {
+				if left := time.Unix(int64(it.Deadline), 0).Sub(a.now()); left > 0 {
+					ui.Text(c, "denied in "+fmtElapsed(left)).FontSize(11).Font(mono).TextColor(t.TextMuted).NoWrap()
+				}
+			} else if it.TS > 0 {
+				ui.Text(c, ago(a.now(), it.TS)).FontSize(11).TextColor(t.TextMuted).NoWrap()
+			}
+		})
+		ui.Text(c, it.Title).FontSize(13).Bold()
+		if it.Body != "" {
+			isTool := it.Kind == "approval"
+			b := a.sel(ui.Text(c, it.Body).FontSize(12).TextColor(t.TextMuted).MaxLines(8))
+			if isTool {
+				b.Font(mono).Padding(8).Radius(6).Background(termBg)
+			}
+		}
+		act := backend.InboxAct{Kind: it.Kind, ID: it.ID, Group: it.Group, Session: it.Session}
+		ui.Row(c).Gap(8).Wrap().Children(func() {
+			switch it.Kind {
+			case "approval":
+				if ui.PrimaryButton(c.Key("allow"), "Allow").Label("Allow").MinHeight(hmin).Clicked() {
+					act.Allow = true
+					a.inboxAct(act)
+				}
+				if ui.Button(c.Key("deny"), "Deny").Label("Deny").MinHeight(hmin).Clicked() {
+					a.inboxAct(act)
+				}
+			case "ask":
+				for i, o := range it.Options {
+					if ui.Button(c.Key(fmt.Sprintf("opt/%d", i)), o).Label(o).MinHeight(hmin).Clicked() {
+						act.Allow, act.Option = true, i+1
+						a.inboxAct(act)
+					}
+				}
+				if ui.Button(c.Key("decline"), "Decline").Label("Decline").MinHeight(hmin).Clicked() {
+					a.inboxAct(act)
+				}
+			case "plan":
+				if ui.PrimaryButton(c.Key("approve"), "Approve plan").Label("Approve plan").MinHeight(hmin).Clicked() {
+					act.Allow = true
+					a.inboxAct(act)
+				}
+				if ui.Button(c.Key("replan"), "Re-plan").Label("Re-plan").MinHeight(hmin).Clicked() {
+					act.Text = "re-plan requested from koto web"
+					a.inboxAct(act)
+				}
+			case "note":
+				if ui.Button(c.Key("dismiss"), "Dismiss").Label("Dismiss").MinHeight(hmin).Clicked() {
+					a.inboxAct(act)
+				}
+			}
+		})
+	})
+}
