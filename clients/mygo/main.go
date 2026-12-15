@@ -73,6 +73,7 @@ func main() {
 			app := shell.New(be, post)
 			app.SetZoom(r.zoom)
 			app.SetPicker(pickImage)
+			app.SetCamera(pickCamera)
 			app.SetLogout(func() {
 				go func() {
 					if err := l.Logout(context.Background()); err != nil {

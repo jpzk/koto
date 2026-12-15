@@ -536,9 +536,23 @@ func (a *App) composerCard(c *ui.Context) {
 			}
 			return true
 		})
+		if a.attachMenu && a.camera != nil {
+			ui.Row(c).Gap(8).Children(func() {
+				if ui.Button(c.Key("att/file"), "Photo or file").Label("Photo or file").MinHeight(a.touchMin()).Clicked() {
+					a.pickWith(a.picker)
+				}
+				if ui.Button(c.Key("att/cam"), "Camera").Label("Camera").MinHeight(a.touchMin()).Clicked() {
+					a.pickWith(a.camera)
+				}
+			})
+		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			if a.picker != nil && a.hasSel && iconButtonMin(c, "attach", "Attach", "Attach an image", icAttach, false, a.touchMin()) {
-				a.pick()
+				if a.camera != nil && a.mobile {
+					a.attachMenu = !a.attachMenu // file or camera
+				} else {
+					a.pick()
+				}
 			}
 			ui.Spacer(c)
 			if g := a.group(a.selected.Group); a.hasSel && g != nil && g.Model != "" {

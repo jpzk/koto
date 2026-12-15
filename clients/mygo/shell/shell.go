@@ -104,9 +104,11 @@ type App struct {
 
 	// Images: the attachment in the composer, its last error, and the
 	// file picker (nil where there is none).
-	attach    *attachment
-	attachErr string
-	picker    Picker
+	attach     *attachment
+	attachErr  string
+	picker     Picker
+	camera     Picker // phone: "Camera" next to the file picker
+	attachMenu bool   // the paperclip's file / camera choice is open
 
 	// Hooks for the e2e driver and tests: a link click for the next frame
 	// (ClickLink), a confirmed http URL to open, the last frame's width.
