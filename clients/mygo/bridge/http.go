@@ -33,7 +33,8 @@ type authStore struct {
 	now      func() time.Time
 	code     string
 	issued   time.Time
-	sessions map[string]time.Time // session -> issue time
+	sessions map[string]time.Time // sessKey(session) -> issue time
+	path     string               // -session-file: the sessions survive a restart (hashes only)
 	ttl      time.Duration        // session lifetime; <= 0 means defaultSessionTTL
 	maxLive  int                  // live-session cap; <= 0 means maxSessions
 }
@@ -55,7 +56,9 @@ func (a *authStore) sessionTTL() time.Duration {
 
 // expiredLocked reports whether a session issued at t is past its TTL.
 func (a *authStore) expiredLocked(t time.Time) bool {
-	return a.now().Sub(t) >= a.sessionTTL()
+	// an issue time in the future (beyond clock skew) is no session
+	now := a.now()
+	return now.Sub(t) >= a.sessionTTL() || t.After(now.Add(time.Minute))
 }
 
 // pruneLocked drops expired sessions; caller holds mu.
@@ -71,7 +74,11 @@ func (a *authStore) pruneLocked() {
 func (a *authStore) prune() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	n := len(a.sessions)
 	a.pruneLocked()
+	if len(a.sessions) != n {
+		a.saveLocked()
+	}
 }
 
 // pruneLoop sweeps expired sessions every interval until stop is closed.
@@ -97,24 +104,19 @@ func (a *authStore) addLocked(s string) {
 		limit = maxSessions
 	}
 	for len(a.sessions) >= limit {
-		var oldest string
-		var ot time.Time
-		for k, t := range a.sessions {
-			if oldest == "" || t.Before(ot) {
-				oldest, ot = k, t
-			}
-		}
-		delete(a.sessions, oldest)
+		a.evictOldestLocked()
 	}
-	a.sessions[s] = a.now()
+	a.sessions[sessKey(s)] = a.now()
+	a.saveLocked()
 }
 
 // revoke deletes a session (logout). Reports whether it existed.
 func (a *authStore) revoke(s string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	_, ok := a.sessions[s]
-	delete(a.sessions, s)
+	_, ok := a.sessions[sessKey(s)]
+	delete(a.sessions, sessKey(s))
+	a.saveLocked()
 	return ok
 }
 
@@ -164,12 +166,12 @@ func (a *authStore) valid(s string) bool {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	t, ok := a.sessions[s]
+	t, ok := a.sessions[sessKey(s)]
 	if !ok {
 		return false
 	}
 	if a.expiredLocked(t) {
-		delete(a.sessions, s)
+		delete(a.sessions, sessKey(s))
 		return false
 	}
 	return true
@@ -196,6 +198,9 @@ type server struct {
 	ws     http.Handler // set by the WS layer; nil -> 503
 	files  fileReader   // the daemon ReadFile RPC; nil -> /file 501
 	hosts  *hostAllow   // Host allowlist wrapping every route
+	// noAuth (-no-auth) skips the login: every request counts as logged
+	// in. Origin==Host still holds. Development only.
+	noAuth bool
 }
 
 func newServer(auth *authStore, staticDir string, ws http.Handler) *server {
@@ -212,7 +217,7 @@ func (s *server) hasSession(r *http.Request) bool {
 // non-GET/HEAD method (403).
 func (s *server) requireAuth(checkOrigin bool, h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !s.hasSession(r) {
+		if !s.noAuth && !s.hasSession(r) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -296,4 +301,16 @@ func (s *server) handler() http.Handler {
 		s.static.ServeHTTP(w, r)
 	}))
 	return s.hosts.wrap(mux)
+}
+
+// evictOldestLocked drops the longest-issued session; caller holds mu.
+func (a *authStore) evictOldestLocked() {
+	var oldest string
+	var ot time.Time
+	for k, t := range a.sessions {
+		if oldest == "" || t.Before(ot) {
+			oldest, ot = k, t
+		}
+	}
+	delete(a.sessions, oldest)
 }

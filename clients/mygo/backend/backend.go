@@ -18,6 +18,12 @@ const (
 	EvUsage  = "usage"
 	EvTurn   = "turn"
 	EvErr    = "err"
+	// EvActivity is a group's phase (Phase, Detail, Since; Phase "" =
+	// idle), for every group. EvStats is the subscribed session's Stats.
+	EvActivity = "activity"
+	EvStats    = "stats"
+	// EvInbox is the operator inbox (Items), a full snapshot on each change.
+	EvInbox = "inbox"
 )
 
 // Roles of a Msg.
@@ -55,6 +61,14 @@ type Session struct {
 	Unread int    `json:"unread"`
 	Goals  []Goal `json:"goals"`
 	Jobs   []Job  `json:"jobs"`
+	// Title is the session's latest prompt and Last the time of its
+	// latest message (unix seconds), when the bridge knows them.
+	Title string  `json:"title,omitempty"`
+	Last  float64 `json:"last,omitempty"`
+	// Mode is the permission mode, "plan" or "confirm"; "" is yolo (tools
+	// run unasked). Pending counts the open tool approvals.
+	Mode    string `json:"mode,omitempty"`
+	Pending int    `json:"pending,omitempty"`
 }
 
 // Group is a koto group (one guest VM) with its sessions.
@@ -92,23 +106,28 @@ type Image struct {
 //	turn:   Group Session State              (running|idle)
 //	err:    Msg
 type Event struct {
-	T         string  `json:"t"`
-	Groups    []Group `json:"groups,omitempty"`
-	Group     string  `json:"group,omitempty"`
-	Session   string  `json:"session,omitempty"`
-	ID        string  `json:"id,omitempty"`
-	Role      string  `json:"role,omitempty"`
-	Text      string  `json:"text,omitempty"`
-	TS        float64 `json:"ts,omitempty"`
-	ImageMime string  `json:"image_mime,omitempty"`
-	Name      string  `json:"name,omitempty"`
-	Summary   string  `json:"summary,omitempty"`
-	Out       string  `json:"out,omitempty"`
-	CtxPct    float64 `json:"ctx_pct,omitempty"`
-	TokensIn  int     `json:"tokens_in,omitempty"`
-	TokensOut int     `json:"tokens_out,omitempty"`
-	State     string  `json:"state,omitempty"`
-	Msg       string  `json:"msg,omitempty"`
+	T         string      `json:"t"`
+	Groups    []Group     `json:"groups,omitempty"`
+	Group     string      `json:"group,omitempty"`
+	Session   string      `json:"session,omitempty"`
+	ID        string      `json:"id,omitempty"`
+	Role      string      `json:"role,omitempty"`
+	Text      string      `json:"text,omitempty"`
+	TS        float64     `json:"ts,omitempty"`
+	ImageMime string      `json:"image_mime,omitempty"`
+	Name      string      `json:"name,omitempty"`
+	Summary   string      `json:"summary,omitempty"`
+	Out       string      `json:"out,omitempty"`
+	CtxPct    float64     `json:"ctx_pct,omitempty"`
+	TokensIn  int         `json:"tokens_in,omitempty"`
+	TokensOut int         `json:"tokens_out,omitempty"`
+	State     string      `json:"state,omitempty"`
+	Msg       string      `json:"msg,omitempty"`
+	Phase     string      `json:"phase,omitempty"`
+	Detail    string      `json:"detail,omitempty"`
+	Since     float64     `json:"since,omitempty"`
+	Stats     *Stats      `json:"stats,omitempty"`
+	Items     []InboxItem `json:"items,omitempty"` // EvInbox: the whole inbox
 }
 
 // AsMsg returns the Msg of a "msg" event.
@@ -134,4 +153,89 @@ type Backend interface {
 	Steer(ctx context.Context, group, session, text string) error
 	// Interrupt stops the running turn.
 	Interrupt(ctx context.Context, group, session string) error
+}
+
+// Shell is a live shared terminal: the tmux session in a group's VM that
+// the TUI's /shell and the group's agent ($KOTO_SHELL_SESSION) attach to.
+type Shell interface {
+	// Out delivers the pty's output in order, then one ShellOut with End
+	// set, then closes.
+	Out() <-chan ShellOut
+	// Write sends bytes to the pty: keystrokes, pastes, terminal replies.
+	Write(p []byte) error
+	// Resize tells the pty its size in cells.
+	Resize(cols, rows int) error
+	// Close detaches. The tmux session lives on in the VM.
+	Close() error
+}
+
+// ShellOut is one piece of a Shell's output, or its end (End, with Err
+// saying why when it did not end cleanly).
+type ShellOut struct {
+	Data []byte
+	End  bool
+	Err  string
+}
+
+// ShellBackend is a Backend that can attach a shared terminal. tmux names
+// the session: "koto-shell" for a group's default chat session,
+// "koto-shell-<name>" for a named one (TmuxSession).
+type ShellBackend interface {
+	Shell(ctx context.Context, group, tmux string, cols, rows int) (Shell, error)
+}
+
+// TmuxSession is the tmux session of a chat session's shared terminal, the
+// TUI's and the agent's convention.
+func TmuxSession(chatSession string) string {
+	if chatSession == "" || chatSession == "default" || chatSession == "-" {
+		return "koto-shell"
+	}
+	return "koto-shell-" + chatSession
+}
+
+// Stats are a session's live indicators, koto-tui's top-right and bottom
+// chips. Fractions are 0..1; -1 means unknown, and the UI leaves it out.
+type Stats struct {
+	TokS     float64 `json:"tok_s"`       // the group's output tokens/s
+	TokSAll  float64 `json:"tok_s_all"`   // the fleet's
+	Ctx      float64 `json:"ctx"`         // context window fill
+	Cache    float64 `json:"cache"`       // cache hit of the last call
+	RL5h     float64 `json:"rl_5h"`       // 5h rate-limit window used
+	RL5hEnds int64   `json:"rl_5h_reset"` // unix seconds it resets
+	RL7d     float64 `json:"rl_7d"`       // 7d window used
+	CPU      float64 `json:"cpu"`         // the group VM's cpu, all vcpus
+	Mem      float64 `json:"mem"`         // its memory
+	Space    float64 `json:"space"`       // its /workspace filesystem
+}
+
+// InboxItem is one inbox entry. Kind: "approval" (a tool call waiting in a
+// confirm session), "ask" (a decision with Options), "plan" (a goal plan
+// to approve; ID is the goal name) or "note" (a notification).
+type InboxItem struct {
+	Kind     string   `json:"kind"`
+	ID       string   `json:"id"`
+	Group    string   `json:"group"`
+	Session  string   `json:"session"`
+	Title    string   `json:"title"`
+	Body     string   `json:"body,omitempty"`
+	Options  []string `json:"options,omitempty"`
+	Severity string   `json:"severity,omitempty"`
+	TS       float64  `json:"ts"`
+	Deadline float64  `json:"deadline,omitempty"`
+}
+
+// InboxAct answers an inbox item: Allow (approval, plan), Option (ask,
+// 1-based), Text (a note to the agent, or the re-plan reason); for notes
+// it dismisses ID, or every one of IDs.
+type InboxAct struct {
+	Kind, ID, Group, Session string
+	IDs                      []string
+	Allow                    bool
+	Option                   int
+	Text                     string
+}
+
+// InboxBackend is a Backend with the operator inbox.
+type InboxBackend interface {
+	InboxAct(ctx context.Context, act InboxAct) error
 }

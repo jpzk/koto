@@ -21,6 +21,7 @@ In the browser it talks to the koto-web bridge that served the page
                     message bar, ctx/usage chip, status line; `login.go` the
                     code screen. One subscription at a time: switching sessions
                     re-subscribes, entries merge by id.
+                    `zoom.go` the app zoom (below).
 - `web/index.html`  page template: loads the hashed `wasm_exec.<hash>.js` +
                     `app.<hash>.wasm`, links the manifest, registers `sw.js`
                     (secure contexts only: https or 127.0.0.1/localhost)
@@ -33,6 +34,27 @@ In the browser it talks to the koto-web bridge that served the page
                     icon-192, icon-512, icon-maskable-512, apple-touch-icon
 - `build-web.sh`    builds `dist/web/` (POSIX sh; dist/ is gitignored):
                     wasm + icons, content-hash renames, placeholder substitution
+
+## Zoom
+
+The browser's page zoom does not work on the canvas: MyGo's web surface
+takes every key with ctrl/cmd and every ctrl+wheel and pinch. The app
+zooms its content instead (MyGo `Context.SetZoom`, sharp re-render):
+
+- ctrl/cmd + `=` or `+` zoom in, `-` out, `0` back to 100%, through
+  50 67 80 90 100 110 125 150 175 200 %. In the browser a capturing
+  window listener (`zoom_js.go`) takes them by KeyboardEvent key and code
+  (`shell.KeyAction`), so the numpad and non-US layouts work; native
+  builds take them as shortcuts (by key, or position where the layout
+  types no US key).
+- ctrl+wheel and touchpad pinch (MyGo InputZoom), Safari's gestures and
+  a two-finger touch pinch on the canvas zoom continuously, clamped to
+  50..200 %, keeping the scrolled content under the pointer in place.
+- the status line's `- 100% +`: out, reset (click the percentage), in.
+- kept in `localStorage` `koto.zoom` (js build; native: memory), behind
+  `shell.Store`.
+- the layout breakpoint is the zoomed content width: 800 wide at 200 % is
+  400 wide, the mobile layout.
 
 ## Pins
 
@@ -150,5 +172,6 @@ DevTools protocol. The driver asserts on `window.__kotoState()` (the
 action does what its widget does): login with the code, tree has tg,
 select, hello -> assistant reply, png -> thumbnail, https URL ->
 OpenExternal (window.open recorded), workspace png -> viewer image (GET
-/file -> ReadFile), 390x844 -> mobile layout. Screenshots after fixed
+/file -> ReadFile), ctrl+= twice -> zoom 1.25 (screenshot differs, the
+page itself not zoomed), ctrl+0 -> 1, 390x844 -> mobile layout. Screenshots after fixed
 delays go to `$E2E_OUT`. Release builds contain none of the e2e hooks.

@@ -53,6 +53,15 @@ type inFrame struct {
 	Text      string  `json:"text"`
 	Image     string  `json:"image"`
 	ImageMime string  `json:"image_mime"`
+	Data      string  `json:"data"` // sh_in: base64 bytes for the pty
+	Cols      uint32  `json:"cols"` // sh_open, sh_resize
+	Rows      uint32  `json:"rows"`
+	// inbox_act
+	Kind   string   `json:"kind"`
+	ID     string   `json:"id"`
+	IDs    []string `json:"ids"`
+	Allow  bool     `json:"allow"`
+	Option int32    `json:"option"`
 }
 
 // Outgoing frames. Field names follow contract.md exactly.
@@ -69,10 +78,14 @@ type (
 		Cmd    string `json:"cmd"`
 	}
 	sessionOut struct {
-		Name   string    `json:"name"`
-		Unread int       `json:"unread"`
-		Goals  []goalOut `json:"goals"`
-		Jobs   []jobOut  `json:"jobs"`
+		Name    string    `json:"name"`
+		Unread  int       `json:"unread"`
+		Goals   []goalOut `json:"goals"`
+		Jobs    []jobOut  `json:"jobs"`
+		Title   string    `json:"title,omitempty"`   // latest prompt (recent.go)
+		Last    float64   `json:"last,omitempty"`    // latest event, unix seconds
+		Mode    string    `json:"mode,omitempty"`    // permission mode: plan | confirm; "" = yolo
+		Pending int       `json:"pending,omitempty"` // open tool approvals
 	}
 	groupOut struct {
 		Name     string       `json:"name"`
@@ -180,6 +193,18 @@ func buildGroups(groups map[string]*pb.GroupInfo, goals []*pb.GoalItem) []groupO
 		for _, j := range gi.GetJobs() {
 			i := add(normSession(j.GetSession()))
 			sess[i].Jobs = append(sess[i].Jobs, jobOut{ID: j.GetId(), Status: j.GetStatus(), Cmd: j.GetCmd()})
+		}
+		// Permission modes and open approvals; only sessions already listed
+		// (a stale registry key does not invent a session).
+		for k, m := range gi.GetSessionModes() {
+			if i, ok := idx[normSession(k)]; ok && m != "yolo" {
+				sess[i].Mode = m
+			}
+		}
+		for k, p := range gi.GetPendingApprovals() {
+			if i, ok := idx[normSession(k)]; ok && p > 0 {
+				sess[i].Pending = int(p)
+			}
 		}
 		out = append(out, groupOut{Name: n, Running: gi.GetRunning(), Model: gi.GetModel(), Sessions: sess})
 	}
@@ -381,15 +406,20 @@ func usageFromMetric(group, session, model string, metric map[string]any) (usage
 type bucket struct {
 	tokens float64
 	last   time.Time
+	// rate and burst default to ratePerSec and rateBurst when zero.
+	rate, burst float64
 }
 
 func (b *bucket) allow(now time.Time) bool {
-	if b.last.IsZero() {
-		b.tokens, b.last = rateBurst, now
+	if b.rate == 0 {
+		b.rate, b.burst = ratePerSec, rateBurst
 	}
-	b.tokens += now.Sub(b.last).Seconds() * ratePerSec
-	if b.tokens > rateBurst {
-		b.tokens = rateBurst
+	if b.last.IsZero() {
+		b.tokens, b.last = b.burst, now
+	}
+	b.tokens += now.Sub(b.last).Seconds() * b.rate
+	if b.tokens > b.burst {
+		b.tokens = b.burst
 	}
 	b.last = now
 	if b.tokens < 1 {
@@ -401,10 +431,30 @@ func (b *bucket) allow(now time.Time) bool {
 
 type wsHandler struct {
 	api daemonAPI
+	// reloads, if set (-watch-static), pushes new web builds to clients.
+	reloads *reloadHub
+	// shell enables the sh_* frames (-shell): a terminal in the guest VMs.
+	shell bool
+	// activity, if set, follows every group's phase (stats.go).
+	activity *activityHub
+	// recent caches each session's latest prompt and time (recent.go).
+	recent recentCache
 }
 
-func newWSHandler(api daemonAPI) http.Handler {
-	h := &wsHandler{api: api}
+func newWSHandler(api daemonAPI) http.Handler { return newWSHandlerReload(api, nil) }
+
+// newWSHandlerReload is newWSHandler that also pushes reloads from hub (nil: none).
+func newWSHandlerReload(api daemonAPI, hub *reloadHub) http.Handler {
+	return newWSHandlerOpts(api, hub, false, false)
+}
+
+// newWSHandlerOpts is newWSHandlerReload with the shared terminal on or off.
+// live adds the activity and stats frames (stats.go).
+func newWSHandlerOpts(api daemonAPI, hub *reloadHub, shell, live bool) http.Handler {
+	h := &wsHandler{api: api, reloads: hub, shell: shell}
+	if live {
+		h.activity = newActivityHub(api)
+	}
 	// Origin==Host is enforced by requireAuth before the upgrade; the
 	// library's default handshake check is replaced by a no-op.
 	return websocket.Server{
@@ -425,6 +475,7 @@ type conn struct {
 	models map[string]string
 	subCan context.CancelFunc
 	watch  bool
+	sh     *shellConn // the open shared terminal (shell.go), nil when none
 }
 
 func (c *conn) send(v any) error {
@@ -445,7 +496,23 @@ func (h *wsHandler) serve(ws *websocket.Conn) {
 	c := &conn{h: h, ws: ws, ctx: ctx, models: map[string]string{}}
 	c.out = func(v any) error { return websocket.JSON.Send(ws, v) }
 	defer c.stopSub()
+	defer c.closeShell()
+	if h.reloads != nil {
+		rc := h.reloads.sub()
+		defer h.reloads.unsub(rc)
+		go func() {
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case rev := <-rc:
+					_ = c.send(reloadFrame{T: "reload", Rev: rev})
+				}
+			}
+		}()
+	}
 	var b bucket
+	sb := bucket{rate: shellRatePerSec, burst: shellRateBurst}
 	for {
 		var raw []byte
 		err := websocket.Message.Receive(ws, &raw)
@@ -464,7 +531,11 @@ func (h *wsHandler) serve(ws *websocket.Conn) {
 			}
 			return
 		}
-		if !b.allow(time.Now()) {
+		lim := &b
+		if isShellFrame(raw) {
+			lim = &sb
+		}
+		if !lim.allow(time.Now()) {
 			c.errf("rate limited")
 			continue
 		}
@@ -496,6 +567,10 @@ func (c *conn) handle(raw []byte) {
 		defer cancel()
 		r, err := c.h.api.Steer(ctx, &pb.SendReq{Group: f.Group, Session: f.Session, Msg: f.Text})
 		c.result("steer", err, r.GetOk(), r.GetError())
+	case "sh_open", "sh_in", "sh_resize", "sh_close":
+		c.shellFrame(f)
+	case "inbox_act":
+		c.inboxAct(f)
 	case "interrupt":
 		ctx, cancel := context.WithTimeout(c.ctx, rpcTimeout)
 		defer cancel()
@@ -523,11 +598,20 @@ func (c *conn) groupsFrom(groups map[string]*pb.GroupInfo) groupsFrame {
 		log.Printf("ws: GoalList: %v", err)
 	}
 	c.mu.Lock()
+	if c.h.activity != nil {
+		names := make([]string, 0, len(groups))
+		for n := range groups {
+			names = append(names, n)
+		}
+		c.h.activity.ensure(names)
+	}
 	for n, gi := range groups {
 		c.models[n] = gi.GetModel()
 	}
 	c.mu.Unlock()
-	return groupsFrame{T: "groups", Groups: buildGroups(groups, goals)}
+	out := buildGroups(groups, goals)
+	c.h.recent.annotate(c.ctx, c.h.api, out)
+	return groupsFrame{T: "groups", Groups: out}
 }
 
 func (c *conn) list() {
@@ -551,6 +635,8 @@ func (c *conn) startWatch() {
 	}
 	c.watch = true
 	c.mu.Unlock()
+	c.startActivity()
+	c.startInbox()
 	go func() {
 		st, err := c.h.api.WatchState(c.ctx, &pb.WatchReq{})
 		if err != nil {
@@ -605,6 +691,9 @@ func (c *conn) sub(group, session string) {
 		return
 	}
 	go c.pump(ctx, st, group, session)
+	if c.h.activity != nil {
+		go c.statsLoop(ctx, group, session)
+	}
 }
 
 func (c *conn) pump(ctx context.Context, st grpc.ServerStreamingClient[pb.Event], group, session string) {

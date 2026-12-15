@@ -15,7 +15,7 @@ import (
 // and window.__kotoE2E holds actions that do what the matching widget
 // does. Every call runs on the UI thread through post; each returns a
 // Promise. Only in e2e builds: release builds carry none of it.
-func exposeState(app func() *shell.App, login func() *shell.Login, post func(func())) {
+func exposeState(app func() *shell.App, login func() *shell.Login, zoom *shell.Zoom, post func(func())) {
 	// onUI runs fn on the UI thread and resolves the Promise with its result.
 	onUI := func(fn func() any) js.Value {
 		var exec js.Func
@@ -30,7 +30,7 @@ func exposeState(app func() *shell.App, login func() *shell.Login, post func(fun
 		return js.Global().Get("Promise").New(exec)
 	}
 	state := func() any {
-		out := map[string]any{"screen": "connecting"}
+		out := map[string]any{"screen": "connecting", "zoom": zoom.Value()}
 		if l := login(); l != nil {
 			out["screen"], out["login_busy"], out["login_error"] = "login", l.Busy(), l.Err()
 		}
@@ -74,6 +74,10 @@ func exposeState(app func() *shell.App, login func() *shell.Login, post func(fun
 	e.Set("send", withApp(func(a *shell.App, args []js.Value) any {
 		a.SetDraft(args[0].String())
 		a.Submit()
+		return "ok"
+	}))
+	e.Set("setDraft", withApp(func(a *shell.App, args []js.Value) any {
+		a.SetDraft(args[0].String())
 		return "ok"
 	}))
 	e.Set("attach", withApp(func(a *shell.App, args []js.Value) any {

@@ -24,6 +24,42 @@ type dragScroll struct {
 	vel    float32 // scroll velocity in DIP/s, positive = towards the end
 	last   time.Time
 	follow bool // stick to the end while it is shown (a chat log)
+	// sig is the log content signature last frame (beforeLog); seen tells
+	// a first frame, which opens the log at its end.
+	sig  uint64
+	seen bool
+	// pinned: following the end; prevY, prevMax: the offset and its
+	// range last frame, to tell the user scrolling up from growth.
+	pinned         bool
+	prevY, prevMax float32
+	// movedAt is when a grabbed row last dragged the view: a release
+	// right after is the end of a drag, not a tap (justDragged).
+	movedAt time.Time
+	// rect is the container's box in the last frame, in content DIPs:
+	// where a zoom around the pointer finds it.
+	rect ui.Rect
+}
+
+// track tracks e's scrolling in d and where e is, without dragging (the
+// desktop layout, where the wheel and touchpad scroll).
+func (d *dragScroll) track(e ui.Element) ui.Element {
+	d.rect = e.Bounds()
+	return e.TrackScroll(&d.st)
+}
+
+// zoomed keeps the content under the pointer (x, y in content DIPs at
+// zoom from) in place as the zoom goes to to, if the pointer is over the
+// container. A following log at its end stays at its end.
+func (d *dragScroll) zoomed(x, y, from, to float32) {
+	r := d.rect
+	if r.W <= 0 || x < r.X || x > r.X+r.W || y < r.Y || y > r.Y+r.H {
+		return
+	}
+	if d.follow && (d.pinned || d.st.Y >= d.st.MaxY-2) {
+		return
+	}
+	d.vel = 0
+	d.st.Y = anchorY(min(d.st.Y, d.st.MaxY), r.Y, y, from, to)
 }
 
 // clampY keeps y within the content.
@@ -40,15 +76,61 @@ func (d *dragScroll) clampY(y float32) (float32, bool) {
 // before runs ahead of building the container: a following log jumps to
 // its end while the user is not moving it.
 func (d *dragScroll) before() {
-	if d.follow && d.vel == 0 && d.st.Y >= d.st.MaxY-2 {
+	d.beforeLog(0)
+}
+
+// beforeLog is before for a log whose content signature is sig.
+//
+// A following log is pinned to its end until the user scrolls up, and
+// pinned again once they scroll back to the end. While pinned it moves to
+// the new end in a frame where the log grew (sig), the content height
+// changed (a resize, a zoom, an image laid out) or it is short of the end.
+//
+// It does not write Y in every frame, as MyGo's documented follow pattern
+// does: that cancels a wheel notch. The wheel moves the offset in the
+// frame after the notch; a Y written before it differs from the
+// container's offset, and MyGo then lets the app take over from the wheel,
+// so the user could never scroll up from the end (the "chat does not
+// scroll" bug on desktop).
+func (d *dragScroll) beforeLog(sig uint64) {
+	if !d.follow {
+		return
+	}
+	y, maxY := d.st.Y, d.st.MaxY
+	defer func() { d.prevY, d.prevMax, d.sig, d.seen = min(d.st.Y, d.st.MaxY), d.st.MaxY, sig, true }()
+	if !d.seen {
+		d.pinned = true
+	}
+	if d.vel != 0 {
+		// A fling: the user is moving it.
+		d.pinned = false
+		return
+	}
+	switch {
+	case d.pinned && y < d.prevY-0.5 && y < maxY-2:
+		d.pinned = false // the user scrolled up
+	case !d.pinned && y >= maxY-2:
+		d.pinned = true // back at the end
+	}
+	if !d.pinned {
+		return
+	}
+	if !d.seen || sig != d.sig || maxY != d.prevMax || y < maxY-0.5 {
 		d.st.Y = math.MaxFloat32
 	}
+}
+
+// toEnd scrolls to the end and follows it again, as after sending.
+func (d *dragScroll) toEnd() {
+	d.vel = 0
+	d.pinned = true
+	d.st.Y = math.MaxFloat32
 }
 
 // attach tracks e's scrolling in d and turns pointer drags on e into
 // scrolling. Call it after building e, in every frame.
 func (d *dragScroll) attach(c *ui.Context, e ui.Element) ui.Element {
-	e = e.TrackScroll(&d.st)
+	e = d.track(e)
 	d.grab(c, e)
 	d.tick(c)
 	return e
@@ -61,6 +143,7 @@ func (d *dragScroll) grab(c *ui.Context, e ui.Element) {
 		d.vel = 0 // a press catches a fling
 		if dy != 0 {
 			d.st.Y, _ = d.clampY(min(d.st.Y, d.st.MaxY) - dy)
+			d.movedAt = c.Now()
 		}
 	}
 	if _, vy, ok := e.DragEnded(); ok {
@@ -93,3 +176,9 @@ func (d *dragScroll) tick(c *ui.Context) {
 
 // moving reports whether a fling is under way.
 func (d *dragScroll) moving() bool { return d.vel != 0 }
+
+// justDragged reports whether a grabbed row dragged the view within the
+// last 600ms: its click is the end of that drag.
+func (d *dragScroll) justDragged(c *ui.Context) bool {
+	return !d.movedAt.IsZero() && c.Now().Sub(d.movedAt) < 600*time.Millisecond
+}

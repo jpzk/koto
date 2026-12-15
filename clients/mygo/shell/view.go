@@ -16,24 +16,30 @@ const mono = "ui-monospace, SF Mono, Menlo, monospace"
 
 // View builds the window. Give it to ui.View, or to ui.NewTester.
 func (a *App) View(c *ui.Context) {
+	c.SetTheme(theme)
 	t := c.Theme()
+	// The zoom first: what follows is laid out at the content's size, so
+	// a high zoom on a narrow window switches to the mobile layout.
+	a.zoom.Frame(c)
+	c.Root().HandleInput(func(ev ui.InputEvent) bool { return a.zoom.Input(ev, a.zoomAnchor) })
 	// ctrl+o walks to the next session, as in koto-tui.
-	if c.Shortcut(ui.Ctrl, ui.KeyO) {
+	// Not while the terminal shows: Ctrl+O is the guest's there.
+	if !a.termOpen && c.Shortcut(ui.Ctrl, ui.KeyO) {
 		a.NextSession()
 	}
 	w, _ := c.Size()
 	a.width = w
 	a.runPending(c)
+	a.tick(c)
 	a.mobile = w < MobileWidth
 	if a.mobile {
 		a.mobileView(c)
 		return
 	}
-	ui.Column(c).Fill().Background(t.Background).Children(func() {
-		ui.Split(c, &a.sidebarW, func() { a.tree(c) }, func() { a.chatPane(c) }).Grow(1)
-		a.statusLine(c)
-	})
+	_ = t
+	a.deskView(c)
 	a.viewerModal(c)
+	a.inboxModal(c)
 	a.confirmModal(c)
 }
 
@@ -46,23 +52,43 @@ func (a *App) tree(c *ui.Context) {
 			return
 		}
 		ui.Tree(c, func() {
-			for _, g := range a.groups {
-				a.groupItem(c, g)
+			root, peers := a.treeRoot()
+			if root != nil {
+				a.groupItem(c, root, peers)
+				return
+			}
+			for _, g := range peers {
+				a.groupItem(c, g, nil)
 			}
 		})
 	})
 }
 
-func (a *App) groupItem(c *ui.Context, g *groupNode) {
+// groupItem is a group row with its sessions; peers (main's) nest below
+// them, as in koto-tui.
+func (a *App) groupItem(c *ui.Context, g *groupNode, peers []*groupNode) {
 	label := g.g.Name
 	if !g.g.Running {
 		label += " (stopped)"
 	}
-	if ui.TreeItem(c.Key("g/"+g.g.Name), label, &g.open, func() {
+	if b := a.treeBusy(g.g.Name); b != "" {
+		label += "  " + b
+	}
+	el := ui.TreeItem(c.Key("g/"+g.g.Name), label, &g.open, func() {
 		for _, s := range g.sessions {
 			a.sessionItem(c, s)
 		}
-	}).Clicked() {
+		for _, p := range peers {
+			a.groupItem(c, p, nil)
+		}
+	})
+	if a.Working(g.g.Name) {
+		// A pulsing dot at the end of the group's own row (the element
+		// spans its open children too).
+		col := a.phaseColor(c.Theme(), g.g.Name)
+		el.DrawOver(func(p *ui.Painter, r ui.Rect) { pulseDot(p, r.X+r.W-12, r.Y+min(r.H, 28)/2, 3.5, col) })
+	}
+	if el.Clicked() {
 		g.open = !g.open
 	}
 }
@@ -104,13 +130,26 @@ func (a *App) chatPane(c *ui.Context) {
 			if a.hasSel {
 				title = a.selected.String()
 			}
-			ui.Text(c, title).Bold().Grow(1)
+			ui.Text(c, title).Bold().Grow(1).Shrink(1).NoWrap()
+			a.headerStatus(c, ch, false)
 			if ch != nil && ch.hasUse {
 				ui.Badge(c, CtxChip(ch.usage))
 			}
+			a.shellToggle(c, 0)
 		})
-		ui.Scroll(c).Grow(1).Padding(12).Gap(10).Children(func() { a.chatLog(c, ch) })
-		a.composer(c, false)
+		chat := func() {
+			a.deskChat.beforeLog(logSig(ch))
+			a.deskChat.track(ui.Scroll(c.Key("chat")).Grow(1).Padding(12).Gap(10).Children(func() { a.chatLog(c, ch) }))
+			a.composer(c, false)
+		}
+		if !a.termOpen {
+			chat()
+			return
+		}
+		// Chat and terminal side by side; the divider drags.
+		ui.SplitPercent(c, &a.termSplit,
+			func() { ui.Column(c).Fill().Children(chat) },
+			func() { ui.Column(c).Fill().Children(func() { a.termView(c, false) }) }).Grow(1)
 	})
 	// Image files dropped anywhere on the chat attach to the composer.
 	a.takeDrops(col)
@@ -128,9 +167,11 @@ func (a *App) chatLog(c *ui.Context, ch *chat) {
 }
 
 // composer is the message bar. While a turn runs, sending steers it.
-// On desktop Enter sends and Shift+Enter breaks the line; on touch Enter
-// breaks the line (phone keyboards have no Shift+Enter) and the button
-// sends, and every button is at least TouchTarget tall.
+// In both layouts Enter sends (or steers) and Shift+Enter breaks the line;
+// a blank draft sends nothing. Keys an input method composes with are its
+// own: MyGo drops them (isComposing, keyCode 229) before OnTextKey, so only
+// a committed Enter with no modifiers sends. The button sends too, and on
+// touch every button is at least TouchTarget tall.
 func (a *App) composer(c *ui.Context, touch bool) {
 	running := a.running()
 	var hmin float32
@@ -151,18 +192,18 @@ func (a *App) composer(c *ui.Context, touch bool) {
 			MaxHeight(160).Disabled(!a.hasSel)
 		if touch {
 			ta.MinHeight(TouchTarget)
-		} else {
-			ta.OnTextKey(func(k ui.TextKey) bool {
-				if k.Key != ui.KeyEnter || k.Mods != 0 {
-					return false
-				}
-				if a.submitText(k.Text()) {
-					k.SetText("")
-					a.draft = ""
-				}
-				return true
-			})
 		}
+		a.composerBox = ta.Bounds()
+		ta.OnTextKey(func(k ui.TextKey) bool {
+			if k.Key != ui.KeyEnter || k.Mods != 0 {
+				return false
+			}
+			if a.submitText(k.Text()) {
+				k.SetText("")
+				a.draft = ""
+			}
+			return true
+		})
 		btn := "Send"
 		if running {
 			btn = "Steer"
@@ -202,7 +243,7 @@ func (a *App) entry(c *ui.Context, it *item, streaming bool) {
 			body += Cursor
 		}
 		if it.Role == backend.RoleUser {
-			ui.RichText(c).Selectable().Children(func() { a.linkified(c, body, false, 0) })
+			a.sel(ui.RichText(c)).Children(func() { a.linkified(c, body, false, 0) })
 			return
 		}
 		a.markdown(c, body)
@@ -218,11 +259,11 @@ func (a *App) markdown(c *ui.Context, s string) {
 		k := c.Key(i)
 		if b.Code {
 			ui.Column(k).Padding(8).Radius(6).Background(t.Surface).Border(1, t.Border).Children(func() {
-				ui.Text(k, b.Text).Font(mono).FontSize(12).Selectable()
+				a.sel(ui.Text(k, b.Text).Font(mono).FontSize(12))
 			})
 			continue
 		}
-		ui.RichText(k).Selectable().Children(func() {
+		a.sel(ui.RichText(k)).Children(func() {
 			for j, in := range b.Inline {
 				kj := c.Key([2]int{j, -1})
 				if in.Code {
@@ -275,4 +316,14 @@ func (a *App) statusLine(c *ui.Context) {
 			a.menuOpen = !a.menuOpen
 		}
 	})
+}
+
+// sel makes chat text selectable on desktop. On a phone a selectable
+// paragraph takes the finger's press, so a drag over the log would select
+// instead of scroll: there the log stays plain.
+func (a *App) sel(e ui.Element) ui.Element {
+	if a.mobile {
+		return e
+	}
+	return e.Selectable()
 }

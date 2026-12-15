@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -64,6 +65,11 @@ func (b bridgeLink) Backend(state func(string)) backend.Backend {
 		} else {
 			state("reconnecting")
 		}
+	}, OnReload: func(string) {
+		// A new web build landed (koto-web -watch-static): load it. The
+		// session cookie survives a page reload, so no new login.
+		state("new build, reloading")
+		js.Global().Get("location").Call("reload")
 	}})}
 }
 
@@ -75,4 +81,41 @@ type fileBackend struct {
 
 func (f fileBackend) ReadFile(ctx context.Context, group, path string) (backend.File, error) {
 	return ws.ReadFile(ctx, http.DefaultClient, f.base, group, path)
+}
+
+// Shell passes the shared terminal through: embedding the Backend
+// interface alone would hide the ws client's Shell method.
+func (f fileBackend) Shell(ctx context.Context, group, tmux string, cols, rows int) (backend.Shell, error) {
+	sb, ok := f.Backend.(backend.ShellBackend)
+	if !ok {
+		return nil, errors.New("shell: not supported by this backend")
+	}
+	return sb.Shell(ctx, group, tmux, cols, rows)
+}
+
+var _ backend.ShellBackend = fileBackend{}
+
+// InboxAct passes the inbox answers through (the embedded interface hides them).
+func (f fileBackend) InboxAct(ctx context.Context, a backend.InboxAct) error {
+	ib, ok := f.Backend.(backend.InboxBackend)
+	if !ok {
+		return errors.New("inbox: not supported by this backend")
+	}
+	return ib.InboxAct(ctx, a)
+}
+
+var _ backend.InboxBackend = fileBackend{}
+
+// takePairCode returns the login code a pairing QR code carried in the
+// address fragment (#pair=<code>) and strips it from the address bar and
+// history, so it is neither reused nor left on screen.
+func takePairCode() string {
+	loc := js.Global().Get("location")
+	h := strings.TrimPrefix(loc.Get("hash").String(), "#")
+	q, err := url.ParseQuery(h)
+	if err != nil || q.Get("pair") == "" {
+		return ""
+	}
+	js.Global().Get("history").Call("replaceState", js.Null(), "", loc.Get("pathname").String()+loc.Get("search").String())
+	return q.Get("pair")
 }

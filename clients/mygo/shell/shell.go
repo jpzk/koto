@@ -10,7 +10,11 @@ package shell
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
+	"time"
+
+	"github.com/egoist/mygo/ui"
 
 	"koto/clients/mygo/backend"
 )
@@ -57,6 +61,9 @@ type chat struct {
 	turn     string
 	streamID string          // assistant message being streamed in the running turn
 	sentImgs []backend.Image // images sent, waiting for their echo
+	stats    backend.Stats   // live indicators (EvStats)
+	tokHist  []float64       // the group's tok/s, one sample per stats frame
+	hasStats bool
 }
 
 // App is the UI state.
@@ -71,8 +78,10 @@ type App struct {
 	hasSel   bool
 	chats    map[Ref]*chat
 	draft    string
-	errText  string
-	sidebarW float32
+	// composerBox is where the message box was last frame (Snapshot).
+	composerBox ui.Rect
+	errText     string
+	sidebarW    float32
 
 	subRef    Ref
 	subCancel context.CancelFunc
@@ -95,21 +104,75 @@ type App struct {
 
 	// Images: the attachment in the composer, its last error, and the
 	// file picker (nil where there is none).
-	attach    *attachment
-	attachErr string
-	picker    Picker
+	attach     *attachment
+	attachErr  string
+	picker     Picker
+	camera     Picker              // phone: "Camera" next to the file picker
+	attachMenu bool                // the paperclip's file / camera choice is open
+	inbox      []backend.InboxItem // the operator inbox (EvInbox)
+	inboxOpen  bool
 
 	// Hooks for the e2e driver and tests: a link click for the next frame
 	// (ClickLink), a confirmed http URL to open, the last frame's width.
 	pendingLink *LinkSpan
 	pendingOpen string
 	width       float32
+
+	// zoom is the content zoom (ctrl/cmd + - 0, pinch); deskChat the
+	// desktop chat log's scroll, for zooming around the pointer.
+	zoom     *Zoom
+	deskChat dragScroll
+
+	// The shared terminal (term.go): shown instead of the chat while
+	// termOpen; term is attached to the selected session's tmux session.
+	term              *termPane
+	termOpen          bool
+	termAttachPending bool
+	termFocus         bool
+	termSplit         float32 // desktop: chat width, percent
+	termSplitM        float32 // mobile: chat height, percent
+
+	// activity is every group's live phase (indicators.go); clock, when
+	// set, stands in for time.Now in tests.
+	activity map[string]actInfo
+	clock    func() time.Time
+	gauges   map[string]*float32 // each meter's drawn value, which eases
+
+	// Desktop layout (desk.go): the sidebar hidden, the right panel shown,
+	// the sidebar's search.
+	hideSide bool
+	goalFold map[Ref]bool // a card whose goals are folded away
+	search   string
 }
 
 // New returns the UI state for be. post must run fn on the UI thread and
 // then redraw.
 func New(be backend.Backend, post func(func())) *App {
-	return &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: 260, link: "mock backend", chatScroll: dragScroll{follow: true}}
+	return &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: 260, link: "mock backend", chatScroll: dragScroll{follow: true}, deskChat: dragScroll{follow: true}, zoom: NewZoom(nil), termSplit: 50, termSplitM: 45, activity: map[string]actInfo{}, gauges: map[string]*float32{}}
+}
+
+// SetZoom has the app use z, shared with the login screen and kept in its
+// Store. New gives it a zoom in memory.
+func (a *App) SetZoom(z *Zoom) {
+	if z != nil {
+		a.zoom = z
+	}
+}
+
+// Zoom is the app's zoom.
+func (a *App) Zoom() *Zoom { return a.zoom }
+
+// zoomAnchor keeps the content under the pointer in place in the scroll
+// container shown under it as the zoom goes from one to to.
+func (a *App) zoomAnchor(x, y, from, to float32) {
+	switch a.Layout() {
+	case "desktop":
+		a.deskChat.zoomed(x, y, from, to)
+	case "mobile-chat":
+		a.chatScroll.zoomed(x, y, from, to)
+	case "mobile-tree":
+		a.treeScroll.zoomed(x, y, from, to)
+	}
 }
 
 // Start loads the tree in the background and selects the first session.
@@ -156,6 +219,8 @@ func (a *App) setGroups(groups []backend.Group) {
 		}
 		nodes = append(nodes, n)
 	}
+	// main first, as koto-tui roots its tree at main with the peers below.
+	sort.SliceStable(nodes, func(i, j int) bool { return nodes[i].g.Name == "main" && nodes[j].g.Name != "main" })
 	a.groups, a.loaded = nodes, true
 }
 
@@ -166,6 +231,10 @@ func (a *App) setGroups(groups []backend.Group) {
 func (a *App) Select(ref Ref) {
 	if !a.hasSel || a.selected != ref {
 		a.chatScroll = dragScroll{follow: true} // a new log opens at its end
+		a.deskChat = dragScroll{follow: true}
+		// An open terminal follows: the next frame attaches the new
+		// session's tmux session, as koto-tui's /shell chases the cursor.
+		a.detachShell()
 	}
 	a.selected, a.hasSel = ref, true
 	if sn := a.node(ref); sn != nil {
@@ -228,6 +297,18 @@ func (a *App) apply(ch *chat, ev backend.Event) {
 		ch.items = append(ch.items, it)
 		ch.byID[ev.ID] = it
 		ch.streamID = ev.ID
+	case backend.EvInbox:
+		a.inbox = ev.Items
+	case backend.EvActivity:
+		a.applyActivity(ev)
+	case backend.EvStats:
+		if ev.Stats != nil {
+			ch.stats, ch.hasStats = *ev.Stats, true
+			ch.tokHist = append(ch.tokHist, ev.Stats.TokS)
+			if len(ch.tokHist) > 40 {
+				ch.tokHist = ch.tokHist[len(ch.tokHist)-40:]
+			}
+		}
 	case backend.EvUsage:
 		ch.usage, ch.hasUse = ev, true
 	case backend.EvTurn:
@@ -263,6 +344,9 @@ func (a *App) submitText(text string) bool {
 		return false
 	}
 	ref := a.selected
+	// Sending shows the end of the log, where the message lands.
+	a.chatScroll.toEnd()
+	a.deskChat.toEnd()
 	running := a.running()
 	var img *backend.Image
 	if a.attach != nil {
@@ -403,3 +487,33 @@ func (a *App) SetLogout(fn func()) { a.logout = fn }
 
 // MenuOpen reports whether the status line menu is open.
 func (a *App) MenuOpen() bool { return a.menuOpen }
+
+// treeRoot splits the tree as koto-tui shows it: main as the root with
+// the peer groups nested under it. Without a main group every group is a
+// root (root nil).
+func (a *App) treeRoot() (root *groupNode, peers []*groupNode) {
+	if len(a.groups) > 0 && a.groups[0].g.Name == "main" {
+		return a.groups[0], a.groups[1:]
+	}
+	return nil, a.groups
+}
+
+// logSig is a signature of what a chat log shows that changes whenever it
+// grows: new entries, streamed text, tool output, an image. 0 for none.
+func logSig(ch *chat) uint64 {
+	if ch == nil {
+		return 0
+	}
+	h := uint64(len(ch.items)) * 1000003
+	if n := len(ch.items); n > 0 {
+		it := ch.items[n-1]
+		h ^= uint64(len(it.Text))*31 + uint64(len(it.Out))*131 + uint64(len(it.ID))*7
+		if it.toolOpen {
+			h ^= 1 << 40
+		}
+		if it.thumb != nil {
+			h ^= 1 << 41
+		}
+	}
+	return h
+}

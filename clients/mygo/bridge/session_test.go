@@ -1,8 +1,12 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -155,5 +159,92 @@ func TestLogoutInvalidatesCookie(t *testing.T) {
 	}
 	if w := do(h, logoutReq(c, testOrigin)); w.Code != http.StatusUnauthorized {
 		t.Fatalf("second logout: got %d want 401", w.Code)
+	}
+}
+
+// Sessions survive a restart through -session-file, which holds hashes only.
+func TestSessionFileSurvivesRestart(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "sessions.json")
+	a := newAuthStore(nil)
+	if err := a.loadSessions(p); err != nil {
+		t.Fatal(err)
+	}
+	code := a.rotate()
+	s, ok := a.redeem(code)
+	if !ok {
+		t.Fatal("redeem failed")
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), s) {
+		t.Fatal("the file holds the cookie value")
+	}
+	if fi, _ := os.Stat(p); fi.Mode().Perm() != 0o600 {
+		t.Fatalf("mode %v, want 0600", fi.Mode().Perm())
+	}
+	b2 := newAuthStore(nil)
+	if err := b2.loadSessions(p); err != nil {
+		t.Fatal(err)
+	}
+	if !b2.valid(s) {
+		t.Fatal("session lost across restart")
+	}
+	if !b2.revoke(s) {
+		t.Fatal("revoke")
+	}
+	b3 := newAuthStore(nil)
+	_ = b3.loadSessions(p)
+	if b3.valid(s) {
+		t.Fatal("logout did not persist")
+	}
+}
+
+// A session file others may write (or in a directory they may write) is
+// refused: its writer could mint a login. A future-dated entry is dropped,
+// and an in-memory one counts as expired.
+func TestSessionFileRefusesForgeable(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "s.json")
+	if err := os.WriteFile(p, []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(p, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := newAuthStore(nil).loadSessions(p); err == nil {
+		t.Fatal("0666 session file loaded")
+	}
+	if err := os.Chmod(p, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := newAuthStore(nil).loadSessions(p); err == nil {
+		t.Fatal("session file in a 0777 directory loaded")
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	future, past := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	now := time.Now()
+	body := fmt.Sprintf(`{%q:%d,%q:%d,"zz":%d}`, future, now.Add(50*365*24*time.Hour).Unix(), past, now.Add(-time.Hour).Unix(), now.Unix())
+	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := newAuthStore(nil)
+	if err := a.loadSessions(p); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := a.sessions[future]; ok {
+		t.Fatal("future-dated session loaded")
+	}
+	if _, ok := a.sessions[past]; !ok || len(a.sessions) != 1 {
+		t.Fatalf("sessions after load: %v", a.sessions)
+	}
+	if !a.expiredLocked(now.Add(time.Hour)) {
+		t.Fatal("a future issue time is not expired")
 	}
 }

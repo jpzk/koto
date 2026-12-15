@@ -19,13 +19,16 @@ import (
 type root struct {
 	login *shell.Login
 	app   *shell.App
+	zoom  *shell.Zoom // the app's content zoom, the login screen's too
 }
 
 func (r *root) View(c *ui.Context) {
 	if r.app != nil {
+		// The shell zooms itself (Zoom.Frame).
 		r.app.View(c)
 		return
 	}
+	r.zoom.Frame(c)
 	if r.login != nil {
 		r.login.View(c)
 		return
@@ -50,7 +53,7 @@ type link interface {
 
 func main() {
 	l := newLink()
-	r := &root{}
+	r := &root{zoom: shell.NewZoom(newStore())}
 	mygo.App.WhenReady(func() {
 		var win *mygo.Window
 		ready := make(chan struct{})
@@ -68,7 +71,9 @@ func main() {
 				})
 			})
 			app := shell.New(be, post)
+			app.SetZoom(r.zoom)
 			app.SetPicker(pickImage)
+			app.SetCamera(pickCamera)
 			app.SetLogout(func() {
 				go func() {
 					if err := l.Logout(context.Background()); err != nil {
@@ -86,7 +91,9 @@ func main() {
 			Content: ui.View(r.View),
 		})
 		close(ready)
-		exposeState(func() *shell.App { return r.app }, func() *shell.Login { return r.login }, post)
+		zoomInput(r.zoom, post)
+		exposeState(func() *shell.App { return r.app }, func() *shell.Login { return r.login }, r.zoom, post)
+		pair := takePairCode()
 		go func() {
 			ok, err := l.LoggedIn(context.Background())
 			if err != nil {
@@ -98,6 +105,10 @@ func main() {
 					return
 				}
 				r.login = shell.NewLogin(l.Login, post, start)
+				if pair != "" { // opened from the pairing QR code: log in with it
+					r.login.SetCode(pair)
+					r.login.Submit()
+				}
 			})
 		}()
 	})

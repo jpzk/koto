@@ -31,3 +31,6 @@ func pickImage(done func(name string, data []byte, err error)) {
 		done(filepath.Base(paths[0]), data, err)
 	}()
 }
+
+// pickCamera: no camera natively; the paperclip opens the file dialog only.
+var pickCamera shell.Picker

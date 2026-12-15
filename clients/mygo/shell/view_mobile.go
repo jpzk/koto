@@ -52,10 +52,47 @@ func (a *App) mobileView(c *ui.Context) {
 			a.mobileChatPane(c)
 			return
 		}
-		a.mobileTree(c)
-		a.statusLine(c)
+		a.mobileList(c)
 	})
+	a.inboxModal(c)
 	a.confirmModal(c)
+}
+
+// mobileList is the sessions as cards, as the desktop sidebar has them.
+func (a *App) mobileList(c *ui.Context) {
+	t := c.Theme()
+	ui.Row(c).MinHeight(TouchTarget).PaddingX(14).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, "koto").FontSize(16).Bold()
+		ui.Text(c, "web").FontSize(16).TextColor(t.TextMuted)
+		ui.Spacer(c)
+		a.inboxButton(c, "m/inbox", TouchTarget)
+	})
+	ui.Row(c).PaddingX(10).PaddingY(4).Children(func() {
+		ui.SearchField(c.Key("m/search"), &a.search).Placeholder("Search").Label("Search sessions").Grow(1).MinHeight(TouchTarget)
+	})
+	a.treeScroll.before()
+	sc := ui.Scroll(c.Key("m/tree")).Grow(1).PaddingX(6).PaddingY(6).Gap(2).AlignItems(ui.Stretch).Children(func() {
+		if !a.loaded {
+			ui.Text(c, "loading groups").TextColor(t.TextMuted).Padding(12)
+			return
+		}
+		for _, cd := range a.cards() {
+			a.sessionCard(c, cd, true)
+			a.goalChildren(c, cd, true)
+		}
+	})
+	a.treeScroll.attach(c, sc)
+	ui.Row(c).PaddingX(14).PaddingY(8).Gap(6).AlignItems(ui.Center).Children(func() {
+		dot := t.Success
+		if a.link != "bridge connected" && a.link != "mock backend" {
+			dot = t.Warning
+		}
+		ui.Box(c).Width(7).Height(7).Radius(4).Background(dot)
+		ui.Text(c, a.link).FontSize(11).TextColor(t.TextMuted).NoWrap().Grow(1).Shrink(1)
+		if a.logout != nil && ui.Button(c.Key("menu/logout"), "Log out").Label("Log out").MinHeight(TouchTarget).Clicked() {
+			a.logout()
+		}
+	})
 }
 
 // header is a mobile title bar TouchTarget tall.
@@ -68,9 +105,6 @@ func (a *App) mobileTree(c *ui.Context) {
 	t := c.Theme()
 	header(c, func() {
 		ui.Text(c, "koto").Bold().Grow(1)
-		if a.hasSel && ui.Button(c.Key("m/open"), "Chat").MinHeight(TouchTarget).MinWidth(TouchTarget).Clicked() {
-			a.OpenChat()
-		}
 	})
 	a.treeScroll.before()
 	sc := ui.Scroll(c.Key("m/tree")).Grow(1).AlignItems(ui.Stretch).Children(func() {
@@ -78,8 +112,13 @@ func (a *App) mobileTree(c *ui.Context) {
 			ui.Text(c, "loading groups").TextColor(t.TextMuted).Padding(12)
 			return
 		}
-		for _, g := range a.groups {
-			a.mobileGroup(c, g)
+		root, peers := a.treeRoot()
+		if root != nil {
+			a.mobileGroup(c, root, 0, peers)
+			return
+		}
+		for _, g := range peers {
+			a.mobileGroup(c, g, 0, nil)
 		}
 	})
 	a.treeScroll.attach(c, sc)
@@ -91,7 +130,9 @@ func row(c *ui.Context, depth int, bg ui.Color, fn func()) ui.Element {
 		AlignItems(ui.Center).Background(bg).Children(fn)
 }
 
-func (a *App) mobileGroup(c *ui.Context, g *groupNode) {
+// mobileGroup is a group row at depth with its sessions; peers (main's)
+// nest below them one level deeper, as in koto-tui.
+func (a *App) mobileGroup(c *ui.Context, g *groupNode, depth int, peers []*groupNode) {
 	t := c.Theme()
 	chev := "▸"
 	if g.open {
@@ -101,9 +142,16 @@ func (a *App) mobileGroup(c *ui.Context, g *groupNode) {
 	if !g.g.Running {
 		label += " (stopped)"
 	}
-	gr := row(c.Key("mg/"+g.g.Name), 0, t.Background, func() {
+	if b := a.treeBusy(g.g.Name); b != "" {
+		label += "  " + b
+	}
+	gr := row(c.Key("mg/"+g.g.Name), depth, t.Background, func() {
 		ui.Text(c, chev).TextColor(t.TextMuted)
 		ui.Text(c, label).Bold()
+		if a.Working(g.g.Name) {
+			ui.Box(c).Grow(1)
+			spinner(c, "mspin/"+g.g.Name, 16, a.phaseColor(t, g.g.Name), true)
+		}
 	}).Label(label)
 	a.treeScroll.grab(c, gr)
 	if gr.Clicked() {
@@ -118,7 +166,7 @@ func (a *App) mobileGroup(c *ui.Context, g *groupNode) {
 			bg = t.Selection
 		}
 		lbl := SessionLabel(s.s)
-		sr := row(c.Key("ms/"+s.ref.String()), 1, bg, func() {
+		sr := row(c.Key("ms/"+s.ref.String()), depth+1, bg, func() {
 			ui.Text(c, lbl).Grow(1)
 		}).Label(lbl)
 		a.treeScroll.grab(c, sr)
@@ -127,36 +175,66 @@ func (a *App) mobileGroup(c *ui.Context, g *groupNode) {
 			a.OpenChat()
 		}
 		for _, gl := range s.s.Goals {
-			row(c.Key("mgoal/"+s.ref.String()+"/"+gl.Name), 2, t.Background, func() {
+			row(c.Key("mgoal/"+s.ref.String()+"/"+gl.Name), depth+2, t.Background, func() {
 				ui.Text(c, fmt.Sprintf("goal %s %d/%d %s", gl.Name, gl.Iteration, gl.Max, gl.Status)).FontSize(12).TextColor(t.TextMuted)
 			})
 		}
 		for _, j := range s.s.Jobs {
-			row(c.Key("mjob/"+s.ref.String()+"/"+j.ID), 2, t.Background, func() {
+			row(c.Key("mjob/"+s.ref.String()+"/"+j.ID), depth+2, t.Background, func() {
 				ui.Text(c, fmt.Sprintf("job %s %s", j.ID, j.Status)).FontSize(12).TextColor(t.TextMuted)
 			})
 		}
+	}
+	for _, p := range peers {
+		a.mobileGroup(c, p, depth+1, nil)
 	}
 }
 
 func (a *App) mobileChatPane(c *ui.Context) {
 	t := c.Theme()
 	ch := a.current()
-	header(c, func() {
-		if ui.Button(c.Key("m/back"), "‹ Back").Label("Back").MinHeight(TouchTarget).MinWidth(TouchTarget).Clicked() {
+	ui.Row(c).MinHeight(TouchTarget).PaddingX(4).Gap(4).AlignItems(ui.Center).Children(func() {
+		b := ui.ButtonBase(c.Key("m/back")).Label("Back").MinWidth(TouchTarget).MinHeight(TouchTarget).
+			Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "‹").FontSize(22).TextColor(t.TextMuted)
+		})
+		if b.Clicked() {
 			a.Back()
 		}
-		ui.Text(c, a.selected.String()).Bold().Grow(1).Shrink(1).NoWrap()
-		if ch != nil && ch.hasUse {
-			ui.Badge(c, CtxChip(ch.usage))
+		groupChip(c, a.selected.Group, 18)
+		ui.Column(c).Grow(1).Shrink(1).Children(func() {
+			ui.Text(c, a.sessionTitle(a.selected)).FontSize(14).Bold().NoWrap().Ellipsis("…")
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				spinner(c, "m/spin", 11, a.phaseColor(t, a.selected.Group), a.Working(a.selected.Group))
+				txt := a.selected.String() + " · idle"
+				if a.Working(a.selected.Group) {
+					txt = a.selected.String() + " · " + activityLabel(a.activity[a.selected.Group].phase)
+				}
+				ui.Text(c, txt).FontSize(11).TextColor(t.TextMuted).NoWrap().Ellipsis("…")
+			})
+		})
+		a.inboxButton(c, "m/inbox2", TouchTarget)
+		if a.CanShell() && iconButtonMin(c, "m/term", "Terminal", "The shared terminal", icTerminal, a.termOpen, TouchTarget) {
+			a.ToggleShell()
+			a.termFocus = a.termOpen
 		}
 	})
 	if a.errText != "" {
 		ui.Text(c, "error: "+a.errText).FontSize(12).TextColor(t.Danger).Padding(4, 12)
 	}
-	a.chatScroll.before()
-	sc := ui.Scroll(c.Key("m/chat")).Grow(1).Padding(12).Gap(10).Children(func() { a.chatLog(c, ch) })
-	a.chatScroll.attach(c, sc)
-	a.takeDrops(sc)
-	a.composer(c, true)
+	chat := func() {
+		a.chatScroll.beforeLog(logSig(ch))
+		sc := ui.Scroll(c.Key("m/chat")).Grow(1).PaddingX(14).PaddingY(12).Gap(14).Children(func() { a.turnLog(c, ch) })
+		a.chatScroll.attach(c, sc)
+		a.takeDrops(sc)
+		ui.Column(c).PaddingX(10).PaddingY(8).Children(func() { a.composerCard(c); a.usageStrip(c) })
+	}
+	if !a.termOpen {
+		chat()
+		return
+	}
+	// Chat above, terminal below; the divider drags.
+	ui.SplitVerticalPercent(c, &a.termSplitM,
+		func() { ui.Column(c).Fill().Children(chat) },
+		func() { ui.Column(c).Fill().Background(termBg).Children(func() { a.termView(c, true) }) }).Grow(1)
 }

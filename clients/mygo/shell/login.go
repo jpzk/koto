@@ -62,7 +62,7 @@ func (l *Login) View(c *ui.Context) {
 	ui.Column(c).Fill().Background(t.Background).AlignItems(ui.Center).Justify(ui.Center).Padding(16).Children(func() {
 		ui.Column(c).Width(340).Gap(12).Padding(20).Background(t.Surface).Children(func() {
 			ui.Text(c, "koto").Bold().FontSize(20)
-			ui.Text(c, "Enter the one-time code koto-web printed when it started (new code: SIGHUP).").TextColor(t.TextMuted)
+			ui.Text(c, "Scan the QR code koto-web printed when it started, or enter its one-time code (new code: SIGHUP).").TextColor(t.TextMuted)
 			in := ui.TextInput(c.Key("code"), &l.code).Placeholder("one-time code").Label("Code").Disabled(l.busy)
 			if in.Submitted() {
 				l.Submit()

@@ -44,7 +44,14 @@ type Options struct {
 	// OnState, if set, is called with true when a socket opens and false
 	// when it drops. It runs on the Client's goroutine; do not block.
 	OnState func(connected bool)
+	// OnReload, if set, is called when the bridge reports a new build of
+	// the web UI ("reload" frame, sent only with koto-web -watch-static).
+	// It runs on the Client's goroutine; do not block.
+	OnReload func(rev string)
 }
+
+// EvReload is the bridge frame announcing a new web UI build.
+const EvReload = "reload"
 
 // ErrOffline is returned by calls that need the socket while it is down.
 var ErrOffline = errors.New("ws: not connected to the bridge")
@@ -60,11 +67,14 @@ type Client struct {
 	stop context.CancelFunc
 	done chan struct{}
 
-	wmu  sync.Mutex // serialises Conn.Write
-	mu   sync.Mutex
-	conn Conn
-	sub  *subscription
-	want []chan []backend.Group // Groups calls waiting for the next "groups"
+	wmu   sync.Mutex // serialises Conn.Write
+	mu    sync.Mutex
+	conn  Conn
+	sub   *subscription
+	want  []chan []backend.Group   // Groups calls waiting for the next "groups"
+	sh    *wsShell                 // the open shared terminal (shell.go)
+	acts  map[string]backend.Event // every group's live phase, replayed to a new sub
+	inbox *backend.Event           // the latest inbox snapshot, replayed to a new sub
 }
 
 var _ backend.Backend = (*Client)(nil)
@@ -178,7 +188,15 @@ func (c *Client) serve(conn Conn) (gotFrame bool) {
 	defer func() {
 		c.mu.Lock()
 		c.conn = nil
+		// Phases go stale with the socket; the next list re-sends them.
+		for g := range c.acts {
+			if c.sub != nil {
+				c.sub.push(backend.Event{T: backend.EvActivity, Group: g})
+			}
+		}
+		c.acts = nil
 		c.mu.Unlock()
+		c.dropShell()
 		_ = conn.Close()
 		if c.opt.OnState != nil {
 			c.opt.OnState(false)
@@ -211,6 +229,20 @@ func (c *Client) dispatch(raw []byte) {
 	if json.Unmarshal(raw, &ev) != nil {
 		return
 	}
+	if ev.T == evShellData || ev.T == evShellEnd {
+		c.shellFrame(ev.T, raw)
+		return
+	}
+	if ev.T == EvReload {
+		if c.opt.OnReload != nil {
+			var r struct {
+				Rev string `json:"rev"`
+			}
+			_ = json.Unmarshal(raw, &r)
+			c.opt.OnReload(r.Rev)
+		}
+		return
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	switch ev.T {
@@ -222,11 +254,28 @@ func (c *Client) dispatch(raw []byte) {
 		if c.sub != nil {
 			c.sub.push(ev)
 		}
+	case backend.EvActivity: // every group's phase rides the sub
+		if c.acts == nil {
+			c.acts = map[string]backend.Event{}
+		}
+		if ev.Phase == "" {
+			delete(c.acts, ev.Group)
+		} else {
+			c.acts[ev.Group] = ev
+		}
+		if c.sub != nil {
+			c.sub.push(ev)
+		}
+	case backend.EvInbox:
+		c.inbox = &ev
+		if c.sub != nil {
+			c.sub.push(ev)
+		}
 	case backend.EvErr:
 		if c.sub != nil {
 			c.sub.push(ev)
 		}
-	case backend.EvMsg, backend.EvDelta, backend.EvTool, backend.EvUsage, backend.EvTurn:
+	case backend.EvMsg, backend.EvDelta, backend.EvTool, backend.EvUsage, backend.EvTurn, backend.EvStats:
 		if c.sub != nil && ev.Group == c.sub.group && ev.Session == c.sub.session {
 			c.sub.push(ev)
 		}
@@ -235,13 +284,21 @@ func (c *Client) dispatch(raw []byte) {
 
 // frame is a client->bridge frame.
 type frame struct {
-	T         string  `json:"t"`
-	Group     string  `json:"group,omitempty"`
-	Session   string  `json:"session,omitempty"`
-	Text      string  `json:"text,omitempty"`
-	Before    float64 `json:"before,omitempty"`
-	Image     string  `json:"image,omitempty"`
-	ImageMime string  `json:"image_mime,omitempty"`
+	T         string   `json:"t"`
+	Group     string   `json:"group,omitempty"`
+	Session   string   `json:"session,omitempty"`
+	Text      string   `json:"text,omitempty"`
+	Before    float64  `json:"before,omitempty"`
+	Image     string   `json:"image,omitempty"`
+	ImageMime string   `json:"image_mime,omitempty"`
+	Data      string   `json:"data,omitempty"`
+	Cols      int      `json:"cols,omitempty"`
+	Rows      int      `json:"rows,omitempty"`
+	Kind      string   `json:"kind,omitempty"` // inbox_act
+	ID        string   `json:"id,omitempty"`
+	IDs       []string `json:"ids,omitempty"`
+	Allow     bool     `json:"allow,omitempty"`
+	Option    int      `json:"option,omitempty"`
 }
 
 func (c *Client) writeOn(conn Conn, f frame) error {
@@ -315,6 +372,12 @@ func (c *Client) Subscribe(ctx context.Context, group, session string) (<-chan b
 		c.sub.end()
 	}
 	c.sub = s
+	for _, ev := range c.acts {
+		s.push(ev)
+	}
+	if c.inbox != nil {
+		s.push(*c.inbox)
+	}
 	conn := c.conn
 	c.mu.Unlock()
 	if conn != nil {
@@ -415,4 +478,10 @@ func (s *subscription) pump() {
 			return
 		}
 	}
+}
+
+// InboxAct answers an inbox item (inbox_act); the new snapshot follows.
+func (c *Client) InboxAct(_ context.Context, a backend.InboxAct) error {
+	return c.write(frame{T: "inbox_act", Kind: a.Kind, ID: a.ID, IDs: a.IDs, Group: a.Group, Session: a.Session,
+		Allow: a.Allow, Option: a.Option, Text: a.Text})
 }

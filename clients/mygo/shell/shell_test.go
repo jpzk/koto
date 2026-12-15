@@ -95,42 +95,44 @@ func (h *harness) selectSession(label string, ref Ref) *chat {
 
 func TestTreeRender(t *testing.T) {
 	h := newHarness(t, 0)
-	// groups > sessions > goals/jobs, as koto-tui shows them.
+	// A card per session, its title its latest prompt.
 	for _, s := range []string{
-		"main", "default", "triage [1]",
-		"researcher", "btc-signal", "goal btc-signal 4/10 running", "job Kq2b9xLm running",
-		"builder (stopped)", "goal-mygo-web", "goal mygo-web 1/8 running", "job vuln01 failed",
-		"job etfvt6fv done",
+		"main/default", "main/triage", "researcher/btc-signal", "builder/goal-mygo-web",
+		"sup, what is running right now?", "triage [1]",
+		"researcher", "builder",
+		"mock backend",
 	} {
 		h.want(s)
 	}
+	// A session whose goal moves sorts with the working cards, ahead of main.
 	texts := strings.Join(h.tt.Texts(), "\n")
-	if i, j := strings.Index(texts, "researcher"), strings.Index(texts, "builder"); i < 0 || j < 0 || i > j {
-		t.Errorf("groups out of order:\n%s", texts)
+	if i, j := strings.Index(texts, "main/default"), strings.Index(texts, "researcher/btc-signal"); i < 0 || j < 0 || j > i {
+		t.Errorf("the parent of a running goal does not lead:\n%s", texts)
 	}
-	h.want("mock backend | main/default | claude-opus-5 | idle")
+	// Once the goals settle, main's default session leads its peers.
+	h.settleGoals()
+	texts = strings.Join(h.tt.Texts(), "\n")
+	if i, j := strings.Index(texts, "main/default"), strings.Index(texts, "researcher/btc-signal"); i < 0 || j < 0 || i > j {
+		t.Errorf("main does not lead:\n%s", texts)
+	}
+	// Picking a card selects its session.
+	h.selectSession("btc-signal", Ref{"researcher", "btc-signal"})
+	h.want("btc-signal")
+	h.wantNot("Lineage")
 }
 
+// The sidebar's search keeps the cards that match.
 func TestTreeFoldUnfold(t *testing.T) {
 	h := newHarness(t, 0)
-	h.want("btc-signal")
-	h.click("researcher") // fold the group
-	h.wantNoLabel("btc-signal")
-	h.wantNoLabel("job Kq2b9xLm running")
-	h.want("builder (stopped)")
-	h.click("researcher") // unfold
-	h.want("btc-signal")
-	h.want("job Kq2b9xLm running")
-
-	// The keyboard folds a session's goals/jobs: Left closes the focused
-	// item, Right opens it.
-	h.selectSession("goal-mygo-web", Ref{"builder", "goal-mygo-web"})
-	h.tt.Key(0, ui.KeyLeft)
+	h.want("researcher/btc-signal")
+	h.click("Search sessions")
+	h.tt.Type("btc")
 	h.tt.Frame()
-	h.wantNoLabel("goal mygo-web 1/8 running")
-	h.tt.Key(0, ui.KeyRight)
+	h.want("researcher/btc-signal")
+	h.wantNot("builder/goal-mygo-web")
+	h.app.search = ""
 	h.tt.Frame()
-	h.want("goal mygo-web 1/8 running")
+	h.want("builder/goal-mygo-web")
 }
 
 func TestSelectSessionSwitchesChatAndCtx(t *testing.T) {
@@ -201,7 +203,7 @@ func TestSendAppendsAndStreamsReply(t *testing.T) {
 		t.Fatalf("reply complete before streaming was observed")
 	}
 	h.want(reply.Text + Cursor)
-	h.want("| running")
+	h.want("Stop") // the live line
 	h.want("Steer")
 	h.wantNot("wasm build.")
 
@@ -209,7 +211,7 @@ func TestSendAppendsAndStreamsReply(t *testing.T) {
 	h.drainUntil("turn idle", func() bool { return ch.turn == backend.TurnIdle })
 	h.want(full)
 	h.wantNot(Cursor)
-	h.want("| idle")
+	h.wantNot("Stop")
 	h.want("tool bash: count open ledger items")
 	h.wantNot("jq '.items")
 	h.want("ctx 6% | in 11.1k out")
