@@ -567,3 +567,14 @@ func (a *App) shellToggle(c *ui.Context, hmin float32) {
 		a.termFocus = a.termOpen
 	}
 }
+
+// TermType sends s to the open terminal as typed text (the emulator's
+// input pipe, as a key press would), for the e2e driver. False when no
+// terminal is live.
+func (a *App) TermType(s string) bool {
+	if a.term == nil || a.term.ended || a.term.sh == nil {
+		return false
+	}
+	a.term.emu.SendText(s)
+	return true
+}

@@ -383,7 +383,7 @@ func TestLogin(t *testing.T) {
 	}))
 	defer srv.Close()
 	ctx := context.Background()
-	hc := srv.Client()
+	hc := HTTPFetcher(srv.Client())
 	if ok, err := LoggedIn(ctx, hc, srv.URL); err != nil || ok {
 		t.Fatalf("LoggedIn before = %v %v", ok, err)
 	}

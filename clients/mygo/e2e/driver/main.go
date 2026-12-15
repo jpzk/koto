@@ -690,6 +690,24 @@ func (c *cdp) focusComposer(touch bool) error {
 		return err
 	}
 	r := st.App.Composer
+	// The box moves when late data reflows the layout (the usage strip
+	// under it appears once usage arrives): click only once its rect held
+	// still for two reads, else the click lands on whatever moved in.
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); {
+		time.Sleep(400 * time.Millisecond)
+		s, err := c.state()
+		if err != nil {
+			return err
+		}
+		if s.App == nil {
+			continue
+		}
+		if s.App.Composer == r {
+			break
+		}
+		logf("message box moved %v -> %v", r, s.App.Composer)
+		r = s.App.Composer
+	}
 	x, y := r[0]+r[2]/2, r[1]+r[3]/2
 	if touch {
 		logf("message box at %v, tap at %.0f,%.0f", r, x, y)

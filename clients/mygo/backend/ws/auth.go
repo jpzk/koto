@@ -1,12 +1,10 @@
 package ws
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"strings"
 )
 
@@ -16,48 +14,40 @@ var ErrBadCode = errors.New("code rejected (wrong, used or expired); restart kot
 // LoggedIn reports whether the browser holds a valid koto_web cookie. The
 // cookie is HttpOnly, so it probes an authenticated endpoint: 401 means
 // no session, anything else (404 while /file has no backend) means one.
-func LoggedIn(ctx context.Context, hc *http.Client, base string) (bool, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(base, "/")+"/file", nil)
-	if err != nil {
-		return false, err
-	}
-	resp, err := hc.Do(req)
+func LoggedIn(ctx context.Context, f Fetcher, base string) (bool, error) {
+	resp, err := f.Fetch(ctx, Request{Method: "GET", URL: strings.TrimRight(base, "/") + "/file"})
 	if err != nil {
 		return false, err
 	}
 	resp.Body.Close()
-	return resp.StatusCode != http.StatusUnauthorized, nil
+	return resp.StatusCode != statusUnauthorized, nil
 }
 
 // Login posts the one-time code to /auth; the bridge answers 204 and sets
 // the session cookie.
-func Login(ctx context.Context, hc *http.Client, base, code string) error {
+func Login(ctx context.Context, f Fetcher, base, code string) error {
 	code = strings.TrimSpace(code)
 	if code == "" {
 		return errors.New("enter the code koto-web printed")
 	}
 	body, _ := json.Marshal(map[string]string{"code": code})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(base, "/")+"/auth", bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := hc.Do(req)
+	resp, err := f.Fetch(ctx, Request{Method: "POST", URL: strings.TrimRight(base, "/") + "/auth",
+		ContentType: "application/json", Body: body})
 	if err != nil {
 		return err
 	}
 	resp.Body.Close()
 	switch {
-	case resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusOK:
+	case resp.StatusCode == statusNoContent || resp.StatusCode == statusOK:
 		return nil
-	case resp.StatusCode == http.StatusUnauthorized:
+	case resp.StatusCode == statusUnauthorized:
 		return ErrBadCode
-	case resp.StatusCode == http.StatusForbidden:
+	case resp.StatusCode == statusForbidden:
 		return errors.New("login: cross-origin request refused (open the page via the bridge address)")
-	case resp.StatusCode == http.StatusTooManyRequests:
+	case resp.StatusCode == statusTooManyRequests:
 		return errors.New("too many attempts, wait a minute")
 	}
-	return fmt.Errorf("login: bridge answered %s", resp.Status)
+	return fmt.Errorf("login: bridge answered %s", status(resp.StatusCode))
 }
 
 // WSURL turns an http(s) base into the /ws socket URL.
@@ -74,21 +64,17 @@ func WSURL(base string) string {
 
 // Logout posts to /logout; the bridge deletes the session and expires the
 // cookie (204). 401 means the session was already gone, which is fine.
-func Logout(ctx context.Context, hc *http.Client, base string) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(base, "/")+"/logout", nil)
-	if err != nil {
-		return err
-	}
-	resp, err := hc.Do(req)
+func Logout(ctx context.Context, f Fetcher, base string) error {
+	resp, err := f.Fetch(ctx, Request{Method: "POST", URL: strings.TrimRight(base, "/") + "/logout"})
 	if err != nil {
 		return err
 	}
 	resp.Body.Close()
 	switch resp.StatusCode {
-	case http.StatusNoContent, http.StatusOK, http.StatusUnauthorized:
+	case statusNoContent, statusOK, statusUnauthorized:
 		return nil
-	case http.StatusForbidden:
+	case statusForbidden:
 		return errors.New("logout: cross-origin request refused")
 	}
-	return fmt.Errorf("logout: bridge answered %s", resp.Status)
+	return fmt.Errorf("logout: bridge answered %s", status(resp.StatusCode))
 }

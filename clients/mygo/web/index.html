@@ -4,19 +4,111 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
     <meta name="theme-color" content="#1e1e2e" />
+    <meta name="color-scheme" content="dark light" />
     <title>koto</title>
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" type="image/png" href="icon-192.png" />
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-    <style>html, body { margin: 0; height: 100%; background: #1e1e2e; } #mygo { width: 100%; height: 100%; }</style>
+    <style>
+      html, body { margin: 0; height: 100%; background: #1e1e2e; } #mygo { width: 100%; height: 100%; }
+      #kload { --bg: #1e1e2e; --fg: #cdd6f4; --dim: #a6adc8; --track: #313244; --fill: #89b4fa; --err: #f38ba8;
+        position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
+        background: var(--bg); color: var(--fg); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+      @media (prefers-color-scheme: light) {
+        #kload { --bg: #eff1f5; --fg: #4c4f69; --dim: #6c6f85; --track: #ccd0da; --fill: #1e66f5; --err: #d20f39; }
+      }
+      #kload .box { width: min(320px, calc(100vw - 48px)); }
+      #kload .title { font-weight: 600; margin-bottom: 12px; }
+      #kload .track { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+      #kload .fill { height: 100%; width: 0; background: var(--fill); transition: width .15s linear; }
+      #kload .msg { margin-top: 8px; color: var(--dim); font-variant-numeric: tabular-nums; min-height: 1.4em; overflow-wrap: anywhere; }
+      #kload.err .fill { background: var(--err); }
+      #kload.err .msg { color: var(--err); }
+      #kload button { display: none; margin-top: 12px; padding: 8px 16px; font: inherit; color: var(--bg);
+        background: var(--fg); border: 0; border-radius: 6px; cursor: pointer; }
+      #kload.err button { display: inline-block; }
+    </style>
+  </head>
+  <body>
+    <div id="kload" data-state="loading" role="progressbar" aria-label="loading koto" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div class="box">
+        <div class="title">koto</div>
+        <div class="track"><div class="fill" id="kload-fill"></div></div>
+        <div class="msg" id="kload-msg">loading…</div>
+        <button type="button" id="kload-retry">retry</button>
+      </div>
+    </div>
+    <div id="mygo"></div>
     <script src="__WASM_EXEC__"></script>
     <script>
-      const go = new Go();
-      WebAssembly.instantiateStreaming(fetch("__APP_WASM__"), go.importObject).then((r) => go.run(r.instance));
+      (function () {
+        const SIZE = __APP_WASM_SIZE__; // raw wasm bytes (koto-web gzips, so Content-Length is not it)
+        const el = document.getElementById("kload");
+        const fill = document.getElementById("kload-fill");
+        const msg = document.getElementById("kload-msg");
+        const mb = (n) => (n / 1048576).toFixed(1);
+        let done = false;
+        function bar(pct, text, state) {
+          fill.style.width = pct + "%";
+          el.setAttribute("aria-valuenow", String(Math.floor(pct)));
+          el.dataset.pct = String(Math.floor(pct));
+          if (state) el.dataset.state = state;
+          msg.textContent = text;
+        }
+        function fail(e) {
+          if (done) return;
+          done = true;
+          el.classList.add("err");
+          bar(100, "failed to load: " + (e && e.message ? e.message : String(e)), "error");
+        }
+        document.getElementById("kload-retry").onclick = () => location.reload();
+        function counted(resp) {
+          if (!resp.ok) throw new Error(("HTTP " + resp.status + " " + resp.statusText).trim());
+          if (!resp.body || !window.ReadableStream) return resp;
+          const rd = resp.body.getReader();
+          let got = 0;
+          const stream = new ReadableStream({
+            async pull(c) {
+              const { done: end, value } = await rd.read();
+              if (end) { bar(100, mb(SIZE) + " MB · starting…", "starting"); c.close(); return; }
+              got += value.byteLength;
+              const pct = Math.min(99, (got / SIZE) * 100);
+              bar(pct, mb(got) + " / " + mb(SIZE) + " MB · " + Math.floor(pct) + "%");
+              c.enqueue(value);
+            },
+            cancel(r) { rd.cancel(r); },
+          });
+          return new Response(stream, { headers: { "Content-Type": "application/wasm" } });
+        }
+        // The Go app takes over once its window is shown with a canvas. A
+        // MutationObserver (not a timer) sees that: the Go runtime can hold
+        // the main thread for seconds after showing it, starving timers.
+        function waitApp() {
+          const mo = new MutationObserver(check);
+          function check() {
+            if (done) { mo.disconnect(); return; }
+            const w = document.querySelector("#mygo > .mygo-window");
+            if (!(w && w.style.display !== "none" && w.querySelector("canvas"))) return;
+            done = true;
+            mo.disconnect();
+            el.dataset.state = "done";
+            el.remove();
+          }
+          mo.observe(document.getElementById("mygo"), { subtree: true, childList: true, attributes: true });
+          check();
+        }
+        const go = new Go();
+        WebAssembly.instantiateStreaming(fetch("__APP_WASM__").then(counted), go.importObject)
+          .then((r) => {
+            bar(100, mb(SIZE) + " MB · starting…", "starting");
+            waitApp();
+            return go.run(r.instance);
+          })
+          .then(() => fail(new Error("app exited")), fail);
+      })();
       if ("serviceWorker" in navigator && window.isSecureContext) {
         navigator.serviceWorker.register("sw.js", { scope: "./" }).catch((e) => console.warn("sw:", e));
       }
     </script>
-  </head>
-  <body><div id="mygo"></div></body>
+  </body>
 </html>

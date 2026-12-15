@@ -44,22 +44,22 @@ func TestReadFile(t *testing.T) {
 	}))
 	defer srv.Close()
 	ctx := context.Background()
-	f, err := ReadFile(ctx, srv.Client(), srv.URL, "g1", "notes/x.md")
+	f, err := ReadFile(ctx, HTTPFetcher(srv.Client()), srv.URL, "g1", "notes/x.md")
 	if err != nil || f.Mime != "text/markdown" || string(f.Data) != "# hi" {
 		t.Fatalf("md: %+v %v", f, err)
 	}
 	// The path is query-escaped.
-	if f, err := ReadFile(ctx, srv.Client(), srv.URL, "g1", "a b/shot.png"); err != nil || f.Mime != "image/png" {
+	if f, err := ReadFile(ctx, HTTPFetcher(srv.Client()), srv.URL, "g1", "a b/shot.png"); err != nil || f.Mime != "image/png" {
 		t.Fatalf("png: %+v %v", f, err)
 	}
-	if _, err := ReadFile(ctx, srv.Client(), srv.URL, "g1", "nope.txt"); !errors.Is(err, backend.ErrFileNotFound) {
+	if _, err := ReadFile(ctx, HTTPFetcher(srv.Client()), srv.URL, "g1", "nope.txt"); !errors.Is(err, backend.ErrFileNotFound) {
 		t.Errorf("404: %v, want ErrFileNotFound", err)
 	}
-	if _, err := ReadFile(ctx, srv.Client(), srv.URL, "g1", "old.txt"); !errors.Is(err, backend.ErrFileUnavailable) {
+	if _, err := ReadFile(ctx, HTTPFetcher(srv.Client()), srv.URL, "g1", "old.txt"); !errors.Is(err, backend.ErrFileUnavailable) {
 		t.Errorf("501: %v, want ErrFileUnavailable", err)
 	}
 	for _, p := range []string{"evil.html", "big.txt", "down.png", "other"} {
-		if _, err := ReadFile(ctx, srv.Client(), srv.URL, "g1", p); err == nil || errors.Is(err, backend.ErrFileUnavailable) {
+		if _, err := ReadFile(ctx, HTTPFetcher(srv.Client()), srv.URL, "g1", p); err == nil || errors.Is(err, backend.ErrFileUnavailable) {
 			t.Errorf("%s: err %v, want a refusal", p, err)
 		}
 	}

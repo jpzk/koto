@@ -4,6 +4,7 @@
 #   index.html, sw.js, manifest.webmanifest   (no-cache, stable names)
 #   wasm_exec.<hash>.js, app.<hash>.wasm      (content-hashed, immutable)
 #   icon-192.png, icon-512.png, icon-maskable-512.png, apple-touch-icon.png
+#   app.<hash>.wasm.gz                         (gzip -9, koto-web serves it as-is)
 # Plain go toolchain only (no node, no mygo CLI, no image tools: the icons
 # come from ./cmd/genicons). Run from clients/mygo, inside the pinned golang
 # container (see README.md).
@@ -26,11 +27,15 @@ mv "$out/app.wasm" "$out/$wasm"
 mv "$out/wasm_exec.js" "$out/$wexec"
 # the service worker version covers every cached shell file
 version=$(cd "$out" && cat "$wasm" "$wexec" manifest.webmanifest icon-*.png "$src/web/index.html" | sha256sum | cut -c1-16)
-sed -e "s/__WASM_EXEC__/$wexec/g" -e "s/__APP_WASM__/$wasm/g" web/index.html > "$out/index.html"
+# raw byte count for the loader's progress bar: koto-web serves the wasm
+# gzipped, so Content-Length is not what the stream reader counts
+wsize=$(wc -c <"$out/$wasm" | tr -d ' ')
+sed -e "s/__WASM_EXEC__/$wexec/g" -e "s/__APP_WASM_SIZE__/$wsize/g" -e "s/__APP_WASM__/$wasm/g" web/index.html > "$out/index.html"
 sed -e "s/__WASM_EXEC__/$wexec/g" -e "s/__APP_WASM__/$wasm/g" -e "s/__VERSION__/$version/g" web/sw.js > "$out/sw.js"
 if grep -q '__[A-Z_]*__' "$out/index.html" "$out/sw.js"; then
   echo "build-web: unreplaced placeholder" >&2
   exit 1
 fi
 ls -l "$out"
-gzip -9 -c "$out/$wasm" | wc -c | awk '{printf "app.wasm gzip -9: %d bytes\n", $1}'
+gzip -9 -c <"$out/$wasm" >"$out/$wasm.gz" # served as-is by koto-web (bridge/static.go sidecar)
+wc -c <"$out/$wasm.gz" | awk '{printf "app.wasm gzip -9: %d bytes\n", $1}'

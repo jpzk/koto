@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func staticDir(t *testing.T) string {
@@ -163,5 +164,49 @@ func TestAcceptsGzip(t *testing.T) {
 		if got := acceptsGzip(in); got != want {
 			t.Errorf("%q: %v want %v", in, got, want)
 		}
+	}
+}
+
+// A build-time <name>.gz sidecar is served as-is (no on-demand compression);
+// one older than its source is ignored.
+func TestStaticGzipSidecar(t *testing.T) {
+	dir := staticDir(t)
+	src := filepath.Join(dir, "app.0123456789abcdef.wasm")
+	var pre bytes.Buffer
+	zw, _ := gzip.NewWriterLevel(&pre, gzip.BestSpeed)
+	zw.Write([]byte("from sidecar"))
+	zw.Close()
+	if err := os.WriteFile(src+".gz", pre.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	unzip := func(w *httptest.ResponseRecorder) string {
+		t.Helper()
+		if w.Code != http.StatusOK || w.Header().Get("Content-Encoding") != "gzip" {
+			t.Fatalf("code %d enc %q", w.Code, w.Header().Get("Content-Encoding"))
+		}
+		zr, err := gzip.NewReader(w.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(zr)
+		return string(b)
+	}
+	if got := unzip(get(newStaticHandler(dir), "/app.0123456789abcdef.wasm", "gzip")); got != "from sidecar" {
+		t.Fatalf("sidecar not used: %.20q", got)
+	}
+	// sidecar older than the source: compress the source instead
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(src+".gz", old, old); err != nil {
+		t.Fatal(err)
+	}
+	if got := unzip(get(newStaticHandler(dir), "/app.0123456789abcdef.wasm", "gzip")); !strings.HasPrefix(got, "koto wasm payload") {
+		t.Fatalf("stale sidecar used: %.20q", got)
+	}
+	// not gzip: ignored
+	if err := os.WriteFile(src+".gz", []byte("plain"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := unzip(get(newStaticHandler(dir), "/app.0123456789abcdef.wasm", "gzip")); !strings.HasPrefix(got, "koto wasm payload") {
+		t.Fatalf("bogus sidecar used: %.20q", got)
 	}
 }
