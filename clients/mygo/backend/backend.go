@@ -135,3 +135,41 @@ type Backend interface {
 	// Interrupt stops the running turn.
 	Interrupt(ctx context.Context, group, session string) error
 }
+
+// Shell is a live shared terminal: the tmux session in a group's VM that
+// the TUI's /shell and the group's agent ($KOTO_SHELL_SESSION) attach to.
+type Shell interface {
+	// Out delivers the pty's output in order, then one ShellOut with End
+	// set, then closes.
+	Out() <-chan ShellOut
+	// Write sends bytes to the pty: keystrokes, pastes, terminal replies.
+	Write(p []byte) error
+	// Resize tells the pty its size in cells.
+	Resize(cols, rows int) error
+	// Close detaches. The tmux session lives on in the VM.
+	Close() error
+}
+
+// ShellOut is one piece of a Shell's output, or its end (End, with Err
+// saying why when it did not end cleanly).
+type ShellOut struct {
+	Data []byte
+	End  bool
+	Err  string
+}
+
+// ShellBackend is a Backend that can attach a shared terminal. tmux names
+// the session: "koto-shell" for a group's default chat session,
+// "koto-shell-<name>" for a named one (TmuxSession).
+type ShellBackend interface {
+	Shell(ctx context.Context, group, tmux string, cols, rows int) (Shell, error)
+}
+
+// TmuxSession is the tmux session of a chat session's shared terminal, the
+// TUI's and the agent's convention.
+func TmuxSession(chatSession string) string {
+	if chatSession == "" {
+		return "koto-shell"
+	}
+	return "koto-shell-" + chatSession
+}

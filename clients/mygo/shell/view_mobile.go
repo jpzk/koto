@@ -160,9 +160,14 @@ func (a *App) mobileChatPane(c *ui.Context) {
 		if ch != nil && ch.hasUse {
 			ui.Badge(c, CtxChip(ch.usage))
 		}
+		a.shellToggle(c, TouchTarget)
 	})
 	if a.errText != "" {
 		ui.Text(c, "error: "+a.errText).FontSize(12).TextColor(t.Danger).Padding(4, 12)
+	}
+	if a.termOpen {
+		a.termView(c, true)
+		return
 	}
 	a.chatScroll.beforeLog(logSig(ch))
 	sc := ui.Scroll(c.Key("m/chat")).Grow(1).Padding(12).Gap(10).Children(func() { a.chatLog(c, ch) })

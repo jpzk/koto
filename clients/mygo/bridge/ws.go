@@ -53,6 +53,9 @@ type inFrame struct {
 	Text      string  `json:"text"`
 	Image     string  `json:"image"`
 	ImageMime string  `json:"image_mime"`
+	Data      string  `json:"data"` // sh_in: base64 bytes for the pty
+	Cols      uint32  `json:"cols"` // sh_open, sh_resize
+	Rows      uint32  `json:"rows"`
 }
 
 // Outgoing frames. Field names follow contract.md exactly.
@@ -381,15 +384,20 @@ func usageFromMetric(group, session, model string, metric map[string]any) (usage
 type bucket struct {
 	tokens float64
 	last   time.Time
+	// rate and burst default to ratePerSec and rateBurst when zero.
+	rate, burst float64
 }
 
 func (b *bucket) allow(now time.Time) bool {
-	if b.last.IsZero() {
-		b.tokens, b.last = rateBurst, now
+	if b.rate == 0 {
+		b.rate, b.burst = ratePerSec, rateBurst
 	}
-	b.tokens += now.Sub(b.last).Seconds() * ratePerSec
-	if b.tokens > rateBurst {
-		b.tokens = rateBurst
+	if b.last.IsZero() {
+		b.tokens, b.last = b.burst, now
+	}
+	b.tokens += now.Sub(b.last).Seconds() * b.rate
+	if b.tokens > b.burst {
+		b.tokens = b.burst
 	}
 	b.last = now
 	if b.tokens < 1 {
@@ -403,13 +411,20 @@ type wsHandler struct {
 	api daemonAPI
 	// reloads, if set (-watch-static), pushes new web builds to clients.
 	reloads *reloadHub
+	// shell enables the sh_* frames (-shell): a terminal in the guest VMs.
+	shell bool
 }
 
 func newWSHandler(api daemonAPI) http.Handler { return newWSHandlerReload(api, nil) }
 
 // newWSHandlerReload is newWSHandler that also pushes reloads from hub (nil: none).
 func newWSHandlerReload(api daemonAPI, hub *reloadHub) http.Handler {
-	h := &wsHandler{api: api, reloads: hub}
+	return newWSHandlerOpts(api, hub, false)
+}
+
+// newWSHandlerOpts is newWSHandlerReload with the shared terminal on or off.
+func newWSHandlerOpts(api daemonAPI, hub *reloadHub, shell bool) http.Handler {
+	h := &wsHandler{api: api, reloads: hub, shell: shell}
 	// Origin==Host is enforced by requireAuth before the upgrade; the
 	// library's default handshake check is replaced by a no-op.
 	return websocket.Server{
@@ -430,6 +445,7 @@ type conn struct {
 	models map[string]string
 	subCan context.CancelFunc
 	watch  bool
+	sh     *shellConn // the open shared terminal (shell.go), nil when none
 }
 
 func (c *conn) send(v any) error {
@@ -450,6 +466,7 @@ func (h *wsHandler) serve(ws *websocket.Conn) {
 	c := &conn{h: h, ws: ws, ctx: ctx, models: map[string]string{}}
 	c.out = func(v any) error { return websocket.JSON.Send(ws, v) }
 	defer c.stopSub()
+	defer c.closeShell()
 	if h.reloads != nil {
 		rc := h.reloads.sub()
 		defer h.reloads.unsub(rc)
@@ -465,6 +482,7 @@ func (h *wsHandler) serve(ws *websocket.Conn) {
 		}()
 	}
 	var b bucket
+	sb := bucket{rate: shellRatePerSec, burst: shellRateBurst}
 	for {
 		var raw []byte
 		err := websocket.Message.Receive(ws, &raw)
@@ -483,7 +501,11 @@ func (h *wsHandler) serve(ws *websocket.Conn) {
 			}
 			return
 		}
-		if !b.allow(time.Now()) {
+		lim := &b
+		if isShellFrame(raw) {
+			lim = &sb
+		}
+		if !lim.allow(time.Now()) {
 			c.errf("rate limited")
 			continue
 		}
@@ -515,6 +537,8 @@ func (c *conn) handle(raw []byte) {
 		defer cancel()
 		r, err := c.h.api.Steer(ctx, &pb.SendReq{Group: f.Group, Session: f.Session, Msg: f.Text})
 		c.result("steer", err, r.GetOk(), r.GetError())
+	case "sh_open", "sh_in", "sh_resize", "sh_close":
+		c.shellFrame(f)
 	case "interrupt":
 		ctx, cancel := context.WithTimeout(c.ctx, rpcTimeout)
 		defer cancel()

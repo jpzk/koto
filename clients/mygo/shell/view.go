@@ -22,7 +22,8 @@ func (a *App) View(c *ui.Context) {
 	a.zoom.Frame(c)
 	c.Root().HandleInput(func(ev ui.InputEvent) bool { return a.zoom.Input(ev, a.zoomAnchor) })
 	// ctrl+o walks to the next session, as in koto-tui.
-	if c.Shortcut(ui.Ctrl, ui.KeyO) {
+	// Not while the terminal shows: Ctrl+O is the guest's there.
+	if !a.termOpen && c.Shortcut(ui.Ctrl, ui.KeyO) {
 		a.NextSession()
 	}
 	w, _ := c.Size()
@@ -122,7 +123,12 @@ func (a *App) chatPane(c *ui.Context) {
 			if ch != nil && ch.hasUse {
 				ui.Badge(c, CtxChip(ch.usage))
 			}
+			a.shellToggle(c, 0)
 		})
+		if a.termOpen {
+			a.termView(c, false)
+			return
+		}
 		a.deskChat.beforeLog(logSig(ch))
 		a.deskChat.track(ui.Scroll(c.Key("chat")).Grow(1).Padding(12).Gap(10).Children(func() { a.chatLog(c, ch) }))
 		a.composer(c, false)

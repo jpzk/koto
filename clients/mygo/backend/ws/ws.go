@@ -72,6 +72,7 @@ type Client struct {
 	conn Conn
 	sub  *subscription
 	want []chan []backend.Group // Groups calls waiting for the next "groups"
+	sh   *wsShell               // the open shared terminal (shell.go)
 }
 
 var _ backend.Backend = (*Client)(nil)
@@ -186,6 +187,7 @@ func (c *Client) serve(conn Conn) (gotFrame bool) {
 		c.mu.Lock()
 		c.conn = nil
 		c.mu.Unlock()
+		c.dropShell()
 		_ = conn.Close()
 		if c.opt.OnState != nil {
 			c.opt.OnState(false)
@@ -216,6 +218,10 @@ func (c *Client) serve(conn Conn) (gotFrame bool) {
 func (c *Client) dispatch(raw []byte) {
 	var ev backend.Event
 	if json.Unmarshal(raw, &ev) != nil {
+		return
+	}
+	if ev.T == evShellData || ev.T == evShellEnd {
+		c.shellFrame(ev.T, raw)
 		return
 	}
 	if ev.T == EvReload {
@@ -259,6 +265,9 @@ type frame struct {
 	Before    float64 `json:"before,omitempty"`
 	Image     string  `json:"image,omitempty"`
 	ImageMime string  `json:"image_mime,omitempty"`
+	Data      string  `json:"data,omitempty"`
+	Cols      int     `json:"cols,omitempty"`
+	Rows      int     `json:"rows,omitempty"`
 }
 
 func (c *Client) writeOn(conn Conn, f frame) error {

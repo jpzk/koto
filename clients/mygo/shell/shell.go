@@ -111,6 +111,13 @@ type App struct {
 	// around the pointer.
 	zoom     *Zoom
 	deskChat dragScroll
+
+	// The shared terminal (term.go): shown instead of the chat while
+	// termOpen; term is attached to the selected session's tmux session.
+	term              *termPane
+	termOpen          bool
+	termAttachPending bool
+	termFocus         bool
 }
 
 // New returns the UI state for be. post must run fn on the UI thread and
@@ -200,6 +207,9 @@ func (a *App) Select(ref Ref) {
 	if !a.hasSel || a.selected != ref {
 		a.chatScroll = dragScroll{follow: true} // a new log opens at its end
 		a.deskChat = dragScroll{follow: true}
+		// An open terminal follows: the next frame attaches the new
+		// session's tmux session, as koto-tui's /shell chases the cursor.
+		a.detachShell()
 	}
 	a.selected, a.hasSel = ref, true
 	if sn := a.node(ref); sn != nil {

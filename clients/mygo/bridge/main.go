@@ -24,6 +24,8 @@ func main() {
 	tlsKey := flag.String("tls-key", "", "PEM private key for -tls-cert")
 	static := flag.String("static", "dist/web", "directory with the built web UI")
 	creds := flag.String("creds", "/koto-creds", "mTLS creds dir (ca.crt, client.crt, client.key); KOTO_CA/KOTO_CERT/KOTO_KEY override")
+	noAuth := flag.Bool("no-auth", false, "skip the one-time-code login: anyone who reaches koto-web is logged in (development only; Origin==Host and the Host allowlist still apply)")
+	shellOn := flag.Bool("shell", false, "allow the shared terminal (sh_* frames): a logged-in browser gets a shell in the guest VMs, as the TUI's /shell")
 	watchStatic := flag.Bool("watch-static", false, "poll the -static dir and tell connected UIs to reload when a new build lands there (development: no bridge restart, so no logout)")
 	sessionTTL := flag.Duration("session-ttl", defaultSessionTTL, "login session lifetime (cookie Max-Age); expired sessions are rejected and pruned")
 	var allowHosts stringList
@@ -65,8 +67,15 @@ func main() {
 		hub = newReloadHub()
 		go hub.watch(*static, time.Second, nil, func(rev string) { log.Printf("koto-web: new web build %s, clients told to reload", rev) })
 	}
-	srv := newServer(auth, *static, newWSHandlerReload(cli, hub))
+	if *shellOn {
+		log.Print("koto-web: -shell on: logged-in browsers can open a shell in the guest VMs")
+	}
+	srv := newServer(auth, *static, newWSHandlerOpts(cli, hub, *shellOn))
 	srv.files = cli
+	if *noAuth {
+		srv.noAuth = true
+		log.Print("koto-web: WARNING -no-auth: no login, anyone who reaches this address controls koto")
+	}
 	// A specific non-loopback bind IP (with -allow-remote) is reachable by
 	// that literal, so allow it; 0.0.0.0 / :: is not a usable Host.
 	extra := append([]string(nil), allowHosts...)

@@ -196,6 +196,9 @@ type server struct {
 	ws     http.Handler // set by the WS layer; nil -> 503
 	files  fileReader   // the daemon ReadFile RPC; nil -> /file 501
 	hosts  *hostAllow   // Host allowlist wrapping every route
+	// noAuth (-no-auth) skips the login: every request counts as logged
+	// in. Origin==Host still holds. Development only.
+	noAuth bool
 }
 
 func newServer(auth *authStore, staticDir string, ws http.Handler) *server {
@@ -212,7 +215,7 @@ func (s *server) hasSession(r *http.Request) bool {
 // non-GET/HEAD method (403).
 func (s *server) requireAuth(checkOrigin bool, h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !s.hasSession(r) {
+		if !s.noAuth && !s.hasSession(r) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
