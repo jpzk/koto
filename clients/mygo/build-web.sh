@@ -26,7 +26,10 @@ mv "$out/app.wasm" "$out/$wasm"
 mv "$out/wasm_exec.js" "$out/$wexec"
 # the service worker version covers every cached shell file
 version=$(cd "$out" && cat "$wasm" "$wexec" manifest.webmanifest icon-*.png "$src/web/index.html" | sha256sum | cut -c1-16)
-sed -e "s/__WASM_EXEC__/$wexec/g" -e "s/__APP_WASM__/$wasm/g" web/index.html > "$out/index.html"
+# raw byte count for the loader's progress bar: koto-web serves the wasm
+# gzipped, so Content-Length is not what the stream reader counts
+wsize=$(wc -c <"$out/$wasm" | tr -d ' ')
+sed -e "s/__WASM_EXEC__/$wexec/g" -e "s/__APP_WASM_SIZE__/$wsize/g" -e "s/__APP_WASM__/$wasm/g" web/index.html > "$out/index.html"
 sed -e "s/__WASM_EXEC__/$wexec/g" -e "s/__APP_WASM__/$wasm/g" -e "s/__VERSION__/$version/g" web/sw.js > "$out/sw.js"
 if grep -q '__[A-Z_]*__' "$out/index.html" "$out/sw.js"; then
   echo "build-web: unreplaced placeholder" >&2
