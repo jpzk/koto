@@ -50,8 +50,8 @@
         let done = false;
         function bar(pct, text, state) {
           fill.style.width = pct + "%";
-          el.setAttribute("aria-valuenow", String(Math.round(pct)));
-          el.dataset.pct = String(Math.round(pct));
+          el.setAttribute("aria-valuenow", String(Math.floor(pct)));
+          el.dataset.pct = String(Math.floor(pct));
           if (state) el.dataset.state = state;
           msg.textContent = text;
         }
@@ -63,7 +63,7 @@
         }
         document.getElementById("kload-retry").onclick = () => location.reload();
         function counted(resp) {
-          if (!resp.ok) throw new Error("HTTP " + resp.status + " " + resp.statusText);
+          if (!resp.ok) throw new Error(("HTTP " + resp.status + " " + resp.statusText).trim());
           if (!resp.body || !window.ReadableStream) return resp;
           const rd = resp.body.getReader();
           let got = 0;
