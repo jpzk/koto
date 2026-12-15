@@ -89,6 +89,7 @@ func (a *App) mobileList(c *ui.Context) {
 		}
 		ui.Box(c).Width(7).Height(7).Radius(4).Background(dot)
 		ui.Text(c, a.link).FontSize(11).TextColor(t.TextMuted).NoWrap().Grow(1).Shrink(1)
+		a.zoomChips(c, TouchTarget)
 		if a.logout != nil && ui.Button(c.Key("menu/logout"), "Log out").Label("Log out").MinHeight(TouchTarget).Clicked() {
 			a.logout()
 		}
@@ -216,13 +217,16 @@ func (a *App) mobileChatPane(c *ui.Context) {
 				ui.Text(c, txt).FontSize(11).TextColor(t.TextMuted).NoWrap().Ellipsis("…")
 			})
 		})
-		if a.CanShell() && iconButton(c, "m/term", "Terminal", "The shared terminal", icTerminal, a.termOpen) {
+		if a.CanShell() && iconButtonMin(c, "m/term", "Terminal", "The shared terminal", icTerminal, a.termOpen, TouchTarget) {
 			a.ToggleShell()
 			a.termFocus = a.termOpen
 		}
 	})
 	if a.errText != "" {
 		ui.Text(c, "error: "+a.errText).FontSize(12).TextColor(t.Danger).Padding(4, 12)
+	}
+	if ch != nil && ch.hasUse {
+		ui.Text(c, CtxChip(ch.usage)).FontSize(11).Font(mono).TextColor(t.TextMuted).PaddingX(14)
 	}
 	chat := func() {
 		a.chatScroll.beforeLog(logSig(ch))

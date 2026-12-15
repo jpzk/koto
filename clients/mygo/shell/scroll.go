@@ -32,6 +32,9 @@ type dragScroll struct {
 	// range last frame, to tell the user scrolling up from growth.
 	pinned         bool
 	prevY, prevMax float32
+	// movedAt is when a grabbed row last dragged the view: a release
+	// right after is the end of a drag, not a tap (justDragged).
+	movedAt time.Time
 	// rect is the container's box in the last frame, in content DIPs:
 	// where a zoom around the pointer finds it.
 	rect ui.Rect
@@ -140,6 +143,7 @@ func (d *dragScroll) grab(c *ui.Context, e ui.Element) {
 		d.vel = 0 // a press catches a fling
 		if dy != 0 {
 			d.st.Y, _ = d.clampY(min(d.st.Y, d.st.MaxY) - dy)
+			d.movedAt = c.Now()
 		}
 	}
 	if _, vy, ok := e.DragEnded(); ok {
@@ -172,3 +176,9 @@ func (d *dragScroll) tick(c *ui.Context) {
 
 // moving reports whether a fling is under way.
 func (d *dragScroll) moving() bool { return d.vel != 0 }
+
+// justDragged reports whether a grabbed row dragged the view within the
+// last 600ms: its click is the end of that drag.
+func (d *dragScroll) justDragged(c *ui.Context) bool {
+	return !d.movedAt.IsZero() && c.Now().Sub(d.movedAt) < 600*time.Millisecond
+}

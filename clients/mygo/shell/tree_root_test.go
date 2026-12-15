@@ -6,8 +6,8 @@ import (
 	"koto/clients/mygo/backend"
 )
 
-// main is the root and the peers nest under it, as in koto-tui, whatever
-// order the bridge lists the groups in.
+// main leads, and on the phone the peers nest under it, as in koto-tui,
+// whatever order the bridge lists the groups in.
 func TestTreeMainIsRoot(t *testing.T) {
 	for _, mobile := range []bool{false, true} {
 		h := newHarness(t, 0)
@@ -30,11 +30,6 @@ func TestTreeMainIsRoot(t *testing.T) {
 		}
 		if !(m.Y < p.Y) {
 			t.Errorf("mobile=%v: main at y=%v not above home at y=%v", mobile, m.Y, p.Y)
-		}
-		if !mobile && !(p.X > m.X) {
-			// Desktop tree rows indent their labels; mobile rows are full
-			// width (Find returns the row), indented by padding.
-			t.Errorf("home x=%v not nested under main x=%v", p.X, m.X)
 		}
 		if mobile {
 			var mainD, homeD int = -1, -1

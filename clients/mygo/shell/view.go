@@ -241,7 +241,7 @@ func (a *App) entry(c *ui.Context, it *item, streaming bool) {
 			body += Cursor
 		}
 		if it.Role == backend.RoleUser {
-			ui.RichText(c).Selectable().Children(func() { a.linkified(c, body, false, 0) })
+			a.sel(ui.RichText(c)).Children(func() { a.linkified(c, body, false, 0) })
 			return
 		}
 		a.markdown(c, body)
@@ -257,11 +257,11 @@ func (a *App) markdown(c *ui.Context, s string) {
 		k := c.Key(i)
 		if b.Code {
 			ui.Column(k).Padding(8).Radius(6).Background(t.Surface).Border(1, t.Border).Children(func() {
-				ui.Text(k, b.Text).Font(mono).FontSize(12).Selectable()
+				a.sel(ui.Text(k, b.Text).Font(mono).FontSize(12))
 			})
 			continue
 		}
-		ui.RichText(k).Selectable().Children(func() {
+		a.sel(ui.RichText(k)).Children(func() {
 			for j, in := range b.Inline {
 				kj := c.Key([2]int{j, -1})
 				if in.Code {
@@ -328,4 +328,14 @@ func (a *App) zoomControl(c *ui.Context, hmin float32) {
 	if ui.Button(c.Key("zoom/in"), "+").Label("Zoom in").MinHeight(hmin).MinWidth(hmin).Tooltip("Zoom in (ctrl +)").Clicked() {
 		a.zoom.In()
 	}
+}
+
+// sel makes chat text selectable on desktop. On a phone a selectable
+// paragraph takes the finger's press, so a drag over the log would select
+// instead of scroll: there the log stays plain.
+func (a *App) sel(e ui.Element) ui.Element {
+	if a.mobile {
+		return e
+	}
+	return e.Selectable()
 }

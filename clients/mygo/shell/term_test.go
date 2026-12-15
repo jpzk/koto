@@ -7,14 +7,15 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// The Shell button opens the session's terminal beside the chat; it
+// The Terminal toggle opens the session's terminal below the chat; it
 // attaches to its tmux session, takes typing (echoed by the mock pty),
-// and Close shell detaches it again.
+// and the toggle detaches it again.
 func TestShellToggleAttachType(t *testing.T) {
 	h := newHarness(t, 0)
 	ref := h.app.selected
 	h.click("Terminal")
-	h.drainUntil("shell attached", func() bool { return h.app.TermStatus() == "" })
+	h.tt.Frame()
+	h.drainUntil("shell greeting", func() bool { return strings.Contains(h.app.TermText(), "mock shell") })
 	if !strings.Contains(h.app.TermText(), "mock shell") {
 		t.Fatalf("no greeting: %q", h.app.TermText())
 	}
@@ -32,7 +33,7 @@ func TestShellToggleAttachType(t *testing.T) {
 	h.click("Terminal")
 	h.tt.Frame()
 	if h.app.term != nil || h.app.ShellOpen() {
-		t.Fatal("Close shell did not detach the terminal")
+		t.Fatal("the toggle did not detach the terminal")
 	}
 	h.want("Message")
 }

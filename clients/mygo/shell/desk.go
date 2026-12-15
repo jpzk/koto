@@ -81,8 +81,14 @@ func (a *App) deskView(c *ui.Context) {
 
 // iconButton is a quiet square button with an icon.
 func iconButton(c *ui.Context, key, label, tip string, ic *ui.SVG, on bool) bool {
+	return iconButtonMin(c, key, label, tip, ic, on, 0)
+}
+
+// iconButtonMin is iconButton at least min square (a finger on the phone).
+func iconButtonMin(c *ui.Context, key, label, tip string, ic *ui.SVG, on bool, min float32) bool {
 	t := c.Theme()
-	b := ui.ButtonBase(c.Key(key)).Padding(6).Radius(6).Label(label).Tooltip(tip).Children(func() {
+	b := ui.ButtonBase(c.Key(key)).Padding(6).Radius(6).Label(label).Tooltip(tip).MinWidth(min).MinHeight(min).
+		Justify(ui.Center).AlignItems(ui.Center).Children(func() {
 		col := t.TextMuted
 		if on {
 			col = t.Text
@@ -226,14 +232,7 @@ func (a *App) sidebar(c *ui.Context) {
 			ui.Box(c).Width(7).Height(7).Radius(4).Background(dot)
 			ui.Text(c, a.link).FontSize(11).TextColor(t.TextMuted).NoWrap().Ellipsis("…").Shrink(1)
 			ui.Spacer(c)
-			if z := a.zoom.Percent(); z != "100%" {
-				b := ui.ButtonBase(c.Key("side/zoom")).Label("Reset zoom").Tooltip("Reset zoom (ctrl 0); ctrl + and - zoom").PaddingX(6).Radius(6).Children(func() {
-					ui.Text(c, z).FontSize(11).Font(mono).TextColor(t.TextMuted)
-				})
-				if b.Clicked() {
-					a.zoom.Reset()
-				}
-			}
+			a.zoomChips(c, 0)
 			if a.logout != nil && iconButton(c, "side/logout", "Log out", "Log out", icLogout, false) {
 				a.logout()
 			}
@@ -286,7 +285,7 @@ func (a *App) sessionCard(c *ui.Context, cd card, mobile bool) {
 		b.MinHeight(TouchTarget)
 		a.treeScroll.grab(c, b)
 	}
-	if b.Clicked() {
+	if b.Clicked() && !(mobile && a.treeScroll.justDragged(c)) {
 		a.Select(s.ref)
 		if mobile {
 			a.OpenChat()
@@ -417,7 +416,7 @@ func (a *App) turnLog(c *ui.Context, ch *chat) {
 			}
 			ui.Column(k).Gap(4).Children(func() { a.markdown(k, body) })
 		default:
-			ui.Text(k, shownText(it)).FontSize(12).TextColor(t.TextMuted).Selectable()
+			a.sel(ui.Text(k, shownText(it)).FontSize(12).TextColor(t.TextMuted))
 		}
 	}
 	end := 0.0
@@ -438,7 +437,7 @@ func (a *App) bubble(c *ui.Context, it *item) {
 			if it.ImageMime != "" {
 				a.thumbView(c, it)
 			}
-			ui.RichText(c).Selectable().Children(func() { a.linkified(c, shownText(it), false, 0) })
+			a.sel(ui.RichText(c)).Children(func() { a.linkified(c, shownText(it), false, 0) })
 		})
 	})
 }
@@ -458,29 +457,34 @@ func (a *App) toolFold(c *ui.Context, tools []*item, start, end float64) {
 	}
 	k := c.Key("fold/" + first.ID)
 	ui.Column(k).Gap(6).Children(func() {
-		b := ui.ButtonBase(k.Key("head")).Label(head).Gap(6).PaddingY(2).AlignSelf(ui.Start).Children(func() {
-			ui.Text(k, head).FontSize(13).TextColor(t.TextMuted)
-			ic := icChevron
-			if *open {
-				ic = icChevDown
+		// The head, and while folded the last call, open and close it.
+		b := ui.ButtonBase(k.Key("head")).Label(head).Column().Gap(4).PaddingY(2).AlignItems(ui.Start).AlignSelf(ui.Stretch).Children(func() {
+			ui.Row(k).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Text(k, head).FontSize(13).TextColor(t.TextMuted)
+				ic := icChevron
+				if *open {
+					ic = icChevDown
+				}
+				ui.Icon(k, ic).Width(13).Height(13).TextColor(t.TextMuted)
+			})
+			if !*open {
+				last := tools[len(tools)-1]
+				ui.Text(k, toolLine(last)).FontSize(12).Font(mono).TextColor(fade(t.TextMuted, 170)).NoWrap().Ellipsis("…")
 			}
-			ui.Icon(k, ic).Width(13).Height(13).TextColor(t.TextMuted)
 		})
 		if b.Clicked() {
 			*open = !*open
 		}
 		if !*open {
-			last := tools[len(tools)-1]
-			ui.Text(k, last.Name+"  "+last.Summary).FontSize(12).Font(mono).TextColor(fade(t.TextMuted, 170)).NoWrap().Ellipsis("…")
 			return
 		}
 		ui.Column(k).Gap(8).PaddingStart(12).Children(func() {
 			for _, it := range tools {
 				kk := k.Key(it.ID)
 				ui.Column(kk).Gap(4).Children(func() {
-					ui.Text(kk, it.Name+"  "+it.Summary).FontSize(12).Font(mono).TextColor(t.Text).Selectable()
+					a.sel(ui.Text(kk, toolLine(it)).FontSize(12).Font(mono).TextColor(t.Text))
 					if it.Out != "" {
-						ui.Text(kk, it.Out).FontSize(11).Font(mono).TextColor(t.TextMuted).MaxLines(14).Selectable().
+						a.sel(ui.Text(kk, it.Out).FontSize(11).Font(mono).TextColor(t.TextMuted).MaxLines(14)).
 							Padding(8).Radius(6).Background(panelBg)
 					}
 				})
@@ -534,7 +538,7 @@ func (a *App) composerCard(c *ui.Context) {
 			return true
 		})
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			if a.picker != nil && a.hasSel && iconButton(c, "attach", "Attach image", "Attach an image", icAttach, false) {
+			if a.picker != nil && a.hasSel && iconButtonMin(c, "attach", "Attach", "Attach an image", icAttach, false, a.touchMin()) {
 				a.pick()
 			}
 			ui.Spacer(c)
@@ -542,7 +546,7 @@ func (a *App) composerCard(c *ui.Context) {
 				ui.Text(c, g.Model).FontSize(12).TextColor(t.TextMuted).NoWrap()
 			}
 			if running {
-				if iconButton(c, "interrupt", "Interrupt", "Stop the running turn", icStop, false) {
+				if iconButtonMin(c, "interrupt", "Interrupt", "Stop the running turn", icStop, false, a.touchMin()) {
 					a.interrupt()
 				}
 			}
@@ -551,7 +555,8 @@ func (a *App) composerCard(c *ui.Context) {
 				label = "Steer"
 			}
 			ok := a.canSubmit()
-			b := ui.ButtonBase(c.Key("send")).Label(label).Tooltip(label + " (Enter)").Width(30).Height(30).Radius(15).
+			sz := max(30, a.touchMin())
+			b := ui.ButtonBase(c.Key("send")).Label(label).Tooltip(label + " (Enter)").Width(sz).Height(sz).Radius(sz / 2).
 				Justify(ui.Center).AlignItems(ui.Center).Disabled(!ok).Children(func() {
 				col := t.AccentText
 				ui.Icon(c, icSend).Width(16).Height(16).TextColor(col)
@@ -587,6 +592,9 @@ func (a *App) rightPanel(c *ui.Context) {
 				}
 				panelRow(c, "model", g.Model)
 				panelRow(c, "vm", state)
+				if ch != nil && ch.hasUse {
+					panelRow(c, "usage", CtxChip(ch.usage))
+				}
 			}
 			divider(c)
 
@@ -711,3 +719,35 @@ func divider(c *ui.Context) {
 
 // theme is koTheme, made once.
 var theme = koTheme()
+
+// toolLine is a tool call as one line: "tool bash: go run ./backtest".
+func toolLine(it *item) string { return fmt.Sprintf("tool %s: %s", it.Name, it.Summary) }
+
+// zoomChips is the footer's "- 100% +": out, reset (the percentage), in;
+// ctrl + - 0 and pinching zoom too. hmin makes them finger tall.
+func (a *App) zoomChips(c *ui.Context, hmin float32) {
+	t := c.Theme()
+	chip := func(key, text, label, tip string, fn func()) {
+		b := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(tip).PaddingX(5).MinHeight(hmin).MinWidth(hmin).
+			Radius(5).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, text).FontSize(11).Font(mono).TextColor(t.TextMuted)
+		})
+		if b.Hovered() {
+			b.Background(t.SurfaceHover)
+		}
+		if b.Clicked() {
+			fn()
+		}
+	}
+	chip("zoom/out", "-", "Zoom out", "Zoom out (ctrl -)", a.zoom.Out)
+	chip("zoom/reset", a.zoom.Percent(), "Reset zoom", "Reset zoom (ctrl 0)", a.zoom.Reset)
+	chip("zoom/in", "+", "Zoom in", "Zoom in (ctrl +)", a.zoom.In)
+}
+
+// touchMin is the least size of a button: a finger on the phone, else 0.
+func (a *App) touchMin() float32 {
+	if a.mobile {
+		return TouchTarget
+	}
+	return 0
+}
