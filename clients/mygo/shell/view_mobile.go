@@ -115,6 +115,10 @@ func (a *App) mobileGroup(c *ui.Context, g *groupNode, depth int, peers []*group
 	gr := row(c.Key("mg/"+g.g.Name), depth, t.Background, func() {
 		ui.Text(c, chev).TextColor(t.TextMuted)
 		ui.Text(c, label).Bold()
+		if a.Working(g.g.Name) {
+			ui.Box(c).Grow(1)
+			spinner(c, "mspin/"+g.g.Name, 16, a.phaseColor(t, g.g.Name), true)
+		}
 	}).Label(label)
 	a.treeScroll.grab(c, gr)
 	if gr.Clicked() {

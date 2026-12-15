@@ -60,6 +60,7 @@ type chat struct {
 	streamID string          // assistant message being streamed in the running turn
 	sentImgs []backend.Image // images sent, waiting for their echo
 	stats    backend.Stats   // live indicators (EvStats)
+	tokHist  []float64       // the group's tok/s, one sample per stats frame
 	hasStats bool
 }
 
@@ -128,12 +129,13 @@ type App struct {
 	// set, stands in for time.Now in tests.
 	activity map[string]actInfo
 	clock    func() time.Time
+	gauges   map[string]*float32 // each meter's drawn value, which eases
 }
 
 // New returns the UI state for be. post must run fn on the UI thread and
 // then redraw.
 func New(be backend.Backend, post func(func())) *App {
-	return &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: 260, link: "mock backend", chatScroll: dragScroll{follow: true}, deskChat: dragScroll{follow: true}, zoom: NewZoom(nil), termSplit: 50, termSplitM: 45, activity: map[string]actInfo{}}
+	return &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: 260, link: "mock backend", chatScroll: dragScroll{follow: true}, deskChat: dragScroll{follow: true}, zoom: NewZoom(nil), termSplit: 50, termSplitM: 45, activity: map[string]actInfo{}, gauges: map[string]*float32{}}
 }
 
 // SetZoom has the app use z, shared with the login screen and kept in its
@@ -287,6 +289,10 @@ func (a *App) apply(ch *chat, ev backend.Event) {
 	case backend.EvStats:
 		if ev.Stats != nil {
 			ch.stats, ch.hasStats = *ev.Stats, true
+			ch.tokHist = append(ch.tokHist, ev.Stats.TokS)
+			if len(ch.tokHist) > 40 {
+				ch.tokHist = ch.tokHist[len(ch.tokHist)-40:]
+			}
 		}
 	case backend.EvUsage:
 		ch.usage, ch.hasUse = ev, true

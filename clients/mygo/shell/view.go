@@ -75,14 +75,21 @@ func (a *App) groupItem(c *ui.Context, g *groupNode, peers []*groupNode) {
 	if b := a.treeBusy(g.g.Name); b != "" {
 		label += "  " + b
 	}
-	if ui.TreeItem(c.Key("g/"+g.g.Name), label, &g.open, func() {
+	el := ui.TreeItem(c.Key("g/"+g.g.Name), label, &g.open, func() {
 		for _, s := range g.sessions {
 			a.sessionItem(c, s)
 		}
 		for _, p := range peers {
 			a.groupItem(c, p, nil)
 		}
-	}).Clicked() {
+	})
+	if a.Working(g.g.Name) {
+		// A pulsing dot at the end of the group's own row (the element
+		// spans its open children too).
+		col := a.phaseColor(c.Theme(), g.g.Name)
+		el.DrawOver(func(p *ui.Painter, r ui.Rect) { pulseDot(p, r.X+r.W-12, r.Y+min(r.H, 28)/2, 3.5, col) })
+	}
+	if el.Clicked() {
 		g.open = !g.open
 	}
 }

@@ -105,14 +105,14 @@ func (a *App) ActivityText(group string) string {
 	return txt
 }
 
-// treeBusy is the tree's mark for a working group: "● 1m05s", its turn
+// treeBusy is the tree's clock for a working group: "1m05s", its turn
 // clock; "" when idle.
 func (a *App) treeBusy(group string) string {
 	act, ok := a.activity[group]
 	if !ok {
 		return ""
 	}
-	return "● " + fmtElapsed(a.now().Sub(act.turnSince))
+	return fmtElapsed(a.now().Sub(act.turnSince))
 }
 
 // tick keeps the clocks moving: a frame a second while anything works.
@@ -122,34 +122,50 @@ func (a *App) tick(c *ui.Context) {
 	}
 }
 
-// headerStatus is the chat header's right side.
+// phaseColor: amber at work, as koto-tui's running dot; red while the
+// provider retries; muted when idle.
+func (a *App) phaseColor(t *ui.Theme, group string) ui.Color {
+	act, ok := a.activity[group]
+	switch {
+	case !ok:
+		return t.TextMuted
+	case act.phase == "retry":
+		return t.Danger
+	}
+	return t.Warning
+}
+
+// headerStatus is the chat header's right side: a spinner and the phase
+// with its clocks, then the group's tok/s as a sparkline, and the fleet's.
 func (a *App) headerStatus(c *ui.Context, ch *chat, compact bool) {
 	t := c.Theme()
 	if !a.hasSel {
 		return
 	}
 	g := a.selected.Group
-	col := t.TextMuted
-	if a.Working(g) {
-		col = t.Warning
-		if a.activity[g].phase == "retry" {
-			col = t.Danger
-		}
-	}
+	col := a.phaseColor(t, g)
+	working := a.Working(g)
 	txt := a.ActivityText(g)
-	if compact && a.Working(g) {
-		txt = "● " + activityLabel(a.activity[g].phase)
+	if compact && working {
+		txt = activityLabel(a.activity[g].phase)
 	}
-	ui.Text(c, txt).FontSize(12).TextColor(col).NoWrap().Shrink(1)
+	ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(1).Children(func() {
+		spinner(c, "act/spin", 14, col, working)
+		ui.Text(c, txt).FontSize(12).TextColor(col).NoWrap().Shrink(1)
+	})
 	if compact || ch == nil || !ch.hasStats {
 		return
 	}
-	ui.Text(c, fmt.Sprintf("%.0f tok/s · Σ %.0f tok/s", ch.stats.TokS, ch.stats.TokSAll)).
-		FontSize(12).TextColor(t.Warning).NoWrap()
+	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+		sparkline(c, "act/tok", 56, 16, ch.tokHist, 10, t.Warning).Tooltip("this group's output tokens/s, last 2 minutes")
+		ui.Text(c, fmt.Sprintf("%.0f tok/s", ch.stats.TokS)).FontSize(12).Font(mono).TextColor(t.Warning).NoWrap()
+		ui.Text(c, fmt.Sprintf("Σ %.0f", ch.stats.TokSAll)).FontSize(12).Font(mono).TextColor(t.TextMuted).NoWrap().
+			Tooltip("all groups' output tokens/s")
+	})
 }
 
 // metricsRow is the bottom row: the VM on the left, the session and the
-// account on the right, each a label, a bar and a percentage.
+// account on the right, each a ring gauge and a percentage.
 func (a *App) metricsRow(c *ui.Context) {
 	ch := a.current()
 	if ch == nil || !ch.hasStats {
@@ -157,27 +173,28 @@ func (a *App) metricsRow(c *ui.Context) {
 	}
 	s := ch.stats
 	t := c.Theme()
-	bars := !a.mobile
-	ui.Row(c).PaddingX(12).PaddingY(3).Gap(12).Background(t.Surface).AlignItems(ui.Center).Children(func() {
-		a.meter(c, "cpu", s.CPU, false, bars)
-		a.meter(c, "mem", s.Mem, false, bars)
-		a.meter(c, "space", s.Space, false, bars)
+	ui.Row(c).PaddingX(12).PaddingY(3).Gap(14).Background(t.Surface).AlignItems(ui.Center).Children(func() {
+		a.meter(c, "cpu", s.CPU, false)
+		a.meter(c, "mem", s.Mem, false)
+		a.meter(c, "space", s.Space, false)
 		ui.Box(c).Grow(1)
-		a.meter(c, "ctx", s.Ctx, false, bars)
-		a.meter(c, "cache", s.Cache, true, bars)
+		a.meter(c, "ctx", s.Ctx, false)
+		a.meter(c, "cache", s.Cache, true)
+		a.meter(c, "5h", s.RL5h, false)
 		if s.RL5h >= 0 && s.RL5hEnds > 0 {
 			if left := time.Unix(s.RL5hEnds, 0).Sub(a.now()); left > 0 {
-				ui.Text(c, "↻ "+fmtElapsed(left)).FontSize(11).Font(mono).TextColor(t.TextMuted).NoWrap()
+				ui.Text(c, "↻ "+fmtElapsed(left)).FontSize(11).Font(mono).TextColor(t.TextMuted).NoWrap().
+					Tooltip("the 5h window resets in")
 			}
 		}
-		a.meter(c, "5h", s.RL5h, false, bars)
-		a.meter(c, "7d", s.RL7d, false, bars)
+		a.meter(c, "7d", s.RL7d, false)
 	})
 }
 
-// meter is one chip; frac < 0 (unknown) draws nothing. goodHigh flips
-// the colors for the cache, where high is good.
-func (a *App) meter(c *ui.Context, label string, frac float64, goodHigh, bar bool) {
+// meter is one chip: label, ring gauge, percentage; frac < 0 (unknown)
+// draws nothing. goodHigh flips the colors for the cache, where high is
+// good.
+func (a *App) meter(c *ui.Context, label string, frac float64, goodHigh bool) {
 	if frac < 0 {
 		return
 	}
@@ -194,14 +211,14 @@ func (a *App) meter(c *ui.Context, label string, frac float64, goodHigh, bar boo
 	case bad >= 0.6:
 		col = t.Warning
 	}
-	ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+	shown := a.gauges[label]
+	if shown == nil {
+		shown = new(float32)
+		a.gauges[label] = shown
+	}
+	ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, label).FontSize(11).Font(mono).TextColor(t.TextMuted).NoWrap()
-		if bar {
-			const w = 40
-			ui.Box(c).Width(w).Height(6).Radius(3).Background(t.Border).Children(func() {
-				ui.Box(c).Width(w * float32(min(frac, 1))).Height(6).Radius(3).Background(col)
-			})
-		}
+		gauge(c, "gauge/"+label, 16, frac, col, t.Border, shown)
 		ui.Text(c, fmt.Sprintf("%d%%", int(frac*100))).FontSize(11).Font(mono).Bold().TextColor(col).NoWrap()
 	}).Tooltip(meterTip[label])
 }
