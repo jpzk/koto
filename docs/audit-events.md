@@ -31,6 +31,12 @@ OpenTelemetry **logs** signal. This doc is the schema of record. Source:
   produces `vm_restart` followed by `vm_start`.
 - **Daemon lifecycle**: `daemon_start` (`daemonMain`, right after
   `otelInit`) and `daemon_stop` (signal path, before the OTLP flush).
+- **koto web pairing** (`daemon/web.go`, see [web.md](web.md)): `web_pair`,
+  one record per `koto web pair` request on the daemon's pair socket.
+  `outcome` is `allowed` (a new code was handed to the caller), `refused`
+  (the peer uid is not the daemon's; Args: `uid`) or `error` (koto-web not
+  running, no `--web-pair-url`, timeout). Args: `kind` (`qr` or `code`).
+  The code itself is never recorded.
 - **MCP** (`daemon/mcp_audit.go`, see [mcp-registry.md](mcp-registry.md)):
   - `mcp_call`: one record per gateway decision (`tools/list`,
     `tools/call`, requests on a connection the group is not whitelisted
