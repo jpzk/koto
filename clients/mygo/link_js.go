@@ -94,3 +94,17 @@ func (f fileBackend) Shell(ctx context.Context, group, tmux string, cols, rows i
 }
 
 var _ backend.ShellBackend = fileBackend{}
+
+// takePairCode returns the login code a pairing QR code carried in the
+// address fragment (#pair=<code>) and strips it from the address bar and
+// history, so it is neither reused nor left on screen.
+func takePairCode() string {
+	loc := js.Global().Get("location")
+	h := strings.TrimPrefix(loc.Get("hash").String(), "#")
+	q, err := url.ParseQuery(h)
+	if err != nil || q.Get("pair") == "" {
+		return ""
+	}
+	js.Global().Get("history").Call("replaceState", js.Null(), "", loc.Get("pathname").String()+loc.Get("search").String())
+	return q.Get("pair")
+}

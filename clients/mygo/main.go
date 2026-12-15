@@ -92,6 +92,7 @@ func main() {
 		close(ready)
 		zoomInput(r.zoom, post)
 		exposeState(func() *shell.App { return r.app }, func() *shell.Login { return r.login }, r.zoom, post)
+		pair := takePairCode()
 		go func() {
 			ok, err := l.LoggedIn(context.Background())
 			if err != nil {
@@ -103,6 +104,10 @@ func main() {
 					return
 				}
 				r.login = shell.NewLogin(l.Login, post, start)
+				if pair != "" { // opened from the pairing QR code: log in with it
+					r.login.SetCode(pair)
+					r.login.Submit()
+				}
 			})
 		}()
 	})
