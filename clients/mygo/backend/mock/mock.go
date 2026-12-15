@@ -45,6 +45,7 @@ type Mock struct {
 	sess   map[key]*sessionData
 	nextID int
 	subID  int
+	inbox  []backend.InboxItem
 }
 
 var (
@@ -62,6 +63,7 @@ func New(opt Options) *Mock {
 	}
 	m := &Mock{opt: opt, sess: map[key]*sessionData{}}
 	m.seed()
+	m.inbox = m.inboxFixtures()
 	return m
 }
 
@@ -181,6 +183,7 @@ func (m *Mock) Subscribe(ctx context.Context, group, session string) (<-chan bac
 	}
 	ch <- sd.usage
 	ch <- backend.Event{T: backend.EvTurn, Group: group, Session: session, State: sd.turn}
+	ch <- m.inboxEvent()
 	m.subID++
 	id := m.subID
 	sd.subs[id] = ch

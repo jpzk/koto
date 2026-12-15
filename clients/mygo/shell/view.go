@@ -39,6 +39,7 @@ func (a *App) View(c *ui.Context) {
 	_ = t
 	a.deskView(c)
 	a.viewerModal(c)
+	a.inboxModal(c)
 	a.confirmModal(c)
 }
 

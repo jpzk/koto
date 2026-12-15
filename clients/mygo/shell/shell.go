@@ -107,8 +107,10 @@ type App struct {
 	attach     *attachment
 	attachErr  string
 	picker     Picker
-	camera     Picker // phone: "Camera" next to the file picker
-	attachMenu bool   // the paperclip's file / camera choice is open
+	camera     Picker              // phone: "Camera" next to the file picker
+	attachMenu bool                // the paperclip's file / camera choice is open
+	inbox      []backend.InboxItem // the operator inbox (EvInbox)
+	inboxOpen  bool
 
 	// Hooks for the e2e driver and tests: a link click for the next frame
 	// (ClickLink), a confirmed http URL to open, the last frame's width.
@@ -294,6 +296,8 @@ func (a *App) apply(ch *chat, ev backend.Event) {
 		ch.items = append(ch.items, it)
 		ch.byID[ev.ID] = it
 		ch.streamID = ev.ID
+	case backend.EvInbox:
+		a.inbox = ev.Items
 	case backend.EvActivity:
 		a.applyActivity(ev)
 	case backend.EvStats:

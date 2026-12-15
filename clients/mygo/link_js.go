@@ -95,6 +95,17 @@ func (f fileBackend) Shell(ctx context.Context, group, tmux string, cols, rows i
 
 var _ backend.ShellBackend = fileBackend{}
 
+// InboxAct passes the inbox answers through (the embedded interface hides them).
+func (f fileBackend) InboxAct(ctx context.Context, a backend.InboxAct) error {
+	ib, ok := f.Backend.(backend.InboxBackend)
+	if !ok {
+		return errors.New("inbox: not supported by this backend")
+	}
+	return ib.InboxAct(ctx, a)
+}
+
+var _ backend.InboxBackend = fileBackend{}
+
 // takePairCode returns the login code a pairing QR code carried in the
 // address fragment (#pair=<code>) and strips it from the address bar and
 // history, so it is neither reused nor left on screen.

@@ -56,6 +56,12 @@ type inFrame struct {
 	Data      string  `json:"data"` // sh_in: base64 bytes for the pty
 	Cols      uint32  `json:"cols"` // sh_open, sh_resize
 	Rows      uint32  `json:"rows"`
+	// inbox_act
+	Kind   string   `json:"kind"`
+	ID     string   `json:"id"`
+	IDs    []string `json:"ids"`
+	Allow  bool     `json:"allow"`
+	Option int32    `json:"option"`
 }
 
 // Outgoing frames. Field names follow contract.md exactly.
@@ -563,6 +569,8 @@ func (c *conn) handle(raw []byte) {
 		c.result("steer", err, r.GetOk(), r.GetError())
 	case "sh_open", "sh_in", "sh_resize", "sh_close":
 		c.shellFrame(f)
+	case "inbox_act":
+		c.inboxAct(f)
 	case "interrupt":
 		ctx, cancel := context.WithTimeout(c.ctx, rpcTimeout)
 		defer cancel()
@@ -628,6 +636,7 @@ func (c *conn) startWatch() {
 	c.watch = true
 	c.mu.Unlock()
 	c.startActivity()
+	c.startInbox()
 	go func() {
 		st, err := c.h.api.WatchState(c.ctx, &pb.WatchReq{})
 		if err != nil {

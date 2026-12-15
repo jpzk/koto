@@ -118,6 +118,7 @@ func (a *App) topBar(c *ui.Context) {
 		if a.hasSel {
 			a.headerStatus(c, a.current(), false)
 		}
+		a.inboxButton(c, "top/inbox", 0)
 		if a.CanShell() && a.hasSel && iconButton(c, "top/term", "Terminal", "The shared terminal of this session ("+backend.TmuxSession(a.selected.Session)+")", icTerminal, a.termOpen) {
 			a.ToggleShell()
 			a.termFocus = a.termOpen

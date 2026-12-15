@@ -54,6 +54,7 @@ func (a *App) mobileView(c *ui.Context) {
 		}
 		a.mobileList(c)
 	})
+	a.inboxModal(c)
 	a.confirmModal(c)
 }
 
@@ -63,6 +64,8 @@ func (a *App) mobileList(c *ui.Context) {
 	ui.Row(c).MinHeight(TouchTarget).PaddingX(14).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, "koto").FontSize(16).Bold()
 		ui.Text(c, "web").FontSize(16).TextColor(t.TextMuted)
+		ui.Spacer(c)
+		a.inboxButton(c, "m/inbox", TouchTarget)
 	})
 	ui.Row(c).PaddingX(10).PaddingY(4).Children(func() {
 		ui.SearchField(c.Key("m/search"), &a.search).Placeholder("Search").Label("Search sessions").Grow(1).MinHeight(TouchTarget)
@@ -209,6 +212,7 @@ func (a *App) mobileChatPane(c *ui.Context) {
 				ui.Text(c, txt).FontSize(11).TextColor(t.TextMuted).NoWrap().Ellipsis("…")
 			})
 		})
+		a.inboxButton(c, "m/inbox2", TouchTarget)
 		if a.CanShell() && iconButtonMin(c, "m/term", "Terminal", "The shared terminal", icTerminal, a.termOpen, TouchTarget) {
 			a.ToggleShell()
 			a.termFocus = a.termOpen
