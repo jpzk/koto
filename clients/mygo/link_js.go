@@ -5,7 +5,6 @@ package main
 import (
 	"context"
 	"errors"
-	"net/http"
 	"net/url"
 	"strings"
 	"syscall/js"
@@ -33,18 +32,18 @@ func (b bridgeLink) LoggedIn(ctx context.Context) (bool, error) {
 	if b.mock {
 		return true, nil
 	}
-	return ws.LoggedIn(ctx, http.DefaultClient, b.base)
+	return ws.LoggedIn(ctx, ws.BrowserFetch, b.base)
 }
 
 func (b bridgeLink) Login(ctx context.Context, code string) error {
-	return ws.Login(ctx, http.DefaultClient, b.base, code)
+	return ws.Login(ctx, ws.BrowserFetch, b.base, code)
 }
 
 func (b bridgeLink) Logout(ctx context.Context) error {
 	if b.mock {
 		return nil
 	}
-	if err := ws.Logout(ctx, http.DefaultClient, b.base); err != nil {
+	if err := ws.Logout(ctx, ws.BrowserFetch, b.base); err != nil {
 		return err
 	}
 	// A fresh load drops the socket and the app state and lands on the
@@ -80,7 +79,7 @@ type fileBackend struct {
 }
 
 func (f fileBackend) ReadFile(ctx context.Context, group, path string) (backend.File, error) {
-	return ws.ReadFile(ctx, http.DefaultClient, f.base, group, path)
+	return ws.ReadFile(ctx, ws.BrowserFetch, f.base, group, path)
 }
 
 // Shell passes the shared terminal through: embedding the Backend

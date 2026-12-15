@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"mime"
-	"net/http"
 	"net/url"
 	"strings"
 
@@ -23,41 +22,37 @@ var fileMimes = map[string]bool{
 // 404 is backend.ErrFileNotFound, 501 (no ReadFile RPC behind the bridge)
 // backend.ErrFileUnavailable. It refuses bodies over backend.MaxFile and
 // types outside the contract's list.
-func ReadFile(ctx context.Context, hc *http.Client, base, group, path string) (backend.File, error) {
+func ReadFile(ctx context.Context, f Fetcher, base, group, path string) (backend.File, error) {
 	q := url.Values{"group": {group}, "path": {path}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(base, "/")+"/file?"+q.Encode(), nil)
-	if err != nil {
-		return backend.File{}, err
-	}
-	resp, err := hc.Do(req)
+	resp, err := f.Fetch(ctx, Request{Method: "GET", URL: strings.TrimRight(base, "/") + "/file?" + q.Encode()})
 	if err != nil {
 		return backend.File{}, err
 	}
 	defer resp.Body.Close()
 	switch resp.StatusCode {
-	case http.StatusOK:
-	case http.StatusNotFound:
+	case statusOK:
+	case statusNotFound:
 		return backend.File{}, backend.ErrFileNotFound
-	case http.StatusNotImplemented:
+	case statusNotImplemented:
 		return backend.File{}, backend.ErrFileUnavailable
-	case http.StatusUnauthorized:
+	case statusUnauthorized:
 		return backend.File{}, errors.New("session expired, reload and log in again")
-	case http.StatusForbidden:
+	case statusForbidden:
 		return backend.File{}, errors.New("reading this file is not allowed")
-	case http.StatusBadRequest:
+	case statusBadRequest:
 		return backend.File{}, errors.New("not a readable workspace path")
-	case http.StatusServiceUnavailable:
+	case statusServiceUnavailable:
 		return backend.File{}, errors.New("the group's VM is not running")
-	case http.StatusRequestEntityTooLarge:
+	case statusRequestEntityTooLarge:
 		return backend.File{}, errors.New("file larger than 10 MiB")
-	case http.StatusUnsupportedMediaType:
+	case statusUnsupportedMediaType:
 		return backend.File{}, errors.New("file type not viewable")
 	default:
-		return backend.File{}, fmt.Errorf("file: bridge answered %s", resp.Status)
+		return backend.File{}, fmt.Errorf("file: bridge answered %s", status(resp.StatusCode))
 	}
-	mt, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+	mt, _, err := mime.ParseMediaType(resp.ContentType)
 	if err != nil || !fileMimes[mt] {
-		return backend.File{}, fmt.Errorf("file type %q not viewable", resp.Header.Get("Content-Type"))
+		return backend.File{}, fmt.Errorf("file type %q not viewable", resp.ContentType)
 	}
 	if resp.ContentLength > backend.MaxFile {
 		return backend.File{}, errors.New("file larger than 10 MiB")

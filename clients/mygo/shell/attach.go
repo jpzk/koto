@@ -3,7 +3,6 @@ package shell
 import (
 	"errors"
 	"fmt"
-	"net/http"
 	"os"
 	"path"
 	"strings"
@@ -42,7 +41,7 @@ func (a *App) SetPicker(p Picker) { a.picker = p }
 // SniffImageMime is the mime of image bytes from their content, the way
 // browsers sniff it; CheckImage then holds the header to it.
 func SniffImageMime(data []byte) string {
-	return http.DetectContentType(data)
+	return sniffImage(data)
 }
 
 // errImage prefixes image errors in the error line.
