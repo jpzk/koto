@@ -59,6 +59,10 @@ type Session struct {
 	Unread int    `json:"unread"`
 	Goals  []Goal `json:"goals"`
 	Jobs   []Job  `json:"jobs"`
+	// Title is the session's latest prompt and Last the time of its
+	// latest message (unix seconds), when the bridge knows them.
+	Title string  `json:"title,omitempty"`
+	Last  float64 `json:"last,omitempty"`
 }
 
 // Group is a koto group (one guest VM) with its sessions.

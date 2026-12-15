@@ -76,6 +76,8 @@ type (
 		Unread int       `json:"unread"`
 		Goals  []goalOut `json:"goals"`
 		Jobs   []jobOut  `json:"jobs"`
+		Title  string    `json:"title,omitempty"` // latest prompt (recent.go)
+		Last   float64   `json:"last,omitempty"`  // latest event, unix seconds
 	}
 	groupOut struct {
 		Name     string       `json:"name"`
@@ -415,6 +417,8 @@ type wsHandler struct {
 	shell bool
 	// activity, if set, follows every group's phase (stats.go).
 	activity *activityHub
+	// recent caches each session's latest prompt and time (recent.go).
+	recent recentCache
 }
 
 func newWSHandler(api daemonAPI) http.Handler { return newWSHandlerReload(api, nil) }
@@ -583,7 +587,9 @@ func (c *conn) groupsFrom(groups map[string]*pb.GroupInfo) groupsFrame {
 		c.models[n] = gi.GetModel()
 	}
 	c.mu.Unlock()
-	return groupsFrame{T: "groups", Groups: buildGroups(groups, goals)}
+	out := buildGroups(groups, goals)
+	c.h.recent.annotate(c.ctx, c.h.api, out)
+	return groupsFrame{T: "groups", Groups: out}
 }
 
 func (c *conn) list() {

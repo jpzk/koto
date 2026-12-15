@@ -16,6 +16,7 @@ const mono = "ui-monospace, SF Mono, Menlo, monospace"
 
 // View builds the window. Give it to ui.View, or to ui.NewTester.
 func (a *App) View(c *ui.Context) {
+	c.SetTheme(theme)
 	t := c.Theme()
 	// The zoom first: what follows is laid out at the content's size, so
 	// a high zoom on a narrow window switches to the mobile layout.
@@ -35,11 +36,8 @@ func (a *App) View(c *ui.Context) {
 		a.mobileView(c)
 		return
 	}
-	ui.Column(c).Fill().Background(t.Background).Children(func() {
-		ui.Split(c, &a.sidebarW, func() { a.tree(c) }, func() { a.chatPane(c) }).Grow(1)
-		a.metricsRow(c)
-		a.statusLine(c)
-	})
+	_ = t
+	a.deskView(c)
 	a.viewerModal(c)
 	a.confirmModal(c)
 }
