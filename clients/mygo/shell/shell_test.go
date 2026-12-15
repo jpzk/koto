@@ -104,7 +104,14 @@ func TestTreeRender(t *testing.T) {
 	} {
 		h.want(s)
 	}
+	// A session whose goal moves sorts with the working cards, ahead of main.
 	texts := strings.Join(h.tt.Texts(), "\n")
+	if i, j := strings.Index(texts, "main/default"), strings.Index(texts, "researcher/btc-signal"); i < 0 || j < 0 || j > i {
+		t.Errorf("the parent of a running goal does not lead:\n%s", texts)
+	}
+	// Once the goals settle, main's default session leads its peers.
+	h.settleGoals()
+	texts = strings.Join(h.tt.Texts(), "\n")
 	if i, j := strings.Index(texts, "main/default"), strings.Index(texts, "researcher/btc-signal"); i < 0 || j < 0 || i > j {
 		t.Errorf("main does not lead:\n%s", texts)
 	}

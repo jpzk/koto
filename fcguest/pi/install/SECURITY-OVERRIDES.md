@@ -32,3 +32,10 @@ shows only the pinned versions; pi 1.10.0 starts (`pi --version`) with them.
 Drop an override once upstream pi's own lock resolves an equal or newer
 version. Remember PI_LOCK_SHA256 in Dockerfile.guest, Dockerfile.rootfs and
 verify-rootfs.sh.
+
+2026-12-15: `semver` 7.8.5 -> **7.8.6** (exact; npm 2026-11-02, 43 days, inside
+the 6-week age rule). GHSA-rfgr-cjwv-66j6 / CVE-2026-137201, CVSS 6.2 ReDoS in
+range parsing (published 2026-12-15, failed the sbom osv gate). Pinned exactly
+by pi-coding-agent 1.10.0. Lock entry edited by hand (semver has no
+dependencies): version, resolved and the registry SHA-512 integrity, checked
+against the downloaded tarball. PI_LOCK_SHA256 updated in all three places.

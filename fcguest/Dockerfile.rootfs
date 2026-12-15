@@ -326,7 +326,7 @@ RUN set -eu; cd /tmp; \
 # PI_VERSION and PI_LOCK_SHA256 (= sha256sum fcguest/pi/install/package-lock.json)
 # here, in Dockerfile.guest and in verify-rootfs.sh.
 ARG PI_VERSION=1.10.0
-ARG PI_LOCK_SHA256=a6b92d2fbc3f6b57a7bf671a717324f990d2ec6dc8e35280a7b5f5f90e50f91d
+ARG PI_LOCK_SHA256=3eb314d2535c57e25f15572f78dc05f33f7ddda36e8c79accff62022d4b67adb
 COPY fcguest/pi/install/package.json fcguest/pi/install/package-lock.json /opt/pi/
 RUN set -eu; cd /opt/pi; \
     printf '%s  package-lock.json\n' "$PI_LOCK_SHA256" | sha256sum -c -; \
