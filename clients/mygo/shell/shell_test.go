@@ -95,12 +95,11 @@ func (h *harness) selectSession(label string, ref Ref) *chat {
 
 func TestTreeRender(t *testing.T) {
 	h := newHarness(t, 0)
-	// A card per session, its title its latest prompt; main's lineage
-	// (the panel) has its jobs and the peer groups.
+	// A card per session, its title its latest prompt.
 	for _, s := range []string{
 		"main/default", "main/triage", "researcher/btc-signal", "builder/goal-mygo-web",
 		"sup, what is running right now?", "triage [1]",
-		"Lineage", "git clone koto", "researcher", "builder", "stopped",
+		"researcher", "builder",
 		"mock backend",
 	} {
 		h.want(s)
@@ -109,10 +108,10 @@ func TestTreeRender(t *testing.T) {
 	if i, j := strings.Index(texts, "main/default"), strings.Index(texts, "researcher/btc-signal"); i < 0 || j < 0 || i > j {
 		t.Errorf("main does not lead:\n%s", texts)
 	}
-	// A session's goals and jobs are its lineage.
+	// Picking a card selects its session.
 	h.selectSession("btc-signal", Ref{"researcher", "btc-signal"})
 	h.want("btc-signal")
-	h.want("Lineage · 2 running")
+	h.wantNot("Lineage")
 }
 
 // The sidebar's search keeps the cards that match.
