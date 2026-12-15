@@ -114,9 +114,8 @@ type App struct {
 	pendingOpen string
 	width       float32
 
-	// zoom is the content zoom (ctrl/cmd + - 0, pinch, the status line's
-	// control); deskChat the desktop chat log's scroll, for zooming
-	// around the pointer.
+	// zoom is the content zoom (ctrl/cmd + - 0, pinch); deskChat the
+	// desktop chat log's scroll, for zooming around the pointer.
 	zoom     *Zoom
 	deskChat dragScroll
 

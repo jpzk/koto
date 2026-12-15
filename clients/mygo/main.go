@@ -24,7 +24,7 @@ type root struct {
 
 func (r *root) View(c *ui.Context) {
 	if r.app != nil {
-		// The shell zooms itself (Zoom.Frame) and shows the control.
+		// The shell zooms itself (Zoom.Frame).
 		r.app.View(c)
 		return
 	}

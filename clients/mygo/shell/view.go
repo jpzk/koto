@@ -311,24 +311,10 @@ func (a *App) statusLine(c *ui.Context) {
 	}
 	ui.Row(c).PaddingX(12).PaddingY(4).Gap(8).Background(t.Surface).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, strings.Join(parts, " | ")).FontSize(11).TextColor(t.TextMuted).NoWrap().Grow(1)
-		a.zoomControl(c, hmin)
 		if a.logout != nil && ui.Button(c.Key("menu"), "Menu").Label("Menu").MinHeight(hmin).MinWidth(hmin).Clicked() {
 			a.menuOpen = !a.menuOpen
 		}
 	})
-}
-
-// zoomControl is the status line's "- 100% +": out, reset, in.
-func (a *App) zoomControl(c *ui.Context, hmin float32) {
-	if ui.Button(c.Key("zoom/out"), "-").Label("Zoom out").MinHeight(hmin).MinWidth(hmin).Tooltip("Zoom out (ctrl -)").Clicked() {
-		a.zoom.Out()
-	}
-	if ui.Button(c.Key("zoom/reset"), a.zoom.Percent()).Label("Reset zoom").MinHeight(hmin).MinWidth(hmin).Tooltip("Reset zoom (ctrl 0)").Clicked() {
-		a.zoom.Reset()
-	}
-	if ui.Button(c.Key("zoom/in"), "+").Label("Zoom in").MinHeight(hmin).MinWidth(hmin).Tooltip("Zoom in (ctrl +)").Clicked() {
-		a.zoom.In()
-	}
 }
 
 // sel makes chat text selectable on desktop. On a phone a selectable

@@ -107,6 +107,8 @@ func TestPathViewer(t *testing.T) {
 	h.app.apply(ch, backend.Event{T: backend.EvMsg, ID: "p1", Role: backend.RoleAssistant,
 		Text: "wrote notes/x.md, see `goal/y/shot.png`, also goal/y/missing.txt goal/y/huge.png goal/y/liar.webp"})
 	h.tt.Frame()
+	// Wide enough that the last path is not clipped by the right panel.
+	h.tt.SetSize(1400, 720)
 	open := func(p, state string) {
 		t.Helper()
 		h.click(p)

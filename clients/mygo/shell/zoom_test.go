@@ -169,24 +169,37 @@ func TestZoomAnchor(t *testing.T) {
 	}
 }
 
-// The status line's "- 100% +": out, reset, in.
-func TestZoomStatusControl(t *testing.T) {
+// There is no on-screen zoom control on either layout: zoom is driven by
+// ctrl/cmd + - 0 and pinching only, and both still work with it gone.
+func TestZoomNoControl(t *testing.T) {
 	h := zoomHarness(t, nil)
-	h.want("100%")
-	h.click("Zoom in")
+	noControl := func(where string) {
+		t.Helper()
+		for _, s := range []string{"Zoom in", "Zoom out", "Reset zoom", "100%", "110%", "125%", "90%"} {
+			if _, ok := h.tt.Find(s); ok {
+				t.Errorf("%s: zoom control %q still on screen; texts %q", where, s, h.tt.Texts())
+			}
+		}
+	}
+	noControl("desktop")
+	h.tt.Key(ui.Ctrl, ui.KeyEqual)
 	h.wantZoom(1.1)
-	h.want("110%")
-	h.click("Zoom in")
+	noControl("desktop at 110%")
+	h.tt.Key(ui.Ctrl, ui.KeyEqual)
 	h.wantZoom(1.25)
-	h.want("125%")
-	h.click("Reset zoom")
+	h.tt.Key(ui.Ctrl, ui.Key0)
 	h.wantZoom(1)
-	h.want("100%")
-	h.click("Zoom out")
+	h.tt.Key(ui.Ctrl, ui.KeyMinus)
 	h.wantZoom(0.9)
-	h.want("90%")
-	h.click("90%") // clicking the percentage resets
+	h.tt.Pinch(500, 300, 1/0.9)
 	h.wantZoom(1)
+	h.tt.SetSize(390, 844)
+	h.tt.Frame()
+	h.tt.Frame()
+	if got := h.app.Layout(); got == "desktop" {
+		t.Fatalf("390 wide: layout %q", got)
+	}
+	noControl("mobile")
 }
 
 // The zoom is kept in the Store (localStorage koto.zoom in the browser)
@@ -202,7 +215,6 @@ func TestZoomPersist(t *testing.T) {
 	}
 	h2 := zoomHarness(t, store) // a reload
 	h2.wantZoom(1.25)
-	h2.want("125%")
 	if w := h2.app.Snapshot().Width; w != 1100/1.25 {
 		t.Errorf("reloaded content width %v", w)
 	}
@@ -233,10 +245,9 @@ func TestZoomMobileBreakpoint(t *testing.T) {
 	if got, w := h.app.Layout(), h.app.Snapshot().Width; got != "mobile-tree" || w != 400 {
 		t.Fatalf("800 wide at 200%%: layout %q width %v", got, w)
 	}
-	// The status line's control is there, as tall as a finger, and resets.
-	h.tapTarget("Reset zoom")
-	h.want("200%")
-	h.click("Reset zoom")
+	// ctrl 0 (there is no on-screen control) brings the desktop back.
+	h.wantNoLabel("Reset zoom")
+	h.tt.Key(ui.Ctrl, ui.Key0)
 	h.wantZoom(1)
 	if got := h.app.Layout(); got != "desktop" {
 		t.Errorf("after reset: layout %q", got)

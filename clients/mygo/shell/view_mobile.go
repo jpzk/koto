@@ -89,7 +89,6 @@ func (a *App) mobileList(c *ui.Context) {
 		}
 		ui.Box(c).Width(7).Height(7).Radius(4).Background(dot)
 		ui.Text(c, a.link).FontSize(11).TextColor(t.TextMuted).NoWrap().Grow(1).Shrink(1)
-		a.zoomChips(c, TouchTarget)
 		if a.logout != nil && ui.Button(c.Key("menu/logout"), "Log out").Label("Log out").MinHeight(TouchTarget).Clicked() {
 			a.logout()
 		}

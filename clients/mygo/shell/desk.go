@@ -232,7 +232,6 @@ func (a *App) sidebar(c *ui.Context) {
 			ui.Box(c).Width(7).Height(7).Radius(4).Background(dot)
 			ui.Text(c, a.link).FontSize(11).TextColor(t.TextMuted).NoWrap().Ellipsis("…").Shrink(1)
 			ui.Spacer(c)
-			a.zoomChips(c, 0)
 			if a.logout != nil && iconButton(c, "side/logout", "Log out", "Log out", icLogout, false) {
 				a.logout()
 			}
@@ -722,27 +721,6 @@ var theme = koTheme()
 
 // toolLine is a tool call as one line: "tool bash: go run ./backtest".
 func toolLine(it *item) string { return fmt.Sprintf("tool %s: %s", it.Name, it.Summary) }
-
-// zoomChips is the footer's "- 100% +": out, reset (the percentage), in;
-// ctrl + - 0 and pinching zoom too. hmin makes them finger tall.
-func (a *App) zoomChips(c *ui.Context, hmin float32) {
-	t := c.Theme()
-	chip := func(key, text, label, tip string, fn func()) {
-		b := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(tip).PaddingX(5).MinHeight(hmin).MinWidth(hmin).
-			Radius(5).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, text).FontSize(11).Font(mono).TextColor(t.TextMuted)
-		})
-		if b.Hovered() {
-			b.Background(t.SurfaceHover)
-		}
-		if b.Clicked() {
-			fn()
-		}
-	}
-	chip("zoom/out", "-", "Zoom out", "Zoom out (ctrl -)", a.zoom.Out)
-	chip("zoom/reset", a.zoom.Percent(), "Reset zoom", "Reset zoom (ctrl 0)", a.zoom.Reset)
-	chip("zoom/in", "+", "Zoom in", "Zoom in (ctrl +)", a.zoom.In)
-}
 
 // touchMin is the least size of a button: a finger on the phone, else 0.
 func (a *App) touchMin() float32 {
