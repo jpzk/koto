@@ -345,7 +345,6 @@ func (c *cdp) viewport(w, h int, dpr float64, mobile bool) error {
 	return err
 }
 
-
 // redact removes the one-time code from anything printed or written.
 func redact(s string) string {
 	if *code == "" {
