@@ -17,6 +17,10 @@ const mono = "ui-monospace, SF Mono, Menlo, monospace"
 // View builds the window. Give it to ui.View, or to ui.NewTester.
 func (a *App) View(c *ui.Context) {
 	t := c.Theme()
+	// The zoom first: what follows is laid out at the content's size, so
+	// a high zoom on a narrow window switches to the mobile layout.
+	a.zoom.Frame(c)
+	c.Root().HandleInput(func(ev ui.InputEvent) bool { return a.zoom.Input(ev, a.zoomAnchor) })
 	// ctrl+o walks to the next session, as in koto-tui.
 	if c.Shortcut(ui.Ctrl, ui.KeyO) {
 		a.NextSession()
@@ -109,7 +113,7 @@ func (a *App) chatPane(c *ui.Context) {
 				ui.Badge(c, CtxChip(ch.usage))
 			}
 		})
-		ui.Scroll(c).Grow(1).Padding(12).Gap(10).Children(func() { a.chatLog(c, ch) })
+		a.deskChat.track(ui.Scroll(c.Key("chat")).Grow(1).Padding(12).Gap(10).Children(func() { a.chatLog(c, ch) }))
 		a.composer(c, false)
 	})
 	// Image files dropped anywhere on the chat attach to the composer.
@@ -271,8 +275,22 @@ func (a *App) statusLine(c *ui.Context) {
 	}
 	ui.Row(c).PaddingX(12).PaddingY(4).Gap(8).Background(t.Surface).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, strings.Join(parts, " | ")).FontSize(11).TextColor(t.TextMuted).NoWrap().Grow(1)
+		a.zoomControl(c, hmin)
 		if a.logout != nil && ui.Button(c.Key("menu"), "Menu").Label("Menu").MinHeight(hmin).MinWidth(hmin).Clicked() {
 			a.menuOpen = !a.menuOpen
 		}
 	})
+}
+
+// zoomControl is the status line's "- 100% +": out, reset, in.
+func (a *App) zoomControl(c *ui.Context, hmin float32) {
+	if ui.Button(c.Key("zoom/out"), "-").Label("Zoom out").MinHeight(hmin).MinWidth(hmin).Tooltip("Zoom out (ctrl -)").Clicked() {
+		a.zoom.Out()
+	}
+	if ui.Button(c.Key("zoom/reset"), a.zoom.Percent()).Label("Reset zoom").MinHeight(hmin).MinWidth(hmin).Tooltip("Reset zoom (ctrl 0)").Clicked() {
+		a.zoom.Reset()
+	}
+	if ui.Button(c.Key("zoom/in"), "+").Label("Zoom in").MinHeight(hmin).MinWidth(hmin).Tooltip("Zoom in (ctrl +)").Clicked() {
+		a.zoom.In()
+	}
 }

@@ -104,12 +104,42 @@ type App struct {
 	pendingLink *LinkSpan
 	pendingOpen string
 	width       float32
+
+	// zoom is the content zoom (ctrl/cmd + - 0, pinch, the status line's
+	// control); deskChat the desktop chat log's scroll, for zooming
+	// around the pointer.
+	zoom     *Zoom
+	deskChat dragScroll
 }
 
 // New returns the UI state for be. post must run fn on the UI thread and
 // then redraw.
 func New(be backend.Backend, post func(func())) *App {
-	return &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: 260, link: "mock backend", chatScroll: dragScroll{follow: true}}
+	return &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: 260, link: "mock backend", chatScroll: dragScroll{follow: true}, zoom: NewZoom(nil)}
+}
+
+// SetZoom has the app use z, shared with the login screen and kept in its
+// Store. New gives it a zoom in memory.
+func (a *App) SetZoom(z *Zoom) {
+	if z != nil {
+		a.zoom = z
+	}
+}
+
+// Zoom is the app's zoom.
+func (a *App) Zoom() *Zoom { return a.zoom }
+
+// zoomAnchor keeps the content under the pointer in place in the scroll
+// container shown under it as the zoom goes from one to to.
+func (a *App) zoomAnchor(x, y, from, to float32) {
+	switch a.Layout() {
+	case "desktop":
+		a.deskChat.zoomed(x, y, from, to)
+	case "mobile-chat":
+		a.chatScroll.zoomed(x, y, from, to)
+	case "mobile-tree":
+		a.treeScroll.zoomed(x, y, from, to)
+	}
 }
 
 // Start loads the tree in the background and selects the first session.

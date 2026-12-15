@@ -145,8 +145,9 @@ func (c *cdp) eval(expr string) (any, error) {
 
 // state is window.__kotoState() decoded.
 type state struct {
-	Screen     string `json:"screen"`
-	LoginError string `json:"login_error"`
+	Screen     string  `json:"screen"`
+	LoginError string  `json:"login_error"`
+	Zoom       float64 `json:"zoom"`
 	App        *struct {
 		Layout string  `json:"layout"`
 		Width  float32 `json:"width"`
@@ -539,6 +540,11 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 		return err
 	}
 
+	// ---- ctrl+= twice -> 125%, ctrl+0 -> 100% (app zoom, not page zoom) ------
+	if err := zoomFlow(c); err != nil {
+		return err
+	}
+
 	// ---- 390x844 -> mobile layout -----------------------------------------------
 	if err := c.viewport(390, 844, 2, true); err != nil {
 		return err
@@ -570,5 +576,71 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 	flow("screenshots", err, fmt.Sprintf("desktop.png %d B %d colours, mobile.png %d B %d colours, distinct", desk.Bytes, desk.Colors, mob.Bytes, mob.Colors))
 	final, _ := c.state()
 	_ = os.WriteFile(filepath.Join(*outDir, "final-state.json"), []byte(final.raw+"\n"), 0o644)
+	return nil
+}
+
+// key presses a key with ctrl held through DevTools, as a keyboard does:
+// keyDown then keyUp, reaching the page's listeners (the app's zoom keys).
+func (c *cdp) key(key, code string, vk int) error {
+	for _, typ := range []string{"rawKeyDown", "keyUp"} {
+		if _, err := c.call("Input.dispatchKeyEvent", map[string]any{"type": typ, "modifiers": 2, "key": key, "code": code,
+			"windowsVirtualKeyCode": vk, "nativeVirtualKeyCode": vk}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// zoomFlow: ctrl+= twice zooms the app to 125% (__kotoState zoom 1.25,
+// the content 1280/1.25 wide, the page itself not zoomed, a different
+// picture), ctrl+0 back to 100%.
+func zoomFlow(c *cdp) error {
+	st, err := c.until("zoom 1 before", 10*time.Second, func(s state) bool { return s.Zoom == 1 && s.App != nil })
+	var before, after shotInfo
+	if err == nil {
+		before, err = c.shot("zoom-100.png", 1500*time.Millisecond)
+	}
+	for i := 0; err == nil && i < 2; i++ {
+		err = c.key("=", "Equal", 187)
+		time.Sleep(300 * time.Millisecond)
+	}
+	if err == nil {
+		st, err = c.until("zoom 1.25 after ctrl+= twice", 10*time.Second, func(s state) bool { return s.Zoom == 1.25 })
+	}
+	if err == nil && st.App.Width != 1280/1.25 {
+		err = fmt.Errorf("content width %v at 125%%, want %v", st.App.Width, 1280/1.25)
+	}
+	var page any
+	if err == nil {
+		page, err = c.eval(`JSON.stringify([window.visualViewport ? visualViewport.scale : 1, window.innerWidth, devicePixelRatio])`)
+		if err == nil && fmt.Sprint(page) != "[1,1280,1]" {
+			err = fmt.Errorf("the page zoomed: [scale innerWidth dpr] %v", page)
+		}
+	}
+	if err == nil {
+		after, err = c.shot("zoom-125.png", 1500*time.Millisecond)
+	}
+	if err == nil && after.Sum == before.Sum {
+		err = fmt.Errorf("zoom-125.png is identical to zoom-100.png (%s)", after.Sum)
+	}
+	flow("zoom-in", err, fmt.Sprintf("ctrl+= x2 -> zoom %v, content width %v, page %v, screenshot %s -> %s differs", st.Zoom, st.App.Width, page, before.Sum, after.Sum))
+	if err != nil {
+		return nil
+	}
+	err = c.key("0", "Digit0", 48)
+	if err == nil {
+		st, err = c.until("zoom 1 after ctrl+0", 10*time.Second, func(s state) bool { return s.Zoom == 1 })
+	}
+	if err == nil && st.App.Width != 1280 {
+		err = fmt.Errorf("content width %v after ctrl+0", st.App.Width)
+	}
+	var stored any
+	if err == nil {
+		stored, err = c.eval(`localStorage.getItem("koto.zoom")`)
+		if err == nil && fmt.Sprint(stored) != "1" {
+			err = fmt.Errorf("localStorage koto.zoom = %v, want 1", stored)
+		}
+	}
+	flow("zoom-reset", err, fmt.Sprintf("ctrl+0 -> zoom %v, content width %v, localStorage koto.zoom %v", st.Zoom, st.App.Width, stored))
 	return nil
 }

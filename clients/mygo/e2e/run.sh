@@ -18,6 +18,7 @@
 #   driver:  e2e/driver, a Go DevTools client: login with the code, tree has
 #            tg, select, send hello -> assistant reply, png -> thumbnail,
 #            URL -> OpenExternal recorded, workspace png -> viewer image,
+#            ctrl+= twice -> app zoom 1.25 (screenshot differs), ctrl+0 -> 1,
 #            390x844 -> mobile layout; screenshots after fixed delays.
 #
 # Usage: clients/mygo/e2e/run.sh [log file]
@@ -148,10 +149,10 @@ cat "$WORK/chrome.log" >>"$LOG"
 [ "$xrc" -eq 0 ] || die "daemon half rc=$xrc"
 [ "$drc" -eq 0 ] || die "driver rc=$drc"
 grep -q '^DRIVER PASS$' "$WORK/driver.log" || die "driver did not print DRIVER PASS"
-for f in login tree select hello png url viewer mobile screenshots; do
+for f in login tree select hello png url viewer zoom-in zoom-reset mobile screenshots; do
   grep -q "^FLOW $f: PASS" "$WORK/driver.log" || die "flow $f did not pass"
 done
-for s in desktop.png mobile.png; do
+for s in desktop.png zoom-100.png zoom-125.png mobile.png; do
   [ "$(wc -c <"$OUT/$s")" -gt 10000 ] || die "$s missing or trivial"
 done
 say "screenshots: $(cd "$OUT" && ls *.png | tr '\n' ' ')"

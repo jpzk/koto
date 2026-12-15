@@ -24,6 +24,31 @@ type dragScroll struct {
 	vel    float32 // scroll velocity in DIP/s, positive = towards the end
 	last   time.Time
 	follow bool // stick to the end while it is shown (a chat log)
+	// rect is the container's box in the last frame, in content DIPs:
+	// where a zoom around the pointer finds it.
+	rect ui.Rect
+}
+
+// track tracks e's scrolling in d and where e is, without dragging (the
+// desktop layout, where the wheel and touchpad scroll).
+func (d *dragScroll) track(e ui.Element) ui.Element {
+	d.rect = e.Bounds()
+	return e.TrackScroll(&d.st)
+}
+
+// zoomed keeps the content under the pointer (x, y in content DIPs at
+// zoom from) in place as the zoom goes to to, if the pointer is over the
+// container. A following log at its end stays at its end.
+func (d *dragScroll) zoomed(x, y, from, to float32) {
+	r := d.rect
+	if r.W <= 0 || x < r.X || x > r.X+r.W || y < r.Y || y > r.Y+r.H {
+		return
+	}
+	if d.follow && d.st.Y >= d.st.MaxY-2 {
+		return
+	}
+	d.vel = 0
+	d.st.Y = anchorY(min(d.st.Y, d.st.MaxY), r.Y, y, from, to)
 }
 
 // clampY keeps y within the content.
@@ -48,7 +73,7 @@ func (d *dragScroll) before() {
 // attach tracks e's scrolling in d and turns pointer drags on e into
 // scrolling. Call it after building e, in every frame.
 func (d *dragScroll) attach(c *ui.Context, e ui.Element) ui.Element {
-	e = e.TrackScroll(&d.st)
+	e = d.track(e)
 	d.grab(c, e)
 	d.tick(c)
 	return e
