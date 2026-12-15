@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -81,3 +82,15 @@ type fileBackend struct {
 func (f fileBackend) ReadFile(ctx context.Context, group, path string) (backend.File, error) {
 	return ws.ReadFile(ctx, http.DefaultClient, f.base, group, path)
 }
+
+// Shell passes the shared terminal through: embedding the Backend
+// interface alone would hide the ws client's Shell method.
+func (f fileBackend) Shell(ctx context.Context, group, tmux string, cols, rows int) (backend.Shell, error) {
+	sb, ok := f.Backend.(backend.ShellBackend)
+	if !ok {
+		return nil, errors.New("shell: not supported by this backend")
+	}
+	return sb.Shell(ctx, group, tmux, cols, rows)
+}
+
+var _ backend.ShellBackend = fileBackend{}
