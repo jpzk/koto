@@ -3,6 +3,9 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -155,5 +158,44 @@ func TestLogoutInvalidatesCookie(t *testing.T) {
 	}
 	if w := do(h, logoutReq(c, testOrigin)); w.Code != http.StatusUnauthorized {
 		t.Fatalf("second logout: got %d want 401", w.Code)
+	}
+}
+
+// Sessions survive a restart through -session-file, which holds hashes only.
+func TestSessionFileSurvivesRestart(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "sessions.json")
+	a := newAuthStore(nil)
+	if err := a.loadSessions(p); err != nil {
+		t.Fatal(err)
+	}
+	code := a.rotate()
+	s, ok := a.redeem(code)
+	if !ok {
+		t.Fatal("redeem failed")
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), s) {
+		t.Fatal("the file holds the cookie value")
+	}
+	if fi, _ := os.Stat(p); fi.Mode().Perm() != 0o600 {
+		t.Fatalf("mode %v, want 0600", fi.Mode().Perm())
+	}
+	b2 := newAuthStore(nil)
+	if err := b2.loadSessions(p); err != nil {
+		t.Fatal(err)
+	}
+	if !b2.valid(s) {
+		t.Fatal("session lost across restart")
+	}
+	if !b2.revoke(s) {
+		t.Fatal("revoke")
+	}
+	b3 := newAuthStore(nil)
+	_ = b3.loadSessions(p)
+	if b3.valid(s) {
+		t.Fatal("logout did not persist")
 	}
 }
