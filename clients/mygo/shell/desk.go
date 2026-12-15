@@ -526,6 +526,7 @@ func (a *App) composerCard(c *ui.Context) {
 		}
 		ta := ui.TextAreaBase(c.Key("draft"), &a.draft).Placeholder(ph).Label("Message").Lines(1, 10).PaddingY(4).
 			Disabled(!a.hasSel)
+		a.composerBox = ta.Bounds()
 		ta.OnTextKey(func(k ui.TextKey) bool {
 			if k.Key != ui.KeyEnter || k.Mods != 0 {
 				return false

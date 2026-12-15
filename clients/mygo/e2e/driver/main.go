@@ -815,6 +815,12 @@ func (c *cdp) shiftEnterKeepsNewline(where string) (string, error) {
 	if _, err := c.until("the draft reset", 10*time.Second, func(s state) bool { return s.App.Draft == "" }); err != nil {
 		return "", err
 	}
+	// The reset reaches the message box only when a frame is built: a key
+	// typed before that edits the old text and writes it back. Wait for
+	// two animation frames so the next flow types into an empty box.
+	if err := c.act(`new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r("ok"))))`); err != nil {
+		return "", err
+	}
 	return fmt.Sprintf("Shift+Enter at %s kept a newline: draft %q, nothing sent", where, want), nil
 }
 
