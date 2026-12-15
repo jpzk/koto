@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"koto/clients/mygo/backend"
 )
@@ -58,6 +59,8 @@ type chat struct {
 	turn     string
 	streamID string          // assistant message being streamed in the running turn
 	sentImgs []backend.Image // images sent, waiting for their echo
+	stats    backend.Stats   // live indicators (EvStats)
+	hasStats bool
 }
 
 // App is the UI state.
@@ -120,12 +123,17 @@ type App struct {
 	termFocus         bool
 	termSplit         float32 // desktop: chat width, percent
 	termSplitM        float32 // mobile: chat height, percent
+
+	// activity is every group's live phase (indicators.go); clock, when
+	// set, stands in for time.Now in tests.
+	activity map[string]actInfo
+	clock    func() time.Time
 }
 
 // New returns the UI state for be. post must run fn on the UI thread and
 // then redraw.
 func New(be backend.Backend, post func(func())) *App {
-	return &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: 260, link: "mock backend", chatScroll: dragScroll{follow: true}, deskChat: dragScroll{follow: true}, zoom: NewZoom(nil), termSplit: 50, termSplitM: 45}
+	return &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: 260, link: "mock backend", chatScroll: dragScroll{follow: true}, deskChat: dragScroll{follow: true}, zoom: NewZoom(nil), termSplit: 50, termSplitM: 45, activity: map[string]actInfo{}}
 }
 
 // SetZoom has the app use z, shared with the login screen and kept in its
@@ -274,6 +282,12 @@ func (a *App) apply(ch *chat, ev backend.Event) {
 		ch.items = append(ch.items, it)
 		ch.byID[ev.ID] = it
 		ch.streamID = ev.ID
+	case backend.EvActivity:
+		a.applyActivity(ev)
+	case backend.EvStats:
+		if ev.Stats != nil {
+			ch.stats, ch.hasStats = *ev.Stats, true
+		}
 	case backend.EvUsage:
 		ch.usage, ch.hasUse = ev, true
 	case backend.EvTurn:

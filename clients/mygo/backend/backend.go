@@ -18,6 +18,10 @@ const (
 	EvUsage  = "usage"
 	EvTurn   = "turn"
 	EvErr    = "err"
+	// EvActivity is a group's phase (Phase, Detail, Since; Phase "" =
+	// idle), for every group. EvStats is the subscribed session's Stats.
+	EvActivity = "activity"
+	EvStats    = "stats"
 )
 
 // Roles of a Msg.
@@ -109,6 +113,10 @@ type Event struct {
 	TokensOut int     `json:"tokens_out,omitempty"`
 	State     string  `json:"state,omitempty"`
 	Msg       string  `json:"msg,omitempty"`
+	Phase     string  `json:"phase,omitempty"`
+	Detail    string  `json:"detail,omitempty"`
+	Since     float64 `json:"since,omitempty"`
+	Stats     *Stats  `json:"stats,omitempty"`
 }
 
 // AsMsg returns the Msg of a "msg" event.
@@ -172,4 +180,19 @@ func TmuxSession(chatSession string) string {
 		return "koto-shell"
 	}
 	return "koto-shell-" + chatSession
+}
+
+// Stats are a session's live indicators, koto-tui's top-right and bottom
+// chips. Fractions are 0..1; -1 means unknown, and the UI leaves it out.
+type Stats struct {
+	TokS     float64 `json:"tok_s"`       // the group's output tokens/s
+	TokSAll  float64 `json:"tok_s_all"`   // the fleet's
+	Ctx      float64 `json:"ctx"`         // context window fill
+	Cache    float64 `json:"cache"`       // cache hit of the last call
+	RL5h     float64 `json:"rl_5h"`       // 5h rate-limit window used
+	RL5hEnds int64   `json:"rl_5h_reset"` // unix seconds it resets
+	RL7d     float64 `json:"rl_7d"`       // 7d window used
+	CPU      float64 `json:"cpu"`         // the group VM's cpu, all vcpus
+	Mem      float64 `json:"mem"`         // its memory
+	Space    float64 `json:"space"`       // its /workspace filesystem
 }

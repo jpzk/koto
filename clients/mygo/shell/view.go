@@ -29,6 +29,7 @@ func (a *App) View(c *ui.Context) {
 	w, _ := c.Size()
 	a.width = w
 	a.runPending(c)
+	a.tick(c)
 	a.mobile = w < MobileWidth
 	if a.mobile {
 		a.mobileView(c)
@@ -36,6 +37,7 @@ func (a *App) View(c *ui.Context) {
 	}
 	ui.Column(c).Fill().Background(t.Background).Children(func() {
 		ui.Split(c, &a.sidebarW, func() { a.tree(c) }, func() { a.chatPane(c) }).Grow(1)
+		a.metricsRow(c)
 		a.statusLine(c)
 	})
 	a.viewerModal(c)
@@ -69,6 +71,9 @@ func (a *App) groupItem(c *ui.Context, g *groupNode, peers []*groupNode) {
 	label := g.g.Name
 	if !g.g.Running {
 		label += " (stopped)"
+	}
+	if b := a.treeBusy(g.g.Name); b != "" {
+		label += "  " + b
 	}
 	if ui.TreeItem(c.Key("g/"+g.g.Name), label, &g.open, func() {
 		for _, s := range g.sessions {
@@ -119,7 +124,8 @@ func (a *App) chatPane(c *ui.Context) {
 			if a.hasSel {
 				title = a.selected.String()
 			}
-			ui.Text(c, title).Bold().Grow(1)
+			ui.Text(c, title).Bold().Grow(1).Shrink(1).NoWrap()
+			a.headerStatus(c, ch, false)
 			if ch != nil && ch.hasUse {
 				ui.Badge(c, CtxChip(ch.usage))
 			}

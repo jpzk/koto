@@ -53,6 +53,7 @@ func (a *App) mobileView(c *ui.Context) {
 			return
 		}
 		a.mobileTree(c)
+		a.metricsRow(c)
 		a.statusLine(c)
 	})
 	a.confirmModal(c)
@@ -108,6 +109,9 @@ func (a *App) mobileGroup(c *ui.Context, g *groupNode, depth int, peers []*group
 	if !g.g.Running {
 		label += " (stopped)"
 	}
+	if b := a.treeBusy(g.g.Name); b != "" {
+		label += "  " + b
+	}
 	gr := row(c.Key("mg/"+g.g.Name), depth, t.Background, func() {
 		ui.Text(c, chev).TextColor(t.TextMuted)
 		ui.Text(c, label).Bold()
@@ -157,6 +161,7 @@ func (a *App) mobileChatPane(c *ui.Context) {
 			a.Back()
 		}
 		ui.Text(c, a.selected.String()).Bold().Grow(1).Shrink(1).NoWrap()
+		a.headerStatus(c, ch, true)
 		if ch != nil && ch.hasUse {
 			ui.Badge(c, CtxChip(ch.usage))
 		}

@@ -413,18 +413,24 @@ type wsHandler struct {
 	reloads *reloadHub
 	// shell enables the sh_* frames (-shell): a terminal in the guest VMs.
 	shell bool
+	// activity, if set, follows every group's phase (stats.go).
+	activity *activityHub
 }
 
 func newWSHandler(api daemonAPI) http.Handler { return newWSHandlerReload(api, nil) }
 
 // newWSHandlerReload is newWSHandler that also pushes reloads from hub (nil: none).
 func newWSHandlerReload(api daemonAPI, hub *reloadHub) http.Handler {
-	return newWSHandlerOpts(api, hub, false)
+	return newWSHandlerOpts(api, hub, false, false)
 }
 
 // newWSHandlerOpts is newWSHandlerReload with the shared terminal on or off.
-func newWSHandlerOpts(api daemonAPI, hub *reloadHub, shell bool) http.Handler {
+// live adds the activity and stats frames (stats.go).
+func newWSHandlerOpts(api daemonAPI, hub *reloadHub, shell, live bool) http.Handler {
 	h := &wsHandler{api: api, reloads: hub, shell: shell}
+	if live {
+		h.activity = newActivityHub(api)
+	}
 	// Origin==Host is enforced by requireAuth before the upgrade; the
 	// library's default handshake check is replaced by a no-op.
 	return websocket.Server{
@@ -566,6 +572,13 @@ func (c *conn) groupsFrom(groups map[string]*pb.GroupInfo) groupsFrame {
 		log.Printf("ws: GoalList: %v", err)
 	}
 	c.mu.Lock()
+	if c.h.activity != nil {
+		names := make([]string, 0, len(groups))
+		for n := range groups {
+			names = append(names, n)
+		}
+		c.h.activity.ensure(names)
+	}
 	for n, gi := range groups {
 		c.models[n] = gi.GetModel()
 	}
@@ -594,6 +607,7 @@ func (c *conn) startWatch() {
 	}
 	c.watch = true
 	c.mu.Unlock()
+	c.startActivity()
 	go func() {
 		st, err := c.h.api.WatchState(c.ctx, &pb.WatchReq{})
 		if err != nil {
@@ -648,6 +662,9 @@ func (c *conn) sub(group, session string) {
 		return
 	}
 	go c.pump(ctx, st, group, session)
+	if c.h.activity != nil {
+		go c.statsLoop(ctx, group, session)
+	}
 }
 
 func (c *conn) pump(ctx context.Context, st grpc.ServerStreamingClient[pb.Event], group, session string) {

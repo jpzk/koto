@@ -71,8 +71,9 @@ type Client struct {
 	mu   sync.Mutex
 	conn Conn
 	sub  *subscription
-	want []chan []backend.Group // Groups calls waiting for the next "groups"
-	sh   *wsShell               // the open shared terminal (shell.go)
+	want []chan []backend.Group   // Groups calls waiting for the next "groups"
+	sh   *wsShell                 // the open shared terminal (shell.go)
+	acts map[string]backend.Event // every group's live phase, replayed to a new sub
 }
 
 var _ backend.Backend = (*Client)(nil)
@@ -186,6 +187,13 @@ func (c *Client) serve(conn Conn) (gotFrame bool) {
 	defer func() {
 		c.mu.Lock()
 		c.conn = nil
+		// Phases go stale with the socket; the next list re-sends them.
+		for g := range c.acts {
+			if c.sub != nil {
+				c.sub.push(backend.Event{T: backend.EvActivity, Group: g})
+			}
+		}
+		c.acts = nil
 		c.mu.Unlock()
 		c.dropShell()
 		_ = conn.Close()
@@ -245,11 +253,23 @@ func (c *Client) dispatch(raw []byte) {
 		if c.sub != nil {
 			c.sub.push(ev)
 		}
+	case backend.EvActivity: // every group's phase rides the sub
+		if c.acts == nil {
+			c.acts = map[string]backend.Event{}
+		}
+		if ev.Phase == "" {
+			delete(c.acts, ev.Group)
+		} else {
+			c.acts[ev.Group] = ev
+		}
+		if c.sub != nil {
+			c.sub.push(ev)
+		}
 	case backend.EvErr:
 		if c.sub != nil {
 			c.sub.push(ev)
 		}
-	case backend.EvMsg, backend.EvDelta, backend.EvTool, backend.EvUsage, backend.EvTurn:
+	case backend.EvMsg, backend.EvDelta, backend.EvTool, backend.EvUsage, backend.EvTurn, backend.EvStats:
 		if c.sub != nil && ev.Group == c.sub.group && ev.Session == c.sub.session {
 			c.sub.push(ev)
 		}
@@ -341,6 +361,9 @@ func (c *Client) Subscribe(ctx context.Context, group, session string) (<-chan b
 		c.sub.end()
 	}
 	c.sub = s
+	for _, ev := range c.acts {
+		s.push(ev)
+	}
 	conn := c.conn
 	c.mu.Unlock()
 	if conn != nil {
