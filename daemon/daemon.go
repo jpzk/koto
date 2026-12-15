@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"errors"
+	"flag"
 	"fmt"
 	"net"
 	"os"
@@ -137,6 +139,18 @@ func vol(g string) string { return filepath.Join(ROOT, g) }
 // ---- daemon entrypoint ----------------------------------------------------
 
 func daemonMain() {
+	// Flags first, before the userns re-exec (which passes os.Args through):
+	// a bad --web value fails the start loudly instead of after VM boots.
+	webCfg, err := parseDaemonArgs(os.Args[2:])
+	if err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			daemonUsage()
+			os.Exit(0)
+		}
+		fmt.Fprintf(os.Stderr, "koto daemon: %v\n", err)
+		daemonUsage()
+		os.Exit(2)
+	}
 	// First, before anything touches the filesystem or a VM: put ourselves in
 	// a user namespace where we are root over our subuid range. The jailer
 	// needs it to write each VMM's uid_map, and fcJailFixupPerms needs it to
@@ -262,6 +276,16 @@ func daemonMain() {
 	)
 	pb.RegisterKotoServer(srv, &kotoServer{})
 	emitLogf("daemon", "info", "kotod ready grpc=%s (mTLS+token)", addr)
+	// koto web (web.go): after the listener exists, so the child's first
+	// dial lands in the accept backlog rather than on a closed port.
+	if webCfg.enabled() {
+		ep := webEndpoint(bindAddr, grpcPort)
+		webSup = newWebSupervisor(webCfg, HERE, ep, webServerName(credFile("server.crt"), ep))
+		if err := webSup.servePair(); err != nil {
+			emitLogf("web", "error", "koto web pair socket: %v", err)
+		}
+		webSup.start()
+	}
 	authBindingPreflight()
 
 	loadSched()
@@ -295,6 +319,11 @@ func daemonMain() {
 		// use -t 15): a wedged agent call in one group's fcStop must not turn
 		// the whole container's stop into a SIGKILL for every other group.
 		time.AfterFunc(12*time.Second, func() { os.Exit(1) })
+		// koto web first: it is a gRPC client of this daemon, and stopping
+		// it is bounded (SIGTERM, SIGKILL after 3s) well inside the 12s.
+		if webSup != nil {
+			webSup.stop()
+		}
 		// Stop, not GracefulStop: graceful waits for active RPCs, and the
 		// subscribe/watch streams stay open for as long as a TUI is attached
 		// — the handler would hang there and the VMs would die dirty with the
