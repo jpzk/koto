@@ -53,13 +53,13 @@ var (
 // deskView is the desktop window.
 func (a *App) deskView(c *ui.Context) {
 	t := c.Theme()
-	ui.Row(c).Fill().Background(t.Background).Children(func() {
+	ui.Row(c).Fill().AlignItems(ui.Stretch).Background(t.Background).Children(func() {
 		if !a.hideSide {
 			a.sidebar(c)
 		}
 		ui.Column(c).Grow(1).Shrink(1).Children(func() {
 			a.topBar(c)
-			ui.Row(c).Grow(1).Shrink(1).Children(func() {
+			ui.Row(c).Grow(1).Shrink(1).AlignItems(ui.Stretch).Children(func() {
 				ui.Column(c).Grow(1).Shrink(1).Children(func() {
 					if !a.termOpen {
 						a.centerPane(c)
@@ -195,7 +195,7 @@ func (a *App) sidebar(c *ui.Context) {
 				ui.Text(c, "connecting…").FontSize(12).TextColor(t.TextMuted).Padding(8)
 			}
 			for _, cd := range cards {
-				a.sessionCard(c, cd)
+				a.sessionCard(c, cd, false)
 			}
 		})
 		working, settled := 0, 0
@@ -226,7 +226,14 @@ func (a *App) sidebar(c *ui.Context) {
 			ui.Box(c).Width(7).Height(7).Radius(4).Background(dot)
 			ui.Text(c, a.link).FontSize(11).TextColor(t.TextMuted).NoWrap().Ellipsis("…").Shrink(1)
 			ui.Spacer(c)
-			a.zoomControl(c, 0)
+			if z := a.zoom.Percent(); z != "100%" {
+				b := ui.ButtonBase(c.Key("side/zoom")).Label("Reset zoom").Tooltip("Reset zoom (ctrl 0); ctrl + and - zoom").PaddingX(6).Radius(6).Children(func() {
+					ui.Text(c, z).FontSize(11).Font(mono).TextColor(t.TextMuted)
+				})
+				if b.Clicked() {
+					a.zoom.Reset()
+				}
+			}
 			if a.logout != nil && iconButton(c, "side/logout", "Log out", "Log out", icLogout, false) {
 				a.logout()
 			}
@@ -234,7 +241,7 @@ func (a *App) sidebar(c *ui.Context) {
 	})
 }
 
-func (a *App) sessionCard(c *ui.Context, cd card) {
+func (a *App) sessionCard(c *ui.Context, cd card, mobile bool) {
 	t := c.Theme()
 	s := cd.s
 	sel := a.hasSel && a.selected == s.ref
@@ -275,8 +282,15 @@ func (a *App) sessionCard(c *ui.Context, cd card) {
 	case b.Hovered():
 		b.Background(ui.Hex("#111111"))
 	}
+	if mobile {
+		b.MinHeight(TouchTarget)
+		a.treeScroll.grab(c, b)
+	}
 	if b.Clicked() {
 		a.Select(s.ref)
+		if mobile {
+			a.OpenChat()
+		}
 	}
 }
 
@@ -507,8 +521,8 @@ func (a *App) composerCard(c *ui.Context) {
 		if running {
 			ph = "Steer the running turn"
 		}
-		ta := ui.TextArea(c.Key("draft"), &a.draft).Placeholder(ph).Label("Message").MinHeight(44).MaxHeight(220).
-			Disabled(!a.hasSel).Background(ui.Transparent).Border(0, ui.Transparent)
+		ta := ui.TextAreaBase(c.Key("draft"), &a.draft).Placeholder(ph).Label("Message").Lines(1, 10).PaddingY(4).
+			Disabled(!a.hasSel)
 		ta.OnTextKey(func(k ui.TextKey) bool {
 			if k.Key != ui.KeyEnter || k.Mods != 0 {
 				return false

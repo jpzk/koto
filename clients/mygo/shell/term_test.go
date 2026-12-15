@@ -13,7 +13,7 @@ import (
 func TestShellToggleAttachType(t *testing.T) {
 	h := newHarness(t, 0)
 	ref := h.app.selected
-	h.click("Shell")
+	h.click("Terminal")
 	h.drainUntil("shell attached", func() bool { return h.app.TermStatus() == "" })
 	if !strings.Contains(h.app.TermText(), "mock shell") {
 		t.Fatalf("no greeting: %q", h.app.TermText())
@@ -29,7 +29,7 @@ func TestShellToggleAttachType(t *testing.T) {
 	h.tt.Key(0, ui.KeyEnter)
 	h.drainUntil("echo", func() bool { return strings.Contains(h.app.TermText(), "$ ls") })
 
-	h.click("Close shell")
+	h.click("Terminal")
 	h.tt.Frame()
 	if h.app.term != nil || h.app.ShellOpen() {
 		t.Fatal("Close shell did not detach the terminal")

@@ -52,11 +52,47 @@ func (a *App) mobileView(c *ui.Context) {
 			a.mobileChatPane(c)
 			return
 		}
-		a.mobileTree(c)
-		a.metricsRow(c)
-		a.statusLine(c)
+		a.mobileList(c)
 	})
 	a.confirmModal(c)
+}
+
+// mobileList is the sessions as cards, as the desktop sidebar has them.
+func (a *App) mobileList(c *ui.Context) {
+	t := c.Theme()
+	ui.Row(c).MinHeight(TouchTarget).PaddingX(14).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, "koto").FontSize(16).Bold()
+		ui.Text(c, "web").FontSize(16).TextColor(t.TextMuted)
+		ui.Spacer(c)
+		if a.hasSel && ui.Button(c.Key("m/open"), "Chat").MinHeight(TouchTarget).MinWidth(TouchTarget).Clicked() {
+			a.OpenChat()
+		}
+	})
+	ui.Row(c).PaddingX(10).PaddingY(4).Children(func() {
+		ui.SearchField(c.Key("m/search"), &a.search).Placeholder("Search").Label("Search sessions").Grow(1).MinHeight(TouchTarget)
+	})
+	a.treeScroll.before()
+	sc := ui.Scroll(c.Key("m/tree")).Grow(1).PaddingX(6).PaddingY(6).Gap(2).AlignItems(ui.Stretch).Children(func() {
+		if !a.loaded {
+			ui.Text(c, "loading groups").TextColor(t.TextMuted).Padding(12)
+			return
+		}
+		for _, cd := range a.cards() {
+			a.sessionCard(c, cd, true)
+		}
+	})
+	a.treeScroll.attach(c, sc)
+	ui.Row(c).PaddingX(14).PaddingY(8).Gap(6).AlignItems(ui.Center).Children(func() {
+		dot := t.Success
+		if a.link != "bridge connected" && a.link != "mock backend" {
+			dot = t.Warning
+		}
+		ui.Box(c).Width(7).Height(7).Radius(4).Background(dot)
+		ui.Text(c, a.link).FontSize(11).TextColor(t.TextMuted).NoWrap().Grow(1).Shrink(1)
+		if a.logout != nil && ui.Button(c.Key("menu/logout"), "Log out").Label("Log out").MinHeight(TouchTarget).Clicked() {
+			a.logout()
+		}
+	})
 }
 
 // header is a mobile title bar TouchTarget tall.
@@ -160,26 +196,40 @@ func (a *App) mobileGroup(c *ui.Context, g *groupNode, depth int, peers []*group
 func (a *App) mobileChatPane(c *ui.Context) {
 	t := c.Theme()
 	ch := a.current()
-	header(c, func() {
-		if ui.Button(c.Key("m/back"), "‹ Back").Label("Back").MinHeight(TouchTarget).MinWidth(TouchTarget).Clicked() {
+	ui.Row(c).MinHeight(TouchTarget).PaddingX(4).Gap(4).AlignItems(ui.Center).Children(func() {
+		b := ui.ButtonBase(c.Key("m/back")).Label("Back").MinWidth(TouchTarget).MinHeight(TouchTarget).
+			Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "‹").FontSize(22).TextColor(t.TextMuted)
+		})
+		if b.Clicked() {
 			a.Back()
 		}
-		ui.Text(c, a.selected.String()).Bold().Grow(1).Shrink(1).NoWrap()
-		a.headerStatus(c, ch, true)
-		if ch != nil && ch.hasUse {
-			ui.Badge(c, CtxChip(ch.usage))
+		groupChip(c, a.selected.Group, 18)
+		ui.Column(c).Grow(1).Shrink(1).Children(func() {
+			ui.Text(c, a.sessionTitle(a.selected)).FontSize(14).Bold().NoWrap().Ellipsis("…")
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				spinner(c, "m/spin", 11, a.phaseColor(t, a.selected.Group), a.Working(a.selected.Group))
+				txt := a.selected.String() + " · idle"
+				if a.Working(a.selected.Group) {
+					txt = a.selected.String() + " · " + activityLabel(a.activity[a.selected.Group].phase)
+				}
+				ui.Text(c, txt).FontSize(11).TextColor(t.TextMuted).NoWrap().Ellipsis("…")
+			})
+		})
+		if a.CanShell() && iconButton(c, "m/term", "Terminal", "The shared terminal", icTerminal, a.termOpen) {
+			a.ToggleShell()
+			a.termFocus = a.termOpen
 		}
-		a.shellToggle(c, TouchTarget)
 	})
 	if a.errText != "" {
 		ui.Text(c, "error: "+a.errText).FontSize(12).TextColor(t.Danger).Padding(4, 12)
 	}
 	chat := func() {
 		a.chatScroll.beforeLog(logSig(ch))
-		sc := ui.Scroll(c.Key("m/chat")).Grow(1).Padding(12).Gap(10).Children(func() { a.chatLog(c, ch) })
+		sc := ui.Scroll(c.Key("m/chat")).Grow(1).PaddingX(14).PaddingY(12).Gap(14).Children(func() { a.turnLog(c, ch) })
 		a.chatScroll.attach(c, sc)
 		a.takeDrops(sc)
-		a.composer(c, true)
+		ui.Column(c).PaddingX(10).PaddingY(8).Children(func() { a.composerCard(c) })
 	}
 	if !a.termOpen {
 		chat()
@@ -188,5 +238,5 @@ func (a *App) mobileChatPane(c *ui.Context) {
 	// Chat above, terminal below; the divider drags.
 	ui.SplitVerticalPercent(c, &a.termSplitM,
 		func() { ui.Column(c).Fill().Children(chat) },
-		func() { ui.Column(c).Fill().Children(func() { a.termView(c, true) }) }).Grow(1)
+		func() { ui.Column(c).Fill().Background(termBg).Children(func() { a.termView(c, true) }) }).Grow(1)
 }

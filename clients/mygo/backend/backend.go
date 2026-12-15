@@ -180,7 +180,7 @@ type ShellBackend interface {
 // TmuxSession is the tmux session of a chat session's shared terminal, the
 // TUI's and the agent's convention.
 func TmuxSession(chatSession string) string {
-	if chatSession == "" {
+	if chatSession == "" || chatSession == "default" || chatSession == "-" {
 		return "koto-shell"
 	}
 	return "koto-shell-" + chatSession

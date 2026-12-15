@@ -3,6 +3,7 @@ package mock
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"sync"
 
 	"koto/clients/mygo/backend"
@@ -14,10 +15,13 @@ var _ backend.ShellBackend = (*Mock)(nil)
 // Enter with a new prompt, enough to exercise the UI without a VM.
 func (m *Mock) Shell(ctx context.Context, group, tmux string, cols, rows int) (backend.Shell, error) {
 	m.mu.Lock()
-	_, err := m.lookup(group, "")
+	known := false
+	for _, g := range m.groups {
+		known = known || g.Name == group
+	}
 	m.mu.Unlock()
-	if err != nil {
-		return nil, err
+	if !known {
+		return nil, fmt.Errorf("%w: %s", ErrUnknownSession, group)
 	}
 	s := &mockShell{out: make(chan backend.ShellOut, 64), done: make(chan struct{})}
 	s.out <- backend.ShellOut{Data: []byte("\x1b[1mmock shell\x1b[0m " + group + " (" + tmux + ")\r\n$ ")}
