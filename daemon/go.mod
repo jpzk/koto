@@ -1,6 +1,6 @@
 module koto
 
-go 1.26.0
+go 1.27.4
 
 toolchain go1.27.5
 
@@ -121,6 +121,12 @@ toolchain go1.27.5
 // 20260413194555-9680d69bf798 (= the pin of gvisor-tap-vsock v0.9.1): @latest
 // 20261210033521-cc97c92236ee still has
 // the stack/bridge package clash in pkg/tcpip/stack and does not build.
+// 2026-12-19 chore/deps-latest (operator override): `go get -u ./...` again;
+// grpc v1.86.0, x/crypto v0.62.0, genproto 20261214, go directive 1.27.4
+// (raised by deps). gvisor still held at 20260413194555-9680d69bf798:
+// master @latest 20261219030908 has the stack/bridge clash, and the
+// buildable go-branch head drops TransportEndpointID.LocalAddress and
+// tcpip.NewSubnet, which gvisor-tap-vsock v0.9.1 (newest tag) still uses.
 
 require (
 	github.com/containers/gvisor-tap-vsock v0.9.1
@@ -141,7 +147,7 @@ require (
 	go.opentelemetry.io/proto/otlp v1.12.0
 	golang.org/x/net v0.65.0
 	golang.org/x/sys v0.51.0
-	google.golang.org/grpc v1.85.1
+	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
 	koto-protocol v0.0.0
 )
@@ -154,7 +160,7 @@ require (
 	github.com/google/btree v1.1.3 // indirect
 	github.com/google/gopacket v1.1.19 // indirect
 	github.com/google/uuid v1.6.0 // indirect
-	github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0 // indirect
+	github.com/grpc-ecosystem/grpc-gateway/v2 v2.35.0 // indirect
 	github.com/inetaf/tcpproxy v0.0.0-20260515195445-c159a6051109 // indirect
 	github.com/insomniacslk/dhcp v0.0.0-20261014062924-c6bb46ad3f3a // indirect
 	github.com/mdlayher/socket v0.8.0 // indirect
@@ -162,17 +168,17 @@ require (
 	github.com/miekg/dns v1.1.74 // indirect
 	github.com/pierrec/lz4/v4 v4.1.35 // indirect
 	github.com/sirupsen/logrus v1.10.2 // indirect
-	github.com/u-root/uio v0.0.0-20240224005618-d2acac8f3701 // indirect
+	github.com/u-root/uio v0.0.0-20261214083158-eb4078272663 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.2 // indirect
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace v1.48.0 // indirect
 	go.opentelemetry.io/proto/slim/otlp v1.12.0 // indirect
-	golang.org/x/crypto v0.61.0 // indirect
-	golang.org/x/exp v0.0.0-20261206190424-7640f1e0f9bf // indirect
+	golang.org/x/crypto v0.62.0 // indirect
+	golang.org/x/exp v0.0.0-20261218190411-d2ce13eaf1d9 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
-	google.golang.org/genproto/googleapis/api v0.0.0-20261208174415-ec42e8b014cb // indirect
-	google.golang.org/genproto/googleapis/rpc v0.0.0-20261208174415-ec42e8b014cb // indirect
+	google.golang.org/genproto/googleapis/api v0.0.0-20261214173527-5f09e1c32006 // indirect
+	google.golang.org/genproto/googleapis/rpc v0.0.0-20261214173527-5f09e1c32006 // indirect
 	gvisor.dev/gvisor v0.0.0-20260413194555-9680d69bf798 // indirect
 )
 
