@@ -328,7 +328,7 @@ always wins over a legacy `internet` key.
   guest kernel is built (`build-kernel.sh`, `make kernel`), not fetched.
   - **Source = kernel.org 7.3.y stable on FC's own 6.18 guest config.**
     `build-kernel.sh` builds the kernel.org `linux-$KERNEL_VERSION` tarball
-    (7.3.8 at the time of writing; sha256-pinned, GPG-verified against the
+    (7.3.10 at the time of writing; sha256-pinned, GPG-verified against the
     stable maintainers' keys in `fcguest/kernel-keys/`) with FC's
     `microvm-kernel-ci-x86_64-6.18.config` + `make olddefconfig` (FC ships no
     7.x guest config), cutting `IO_URING` and `IP_MROUTE`/`IPV6_MROUTE`, adding `CONFIG_TUN` +
