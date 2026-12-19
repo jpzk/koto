@@ -8,8 +8,8 @@ CONTAINER=${CONTAINER:-$(command -v docker 2>/dev/null || command -v podman 2>/d
 IMAGE=${1:-koto-fcrootfs}
 [ -n "$CONTAINER" ] || { echo "podman or docker is required to verify the rootfs"; exit 1; }
 
-CLAUDE_VERSION=2.1.346
-CODEX_VERSION=0.177.4
+CLAUDE_VERSION=2.1.353
+CODEX_VERSION=0.179.0
 PI_VERSION=1.10.0
 PI_LOCK_SHA256=3eb314d2535c57e25f15572f78dc05f33f7ddda36e8c79accff62022d4b67adb
 PI_UNDICI=8.12.4

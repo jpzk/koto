@@ -45,16 +45,20 @@ FROM docker.io/library/fedora@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf33
 #   done
 # and cross-check each against `npm view @anthropic-ai/<p>@$V dist.integrity`
 # (base64 of the same digest).
-# Pin: 2.1.346 (dist-tag latest=next; published 2026-12-11T18:45:41Z -- NOT
+# Pin: 2.1.353 (dist-tag latest=next; published 2026-12-18T17:37:34Z; dist-tag
+# stable 2.1.352; operator waived the 6-week rule 2026-12-19, chore/deps-latest;
+# sha512 cross-checked against npm dist.integrity; all 13 noTelemetryEnv names
+# present in the 2.1.353 linux-x64 binary). Previously 2.1.346 (published
+# 2026-12-11T18:45:41Z -- NOT
 # age-gated, operator override 2026-12-13 chore/bump-1172; dist-tag stable
 # 2.1.332; plain semver, no prerelease suffix). Previously 2.1.337 (dist-tag
 # latest; published 2026-12-04T17:10:04Z, operator override 2026-12-10
 # chore/bump-latest). Before that
 # 2.1.332 (dist-tag latest; published 2026-11-24T22:06:38Z -- NOT
 # age-gated, operator override 2026-11-26 chore/bump-all; dist-tag stable 2.1.326).
-ARG CLAUDE_CODE_VERSION=2.1.346
-ARG CLAUDE_CODE_SHA512=578dd04f80126659d2139268d2052483f24359c8d44b63a140db8da7977650b6148fe36ebd68392d109ce238b35124e7b7adcf722e84fb869938c0d25f9c2154
-ARG CLAUDE_CODE_LINUX_X64_SHA512=43aac5c418512f8b27175884b005640d719841b4840e38246c39a6b4206114762dd4ddefd24ec007447a31915baa4501bd17255f9443f650cd7d832aacfaccf3
+ARG CLAUDE_CODE_VERSION=2.1.353
+ARG CLAUDE_CODE_SHA512=6c14f4888612acaccb2e608b8ff7435471a04eea1f2fb1398e5566dda8238244e230af815f19e55a01f3b75eeb04dc9a1b28af6905812d31844ad4d6898104b7
+ARG CLAUDE_CODE_LINUX_X64_SHA512=2cb56b6e8e49e03e3fffa23b7488230728966b5d5c2934b852b8fad4bc84e39e0f47ca1ae239e9f719835ea4e2859f6a77ab6f1a155ac701ef501b0cda1b6a72
 
 # Security-front RPMs, PINNED by NEVRA + SHA-256 under the 6-week age gate
 # (a build is eligible once its Bodhi update went stable >= 6 weeks before the
@@ -189,7 +193,11 @@ RUN set -eu; cd /tmp; \
 # resolution. Pinned by version AND by the SHA-256 of the release tarball,
 # checked here before anything is unpacked.
 #
-# Pin: rust-v0.177.4, the newest non-prerelease (published 2026-12-12T21:59:07Z)
+# Pin: rust-v0.179.0, the newest non-prerelease (published 2026-12-17T22:51:58Z)
+# -- operator waived the 6-week rule 2026-12-19 (chore/deps-latest). Asset
+# digests (GitHub "digest" == downloaded sha256): codex musl
+# sha256:8b465d21...c93e74 125716598 bytes, code-mode-host musl
+# sha256:38d6eed0...b3763a 23146792 bytes. Previously rust-v0.177.4 (published 2026-12-12T21:59:07Z)
 # -- NOT age-gated, operator override 2026-12-13 (bump-1172). Asset
 # digests (GitHub "digest", cross-checked by download): codex musl
 # sha256:ce7f935d...e63d22c 120137798 bytes, code-mode-host musl
@@ -198,7 +206,7 @@ RUN set -eu; cd /tmp; \
 # sha256:be7a350d...bf2bca), before that rust-v0.172.0 (published 2026-11-24T00:03:55Z)
 # -- NOT age-gated, operator override 2026-11-26 (earlier: 2026-11-20, 2026-11-16, 2026-10-19). The digest is the
 # "digest" GitHub reports for the asset, cross-checked by downloading it:
-#   T=rust-v0.177.4; A=codex-x86_64-unknown-linux-musl.tar.gz
+#   T=rust-v0.179.0; A=codex-x86_64-unknown-linux-musl.tar.gz
 #   curl -fsSL https://api.github.com/repos/openai/codex/releases/tags/$T \
 #     | jq -r --arg a "$A" '.published_at, (.assets[] | select(.name==$a) | .digest)'
 #   curl -fsSL "https://github.com/openai/codex/releases/download/$T/$A" | sha256sum
@@ -214,7 +222,7 @@ RUN set -eu; cd /tmp; \
 # codex-rs/features/src/lib.rs:1177-1182; the 0.169.1..0.172.0 changelogs list no
 # removal); the managed config and the turn's
 # -c flag (fcguest/codex.go) set it explicitly anyway. Verify:
-#   T=rust-v0.177.4; A=codex-code-mode-host-x86_64-unknown-linux-musl.tar.gz
+#   T=rust-v0.179.0; A=codex-code-mode-host-x86_64-unknown-linux-musl.tar.gz
 #   curl -fsSL https://api.github.com/repos/openai/codex/releases/tags/$T \
 #     | jq -r --arg a "$A" '.published_at, (.assets[] | select(.name==$a) | .digest, .size)'
 #   curl -fsSL "https://github.com/openai/codex/releases/download/$T/$A" | sha256sum
@@ -263,10 +271,22 @@ RUN set -eu; cd /tmp; \
 # 0.21.2, zip 9.9.0, zstd 0.14.5, zeroize 1.9.2. Binary still carries the
 # check_for_update_on_startup/analytics/feedback/otel exporter knobs.
 # cosign bundles NOT re-verified (no pinned cosign on the build host).
+# Bumped 0.177.4 -> 0.179.0 (2026-12-19, chore/deps-latest, operator waived
+# the 6-week rule): Cargo.lock sha256 af88d7ec...79a18d; rustls 0.23.46,
+# rustls-webpki 0.103.16, openssl 0.10.82 / openssl-src 300.6.1+3.6.3, zip
+# 9.9.0, serde_json 1.0.157, hickory 0.25.2 unchanged; gix 0.89.0 -> 0.90.0;
+# landlock crate dropped (koto bypasses the codex sandbox anyway), new
+# aws-smithy-schema + codex-plugin-materialization. exec_events.rs is additive
+# only (0.178 #66906: new tool_call / function_call_output / hook_prompt /
+# sub_agent_activity item types, optional error.severity); koto's parser
+# ignores unknown item types and already treats item errors as non-fatal.
+# 0.178 also changes the default model when none is configured -- koto always
+# passes -m. Knobs check_for_update_on_startup/analytics/feedback/otel still in
+# the binary. cosign bundles NOT re-verified (no pinned cosign on the build host).
 # Re-check codex-rs/Cargo.lock for the tag before bumping.
-ARG CODEX_VERSION=0.177.4
-ARG CODEX_SHA256=ce7f935d57c42f85e579062da33705e99bd1f88dd174d2abd866db077e63d22c
-ARG CODEX_CODE_MODE_HOST_SHA256=cef25d7c09536ee5cf7584e8fb0ace45c8ea589079919c6fcdc1dcca9a8190ae
+ARG CODEX_VERSION=0.179.0
+ARG CODEX_SHA256=8b465d21c85547983e2b4c789f5c05075b746fcff7cd67455b65481c78c93e74
+ARG CODEX_CODE_MODE_HOST_SHA256=38d6eed0a9bd7c7aad9d038c9a9c3bad36edf669b9523aec4723abef11b3763a
 
 RUN set -eu; cd /tmp; \
     a=codex-x86_64-unknown-linux-musl; \
