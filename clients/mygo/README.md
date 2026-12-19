@@ -61,7 +61,7 @@ zooms its content instead (MyGo `Context.SetZoom`, sharp re-render):
 - MyGo `v0.7.4` exactly (tag 2026-11-01, newest release older than 6 weeks).
   Do not move to v0.8+ or v1.0.0-beta.*: the UI API changed after v0.7.4.
 - Toolchain: the repo's pinned image
-  `docker.io/library/golang@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1`
+  `docker.io/library/golang@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa`
   (go 1.27.5, Alpine, `GOTOOLCHAIN=local`).
 - No node/npm/bunx and no mygo CLI: plain `go build` plus Go's own
   `lib/wasm/wasm_exec.js`.
@@ -78,7 +78,7 @@ is unaffected. Run every go command here with `GOWORK=off`.
 All commands from the repo root, inside the pinned container:
 
 ```sh
-IMG=docker.io/library/golang@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1
+IMG=docker.io/library/golang@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa
 mkdir -p "$HOME/.cache/go-mygo/mod" "$HOME/.cache/go-mygo/build"
 run() {
   podman run --rm -v "$PWD":/src -w /src/clients/mygo \
