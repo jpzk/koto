@@ -45,8 +45,8 @@ mkdir -p "$OUT"
 # it from upstream's OWN published file rather than from whatever you happened
 # to download —
 #   curl -fsSL "$FC_REPO_URL/$V/firecracker-$V-x86_64.tgz.sha256.txt"
-FC_VERSION="${FC_VERSION:-v1.18.0}"   # latest release as of 2026-11-26
-FC_SHA256="${FC_SHA256:-1ac8eec866dd5eea14efecf6323e22b23eea24054545338a5b34bc5bca6623cd}"
+FC_VERSION="${FC_VERSION:-v1.19.0}"   # latest release as of 2026-12-19
+FC_SHA256="${FC_SHA256:-400ed33374acad0ab938d0462bfcc4b86a972ea0ae36c8caaab2cf9dc9df5d4a}"
 FC_REPO_URL="https://github.com/firecracker-microvm/firecracker/releases/download"
 ARCH=$(uname -m)                      # x86_64
 
@@ -56,20 +56,22 @@ ARCH=$(uname -m)                      # x86_64
 # refreshing it — ls-remote on the bare ref gives the tag OBJECT, not the
 # commit, and pinning that fails the check every time:
 #   git ls-remote "$FC_GIT" "refs/tags/vX.Y.Z^{}"
-FC_COMMIT="${FC_COMMIT:-eaf83bb718a559d324613d566eaf776b31a62340}"
+FC_COMMIT="${FC_COMMIT:-2877ca690fcb45557ec9322bd5cca36a5883d941}"
 FC_GIT="${FC_GIT:-https://github.com/firecracker-microvm/firecracker}"
 # Upstream's build container, pinned by DIGEST. The tag tracks the Firecracker
-# release: tools/devtool in v1.18.0 pins DEVCTR_IMAGE_TAG=v93, so bump both
+# release: tools/devtool in v1.19.0 pins DEVCTR_IMAGE_TAG=v96, so bump both
 # together. We invoke cargo in it directly rather than running devtool, which
 # is itself a docker wrapper and would nest engines for no gain.
-DEVCTR="${DEVCTR:-public.ecr.aws/firecracker/fcuvm@sha256:36d81dd62f79c2f3ae5f97429d4c1504999539daa27c4797c993efc799702720}"
+DEVCTR="${DEVCTR:-public.ecr.aws/firecracker/fcuvm@sha256:43cc3d871138fd6d651c649f9b257572db1bdc2eb0bc4b09794cf33302d26734}"
 FC_TARGET=x86_64-unknown-linux-musl
-# Firecracker's Cargo.lock at FC_COMMIT, with vulnerable crates moved forward
-# while the VMM release stays put: serde_json 1.0.151 -> 1.0.157
-# (RUSTSEC-2026-0649/0650/0659) and rustix 1.1.4 -> 1.1.6 (RUSTSEC-2026-0486).
-# Generated once in the DEVCTR below from upstream's lock with
-#   cargo update -p serde_json --precise 1.0.157
-#   cargo update -p rustix --precise 1.1.6
+# Firecracker's Cargo.lock at FC_COMMIT, moved forward to the newest
+# semver-compatible crates while the VMM release stays put (upstream v1.19.0
+# already carries serde_json 1.0.157 and rustix 1.1.6, the fixes the v1.18.0
+# lock needed). 2026-12-19: aws-lc-rs 1.20.0, aws-lc-sys 0.48.0, rand 0.10.5,
+# cc 1.15.0, indexmap 2.15.0, tracing 0.1.45 and 15 smaller bumps; fs_extra
+# and once_cell dropped out. Generated from upstream's lock with cargo 1.100.1
+# (the toolchain rust-toolchain.toml pins at FC_COMMIT) via
+#   cargo update
 # and committed, so the build never resolves anything itself: the file is
 # checked against FC_LOCK_SHA256, copied over upstream's, and cargo runs
 # --locked. Re-running `cargo update` at build time would instead pick up
@@ -77,7 +79,7 @@ FC_TARGET=x86_64-unknown-linux-musl
 # upstream's lock already has the fixes) when FC_COMMIT moves. The
 # FC_PREBUILT=1 path ships upstream's binary and so upstream's lock.
 FC_LOCK="$HERE/fcguest/firecracker/Cargo.lock"
-FC_LOCK_SHA256="${FC_LOCK_SHA256:-c8f5b55c5f5ea3112db8ba9db85f02d629441d3c546b45f3819f4d5a7b4333e2}"
+FC_LOCK_SHA256="${FC_LOCK_SHA256:-eacb4c70d8d144fbd53a7a1dcb7e4a6d34f0782c2cce15c1b071b0415cd7084c}"
 
 if [ -x "$OUT/firecracker" ] && [ "${FC_FORCE:-}" != "1" ]; then
   "$OUT/firecracker" --version | head -1
