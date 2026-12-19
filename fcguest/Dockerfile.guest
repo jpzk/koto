@@ -121,7 +121,8 @@ ARG NPM_VERSION=12.2.3
 ARG NPM_SHA512=a2f98d4517bbe89bdca7513a88e78f43a1fd66be1730eaea81f69e18d86d46f3f75d29762e8fdaf42d4de7f8d194b2ebb2a09e9bfa268067591e96796baca7d5
 # claude, codex, pi: same pins as Dockerfile.rootfs; bump both together.
 # claude 2.1.353 (published 2026-12-18), codex 0.179.0 (2026-12-17) -- operator
-# waived the 6-week rule 2026-12-19 (chore/deps-latest). Before that:
+# waived the 6-week rule 2026-12-19 (chore/deps-latest); pi stays 1.10.0 (still
+# latest), its lock gained ws 8.23.4 / minimatch 11.0.19 overrides. Before that:
 # claude 2.1.346 (published 2026-12-11), codex 0.177.4 (2026-12-12), pi 1.10.0
 # (2026-12-11) -- NOT age-gated, operator override 2026-12-13 (bump-1172).
 # Before that:
@@ -136,7 +137,7 @@ ARG CODEX_VERSION=0.179.0
 ARG CODEX_SHA256=8b465d21c85547983e2b4c789f5c05075b746fcff7cd67455b65481c78c93e74
 ARG CODEX_CODE_MODE_HOST_SHA256=38d6eed0a9bd7c7aad9d038c9a9c3bad36edf669b9523aec4723abef11b3763a
 ARG PI_VERSION=1.10.0
-ARG PI_LOCK_SHA256=3eb314d2535c57e25f15572f78dc05f33f7ddda36e8c79accff62022d4b67adb
+ARG PI_LOCK_SHA256=84ff0822a8bbba6d4ac0337fd51ef84ff017e17d24c36016920d09bbdbc53afa
 
 ENV PATH=/g/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
 

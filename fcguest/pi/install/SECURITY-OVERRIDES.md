@@ -39,3 +39,16 @@ range parsing (published 2026-12-15, failed the sbom osv gate). Pinned exactly
 by pi-coding-agent 1.10.0. Lock entry edited by hand (semver has no
 dependencies): version, resolved and the registry SHA-512 integrity, checked
 against the downloaded tarball. PI_LOCK_SHA256 updated in all three places.
+
+2026-12-19 (chore/deps-latest, operator waived the 6-week rule): pi stays
+1.10.0 (still the npm `latest`). Overrides refreshed to the newest npm release:
+`ws` 8.23.2 -> **8.23.4** (exact; 2026-12-18) and `minimatch` 11.0.13 ->
+**11.0.19** (exact; 2026-12-19), which raises its
+`@isaacs/nonrecursive-glob-match` floor to ^1.1.8 (lock: 1.1.9). protobufjs
+8.8.1, cross-spawn 8.0.0 and semver 7.8.6 are already the newest. undici 8.12.4
+and brace-expansion 5.0.12 stay as pi pins them (no override). Lock regenerated
+with `npm install --package-lock-only --ignore-scripts` under node 22.24.0 / npm
+12.2.3 in the pinned fedora base: only those three entries changed. Each new
+tarball's sha512 matches its lock integrity, none has install scripts, and
+`npm ci` + `pi --version` (1.10.0) work. PI_LOCK_SHA256 = 84ff0822… in all three
+places.

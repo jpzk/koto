@@ -324,13 +324,14 @@ RUN set -eu; cd /tmp; \
 #     integrity got their registry dist.integrity filled in (each checked
 #     against the registry's dist.integrity and the tarball's own sha512).
 # plus four overrides in package.json, each at the newest npm release
-# (bump-1172 2026-12-13, majors included; notes in
+# (bump-1172 2026-12-13, majors included; ws/minimatch refreshed
+# chore/deps-latest 2026-12-19, still on pi 1.10.0, the newest pi; notes in
 # fcguest/pi/install/SECURITY-OVERRIDES.md):
 #   - protobufjs 7.6.6 (upstream's own override) -> 8.8.1 (major)
-#   - ws 8.21.0 -> 8.23.2 (GHSA-37g9-w4hg-h9qr / CVE-2026-140009)
-#   - minimatch 11.0.9 -> 11.0.13 (GHSA-cf2h-pxjq-68xw / CVE-2026-140008,
+#   - ws 8.21.0 -> 8.23.4 (GHSA-37g9-w4hg-h9qr / CVE-2026-140009)
+#   - minimatch 11.0.9 -> 11.0.19 (GHSA-cf2h-pxjq-68xw / CVE-2026-140008,
 #     GHSA-c859-jr93-m5j4 / CVE-2026-140006, GHSA-hqmv-qgp3-jx75 /
-#     CVE-2026-140007 fixed by 11.0.8; @isaacs/nonrecursive-glob-match 1.1.0)
+#     CVE-2026-140007 fixed by 11.0.8; @isaacs/nonrecursive-glob-match 1.1.9)
 #   - cross-spawn 7.1.2 -> 8.0.0 (major; GHSA-ghv9-86vm-4v8m /
 #     CVE-2026-137199; pulls path-key 4.0.0, drops which/isexe)
 # The lock was regenerated with `npm install --package-lock-only` (no
@@ -347,7 +348,7 @@ RUN set -eu; cd /tmp; \
 # PI_VERSION and PI_LOCK_SHA256 (= sha256sum fcguest/pi/install/package-lock.json)
 # here, in Dockerfile.guest and in verify-rootfs.sh.
 ARG PI_VERSION=1.10.0
-ARG PI_LOCK_SHA256=3eb314d2535c57e25f15572f78dc05f33f7ddda36e8c79accff62022d4b67adb
+ARG PI_LOCK_SHA256=84ff0822a8bbba6d4ac0337fd51ef84ff017e17d24c36016920d09bbdbc53afa
 COPY fcguest/pi/install/package.json fcguest/pi/install/package-lock.json /opt/pi/
 RUN set -eu; cd /opt/pi; \
     printf '%s  package-lock.json\n' "$PI_LOCK_SHA256" | sha256sum -c -; \
