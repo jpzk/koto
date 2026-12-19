@@ -20,10 +20,10 @@ jobs:
     env:
       SEMGREP_APP_TOKEN: ${{ secrets.SEMGREP_APP_TOKEN }}
     container:
-      # semgrep 1.187.0 (2026-11-24) multi-arch index digest; verified via
+      # semgrep 1.190.0 (2026-12-17) multi-arch index digest; verified via
       # Docker Hub tags API + registry-1.docker.io manifest GET, body sha256 ==
-      # digest (2026-11-26, chore/bump-all, 6-week age rule waived).
-      image: semgrep/semgrep:1.187.0@sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062
+      # digest (2026-12-19, chore/deps-latest, 6-week age rule waived).
+      image: semgrep/semgrep:1.190.0@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 2026-07-20
     - run: semgrep ci
