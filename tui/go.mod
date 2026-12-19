@@ -31,9 +31,9 @@ require (
 	github.com/charmbracelet/lipgloss v1.1.1
 	// x/ansi was already an indirect pin (same org/version); promoted to a
 	// direct dep by shell_view.go's cursor overlay (ansi.Cut/StringWidth).
-	github.com/charmbracelet/x/ansi v0.12.0
-	github.com/charmbracelet/x/vt v0.1.0
-	google.golang.org/grpc v1.85.1
+	github.com/charmbracelet/x/ansi v0.12.1
+	github.com/charmbracelet/x/vt v0.1.2
+	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
 	koto-protocol v0.0.0
 )
