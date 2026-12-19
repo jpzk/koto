@@ -6,6 +6,9 @@
 # operator approved re-pinning to latest F45 on 2026-11-18 (age-gate exception,
 # with the fedora:45 base) so some are < 6 weeks old (gcc 16.2.1-3, kernel-headers 7.3.3).
 # Versions match the pinned fedora base (glibc 2.44-2, libgcc 16.2.1-3).
+# Re-checked 2026-12-19 (chore/deps-latest) against Bodhi F45 stable: all newest except
+# glibc-devel, held at 2.44-2 because glibc 2.44-3 (stable 2026-12-16) is newer than the
+# pinned fedora:45 base (still the newest fedora:45 digest), and glibc-devel must match it.
 # byacc + diffutils: tmux/ncurses configure need yacc, cmp and diff.
 # Format: sha256 srcname version release name arch
 333f2654a9c0ea00187df206f52640c9e8d2ae0b3b678438ec5f1dfc9bfdcb0a gcc 16.2.1 3.fc45 gcc x86_64
