@@ -58,8 +58,8 @@ zooms its content instead (MyGo `Context.SetZoom`, sharp re-render):
 
 ## Pins
 
-- MyGo `v0.7.4` exactly (tag 2026-11-01, newest release older than 6 weeks).
-  Do not move to v0.8+ or v1.0.0-beta.*: the UI API changed after v0.7.4.
+- MyGo `v0.11.1` exactly (tag 2026-12-02, newest semver release; deps-latest bump, 6-week rule waived).
+  v1.0.0-beta.* are prereleases: do not move to them without reading the changelog and running the suite.
 - Toolchain: the repo's pinned image
   `docker.io/library/golang@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa`
   (go 1.27.5, Alpine, `GOTOOLCHAIN=local`).
