@@ -56,7 +56,7 @@ the release tag once:
 ### What 1.17.0 ships
 
 - koto and koto-tui built with Go go1.27.5 (pinned `golang:1.27.5-alpine` image digest)
-- Firecracker v1.18.0, built `--locked` from a committed `Cargo.lock`
+- Firecracker v1.19.0, built `--locked` from a committed `Cargo.lock`
 - guest kernel: vanilla kernel.org 7.3.10
 - `guest.img` on a digest-pinned Fedora 45 base: claude-code 2.1.353,
   codex 0.179.0, pi 1.10.0, node 22.24.0, tmux 3.8a
