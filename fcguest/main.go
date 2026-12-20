@@ -108,7 +108,7 @@ func main() {
 	go mcpBridge()
 	go ctlForward()
 	ensureCtlEndpoint("default") // ctl_endpoint.go; named sessions on their first turn
-	agentServer() // blocks
+	agentServer()                // blocks
 }
 
 // ---- early boot -------------------------------------------------------------
