@@ -92,8 +92,8 @@ func TestCtlAskBounded(t *testing.T) {
 	}
 }
 
-// Every ask line in ctl.out carries the asker's nonce — answers, guest-side
-// refusals and parse errors alike — so cs-ask can match its own.
+// Every ask line in ctl.out carries the asker's nonce (answers, guest-side
+// refusals and parse errors alike) so cs-ask can match its own.
 func TestCtlAskLinesCarryNonce(t *testing.T) {
 	for i := 0; len(ctlAskSem) > 0 && i < 500; i++ {
 		time.Sleep(5 * time.Millisecond) // an earlier test's asks still draining

@@ -97,12 +97,12 @@ current one; `cs-notify` fills in `$KOTO_SESSION` for you, so prefer it):
 `printf '{"cmd":"notify","severity":"normal","title":"<b64>","msg":"<b64>","session":"<name>"}\n' > /workspace/.cs/ctl`.
 
 Operator decisions: `cs-ask "<question>" [option ...]` asks the operator a
-question and blocks until they answer. It works from ANY session — the
+question and blocks until they answer. It works from ANY session: the
 default chat, a named session, or a goal's work turn (there, add
 `-g <goal id>` from the goal prompt). The question lands in the operator's
 inbox as a decision; they pick an option, type an answer, or decline
 ("stop and wait"). Whenever you need a human choice, use `cs-ask` instead
-of only writing the question in chat — a question in chat is easy to miss,
+of only writing the question in chat; a question in chat is easy to miss,
 an inbox decision is not.
 
 ```sh
@@ -120,7 +120,7 @@ session the answer then arrives as a new turn
 the next iteration as an operator steer. Asking the same question again in
 the same session re-attaches to the open decision instead of duplicating it.
 At most 4 open decisions per session. Do not use `cs-ask` for progress
-updates — that is `cs-notify`'s job.
+updates; that is `cs-notify`'s job.
 
 Non-main groups are restricted to self-targeting: the `group` field on
 `sched_add` is ignored / forced to your own group, and `sched_list`

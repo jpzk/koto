@@ -461,7 +461,7 @@ allowed for non-main groups: <verb>`.
   judge cannot ask. At most 4 open asks per session (same question again =
   re-attach to the open one). It is queued in the session's approval table
   (kind `ask`, no deadline, its own queue) and the call **blocks** until the
-  operator answers — or until the asking turn ends: then it returns
+  operator answers, or until the asking turn ends: then it returns
   `{"ok":true,"pending":true}` and the item STAYS open. A later answer is
   delivered to a chat session as a new turn
   (`[koto] decision answered: <q> -> <a>`) and to a goal as a `decision`

@@ -1,5 +1,5 @@
 #!/bin/sh
-# cs-ask — ask the operator a decision question and wait for the answer.
+# cs-ask: ask the operator a decision question and wait for the answer.
 #
 #   cs-ask [-g <goal id>] "<question>" [option ...]
 #   cs-ask --wait          # keep waiting for this session's last ask (after a tool timeout)

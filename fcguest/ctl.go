@@ -135,8 +135,8 @@ func startCtlAsk(req *pb.CtlRequest) {
 	}()
 }
 
-// withAskNonce tags an ask's ctl.out line with the asker's nonce — every
-// line, errors included — so cs-ask reads only the answer to ITS ask even
+// withAskNonce tags an ask's ctl.out line with the asker's nonce (every
+// line, errors included) so cs-ask reads only the answer to ITS ask even
 // when several asks of the group share ctl.out.
 func withAskNonce(line []byte, nonce string) []byte {
 	if nonce == "" {

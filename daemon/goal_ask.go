@@ -1,6 +1,6 @@
 package main
 
-// goal_ask.go — decision requests. ANY session (the default one, a named
+// goal_ask.go: decision requests. ANY session (the default one, a named
 // chat session, a goal's work session) asks the operator over the ctl plane:
 //
 //	{"cmd":"ask","session":"<$KOTO_SESSION>","nonce":"<client id>",
@@ -18,7 +18,7 @@ package main
 // held and the turn budget does not run while the operator thinks. While a
 // turn waits on it the host stall clock is paused too (approvalsPending).
 //
-// Lifetime — the item belongs to the OPERATOR's inbox, not to the turn:
+// Lifetime: the item belongs to the OPERATOR's inbox, not to the turn:
 //
 //   - in-turn: the ctl response IS the answer; the guest appends it to
 //     .cs/ctl.out (tagged with the client nonce, so concurrent asks in one
@@ -228,7 +228,7 @@ func goalAsk(owner, goalID, question string, options []string, session, nonce st
 	if !reattach {
 		if inSess >= askMaxPerSession {
 			approvalsMu.Unlock()
-			return askErr(nonce, fmt.Sprintf("ctl: ask: %d decision requests already open in this session — wait for an answer", askMaxPerSession))
+			return askErr(nonce, fmt.Sprintf("ctl: ask: %d decision requests already open in this session; wait for an answer", askMaxPerSession))
 		}
 		if n >= approvalMaxPerGroup {
 			approvalsMu.Unlock()
@@ -300,7 +300,7 @@ func askSystemCancel(who string) bool {
 }
 
 // askOwn owns one open ask for its whole life: it waits for the answer (or
-// the hard cap) and hands it to the attached waiter, or — detached — delivers
+// the hard cap) and hands it to the attached waiter, or (detached) delivers
 // it to the session itself.
 func askOwn(p *pendingApproval) {
 	var a askAnswer
@@ -359,7 +359,7 @@ func askDeliverDetached(p *pendingApproval, a askAnswer) {
 	}()
 }
 
-// detachAsks detaches every waiting ask of (g, session) — the turn they were
+// detachAsks detaches every waiting ask of (g, session): the turn they were
 // raised from is over. The items stay open in the inbox.
 func detachAsks(g, session string) {
 	approvalsMu.Lock()
@@ -379,7 +379,7 @@ func detachAsks(g, session string) {
 }
 
 // cancelAsks resolves every open ask of (g, session) ("*" = all sessions) as
-// cancelled by who — their owner (goal, group) is gone.
+// cancelled by who: their owner (goal, group) is gone.
 func cancelAsks(g, session, who string) {
 	approvalsMu.Lock()
 	var ks []approvalKey

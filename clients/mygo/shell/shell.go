@@ -111,6 +111,7 @@ type App struct {
 	attachMenu bool                // the paperclip's file / camera choice is open
 	inbox      []backend.InboxItem // the operator inbox (EvInbox)
 	inboxOpen  bool
+	inboxText  map[string]*string // ask cards: the typed answer per item key
 
 	// Hooks for the e2e driver and tests: a link click for the next frame
 	// (ClickLink), a confirmed http URL to open, the last frame's width.

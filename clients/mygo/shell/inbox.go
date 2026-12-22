@@ -7,6 +7,7 @@ package shell
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -188,6 +189,26 @@ func (a *App) inboxCard(c *ui.Context, it backend.InboxItem, hmin float32) {
 				if ui.Button(c.Key("decline"), "Decline").Label("Decline").MinHeight(hmin).Clicked() {
 					a.inboxAct(act)
 				}
+			}
+		})
+		if it.Kind == "ask" {
+			// Free-text answer: the only way to answer an ask without
+			// options, and "other" for one with options.
+			txt := a.askDraft(it)
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				in := ui.TextInput(c.Key("answer"), txt).Placeholder("type an answer").Label("Answer").Grow(1)
+				send := ui.PrimaryButton(c.Key("send"), "Answer").Label("Answer").MinHeight(hmin).
+					Disabled(strings.TrimSpace(*txt) == "").Clicked()
+				if send || in.Submitted() {
+					if ta, ok := askTextAct(act, *txt); ok {
+						a.inboxAct(ta)
+						*txt = ""
+					}
+				}
+			})
+		}
+		ui.Row(c).Gap(8).Wrap().Children(func() {
+			switch it.Kind {
 			case "plan":
 				if ui.PrimaryButton(c.Key("approve"), "Approve plan").Label("Approve plan").MinHeight(hmin).Clicked() {
 					act.Allow = true
@@ -204,4 +225,30 @@ func (a *App) inboxCard(c *ui.Context, it backend.InboxItem, hmin float32) {
 			}
 		})
 	})
+}
+
+// askDraft is the ask card's free-text answer buffer, kept per item across
+// frames (the card is rebuilt every frame).
+func (a *App) askDraft(it backend.InboxItem) *string {
+	k := it.Group + "\x00" + it.Session + "\x00" + it.ID
+	if a.inboxText == nil {
+		a.inboxText = map[string]*string{}
+	}
+	p := a.inboxText[k]
+	if p == nil {
+		p = new(string)
+		a.inboxText[k] = p
+	}
+	return p
+}
+
+// askTextAct turns a typed answer into the Approve call for an ask: allow
+// with the text as the answer, no option. Blank text answers nothing.
+func askTextAct(act backend.InboxAct, text string) (backend.InboxAct, bool) {
+	t := strings.TrimSpace(text)
+	if act.Kind != "ask" || t == "" {
+		return act, false
+	}
+	act.Allow, act.Option, act.Text = true, 0, t
+	return act, true
 }

@@ -3,6 +3,20 @@
 ## Unreleased
 
 ### Added
+- Decisions from any session. `cs-ask` (ctl `ask`) works in the default
+  chat, named sessions and goal turns, not only goal work turns.
+  - The decision stays in the operator inbox when the asking turn ends. A
+    chat session then gets the answer as a new turn
+    (`[koto] decision answered: <q> -> <a>`); a goal gets it as a
+    `decision` steer for the next iteration. Goal asks are no longer
+    cancelled at turn end.
+  - Answers are routed by ask: every ask line in `ctl.out` carries the
+    asker's nonce, so concurrent `cs-ask` calls in one group never read each
+    other's answer. `cs-ask` exit 4 = still pending (turn ended first).
+  - Up to 4 open decisions per session; asking the same question again
+    re-attaches to the open one.
+  - TUI: an ask no longer locks the prompt; esc puts it aside (alt+a or
+    the inbox answers it). koto web: ask cards take a typed answer.
 - Confirm-mode goals. `goal_set` takes `mode` (`yolo` default, or `confirm`).
   The same option is `koto ctl goal set -mode` and `/goals set mode=confirm`.
   - A goal set from a confirm or plan session is always confirm.

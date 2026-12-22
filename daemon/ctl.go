@@ -718,7 +718,7 @@ func ctlDispatchInner(owner string, line []byte) any {
 		// the operator a decision question (goal_ask.go). A goal ask (id, or
 		// a goal work session) is window-gated like goal_done. It BLOCKS
 		// until the operator answers or the asking turn ends (pending; the
-		// item stays in the inbox) — the guest sends it on its own connection.
+		// item stays in the inbox); the guest sends it on its own connection.
 		var req struct {
 			ID       string   `json:"id"`
 			Question string   `json:"question"`
