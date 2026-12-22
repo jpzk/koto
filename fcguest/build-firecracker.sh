@@ -69,7 +69,8 @@ FC_TARGET=x86_64-unknown-linux-musl
 # already carries serde_json 1.0.157 and rustix 1.1.6, the fixes the v1.18.0
 # lock needed). 2026-12-19: aws-lc-rs 1.20.0, aws-lc-sys 0.48.0, rand 0.10.5,
 # cc 1.15.0, indexmap 2.15.0, tracing 0.1.45 and 15 smaller bumps; fs_extra
-# and once_cell dropped out. Generated from upstream's lock with cargo 1.100.1
+# and once_cell dropped out. 2026-12-22: rustix 1.1.7, libc 0.2.192,
+# glam 0.34.4. Generated from upstream's lock with cargo 1.100.1
 # (the toolchain rust-toolchain.toml pins at FC_COMMIT) via
 #   cargo update
 # and committed, so the build never resolves anything itself: the file is
@@ -79,7 +80,7 @@ FC_TARGET=x86_64-unknown-linux-musl
 # upstream's lock already has the fixes) when FC_COMMIT moves. The
 # FC_PREBUILT=1 path ships upstream's binary and so upstream's lock.
 FC_LOCK="$HERE/fcguest/firecracker/Cargo.lock"
-FC_LOCK_SHA256="${FC_LOCK_SHA256:-eacb4c70d8d144fbd53a7a1dcb7e4a6d34f0782c2cce15c1b071b0415cd7084c}"
+FC_LOCK_SHA256="${FC_LOCK_SHA256:-f2162e2bd1a6f28941dcf46852587fc1a4386bfbd234ba04bd92f01d0dfdf67a}"
 
 if [ -x "$OUT/firecracker" ] && [ "${FC_FORCE:-}" != "1" ]; then
   "$OUT/firecracker" --version | head -1
