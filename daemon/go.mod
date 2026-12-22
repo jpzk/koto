@@ -128,6 +128,13 @@ toolchain go1.27.5
 // buildable go-branch head drops TransportEndpointID.LocalAddress and
 // tcpip.NewSubnet, which gvisor-tap-vsock v0.9.1 (newest tag) still uses.
 
+// 2026-12-22 chore/deps-latest (update-all, operator override): `go get -u
+// ./...` again; backoff/v7 v7.1.0, lz4 v4.2.0, genproto 20261221, x/exp
+// 20261221. gvisor still HELD at 20260413194555-9680d69bf798: @latest
+// 20261222023443-e0c1beecd5d7 still has the stack/bridge package clash in
+// pkg/tcpip/stack (daemon build rc=1); gvisor-tap-vsock v0.9.1 is still the
+// newest tag.
+
 require (
 	github.com/containers/gvisor-tap-vsock v0.9.1
 	github.com/go-logr/logr v1.4.4
@@ -154,7 +161,7 @@ require (
 
 require (
 	github.com/Microsoft/go-winio v0.6.4 // indirect
-	github.com/cenkalti/backoff/v7 v7.0.3 // indirect
+	github.com/cenkalti/backoff/v7 v7.1.0 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/google/btree v1.1.3 // indirect
@@ -166,19 +173,19 @@ require (
 	github.com/mdlayher/socket v0.8.0 // indirect
 	github.com/mdlayher/vsock v1.4.0 // indirect
 	github.com/miekg/dns v1.1.74 // indirect
-	github.com/pierrec/lz4/v4 v4.1.35 // indirect
+	github.com/pierrec/lz4/v4 v4.2.0 // indirect
 	github.com/sirupsen/logrus v1.10.2 // indirect
 	github.com/u-root/uio v0.0.0-20261214083158-eb4078272663 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.2 // indirect
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace v1.48.0 // indirect
 	go.opentelemetry.io/proto/slim/otlp v1.12.0 // indirect
 	golang.org/x/crypto v0.62.0 // indirect
-	golang.org/x/exp v0.0.0-20261218190411-d2ce13eaf1d9 // indirect
+	golang.org/x/exp v0.0.0-20261221221335-b60be12c2001 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
-	google.golang.org/genproto/googleapis/api v0.0.0-20261214173527-5f09e1c32006 // indirect
-	google.golang.org/genproto/googleapis/rpc v0.0.0-20261214173527-5f09e1c32006 // indirect
+	google.golang.org/genproto/googleapis/api v0.0.0-20261221170044-6871568f69e5 // indirect
+	google.golang.org/genproto/googleapis/rpc v0.0.0-20261221170044-6871568f69e5 // indirect
 	gvisor.dev/gvisor v0.0.0-20260413194555-9680d69bf798 // indirect
 )
 
