@@ -629,14 +629,18 @@ func (x *GoalVerdictReq) GetReasons() []byte {
 	return nil
 }
 
-// ask: a goal worker blocked on a decision asks the operator (daemon/goal_ask.go).
+// ask: any session blocked on a decision asks the operator (daemon/goal_ask.go).
 // Answered on the SAME connection once the operator decides — the guest sends
 // it on a connection of its own, so the rest of the ctl plane never waits.
+// session: the asking chat session ($KOTO_SESSION; "" = default); nonce: a
+// client token echoed in the answer line so concurrent asks never cross.
 type AskReq struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Question      string                 `protobuf:"bytes,2,opt,name=question,proto3" json:"question,omitempty"`
 	Options       []string               `protobuf:"bytes,3,rep,name=options,proto3" json:"options,omitempty"`
+	Session       string                 `protobuf:"bytes,4,opt,name=session,proto3" json:"session,omitempty"`
+	Nonce         string                 `protobuf:"bytes,5,opt,name=nonce,proto3" json:"nonce,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -692,11 +696,29 @@ func (x *AskReq) GetOptions() []string {
 	return nil
 }
 
+func (x *AskReq) GetSession() string {
+	if x != nil {
+		return x.Session
+	}
+	return ""
+}
+
+func (x *AskReq) GetNonce() string {
+	if x != nil {
+		return x.Nonce
+	}
+	return ""
+}
+
+// pending: the asking turn ended first; the item stays open and the answer
+// arrives later (chat: a new turn; goal: a steer).
 type AskResp struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	AskId         string                 `protobuf:"bytes,1,opt,name=ask_id,json=askId,proto3" json:"ask_id,omitempty"`
 	Answered      bool                   `protobuf:"varint,2,opt,name=answered,proto3" json:"answered,omitempty"`
 	Answer        string                 `protobuf:"bytes,3,opt,name=answer,proto3" json:"answer,omitempty"`
+	Pending       bool                   `protobuf:"varint,4,opt,name=pending,proto3" json:"pending,omitempty"`
+	Nonce         string                 `protobuf:"bytes,5,opt,name=nonce,proto3" json:"nonce,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -748,6 +770,20 @@ func (x *AskResp) GetAnswered() bool {
 func (x *AskResp) GetAnswer() string {
 	if x != nil {
 		return x.Answer
+	}
+	return ""
+}
+
+func (x *AskResp) GetPending() bool {
+	if x != nil {
+		return x.Pending
+	}
+	return false
+}
+
+func (x *AskResp) GetNonce() string {
+	if x != nil {
+		return x.Nonce
 	}
 	return ""
 }
@@ -3644,15 +3680,19 @@ const file_guest_proto_rawDesc = "" +
 	"\x0eGoalVerdictReq\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x10\n" +
 	"\x03met\x18\x02 \x01(\bR\x03met\x12\x18\n" +
-	"\areasons\x18\x03 \x01(\fR\areasons\"N\n" +
+	"\areasons\x18\x03 \x01(\fR\areasons\"~\n" +
 	"\x06AskReq\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\bquestion\x18\x02 \x01(\tR\bquestion\x12\x18\n" +
-	"\aoptions\x18\x03 \x03(\tR\aoptions\"T\n" +
+	"\aoptions\x18\x03 \x03(\tR\aoptions\x12\x18\n" +
+	"\asession\x18\x04 \x01(\tR\asession\x12\x14\n" +
+	"\x05nonce\x18\x05 \x01(\tR\x05nonce\"\x84\x01\n" +
 	"\aAskResp\x12\x15\n" +
 	"\x06ask_id\x18\x01 \x01(\tR\x05askId\x12\x1a\n" +
 	"\banswered\x18\x02 \x01(\bR\banswered\x12\x16\n" +
-	"\x06answer\x18\x03 \x01(\tR\x06answer\"\xc0\v\n" +
+	"\x06answer\x18\x03 \x01(\tR\x06answer\x12\x18\n" +
+	"\apending\x18\x04 \x01(\bR\apending\x12\x14\n" +
+	"\x05nonce\x18\x05 \x01(\tR\x05nonce\"\xc0\v\n" +
 	"\n" +
 	"CtlRequest\x12&\n" +
 	"\x05spawn\x18\x01 \x01(\v2\x0e.koto.SpawnReqH\x00R\x05spawn\x12&\n" +

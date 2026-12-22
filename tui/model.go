@@ -688,6 +688,10 @@ type Model struct {
 	// approval_resolved — never offered again.
 	approvalShown    map[string]bool
 	approvalAnswered map[string]bool
+	// approvalDeferred: asks put aside with esc on the inline card. An ask
+	// does not lock the prompt (the turn may be over; the answer arrives as
+	// a new turn), so it is not offered inline again: alt+a / the inbox.
+	approvalDeferred map[string]bool
 	modeSel          modeSelState
 	// modeWant: the mode tab / shift+tab asked for, per sessKey, while the
 	// config RPC is in flight (mode_keys.go) — the chip shows it at once.

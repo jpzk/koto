@@ -181,6 +181,7 @@ func (m *Model) onApprovalEvent(ev Event) {
 		delete(m.approvals, k)
 		delete(m.approvalShown, k)
 		delete(m.approvalAnswered, k)
+		delete(m.approvalDeferred, k)
 		m.addLine(logLine{kind: "sys", group: ev.Group, session: ev.Session, ts: int64(ev.Ts),
 			text: fmt.Sprintf("approval %s: %s by %s", ev.ID, ev.Msg, ev.Name)})
 		if m.approvalCard.open && m.approvalCard.key == k {
@@ -214,7 +215,7 @@ func (m *Model) seedApprovals(resp map[string]any) {
 			m.approvals[a.key()] = a
 		}
 	}
-	for _, mp := range []map[string]bool{m.approvalShown, m.approvalAnswered} {
+	for _, mp := range []map[string]bool{m.approvalShown, m.approvalAnswered, m.approvalDeferred} {
 		for k := range mp {
 			if _, ok := m.approvals[k]; !ok {
 				delete(mp, k)
@@ -228,7 +229,7 @@ func (m *Model) seedApprovals(resp map[string]any) {
 func (m Model) viewedApproval() (approvalItem, bool) {
 	sess := m.activeSession(m.cur)
 	for _, a := range m.sortedApprovals() {
-		if a.group == m.cur && a.session == sess && !m.approvalAnswered[a.key()] {
+		if a.group == m.cur && a.session == sess && !m.approvalAnswered[a.key()] && !m.approvalDeferred[a.key()] {
 			return a, true
 		}
 	}
@@ -237,10 +238,12 @@ func (m Model) viewedApproval() (approvalItem, bool) {
 
 // approvalInputLocked: the viewed session waits on a tool approval, so the
 // prompt is disabled (its draft kept) until every request is resolved.
+// Asks never lock it: one outlives its turn (the answer comes back as a new
+// turn), and the operator may keep chatting meanwhile.
 func (m Model) approvalInputLocked() bool {
 	sess := m.activeSession(m.cur)
 	for _, a := range m.approvals {
-		if a.group == m.cur && a.session == sess {
+		if a.group == m.cur && a.session == sess && !a.isAsk() {
 			return true
 		}
 	}

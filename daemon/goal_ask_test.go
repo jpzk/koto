@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -119,7 +120,7 @@ func TestGoalAskQueuedAnsweredAndSteered(t *testing.T) {
 }
 
 // Default "stop and wait" (deny, no text) answers declined and records no
-// steer; deny WITH text records it. The turn ending cancels an open ask.
+// steer; deny WITH text records it. The turn ending DETACHES an open ask.
 func TestGoalAskDeclineAndTurnEnd(t *testing.T) {
 	askRig(t, modeConfirm)
 	ch := startAsk(t, "ship it?", []string{"yes", "no"})
@@ -145,17 +146,100 @@ func TestGoalAskDeclineAndTurnEnd(t *testing.T) {
 		t.Fatalf("steer = %+v", sl)
 	}
 
+	// The goal turn ends before an answer: the ask is DETACHED, not
+	// cancelled. The waiting call returns pending, the item stays in the
+	// inbox, and a later answer becomes a decision steer for the next
+	// iteration (criterion: goal ask survives turn end).
 	ch = startAsk(t, "again?", nil)
-	askIDT(t)
-	cancelGoalAsks("tg", "goal-w")
-	if r := askResult(t, ch); r.OK || !strings.Contains(r.Error, "turn ended") {
+	id = askIDT(t)
+	detachAsks("tg", "goal-w")
+	if r := askResult(t, ch); !r.OK || !r.Pending || r.Answered || r.AskID != id || !strings.Contains(r.Answer, "next iteration") {
 		t.Fatalf("turn-end resp = %+v", r)
 	}
-	waitPending(t, "tg", "goal-w", 0)
+	if lp := listPendingApprovals("tg"); len(lp) != 1 || lp[0].Id != id {
+		t.Fatalf("detached goal ask left the inbox: %v", lp)
+	}
+	if c := newStallClock("tg", "goal-w", time.Now()); !c.due(time.Now().Add(turnWaitTimeout + time.Hour)) {
+		t.Fatal("a detached ask still pauses the next turn's stall clock")
+	}
+	if rp := approveOperator("tg", "goal-w", id, true, "after lunch", "carol"); rp.GetError() != "" {
+		t.Fatal(rp.GetError())
+	}
+	waitSteers(t, "ga1", 2)
+	sl := goalByIDT(t, "ga1").SteerLog
+	if last := sl[len(sl)-1]; last.Source != "decision" || last.Text != "Q: again? → A: after lunch" || last.Who != "carol" {
+		t.Fatalf("steer = %+v", sl)
+	}
+	if !strings.Contains(goalWorkerMsg(goalByIDT(t, "ga1")), "A: after lunch") {
+		t.Fatal("detached decision missing from the next iteration prompt")
+	}
+	if lp := listPendingApprovals("tg"); len(lp) != 0 {
+		t.Fatalf("answered ask still listed: %v", lp)
+	}
+
+	// A bare decline of a detached goal ask is recorded too, so the next
+	// iteration knows the operator said "stop and wait".
+	ch = startAsk(t, "deploy friday?", []string{"yes"})
+	id = askIDT(t)
+	detachAsks("tg", "goal-w")
+	askResult(t, ch)
+	approveOperator("tg", "goal-w", id, false, "", "carol")
+	waitSteers(t, "ga1", 3)
+	if sl := goalByIDT(t, "ga1").SteerLog; !strings.Contains(sl[2].Text, "deploy friday? → A: declined (stop and wait)") {
+		t.Fatalf("decline steer = %+v", sl)
+	}
+
+	// Cancelling the goal still clears its open asks.
+	ch = startAsk(t, "cancel me?", nil)
+	askIDT(t)
+	cancelGoalAsks("tg", "goal-w")
+	if r := askResult(t, ch); r.OK || !strings.Contains(r.Error, "cancelled") {
+		t.Fatalf("goal-cancel resp = %+v", r)
+	}
+	if lp := listPendingApprovals("tg"); len(lp) != 0 {
+		t.Fatalf("cancelled ask still listed: %v", lp)
+	}
 }
 
-// Asks join the session's queue strictly in order, one ask at a time, and
-// only from an open goal work turn.
+// waitSteers waits until goal id's steer log has n entries (a detached ask's
+// steer is recorded by the answer path, asynchronously for a bare decline).
+func waitSteers(t *testing.T, id string, n int) {
+	t.Helper()
+	for i := 0; i < 300; i++ {
+		if len(goalByIDT(t, id).SteerLog) >= n {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("steer log of %s = %+v, want %d entries", id, goalByIDT(t, id).SteerLog, n)
+}
+
+// A goal turn re-asking the same open question (the next iteration, or the
+// same turn after a tool timeout) re-attaches instead of queueing a copy; a
+// goal ask outside its turn window is refused.
+func TestGoalAskReattachAndWindow(t *testing.T) {
+	askRig(t, modeYolo)
+	ch := startAsk(t, "which region?", []string{"eu", "us"})
+	id := askIDT(t)
+	detachAsks("tg", "goal-w")
+	if r := askResult(t, ch); !r.Pending {
+		t.Fatalf("resp = %+v", r)
+	}
+	ch2 := startAsk(t, "which region?", []string{"eu", "us"})
+	waitPending(t, "tg", "goal-w", 1) // attached again
+	if lp := listPendingApprovals("tg"); len(lp) != 1 || lp[0].Id != id {
+		t.Fatalf("re-ask queued a duplicate: %v", lp)
+	}
+	approveOperator("tg", "goal-w", id, true, "eu", "alice")
+	if r := askResult(t, ch2); !r.Answered || r.Answer != "eu" || r.AskID != id {
+		t.Fatalf("re-attached resp = %+v", r)
+	}
+}
+
+// Decision requests sit in the session's inbox next to tool approvals but are
+// not part of their strict oldest-first queue (an ask may be answered while a
+// tool call waits, and vice versa); a session holds at most askMaxPerSession
+// open asks; a goal ask is refused outside its goal's work turn.
 func TestGoalAskQueueOrderAndWindow(t *testing.T) {
 	askRig(t, modeConfirm)
 	r := newApprovalRig(t, 1, "goal-w")
@@ -171,28 +255,50 @@ func TestGoalAskQueueOrderAndWindow(t *testing.T) {
 	if l := goalList("tg"); !l[0].WaitingConfirm || l[0].Pending != 2 {
 		t.Fatalf("oldest is the tool: %+v", l[0])
 	}
-	if rp := approveOperator("tg", "goal-w", lp[1].Id, true, "a", "alice"); !strings.Contains(rp.GetError(), "oldest") {
-		t.Fatalf("out-of-order answer: %v", rp)
+	if rp := approveOperator("tg", "goal-w", lp[1].Id, true, "a", "alice"); rp.GetError() != "" {
+		t.Fatalf("ask answer blocked by the tool queue: %v", rp)
 	}
-	if br, _ := ctlDispatch("tg", ctlLine(t, map[string]any{"cmd": "ask", "question": "second?"})).(baseResp); br.OK || !strings.Contains(br.Error, "already waiting") {
-		t.Fatalf("second ask = %+v", br)
-	}
-	approveOperator("tg", "goal-w", "t-1", true, "", "alice")
-	r.reply()
-	approveOperator("tg", "goal-w", lp[1].Id, true, "a", "alice")
 	if a := askResult(t, ch); a.Answer != "a" {
 		t.Fatalf("ask = %+v", a)
 	}
+	approveOperator("tg", "goal-w", "t-1", true, "", "alice")
+	r.reply()
 	r.end()
+
+	// Cap: askMaxPerSession distinct open asks, the next one is refused.
+	var chs []chan any
+	for i := 0; i < askMaxPerSession; i++ {
+		chs = append(chs, startAsk(t, fmt.Sprintf("q%d?", i), nil))
+		waitPending(t, "tg", "goal-w", i+1)
+	}
+	over, _ := ctlDispatch("tg", ctlLine(t, map[string]any{"cmd": "ask", "id": "ga1", "question": "one more?"})).(askResp)
+	if over.OK || !strings.Contains(over.Error, "already open in this session") {
+		t.Fatalf("ask over the cap = %+v", over)
+	}
+	cancelGoalAsks("tg", "goal-w")
+	for _, c := range chs {
+		askResult(t, c)
+	}
 
 	goalLock.Lock()
 	delete(goalDoneOpen, "ga1")
 	goalLock.Unlock()
-	br, _ := ctlDispatch("tg", ctlLine(t, map[string]any{"cmd": "ask", "question": "q?"})).(baseResp)
-	if br.OK || !strings.Contains(br.Error, "goal's work turn") {
-		t.Fatalf("ask outside a goal turn = %+v", br)
+	for _, line := range []map[string]any{
+		{"cmd": "ask", "id": "ga1", "question": "q?"},
+		{"cmd": "ask", "session": "goal-w", "question": "q?"},
+	} {
+		br, _ := ctlDispatch("tg", ctlLine(t, line)).(askResp)
+		if br.OK || !strings.Contains(br.Error, "goal's work turn") {
+			t.Fatalf("goal ask outside a goal turn %v = %+v", line, br)
+		}
 	}
-	if br, _ := ctlDispatch("tg", ctlLine(t, map[string]any{"cmd": "ask", "question": " "})).(baseResp); br.OK {
+	if br, _ := ctlDispatch("tg", ctlLine(t, map[string]any{"cmd": "ask", "question": " "})).(askResp); br.OK {
 		t.Fatal("empty question accepted")
+	}
+	if br, _ := ctlDispatch("tg", ctlLine(t, map[string]any{"cmd": "ask", "session": "goal-w-judge", "question": "q?"})).(askResp); br.OK || !strings.Contains(br.Error, "judge") {
+		t.Fatalf("judge ask = %+v", br)
+	}
+	if br, _ := ctlDispatch("tg", ctlLine(t, map[string]any{"cmd": "ask", "nonce": "bad nonce\"", "question": "q?"})).(baseResp); br.OK {
+		t.Fatal("malformed nonce accepted")
 	}
 }
