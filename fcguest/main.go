@@ -108,7 +108,7 @@ func main() {
 	go mcpBridge()
 	go ctlForward()
 	ensureCtlEndpoint("default") // ctl_endpoint.go; named sessions on their first turn
-	agentServer() // blocks
+	agentServer()                // blocks
 }
 
 // ---- early boot -------------------------------------------------------------
@@ -647,7 +647,8 @@ func ctlPump(fifo *os.File, endpoint string) {
 		// well-formed CtlRequests off this port.
 		req, err := ctlRequestFromJSON(line)
 		if err != nil {
-			appendCtlOut(ctlErrorJSON(err))
+			// An ask's error still carries its nonce: cs-ask matches on it.
+			appendCtlOut(withAskNonce(ctlErrorJSON(err), rawAskNonce(line)))
 			continue
 		}
 		req.EndpointSession = endpoint

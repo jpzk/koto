@@ -446,12 +446,20 @@ design in `docs/design/mode-live.md`):
     goal would be accepting its own work.
   - In a confirm goal, a live note is a plain user record. It never answers
     a pending approval.
-- **Decision requests:** a worker blocked on a choice runs
-  `cs-ask -g <id> "<question>" [option ...]` (ctl `ask`).
-  - The question joins the same queue as a card with the options, an "other"
-    free-text row and a default "stop and wait".
+- **Decision requests:** any session (not only goals) asks with `cs-ask`; a
+  worker blocked on a choice runs `cs-ask -g <id> "<question>" [option ...]`
+  (ctl `ask`, `daemon/goal_ask.go`).
+  - The question becomes an inbox item (kind `ask`) with the options, an
+    "other" free-text row and a default "stop and wait". It is independent
+    of the tool-approval queue (no oldest-first constraint).
   - The goal shows `waiting for decision`, and there is no timeout.
-  - The answer is printed to the worker and also recorded as a steer.
+  - Answered while the turn waits: the answer is printed to the worker and
+    also recorded as a steer.
+  - The turn ends first: the item stays in the inbox (`cs-ask` exits 4,
+    pending), and the later answer is recorded as a `decision` steer for the
+    next iteration (a bare decline as `declined (stop and wait)`). Asking the
+    same question again re-attaches to the open item. Goal cancel or the goal
+    ending closes its open asks.
   - Claude in `-p` mode does not expose `AskUserQuestion`, so `cs-ask` is the
     only way to ask.
 

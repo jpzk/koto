@@ -115,6 +115,10 @@ type pendingApproval struct {
 	kind    string
 	options []string
 	answer  chan askAnswer
+	// waiter is the blocked ctl ask attached to it (nil = detached: the turn
+	// that asked is over, the item stays open). goalID is set for a goal ask.
+	waiter *askWaiter
+	goalID string
 }
 
 var (
@@ -343,6 +347,11 @@ func denyApprovals(g, session string, w *turnReplyWriter, dec, who string, write
 	approvalsMu.Lock()
 	var ks []approvalKey
 	for k, p := range approvals {
+		// Decision requests are not tied to a turn: they outlive it
+		// (goal_ask.go) and are cancelled only by cancelAsks.
+		if p.kind == kindAsk {
+			continue
+		}
 		if k.g != g || (session != "*" && k.s != session) || (w != nil && p.w != w) {
 			continue
 		}
@@ -364,8 +373,10 @@ func approvalsPending(g, session string) int {
 	approvalsMu.Lock()
 	defer approvalsMu.Unlock()
 	n := 0
-	for k := range approvals {
-		if k.g == g && k.s == session {
+	for k, p := range approvals {
+		// A detached ask (its turn is over) holds no turn: it must not pause
+		// the stall clock of the session's later turns.
+		if k.g == g && k.s == session && (p.kind != kindAsk || p.waiter != nil) {
 			n++
 		}
 	}
@@ -594,6 +605,12 @@ func olderPendingLocked(k approvalKey) string {
 	var first *pendingApproval
 	for kk, q := range approvals {
 		if kk.g != k.g || kk.s != k.s || kk == k {
+			continue
+		}
+		// Decision requests are independent of each other and of the tool
+		// approval queue: an open (possibly detached) ask must not hold up a
+		// later turn's tool calls, nor another decision.
+		if q.kind == kindAsk || p.kind == kindAsk {
 			continue
 		}
 		if approvalBefore(q, p) && (first == nil || approvalBefore(q, first)) {

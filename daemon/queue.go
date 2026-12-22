@@ -971,6 +971,9 @@ func sendWorkerTurnOnce(g string, job sendJob) (held sendJob, again bool) {
 		cur = tc
 	}
 	retireTurn(g, job.session, cur)
+	// Decision requests the turn left waiting stay open in the inbox; their
+	// answer comes back as a new turn / goal steer (goal_ask.go).
+	detachAsks(g, job.session)
 	if requeued {
 		// The requeued steer reports its own result on the same done
 		// channel when it runs (next, from the head of the lane).
