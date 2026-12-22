@@ -34,6 +34,7 @@ func TestJobOriginEdgeCases(t *testing.T) {
 	m.processJobTransitions(m.groups)
 	for _, s := range []string{"", "alpha", "beta", "goal-x"} {
 		m.jobsOpen[sessKey("work", s)] = true
+		m.goalsOpen[sessKey("work", s)] = true
 	}
 	rows := m.treeRows()
 	ids := strings.Join(rowIDs(rows), "\n")

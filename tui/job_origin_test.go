@@ -31,6 +31,7 @@ func TestJobAndGoalOriginPlacementEveryKind(t *testing.T) {
 	m.processJobTransitions(m.groups)
 	for _, s := range []string{"", "triage", "goal-x", "goal-y"} {
 		m.jobsOpen[sessKey("work", s)] = true
+		m.goalsOpen[sessKey("work", s)] = true
 	}
 	rows := m.treeRows()
 	ids := strings.Join(rowIDs(rows), "\n")
