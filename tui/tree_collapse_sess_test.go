@@ -90,14 +90,21 @@ func TestGroupCollapseHidesSessionsAndTheirJobs(t *testing.T) {
 // session stays folded, an open one stays open.
 func TestGroupExpandRestoresSessionState(t *testing.T) {
 	m := collapseFixture(t, "s1", "")
-	m = pressKey(t, m, tea.KeyLeft) // fold s1 (its j1 + goal-x go away)
+	m = pressKey(t, m, tea.KeyLeft) // fold s1's jobs (j1); goal-x stays: staged fold
 	if m.jobsOpen[sessKey("alpha", "s1")] {
-		t.Fatal("← on s1 did not fold it")
+		t.Fatal("← on s1 did not fold its jobs")
+	}
+	if !m.goalsOpen[sessKey("alpha", "s1")] {
+		t.Fatal("first ← on s1 folded its goals too (jobs fold first)")
 	}
 	before := rowsOf(m, "alpha")
 	open := map[string]bool{}
 	for k, v := range m.jobsOpen {
 		open[k] = v
+	}
+	goalsOpen := map[string]bool{}
+	for k, v := range m.goalsOpen {
+		goalsOpen[k] = v
 	}
 	m = selectRow(t, m, treeRow{group: "alpha"})
 	m = altKey(t, m, 'c')
@@ -112,6 +119,14 @@ func TestGroupExpandRestoresSessionState(t *testing.T) {
 	for k := range open {
 		if !m.jobsOpen[k] {
 			t.Fatalf("session fold %q lost across collapse/expand", k)
+		}
+	}
+	if len(goalsOpen) != len(m.goalsOpen) {
+		t.Fatalf("goal folds %v -> %v", goalsOpen, m.goalsOpen)
+	}
+	for k := range goalsOpen {
+		if !m.goalsOpen[k] {
+			t.Fatalf("goal fold %q lost across collapse/expand", k)
 		}
 	}
 }
@@ -152,8 +167,8 @@ func TestSessionLevelCollapse(t *testing.T) {
 		t.Fatal("collapsing s1 folded the default conversation")
 	}
 	m = altKey(t, m, 'c')
-	if !m.jobsOpen[sessKey("alpha", "s1")] {
-		t.Fatal("second alt+c did not expand s1")
+	if !m.jobsOpen[sessKey("alpha", "s1")] || !m.goalsOpen[sessKey("alpha", "s1")] {
+		t.Fatal("second alt+c did not expand s1 (goals and jobs at once)")
 	}
 	if s, j := sessionRowsOf(m, "alpha"); s != 2 || j != 3 {
 		t.Fatalf("expanded s1: %d sessions %d jobs, want 2/3", s, j)
