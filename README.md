@@ -59,7 +59,7 @@ the release tag once:
 - Firecracker v1.19.0, built `--locked` from a committed `Cargo.lock`
 - guest kernel: vanilla kernel.org 7.3.10
 - `guest.img` on a digest-pinned Fedora 45 base: claude-code 2.1.355,
-  codex 0.179.0, pi 1.11.0, node 22.24.0, tmux 3.8a
+  codex 0.179.0, pi 1.11.0, node 24.24.0, tmux 3.8a
 
 ## Architecture
 
