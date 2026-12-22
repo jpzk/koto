@@ -17,6 +17,9 @@ func TestCtxWindowForModel(t *testing.T) {
 		{"claude-opus-4-5", 0, 200_000},
 		{"opus", 0, 200_000},
 		{"claude-sonnet-4-5[1m]", 0, 1_000_000},
+		{"claude-opus-5-6", 0, 1_000_000},
+		{"Claude-Sonnet-5-6", 0, 1_000_000},
+		{"claude-opus-5-60", 0, 200_000}, // exact match only
 		{"gpt-5.6-codex", 0, 272_000},
 		{"gpt-6", 0, 272_000},
 		{"MiniMax-M3", 0, defaultCtxWindow},
