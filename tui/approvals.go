@@ -1054,10 +1054,12 @@ func (m *Model) setLocalMode(g, s, md string) {
 // pendingShown is the "!N" a tree row carries: its own session's open
 // approvals plus, while the row is folded, those of the goal sessions
 // folded under it — a confirm goal waiting on the operator must stay
-// visible when its parent conversation is collapsed.
+// visible when its parent conversation is collapsed. Only the goal fold
+// counts: with goals open and jobs still folded the goal rows (and their
+// own "!N") are on screen.
 func (m Model) pendingShown(g, s string) int {
 	n := m.pendingFor(g, s)
-	if m.jobsOpen[sessKey(g, s)] {
+	if m.goalsOpen[sessKey(g, s)] {
 		return n
 	}
 	for _, gs := range m.foldGoals(g, s) {

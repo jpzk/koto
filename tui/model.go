@@ -855,6 +855,13 @@ type Model struct {
 	// after its name instead, so background work stays noticeable.
 	jobsOpen map[string]bool
 
+	// goalsOpen: conversations whose goal-session children (foldGoals)
+	// are unfolded, same keys as jobsOpen. The two folds open in stages,
+	// goals before jobs: → on a folded conversation first reveals its goal
+	// sessions, a second → its job rows (a stage with nothing in it is
+	// skipped); ← folds them back in reverse, jobs first (setJobFold).
+	goalsOpen map[string]bool
+
 	// groupCollapsed — groups whose whole subtree is hidden in the tree,
 	// keyed by group name. A collapsed group renders as its row alone, with
 	// a " [+N]" marker counting the hidden descendants (sessions, goal
@@ -1185,6 +1192,7 @@ func newModel(sock string, ctxWindow int) Model {
 		jobDoneAt:      map[string]time.Time{},
 		jobsPrimed:     map[string]bool{},
 		jobsOpen:       map[string]bool{},
+		goalsOpen:      map[string]bool{},
 		groupCollapsed: map[string]bool{},
 		pendSess:       map[string][]string{},
 	}
@@ -1389,6 +1397,11 @@ func (m *Model) forgetGroup(g string) {
 	for k := range m.jobsOpen {
 		if strings.HasPrefix(k, pre) {
 			delete(m.jobsOpen, k)
+		}
+	}
+	for k := range m.goalsOpen {
+		if strings.HasPrefix(k, pre) {
+			delete(m.goalsOpen, k)
 		}
 	}
 	delete(m.groupCollapsed, g)
@@ -4936,8 +4949,10 @@ func (m Model) handleKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 		// globally above (it doubles as the interrupt key), so there's no
 		// case for it here.
 		case "right", "left":
-			// Tree idiom: → unfolds the hovered conversation's job rows,
-			// ← folds them (from a job row, ← folds the list it's in and
+			// Tree idiom, staged: → unfolds the hovered conversation's
+			// goal sessions, a second → its job rows (an empty stage is
+			// skipped); ← folds jobs first, then goals, then (group row)
+			// the group (from a job row, ← folds the list it's in and
 			// re-anchors on the conversation). Only with an empty draft —
 			// with text in the message bar the arrows keep meaning cursor
 			// movement and fall through to the input below. Enter stays
@@ -4973,11 +4988,10 @@ func (m Model) handleKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 			m.openStopConfirm()
 			return m, nil
 		case "ctrl+t":
-			// One-key fold toggle ("toggle"). Unlike the arrows it never
-			// collides with draft editing, so it works draft or not.
-			if !m.setJobFold(true) {
-				m.setJobFold(false)
-			}
+			// One-key fold cycle ("toggle"): goals, then jobs, then fold
+			// all (cycleFold). Unlike the arrows it never collides with
+			// draft editing, so it works draft or not.
+			m.cycleFold()
 			return m, nil
 		case "enter":
 			// Enter submits the current draft (if any) and stays in tree
@@ -5456,6 +5470,12 @@ func (m *Model) processJobTransitions(groups map[string]GroupInfo) {
 			delete(m.jobsOpen, k)
 		}
 	}
+	for k := range m.goalsOpen {
+		g, _, _ := strings.Cut(k, "\x00")
+		if _, ok := groups[g]; !ok {
+			delete(m.goalsOpen, k)
+		}
+	}
 	for g := range m.groupCollapsed {
 		if _, ok := groups[g]; !ok {
 			delete(m.groupCollapsed, g)
@@ -5492,7 +5512,7 @@ func (m Model) jobBlinking(g, id string) bool {
 }
 
 // foldGoals is the goal-session children of conversation (g, sess) — the
-// session rows that fold with sess's job list (jobsOpen), regardless of fold
+// session rows behind sess's goal fold (goalsOpen), regardless of fold
 // state. A named session owns the goals set from it (sessionLayout kids); the
 // DEFAULT conversation (the group row, main included) owns the goal sessions
 // left at the group level — default-origin goals, plus any whose origin
@@ -5532,25 +5552,28 @@ func (m Model) foldParent(g, s string) (parent string, ok bool) {
 	return "", true
 }
 
-// foldedCount is what a folded conversation hides: its visible jobs and its
-// goal-session children (foldGoals), plus whether any of it is live — a
-// running job, or a goal session at all (goal sessions are only listed while
-// the goal runs). All zero for unfolded conversations: the rows themselves
-// are visible then, so there is nothing to badge.
+// foldedCount is what a conversation's folds still hide: its visible jobs
+// while the job fold is closed and its goal-session children (foldGoals)
+// while the goal fold is closed, plus whether any of it is live: a running
+// job, or a goal session at all (goal sessions are only listed while the
+// goal runs). A kind whose fold is open counts zero: its rows are on
+// screen, so there is nothing to badge.
 func (m Model) foldedCount(g, sess string) (jobs, goals int, live bool) {
-	if m.jobsOpen[sessKey(g, sess)] {
-		return 0, 0, false
+	key := sessKey(g, sess)
+	if !m.jobsOpen[key] {
+		for _, j := range m.visibleJobs(g, sess) {
+			jobs++
+			live = live || j.Status == "running"
+		}
 	}
-	for _, j := range m.visibleJobs(g, sess) {
-		jobs++
-		live = live || j.Status == "running"
+	if !m.goalsOpen[key] {
+		goals = len(m.foldGoals(g, sess))
 	}
-	goals = len(m.foldGoals(g, sess))
 	return jobs, goals, live || goals > 0
 }
 
-// foldedJobs reports how many child rows (jobs + goal sessions) a folded
-// conversation is hiding. Zero for unfolded conversations.
+// foldedJobs reports how many child rows (jobs + goal sessions) a
+// conversation's closed folds are hiding. Zero when both are open.
 func (m Model) foldedJobs(g, sess string) (n int) {
 	j, gl, _ := m.foldedCount(g, sess)
 	return j + gl
@@ -5616,10 +5639,11 @@ func foldLabelTotal(n int, live bool) string {
 }
 
 // groupArrow is the outer step of the →/← cascade on a GROUP row, tried
-// after setJobFold: → on a collapsed group expands it (a second → then
-// opens its jobs), ← on an expanded group whose jobs are already folded
-// collapses the whole group. Session and job rows never collapse a group
-// with the arrows — alt+c does that from anywhere inside it.
+// after setJobFold: → on a collapsed group expands it (further → then
+// open its default conversation's goals, then its jobs), ← on an expanded
+// group whose goals and jobs are already folded collapses the whole group.
+// Session and job rows never collapse a group with the arrows; alt+c does
+// that from anywhere inside it.
 func (m *Model) groupArrow(open bool) bool {
 	rows := m.treeRows()
 	if m.treeIdx >= len(rows) {
@@ -5632,13 +5656,69 @@ func (m *Model) groupArrow(open bool) bool {
 	return m.setGroupCollapsed(r.group, !open)
 }
 
-// setJobFold handles →/← in the tree: unfold (open=true) or fold the
-// hovered conversation's child list — its job rows AND its goal sessions
-// (foldGoals), one shared state. ← on a child row (a job, or a goal session
-// whose own list is already folded) folds the list it belongs to and
-// re-anchors the cursor on the parent conversation row. Returns false when
-// there is nothing to do — the caller lets the arrow fall through to the
-// input's cursor movement.
+// unfoldStep opens the next fold stage of conversation (g, sess), goals
+// before jobs: the goal sessions (foldGoals) while any are hidden, else the
+// job rows while any are hidden. A stage with nothing in it is skipped, so
+// a conversation without goals opens its jobs on the first step. Returns
+// false when nothing is left hidden.
+func (m *Model) unfoldStep(g, sess string) bool {
+	key := sessKey(g, sess)
+	if !m.goalsOpen[key] && len(m.foldGoals(g, sess)) > 0 {
+		m.goalsOpen[key] = true
+		return true
+	}
+	if !m.jobsOpen[key] && len(m.visibleJobs(g, sess)) > 0 {
+		m.jobsOpen[key] = true
+		return true
+	}
+	return false
+}
+
+// foldStep closes the last open stage of conversation (g, sess), in
+// reverse of unfoldStep: the job rows first, then the goal sessions. A
+// stage whose rows are gone (its fold flag open over nothing) is not a
+// visible step: it is cleared along the way and skipped. Folding the goals
+// also clears an empty job fold, so a job that shows up later starts
+// folded. Returns false when nothing visible was folded.
+func (m *Model) foldStep(g, sess string) bool {
+	key := sessKey(g, sess)
+	if m.jobsOpen[key] {
+		delete(m.jobsOpen, key)
+		if len(m.visibleJobs(g, sess)) > 0 {
+			return true
+		}
+	}
+	if m.goalsOpen[key] {
+		delete(m.goalsOpen, key)
+		if len(m.foldGoals(g, sess)) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// foldAll closes both folds of (g, sess); reports whether anything visible
+// was folded.
+func (m *Model) foldAll(g, sess string) bool {
+	key := sessKey(g, sess)
+	shown := (m.jobsOpen[key] && len(m.visibleJobs(g, sess)) > 0) ||
+		(m.goalsOpen[key] && len(m.foldGoals(g, sess)) > 0)
+	delete(m.jobsOpen, key)
+	delete(m.goalsOpen, key)
+	return shown
+}
+
+// setJobFold handles →/← in the tree, one stage per press. → on a
+// conversation row opens its next hidden stage: goal sessions first, then
+// job rows (unfoldStep); ← closes the last open one: jobs first, then
+// goals (foldStep). ← on a job row folds the job list it is in and
+// re-anchors the cursor on its conversation; ← on a goal session row whose
+// own jobs are already folded folds its parent's goals and re-anchors on
+// the parent; ← on the "default" row (it lists the group-level goals)
+// folds the default conversation's next stage and, once its goals fold,
+// re-anchors on the group row. Returns false when there is nothing to do:
+// the caller lets the arrow fall through (groupArrow, then the input's
+// cursor movement).
 func (m *Model) setJobFold(open bool) bool {
 	rows := m.treeRows()
 	if m.treeIdx >= len(rows) {
@@ -5653,34 +5733,73 @@ func (m *Model) setJobFold(open bool) bool {
 		// nothing visible. groupArrow owns the arrows here.
 		return false
 	}
-	key := sessKey(r.group, r.session)
 	if open {
-		if r.job != "" || m.jobsOpen[key] || m.foldedJobs(r.group, r.session) == 0 {
+		if r.job != "" {
 			return false
 		}
-		m.jobsOpen[key] = true
-		return true
+		return m.unfoldStep(r.group, r.session)
 	}
 	if r.job != "" {
-		delete(m.jobsOpen, key)
-		m.selectTreeRow(treeRow{group: r.group, session: r.session})
+		delete(m.jobsOpen, sessKey(r.group, r.session))
+		m.anchorConversation(r.group, r.session)
 		return true
 	}
-	if m.jobsOpen[key] {
-		delete(m.jobsOpen, key)
+	if m.foldStep(r.group, r.session) {
+		if r.def && !m.goalsOpen[sessKey(r.group, "")] {
+			m.anchorConversation(r.group, "")
+		}
 		return true
 	}
 	if p, ok := m.foldParent(r.group, r.session); ok {
-		delete(m.jobsOpen, sessKey(r.group, p))
-		for i, pr := range m.treeRows() {
-			if pr.group == r.group && pr.session == p && pr.job == "" {
-				m.treeIdx = i
-				m.selectTreeRow(pr)
-				return true
-			}
-		}
+		delete(m.goalsOpen, sessKey(r.group, p))
+		m.anchorConversation(r.group, p)
+		return true
 	}
 	return false
+}
+
+// anchorConversation moves the tree cursor onto conversation (g, sess)'s
+// own row (the group row for the default conversation).
+func (m *Model) anchorConversation(g, sess string) {
+	for i, pr := range m.treeRows() {
+		if pr.group == g && pr.session == sess && pr.job == "" && !pr.def && !pr.inbox {
+			m.treeIdx = i
+			m.selectTreeRow(pr)
+			return
+		}
+	}
+	m.selectTreeRow(treeRow{group: g, session: sess})
+}
+
+// cycleFold is ctrl+t: the same stages as →, one per press (goals, then
+// jobs), and once nothing is left hidden the next press folds everything
+// back in one go. A chord, so it works mid-draft. Returns false when the
+// row has nothing to fold or unfold.
+func (m *Model) cycleFold() bool {
+	rows := m.treeRows()
+	if m.treeIdx >= len(rows) {
+		return false
+	}
+	r := rows[m.treeIdx]
+	if r.inbox || m.groupCollapsed[r.group] {
+		return false
+	}
+	if r.job != "" {
+		// A job row belongs to an open job list: fold it, like ←.
+		return m.setJobFold(false)
+	}
+	if m.unfoldStep(r.group, r.session) {
+		return true
+	}
+	if m.foldAll(r.group, r.session) {
+		if r.def {
+			m.anchorConversation(r.group, "")
+		}
+		return true
+	}
+	// Nothing of its own to fold: a goal session row folds its parent's
+	// goals, as ← does.
+	return m.setJobFold(false)
 }
 
 // collapsedCount is what a collapsed group hides: every named session
@@ -5771,10 +5890,12 @@ func (m *Model) toggleGroupCollapse() bool {
 		return false
 	}
 	if r.session != "" && r.job == "" && !m.groupCollapsed[r.group] {
-		if key := sessKey(r.group, r.session); m.sessChildren(r.group, r.session) > 0 {
-			if m.jobsOpen[key] {
-				delete(m.jobsOpen, key)
-			} else {
+		if m.sessChildren(r.group, r.session) > 0 {
+			// One shot, both stages: fold everything when anything is
+			// open, else open goals and jobs together.
+			if !m.foldAll(r.group, r.session) {
+				key := sessKey(r.group, r.session)
+				m.goalsOpen[key] = true
 				m.jobsOpen[key] = true
 			}
 			return true
@@ -5788,8 +5909,8 @@ func (m *Model) toggleGroupCollapse() bool {
 // expands them all. Collapsing a group takes every session row with it
 // (named, goal, and the jobs under them — main's own sessions included), so
 // a collapsed-all tree is the group rows alone. The per-session folds
-// (jobsOpen) are left as they were: expanding brings each session back in
-// the open/folded state it had before.
+// (goalsOpen, jobsOpen) are left as they were: expanding brings each
+// session back in the open/folded state it had before.
 func (m *Model) toggleCollapseAll() {
 	order := m.treeOrder()
 	anyOpen := false
@@ -5844,8 +5965,8 @@ func (m Model) treeRows() []treeRow {
 		rows = append(rows, treeRow{group: g, session: sess, branch: glyph})
 		jl := jobsOf(g, sess)
 		var ch []string
-		if m.jobsOpen[sessKey(g, sess)] {
-			ch = kids[sess] // goal kids fold with the job rows
+		if m.goalsOpen[sessKey(g, sess)] {
+			ch = kids[sess] // goal kids: the goal fold (goalsOpen)
 		}
 		n, k := len(jl)+len(ch), 0
 		next := func() (string, string) {
@@ -5865,10 +5986,10 @@ func (m Model) treeRows() []treeRow {
 		}
 	}
 	// topShown drops the group-level goal sessions while the group's default
-	// conversation is folded: they are its children (foldGoals), so they
-	// fold with its job rows under the group row.
+	// goal fold is closed: they are its children (foldGoals), hidden under
+	// the group row until → opens them.
 	topShown := func(g string, top []string) []string {
-		if m.jobsOpen[sessKey(g, "")] {
+		if m.goalsOpen[sessKey(g, "")] {
 			return top
 		}
 		out := top[:0:0]
@@ -6109,7 +6230,7 @@ func (m *Model) switchSession(g, s string) tea.Cmd {
 	if s != "" {
 		delete(m.groupCollapsed, g)
 		if p, ok := m.foldParent(g, s); ok {
-			m.jobsOpen[sessKey(g, p)] = true
+			m.goalsOpen[sessKey(g, p)] = true
 		}
 	}
 	m.selectTreeRow(treeRow{group: g, session: s})
@@ -6308,7 +6429,7 @@ func (m *Model) normalizeTreeCursor() {
 	// the vanished-row fallback below kick the user to the default session.
 	if as := m.activeSession(m.cur); as != "" {
 		if p, ok := m.foldParent(m.cur, as); ok && slices.Contains(m.sessionsOf(m.cur), as) {
-			m.jobsOpen[sessKey(m.cur, p)] = true
+			m.goalsOpen[sessKey(m.cur, p)] = true
 		}
 	}
 	rows := m.treeRows()
