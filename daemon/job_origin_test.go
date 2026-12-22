@@ -117,23 +117,24 @@ func TestJobOriginRunAndSpawnEveryKind(t *testing.T) {
 		}
 	}
 
-	// (2) the daemon's mirror: run the real list walk over the job dir. The
-	// guest runs it as /bin/sh = bash, and it uses bash-only syntax, so on a
-	// host without bash (alpine) only this step is skipped; CI (ubuntu) runs
-	// it.
+	// (2) the daemon's mirror: run the real list walk over the job dir. This
+	// is the JobInfo.Session assertion, the core of the origin question, so it
+	// never skips. The guest runs the walk as /bin/sh, which is bash there,
+	// and the script is bash-only (arrays, read -N, ${v//...}). Run it under a
+	// busybox/dash sh and it dies with a syntax error, exit 2, before printing
+	// a single record. So bash is required, and a host without it fails.
 	walk := strings.ReplaceAll(jobsListScript, "/workspace/.cs/jobs", jobs)
-	var byID map[string]JobInfo
-	if _, err := exec.LookPath("bash"); err == nil {
-		lo, err := exec.Command("bash", "--posix", "-c", walk).Output()
-		if err != nil {
-			t.Fatalf("jobsListScript: %v\n%s", err, lo)
-		}
-		byID = map[string]JobInfo{}
-		for _, j := range parseJobsTSV(string(lo)) {
-			byID[j.ID] = j
-		}
-	} else {
-		t.Log("no bash: skipping the jobsListScript walk (JobInfo.Session check)")
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Fatalf("bash not on PATH (%v): the jobsListScript walk is bash-only and is this test's JobInfo.Session check, so it cannot be skipped", err)
+	}
+	lo, err := exec.Command(bash, "--posix", "-c", walk).Output()
+	if err != nil {
+		t.Fatalf("jobsListScript: %v\n%s", err, lo)
+	}
+	byID := map[string]JobInfo{}
+	for _, j := range parseJobsTSV(string(lo)) {
+		byID[j.ID] = j
 	}
 
 	for _, s := range all {
@@ -149,16 +150,14 @@ func TestJobOriginRunAndSpawnEveryKind(t *testing.T) {
 			}
 		}
 		// (2) JobInfo.Session.
-		if byID != nil {
-			j, ok := byID[s.id]
-			switch {
-			case !ok:
-				t.Errorf("%s: job %s missing from the daemon mirror", label, s.id)
-			case j.Session != s.tc.want:
-				t.Errorf("%s: JobInfo.Session = %q, want %q", label, j.Session, s.tc.want)
-			case s.verb == "spawn" && !strings.HasPrefix(j.Cmd, "cs-subagent summarise x"):
-				t.Errorf("%s: spawn cmd = %q", label, j.Cmd)
-			}
+		j, ok := byID[s.id]
+		switch {
+		case !ok:
+			t.Errorf("%s: job %s missing from the daemon mirror", label, s.id)
+		case j.Session != s.tc.want:
+			t.Errorf("%s: JobInfo.Session = %q, want %q", label, j.Session, s.tc.want)
+		case s.verb == "spawn" && !strings.HasPrefix(j.Cmd, "cs-subagent summarise x"):
+			t.Errorf("%s: spawn cmd = %q", label, j.Cmd)
 		}
 		// (3) the callback, as the guest's ctl endpoint for this session
 		// would forward it.
