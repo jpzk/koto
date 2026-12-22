@@ -56,10 +56,10 @@ the release tag once:
 ### What 1.17.0 ships
 
 - koto and koto-tui built with Go go1.27.5 (pinned `golang:1.27.5-alpine` image digest)
-- Firecracker v1.18.0, built `--locked` from a committed `Cargo.lock`
+- Firecracker v1.19.0, built `--locked` from a committed `Cargo.lock`
 - guest kernel: vanilla kernel.org 7.3.10
-- `guest.img` on a digest-pinned Fedora 45 base: claude-code 2.1.346,
-  codex 0.177.4, pi 1.10.0, node 22.24.0, tmux 3.8a
+- `guest.img` on a digest-pinned Fedora 45 base: claude-code 2.1.355,
+  codex 0.179.0, pi 1.11.0, node 24.24.0, tmux 3.8a
 
 ## Architecture
 
@@ -151,7 +151,7 @@ What is in it:
 | | |
 |---|---|
 | base | `fedora` 45, pinned by digest, 27 dnf packages with weak deps off |
-| agent runtime | `nodejs` + `npm` + `@anthropic-ai/claude-code` 2.1.346, `codex` 0.177.4, `pi` 1.10.0 (all pinned), `python3`, `git`, `ripgrep`, `jq`, `curl`, `tmux` |
+| agent runtime | `nodejs` + `npm` + `@anthropic-ai/claude-code` 2.1.355, `codex` 0.179.0, `pi` 1.11.0 (all pinned), `python3`, `git`, `ripgrep`, `jq`, `curl`, `tmux` |
 | PID 1 | `/usr/local/bin/fc-agent`, the static Go guest agent selected by `init=` on the kernel command line; it runs every turn, bridges vsock, and mounts `/workspace` |
 | worker scripts | `/sidecar/` — `cs-job`, `cs-notify`, `cs-subagent`, `venice_stream.js` (baked in: a microVM has no bind mounts) |
 | user | `node`, uid 1000 — everything runs as it, because `claude --dangerously-skip-permissions` refuses root |

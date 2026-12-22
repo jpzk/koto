@@ -1,6 +1,6 @@
 # pi install: overrides
 
-`package.json` `overrides` on top of upstream pi 1.10.0's installer root
+`package.json` `overrides` on top of upstream pi 1.11.0's installer root
 (upstream itself only overrides `protobufjs` to 7.6.6). Refreshed in the
 bump-1172 pass 2026-12-13 (before that bump-latest 2026-12-10): every
 override is at the newest npm release, majors included. NOT age-gated:
@@ -27,7 +27,7 @@ Lockfile: regenerated with `npm install --package-lock-only --ignore-scripts`
 Dockerfile.guest) inside docker.io/library/fedora@sha256:a7d72ba2…; only the
 four overridden packages and their dependency trees changed, every entry keeps
 a registry SHA-512 integrity. `npm ls ws minimatch cross-spawn protobufjs`
-shows only the pinned versions; pi 1.10.0 starts (`pi --version`) with them.
+shows only the pinned versions; pi 1.11.0 starts (`pi --version`) with them.
 
 Drop an override once upstream pi's own lock resolves an equal or newer
 version. Remember PI_LOCK_SHA256 in Dockerfile.guest, Dockerfile.rootfs and
@@ -39,3 +39,33 @@ range parsing (published 2026-12-15, failed the sbom osv gate). Pinned exactly
 by pi-coding-agent 1.10.0. Lock entry edited by hand (semver has no
 dependencies): version, resolved and the registry SHA-512 integrity, checked
 against the downloaded tarball. PI_LOCK_SHA256 updated in all three places.
+
+2026-12-19 (chore/deps-latest, operator waived the 6-week rule): pi stays
+1.10.0 (still the npm `latest`). Overrides refreshed to the newest npm release:
+`ws` 8.23.2 -> **8.23.4** (exact; 2026-12-18) and `minimatch` 11.0.13 ->
+**11.0.19** (exact; 2026-12-19), which raises its
+`@isaacs/nonrecursive-glob-match` floor to ^1.1.8 (lock: 1.1.9). protobufjs
+8.8.1, cross-spawn 8.0.0 and semver 7.8.6 are already the newest. undici 8.12.4
+and brace-expansion 5.0.12 stay as pi pins them (no override). Lock regenerated
+with `npm install --package-lock-only --ignore-scripts` under node 22.24.0 / npm
+12.2.3 in the pinned fedora base: only those three entries changed. Each new
+tarball's sha512 matches its lock integrity, none has install scripts, and
+`npm ci` + `pi --version` (1.10.0) work. PI_LOCK_SHA256 = 84ff0822… in all three
+places.
+
+2026-12-22 (update-all, operator waived the 6-week rule): pi 1.10.0 ->
+**1.11.0** (npm `latest`, GitHub release v1.11.0 published 2026-12-21T22:24:09Z,
+not a prerelease). Installer root taken from the release assets
+(pi-coding-agent-install-package.json sha256 d01c1896…a4783c,
+pi-coding-agent-install-package-lock.json d78e1cc0…b2def), both checked against
+the release SHA256SUMS and the GitHub API asset digests. The eight
+@earendil-works/* 1.11.0 entries upstream left without an integrity got their
+registry dist.integrity (each equal to the tarball's own sha512). Upstream
+still locks undici 8.12.4 and brace-expansion 5.0.12, so no override for them.
+Overrides: `minimatch` 11.0.19 -> **11.0.21** (newest); protobufjs 8.8.1, ws
+8.23.4, cross-spawn 8.0.0 and semver 7.8.6 already newest. Lock regenerated
+with `npm install --package-lock-only --ignore-scripts` under node 22.24.0 /
+npm 12.2.3 in the pinned fedora base; 10 entries changed, each verified
+lock integrity == registry == tarball sha512. `npm ci` + `pi --version`
+(1.11.0) work, no package has install scripts. PI_LOCK_SHA256 = 76cfb8eb… in
+all three places.

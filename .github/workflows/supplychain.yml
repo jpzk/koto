@@ -34,9 +34,10 @@
 #   actions/checkout                 v7.0.1   2026-07-20
 #   actions/setup-go                 v7.1.0   2026-11-17
 #   golang.org/x/vuln (govulncheck)  v1.11.0  2026-12-10
-#   google/osv-scanner/v2            v2.7.1   2026-11-09
+#   google/osv-scanner/v2            v2.8.0   2026-12-17
 # (2026-11-26 chore/bump-all: operator waived the 6-week age rule for this bump)
 # (2026-12-13 chore/bump-1172: same waiver, govulncheck v1.10.0 -> v1.11.0)
+# (2026-12-19 chore/deps-latest: same waiver, osv-scanner v2.7.1 -> v2.8.0)
 name: supplychain
 
 on:
@@ -155,6 +156,6 @@ jobs:
         with:
           go-version: "1.27.5" # = Makefile GO_IMAGE
           cache: false
-      - run: go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.7.1
+      - run: go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.8.0
       - name: osv-scanner (go.mod x4 + Firecracker Cargo.lock)
         run: scripts/supplychain/osv.sh "$RUNNER_TEMP/osv"

@@ -105,8 +105,16 @@ RUN set -eu; mkdir -p /b /out; cd /b; \
 FROM ${FEDORA} AS tree
 
 # node: the official nodejs.org linux-x64 build (glibc >= 2.28, libstdc++
-# linked statically), only bin/node is taken. v22.24.0 (2026-12-07) is the
-# newest 22.x -- operator override 2026-12-10 (chore/bump-latest); SHASUMS256.txt.sig
+# linked statically), only bin/node is taken. v24.24.0 "Krypton" LTS
+# (2026-12-07) -- runtime-major move 22 -> 24, operator ask 2026-12-22
+# (update-all); SHASUMS256.txt.sig VALIDSIG
+# 5BE8A3F6C8A5C01D106C0AD820B1A390B168D356 (in nodejs/release-keys).
+# 26.x "Lithium" (26.15.1) is HOLD: its official linux-x64 bin/node is
+# dynamically linked against libatomic.so.1, which the pinned fedora:45
+# base (and group images derived from it) does not ship -- `node --version`
+# exits 127 there. Revisit if koto ships libatomic in guest.img.
+# Before that: v22.24.0 (2026-12-07), the newest 22.x -- operator override
+# 2026-12-10 (chore/bump-latest); SHASUMS256.txt.sig
 # GOODSIG 5BE8A3F6C8A5C01D106C0AD820B1A390B168D356. Previously v22.23.5 (2026-11-11, security
 # release) is the newest 22.x (Jod LTS) -- NOT age-gated, operator override
 # 2026-11-26 (bump-all). Kept on the 22 line to match the rootfs' Fedora
@@ -114,12 +122,19 @@ FROM ${FEDORA} AS tree
 # verified against nodejs/release-keys (5BE8A3F6C8A5C01D106C0AD820B1A390B168D356).
 # Bump:
 #   curl -fsSL https://nodejs.org/dist/v$V/SHASUMS256.txt | grep linux-x64.tar.xz
-ARG NODE_VERSION=22.24.0
-ARG NODE_SHA256=d97f6cf3dcda8aac8401ffc168b0e6b6debb387a10816752e40e4bc88de33fa2
+ARG NODE_VERSION=24.24.0
+ARG NODE_SHA256=e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17
 # npm CLI: same pin and reasoning as Dockerfile.rootfs (tar >= 7.5.21 etc.).
 ARG NPM_VERSION=12.2.3
 ARG NPM_SHA512=a2f98d4517bbe89bdca7513a88e78f43a1fd66be1730eaea81f69e18d86d46f3f75d29762e8fdaf42d4de7f8d194b2ebb2a09e9bfa268067591e96796baca7d5
 # claude, codex, pi: same pins as Dockerfile.rootfs; bump both together.
+# claude 2.1.355 (published 2026-12-22, first Opus 5.6 support is 2.1.354) --
+# operator waived the 6-week rule 2026-12-22 (update-all);
+# Before that: claude 2.1.353 (published 2026-12-18), codex 0.179.0
+# (2026-12-17) -- operator
+# pi 1.10.0 -> 1.11.0 (published 2026-12-21), lock override minimatch 11.0.21.
+# Before that: waived the 6-week rule 2026-12-19 (chore/deps-latest); pi stayed
+# 1.10.0 (then latest), its lock gained ws 8.23.4 / minimatch 11.0.19 overrides. Before that:
 # claude 2.1.346 (published 2026-12-11), codex 0.177.4 (2026-12-12), pi 1.10.0
 # (2026-12-11) -- NOT age-gated, operator override 2026-12-13 (bump-1172).
 # Before that:
@@ -127,14 +142,14 @@ ARG NPM_SHA512=a2f98d4517bbe89bdca7513a88e78f43a1fd66be1730eaea81f69e18d86d46f3f
 # (2026-12-09) -- NOT age-gated, operator override 2026-12-10 (bump-latest).
 # Previously claude 2.1.332 (published 2026-11-24), codex 0.172.0 (2026-11-24), pi 1.6.1
 # (2026-11-25) -- NOT age-gated, operator override 2026-11-26 (bump-all).
-ARG CLAUDE_CODE_VERSION=2.1.346
-ARG CLAUDE_CODE_SHA512=578dd04f80126659d2139268d2052483f24359c8d44b63a140db8da7977650b6148fe36ebd68392d109ce238b35124e7b7adcf722e84fb869938c0d25f9c2154
-ARG CLAUDE_CODE_LINUX_X64_SHA512=43aac5c418512f8b27175884b005640d719841b4840e38246c39a6b4206114762dd4ddefd24ec007447a31915baa4501bd17255f9443f650cd7d832aacfaccf3
-ARG CODEX_VERSION=0.177.4
-ARG CODEX_SHA256=ce7f935d57c42f85e579062da33705e99bd1f88dd174d2abd866db077e63d22c
-ARG CODEX_CODE_MODE_HOST_SHA256=cef25d7c09536ee5cf7584e8fb0ace45c8ea589079919c6fcdc1dcca9a8190ae
-ARG PI_VERSION=1.10.0
-ARG PI_LOCK_SHA256=3eb314d2535c57e25f15572f78dc05f33f7ddda36e8c79accff62022d4b67adb
+ARG CLAUDE_CODE_VERSION=2.1.355
+ARG CLAUDE_CODE_SHA512=a55632c58dffb754d1cb73d45b6ed537b050413c4317ac49a5a02913b9bc4de424ed1224895e67869870df8c0dbc2358546fbec440f32e77eecb413ac78ee920
+ARG CLAUDE_CODE_LINUX_X64_SHA512=092ad78a603d990af70309687201ead99d25220131db7212aa5e37e115f2adb54255285c839516289734c218caf6be6baeab274c78cd57c9543c63a6eaefad8d
+ARG CODEX_VERSION=0.179.0
+ARG CODEX_SHA256=8b465d21c85547983e2b4c789f5c05075b746fcff7cd67455b65481c78c93e74
+ARG CODEX_CODE_MODE_HOST_SHA256=38d6eed0a9bd7c7aad9d038c9a9c3bad36edf669b9523aec4723abef11b3763a
+ARG PI_VERSION=1.11.0
+ARG PI_LOCK_SHA256=76cfb8ebe0f2f9b8674fa3c951021e6eeb978c696a2808ee439d130b9cfa5630
 
 ENV PATH=/g/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
 
