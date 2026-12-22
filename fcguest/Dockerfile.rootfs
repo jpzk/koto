@@ -45,10 +45,14 @@ FROM docker.io/library/fedora@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf33
 #   done
 # and cross-check each against `npm view @anthropic-ai/<p>@$V dist.integrity`
 # (base64 of the same digest).
-# Pin: 2.1.353 (dist-tag latest=next; published 2026-12-18T17:37:34Z; dist-tag
-# stable 2.1.352; operator waived the 6-week rule 2026-12-19, chore/deps-latest;
-# sha512 cross-checked against npm dist.integrity; all 13 noTelemetryEnv names
-# present in the 2.1.353 linux-x64 binary). Previously 2.1.346 (published
+# Pin: 2.1.355 (dist-tag latest=next; published 2026-12-22T05:44:20Z; dist-tag
+# stable 2.1.352; operator waived the 6-week rule 2026-12-22, chore/deps-latest
+# update-all; first support for Claude Opus 5.6 (claude-opus-5-6) is 2.1.354,
+# the id is present in the 2.1.355 linux-x64 binary; sha512 cross-checked
+# against npm dist.integrity; all 12 claude noTelemetryEnv names present in
+# the 2.1.355 binary, NO_UPDATE_NOTIFIER is npm's). Previously 2.1.353
+# (published 2026-12-18T17:37:34Z; operator waived the 6-week rule 2026-12-19,
+# chore/deps-latest). Previously 2.1.346 (published
 # 2026-12-11T18:45:41Z -- NOT
 # age-gated, operator override 2026-12-13 chore/bump-1172; dist-tag stable
 # 2.1.332; plain semver, no prerelease suffix). Previously 2.1.337 (dist-tag
@@ -56,9 +60,9 @@ FROM docker.io/library/fedora@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf33
 # chore/bump-latest). Before that
 # 2.1.332 (dist-tag latest; published 2026-11-24T22:06:38Z -- NOT
 # age-gated, operator override 2026-11-26 chore/bump-all; dist-tag stable 2.1.326).
-ARG CLAUDE_CODE_VERSION=2.1.353
-ARG CLAUDE_CODE_SHA512=6c14f4888612acaccb2e608b8ff7435471a04eea1f2fb1398e5566dda8238244e230af815f19e55a01f3b75eeb04dc9a1b28af6905812d31844ad4d6898104b7
-ARG CLAUDE_CODE_LINUX_X64_SHA512=2cb56b6e8e49e03e3fffa23b7488230728966b5d5c2934b852b8fad4bc84e39e0f47ca1ae239e9f719835ea4e2859f6a77ab6f1a155ac701ef501b0cda1b6a72
+ARG CLAUDE_CODE_VERSION=2.1.355
+ARG CLAUDE_CODE_SHA512=a55632c58dffb754d1cb73d45b6ed537b050413c4317ac49a5a02913b9bc4de424ed1224895e67869870df8c0dbc2358546fbec440f32e77eecb413ac78ee920
+ARG CLAUDE_CODE_LINUX_X64_SHA512=092ad78a603d990af70309687201ead99d25220131db7212aa5e37e115f2adb54255285c839516289734c218caf6be6baeab274c78cd57c9543c63a6eaefad8d
 
 # Security-front RPMs, PINNED by NEVRA + SHA-256 under the 6-week age gate
 # (a build is eligible once its Bodhi update went stable >= 6 weeks before the
