@@ -714,19 +714,22 @@ func ctlDispatchInner(owner string, line []byte) any {
 		return baseResp{OK: true}
 
 	case "ask":
-		// Self-targeted, open to ALL groups: a goal WORKER asks the operator a
-		// decision question (goal_ask.go). Window-gated like goal_done (only
-		// while that goal's work turn is in flight) and it BLOCKS until the
-		// operator answers — the guest sends it on its own connection.
+		// Self-targeted, open to ALL groups and ALL sessions: an agent asks
+		// the operator a decision question (goal_ask.go). A goal ask (id, or
+		// a goal work session) is window-gated like goal_done. It BLOCKS
+		// until the operator answers or the asking turn ends (pending; the
+		// item stays in the inbox) — the guest sends it on its own connection.
 		var req struct {
 			ID       string   `json:"id"`
 			Question string   `json:"question"`
 			Options  []string `json:"options"`
+			Session  string   `json:"session"` // asking chat session ($KOTO_SESSION)
+			Nonce    string   `json:"nonce"`   // client token echoed in the answer
 		}
 		if err := json.Unmarshal(line, &req); err != nil {
 			return errResp("ctl: ask: " + err.Error())
 		}
-		return goalAsk(owner, req.ID, req.Question, req.Options)
+		return goalAsk(owner, req.ID, req.Question, req.Options, req.Session, req.Nonce)
 
 	case "goal_verdict":
 		// Self-targeted, open to ALL groups: the acceptance JUDGE reports its

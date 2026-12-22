@@ -451,12 +451,22 @@ allowed for non-main groups: <verb>`.
     restriction: when the session it claims to come from, or any of its
     sessions with a turn in flight, is in confirm or plan, a yolo request is
     raised to confirm (`callerSessionModes`).
-- **`ask`** `{"id","question","options"?}`. A goal worker's decision request
-  (wrapped by `cs-ask`). Accepted only while the goal's work turn is running,
-  one at a time per work session. It is queued in that session's approval
-  queue (kind `ask`, no deadline) and the call **blocks** until the operator
-  answers. A non-empty answer also goes to the goal's steering log
-  (`daemon/goal_ask.go`). An OPERATOR steer comes only from the host
+- **`ask`** `{"question","options"?,"session"?,"nonce"?,"id"?}`. A decision
+  request from ANY session (wrapped by `cs-ask`, `daemon/goal_ask.go`).
+  `session` is the asking session (`$KOTO_SESSION`; the per-session ctl
+  endpoint fills it in and refuses a mismatch). `nonce` (≤64 chars of
+  `[A-Za-z0-9_-]`) is echoed on every answer line, so `cs-ask` only reads its
+  own answer when several asks share `ctl.out`. A goal ask (`id`, or a goal
+  work session) is accepted only while that goal's work turn is running; a
+  judge cannot ask. At most 4 open asks per session (same question again =
+  re-attach to the open one). It is queued in the session's approval table
+  (kind `ask`, no deadline, its own queue) and the call **blocks** until the
+  operator answers — or until the asking turn ends: then it returns
+  `{"ok":true,"pending":true}` and the item STAYS open. A later answer is
+  delivered to a chat session as a new turn
+  (`[koto] decision answered: <q> -> <a>`) and to a goal as a `decision`
+  steer. A non-empty answer always goes to a goal's steering log too. An
+  OPERATOR steer comes only from the host
   (`GoalSteer` RPC, admin-only); the ctl `goal_steer` verb below is the
   coordinator's, labelled and ranked as such.
 - **`goal_approve`** `{"name"?}`. Self-only. Naming another group fails with

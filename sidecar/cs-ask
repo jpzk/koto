@@ -1,30 +1,46 @@
 #!/bin/sh
-# cs-ask — a goal worker asks the operator a decision question and waits.
+# cs-ask — ask the operator a decision question and wait for the answer.
 #
 #   cs-ask [-g <goal id>] "<question>" [option ...]
-#   cs-ask --wait          # keep waiting for the last ask (after a tool timeout)
+#   cs-ask --wait          # keep waiting for this session's last ask (after a tool timeout)
 #
-# Only works from a goal's work turn (daemon/goal_ask.go). The request joins
-# the goal session's approval queue; the operator picks an option, types an
-# answer, or declines ("stop and wait"). There is no auto-timeout and the turn
-# budget is paused while it waits. Prints the answer on stdout.
-# Exit: 0 answered, 3 declined (stop and wait), 1 error, 2 usage.
+# Works from ANY session: the default chat, a named session, a goal's work
+# turn (-g <goal id>, from the goal prompt). The request becomes a decision
+# item in the operator's inbox (daemon/goal_ask.go); the operator picks an
+# option, types an answer, or declines ("stop and wait"). There is no
+# auto-timeout and the turn budget is paused while it waits.
+#
+# If the turn ends before the operator answers, the decision STAYS in the
+# inbox: a chat session then receives the answer as a new turn
+# ("[koto] decision answered: ..."), a goal as a steer in its next iteration.
+# Asking the same question again in the same session re-attaches to it.
+#
+# Every answer line in ctl.out carries this ask's nonce, so concurrent asks in
+# one group never read each other's answer.
+# Exit: 0 answered, 3 declined (stop and wait), 4 pending (turn ended; the
+# answer arrives later), 1 error, 2 usage.
 set -u
-out=/workspace/.cs/ctl.out
-state=/workspace/.cs/ask.pending
+# KOTO_CS_DIR overrides the .cs directory (tests only).
+cs=${KOTO_CS_DIR:-/workspace/.cs}
+out=$cs/ctl.out
+sess=${KOTO_SESSION:-default}
+case "$sess" in *[!A-Za-z0-9_-]*|'') sess=default ;; esac
+state=$cs/ask.$sess.pending
 
 # esc: JSON string body — backslash and quote escaped, controls dropped.
 esc() { printf '%s' "$1" | tr -d '\000-\037' | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 
 wait_answer() {
-  from=$(cat "$state" 2>/dev/null || echo 0)
+  read -r from nonce < "$state" 2>/dev/null || { echo "cs-ask: no ask is waiting" >&2; exit 1; }
+  [ -n "${nonce:-}" ] || { echo "cs-ask: stale ask state" >&2; rm -f "$state"; exit 1; }
   while :; do
-    line=$(tail -n +"$((from + 1))" "$out" 2>/dev/null | grep -m1 -E '"ask_id"|ctl: ask' || true)
+    line=$(tail -n +"$((from + 1))" "$out" 2>/dev/null | grep -F -m1 "\"nonce\":\"$nonce\"" || true)
     if [ -n "$line" ]; then
       rm -f "$state"
       ans=$(printf '%s' "$line" | sed -n 's/.*"answer":"\(\([^"\\]\|\\.\)*\)".*/\1/p')
       case "$line" in
         *'"answered":true'*) printf '%s\n' "$ans"; exit 0 ;;
+        *'"pending":true'*) printf 'PENDING: %s\n' "$ans"; exit 4 ;;
         *'"ok":true'*) printf 'DECLINED: %s\n' "$ans"; exit 3 ;;
         *) printf 'cs-ask: %s\n' "$line" >&2; exit 1 ;;
       esac
@@ -45,8 +61,13 @@ opts=
 for o in "$@"; do
   opts="${opts:+$opts,}\"$(esc "$o")\""
 done
-wc -l < "$out" 2>/dev/null | tr -d ' ' > "$state" || echo 0 > "$state"
-printf '{"cmd":"ask","id":"%s","question":"%s","options":[%s]}\n' "$(esc "$gid")" "$q" "$opts" \
-  | timeout 30 sh -c 'cat > "${KOTO_CTL:-/workspace/.cs/ctl}"' 2>/dev/null || { echo "cs-ask: ctl not reachable" >&2; rm -f "$state"; exit 1; }
+nonce=$(od -An -N12 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n')
+[ -n "$nonce" ] || nonce="$$-$(date +%s%N)"
+printf '%s %s\n' "$(wc -l < "$out" 2>/dev/null | tr -d ' ' || echo 0)" "$nonce" > "$state"
+# The per-session endpoint ($KOTO_CTL) fills in the session itself; the
+# explicit field keeps the shared-ctl fallback attributed too.
+printf '{"cmd":"ask","id":"%s","session":"%s","nonce":"%s","question":"%s","options":[%s]}\n' \
+  "$(esc "$gid")" "$sess" "$nonce" "$q" "$opts" \
+  | timeout 30 sh -c 'cat > "${KOTO_CTL:-$0}"' "$cs/ctl" 2>/dev/null || { echo "cs-ask: ctl not reachable" >&2; rm -f "$state"; exit 1; }
 echo "cs-ask: waiting for the operator (no timeout; if this tool call times out, run: cs-ask --wait)" >&2
 wait_answer
