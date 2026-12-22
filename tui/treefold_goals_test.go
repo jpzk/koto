@@ -1,10 +1,11 @@
 package main
 
-// treefold_goals_test.go — goal sessions fold with their parent's job rows:
-// a named session's goals (SessionOrigins) under that session row, the
-// default conversation's goals under the group row (main included). One fold
-// state per conversation (jobsOpen); nested goal sessions keep their own job
-// list one level deeper, foldable independently.
+// treefold_goals_test.go: goal sessions fold under their parent: a named
+// session's goals (SessionOrigins) under that session row, the default
+// conversation's goals under the group row (main included). Each
+// conversation has two staged folds, goals (goalsOpen) before jobs
+// (jobsOpen); nested goal sessions keep their own job list one level
+// deeper, foldable independently.
 
 import (
 	"strings"
@@ -20,7 +21,7 @@ func unfoldGoals(m *Model) {
 	for g := range m.groups {
 		for _, s := range append([]string{""}, m.sessionsOf(g)...) {
 			if len(m.foldGoals(g, s)) > 0 {
-				m.jobsOpen[sessKey(g, s)] = true
+				m.openFoldKey(sessKey(g, s))
 			}
 		}
 	}
@@ -65,9 +66,9 @@ func TestGoalKidsHiddenWhenFolded(t *testing.T) {
 	if !hasRowJ(m, "work", "lab", "") {
 		t.Fatal("plain session lab must never fold away")
 	}
-	m.jobsOpen[sessKey("work", "lab")] = true
-	m.jobsOpen[sessKey("work", "")] = true
-	m.jobsOpen[sessKey("main", "")] = true
+	m.openFoldKey(sessKey("work", "lab"))
+	m.openFoldKey(sessKey("work", ""))
+	m.openFoldKey(sessKey("main", ""))
 	rows := m.treeRows()
 	lab, gx := rowIndex(rows, "work", "lab", ""), rowIndex(rows, "work", "goal-x", "")
 	if gx < 0 || gx <= lab || len([]rune(rows[gx].branch)) != len([]rune(rows[lab].branch))+3 {
@@ -108,7 +109,7 @@ func TestFoldedCountIncludesGoals(t *testing.T) {
 	if got := m.foldLabel("idle", ""); got != " (1j)" {
 		t.Errorf("idle label %q, want \" (1j)\"", got)
 	}
-	m.jobsOpen[sessKey("work", "lab")] = true
+	m.openFoldKey(sessKey("work", "lab"))
 	if got := m.foldLabel("work", "lab"); got != "" {
 		t.Errorf("unfolded row still labelled %q", got)
 	}
@@ -119,16 +120,25 @@ func TestFoldedCountIncludesGoals(t *testing.T) {
 	}
 }
 
-// → on the session row opens jobs + goals, ← closes both.
+// → on the session row opens in stages, goals before jobs; ← folds back in
+// reverse, jobs first. The cursor stays on the session row throughout.
 func TestArrowsFoldGoalKidsFromSessionRow(t *testing.T) {
 	m := foldModel(t, "work", "lab", "")
 	m = pressKey(t, m, tea.KeyRight)
+	if !hasRowJ(m, "work", "goal-x", "") || hasRowJ(m, "work", "lab", "labjob") {
+		t.Fatalf("first → must open lab's goals only:\n%s", strings.Join(rowIDs(m.treeRows()), "\n"))
+	}
+	m = pressKey(t, m, tea.KeyRight)
 	if !hasRowJ(m, "work", "goal-x", "") || !hasRowJ(m, "work", "lab", "labjob") {
-		t.Fatalf("→ did not open lab's children:\n%s", strings.Join(rowIDs(m.treeRows()), "\n"))
+		t.Fatalf("second → must open lab's jobs:\n%s", strings.Join(rowIDs(m.treeRows()), "\n"))
+	}
+	m = pressKey(t, m, tea.KeyLeft)
+	if !hasRowJ(m, "work", "goal-x", "") || hasRowJ(m, "work", "lab", "labjob") {
+		t.Fatal("first ← must fold lab's jobs only")
 	}
 	m = pressKey(t, m, tea.KeyLeft)
 	if hasRowJ(m, "work", "goal-x", "") || hasRowJ(m, "work", "lab", "labjob") {
-		t.Fatal("← did not fold lab's children")
+		t.Fatal("second ← did not fold lab's goals")
 	}
 	if r := m.treeRows()[m.treeIdx]; r.session != "lab" || r.job != "" {
 		t.Fatalf("cursor moved to %+v", r)
@@ -183,22 +193,30 @@ func TestNestedGoalJobsFoldIndependently(t *testing.T) {
 		t.Fatal("second ← must fold lab's list")
 	}
 	// Reopening lab shows goal-x with its jobs still folded (own state).
-	m.jobsOpen[sessKey("work", "lab")] = true
+	m.openFoldKey(sessKey("work", "lab"))
 	if !hasRowJ(m, "work", "goal-x", "") || hasRowJ(m, "work", "goal-x", "xjob") {
 		t.Fatal("goal-x's fold state not independent of lab's")
 	}
 }
 
-// ctrl+t toggles goal kids too.
+// ctrl+t walks the same stages as →, one per press (goals, then jobs), and
+// the press after everything is open folds both back at once.
 func TestCtrlTFoldsGoalKids(t *testing.T) {
 	m := foldModel(t, "work", "", "")
 	m = pressKey(t, m, tea.KeyCtrlT)
-	if !hasRowJ(m, "work", "goal-d", "") {
-		t.Fatal("ctrl+t did not open the group's goals")
+	if !hasRowJ(m, "work", "goal-d", "") || hasRowJ(m, "work", "", "defjob") {
+		t.Fatal("first ctrl+t must open the group's goals only")
 	}
 	m = pressKey(t, m, tea.KeyCtrlT)
-	if hasRowJ(m, "work", "goal-d", "") {
-		t.Fatal("second ctrl+t did not fold them")
+	if !hasRowJ(m, "work", "goal-d", "") || !hasRowJ(m, "work", "", "defjob") {
+		t.Fatal("second ctrl+t did not open the group's jobs")
+	}
+	m = pressKey(t, m, tea.KeyCtrlT)
+	if hasRowJ(m, "work", "goal-d", "") || hasRowJ(m, "work", "", "defjob") {
+		t.Fatal("third ctrl+t did not fold goals and jobs")
+	}
+	if r := m.treeRows()[m.treeIdx]; r.group != "work" || r.session != "" || r.job != "" || r.def {
+		t.Fatalf("cursor moved to %+v", r)
 	}
 }
 
@@ -224,7 +242,7 @@ func TestArrowsWithDraftDoNotFoldGoals(t *testing.T) {
 func TestCursorNeverOnHiddenRow(t *testing.T) {
 	m := foldModel(t, "work", "goal-x", "")
 	// Fold the parent out-of-band (another key path / state prune).
-	delete(m.jobsOpen, sessKey("work", "lab"))
+	delete(m.goalsOpen, sessKey("work", "lab"))
 	m.normalizeTreeCursor()
 	rows := m.treeRows()
 	if m.treeIdx >= len(rows) || rows[m.treeIdx].id() != m.treeSel {
@@ -234,7 +252,7 @@ func TestCursorNeverOnHiddenRow(t *testing.T) {
 		t.Fatalf("active goal session abandoned: row %+v active %q", r, m.activeSession("work"))
 	}
 	// Fold every conversation and walk the cursor: each step lands visible.
-	m.jobsOpen = map[string]bool{}
+	m.jobsOpen, m.goalsOpen = map[string]bool{}, map[string]bool{}
 	m.setActiveSession("work", "")
 	m.normalizeTreeCursor()
 	for i := 0; i < 12; i++ {
@@ -243,7 +261,7 @@ func TestCursorNeverOnHiddenRow(t *testing.T) {
 		if m.treeIdx >= len(rows) || rows[m.treeIdx].id() != m.treeSel {
 			t.Fatalf("step %d: cursor %d off anchor %+v", i, m.treeIdx, m.treeSel)
 		}
-		if goalSession(rows[m.treeIdx].session) && !m.jobsOpen[sessKey("work", "lab")] && !m.jobsOpen[sessKey("work", "")] && !m.jobsOpen[sessKey("main", "")] {
+		if goalSession(rows[m.treeIdx].session) && !m.goalsOpen[sessKey("work", "lab")] && !m.goalsOpen[sessKey("work", "")] && !m.goalsOpen[sessKey("main", "")] {
 			t.Fatalf("step %d: cursor on goal row with every parent folded", i)
 		}
 	}
@@ -276,4 +294,11 @@ func TestFoldedCountSurvivesDeepRows(t *testing.T) {
 	if got := foldLabelTotal(3, true); got != " (*3)" {
 		t.Errorf("total label %q", got)
 	}
+}
+
+// openFoldKey opens both fold stages (goals and jobs) of one conversation:
+// the fully-unfolded state the staged →/ctrl+t reaches after its last step.
+func (m *Model) openFoldKey(key string) {
+	m.goalsOpen[key] = true
+	m.jobsOpen[key] = true
 }

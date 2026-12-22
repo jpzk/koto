@@ -37,7 +37,7 @@ func collapseFixture(t *testing.T, sess, job string) Model {
 	}
 	m := treeModel(t, groups, "main", "", "")
 	for _, k := range [][2]string{{"alpha", ""}, {"alpha", "s1"}, {"alpha", "goal-x"}} {
-		m.jobsOpen[sessKey(k[0], k[1])] = true
+		m.openFoldKey(sessKey(k[0], k[1]))
 	}
 	return selectRow(t, m, treeRow{group: "alpha", session: sess, job: job})
 }

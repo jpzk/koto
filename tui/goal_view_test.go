@@ -50,7 +50,7 @@ func TestGoalSessionLeafInTree(t *testing.T) {
 		"main": {Running: true},
 		"work": {Running: true, Sessions: []string{goalSess}},
 	}
-	m.jobsOpen[sessKey("work", "")] = true // goal rows fold under the group row
+	m.openFoldKey(sessKey("work", "")) // goal rows fold under the group row
 	found := false
 	for _, r := range m.treeRows() {
 		if r.group == "work" && r.session == goalSess && r.job == "" {
