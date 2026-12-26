@@ -31,7 +31,7 @@ require (
 	github.com/charmbracelet/lipgloss v1.1.1
 	// x/ansi was already an indirect pin (same org/version); promoted to a
 	// direct dep by shell_view.go's cursor overlay (ansi.Cut/StringWidth).
-	github.com/charmbracelet/x/ansi v0.12.1
+	github.com/charmbracelet/x/ansi v0.12.2
 	github.com/charmbracelet/x/vt v0.1.2
 	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
@@ -95,7 +95,7 @@ require (
 	github.com/lucasb-eyer/go-colorful v1.5.0 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/mattn/go-localereader v0.0.1 // indirect
-	github.com/mattn/go-runewidth v0.0.33 // indirect
+	github.com/mattn/go-runewidth v0.0.34 // indirect
 	github.com/microcosm-cc/bluemonday v1.0.27 // indirect
 	github.com/muesli/ansi v0.0.0-20230316100256-276c6243b2f6 // indirect
 	github.com/muesli/cancelreader v0.2.2 // indirect
