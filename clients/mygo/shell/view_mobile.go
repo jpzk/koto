@@ -222,7 +222,7 @@ func (a *App) mobileStats(c *ui.Context) {
 			ui.Column(c.Key("m/st/"+r.String())).Padding(12).Radius(14).Background(t.Surface).Border(1, t.Border).Gap(8).Children(func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					groupChip(c, r.Group, 16)
-					ui.Text(c, r.String()).FontSize(13).Bold().NoWrap().Ellipsis("…").Shrink(1)
+					ui.Text(c, r.String()).FontSize(13).Bold().SingleLine().Shrink(1)
 					ui.Spacer(c)
 					ui.Text(c, fmt.Sprintf("%.0f tok/s", s.TokS)).FontSize(12).Font(mono).TextColor(t.Warning).NoWrap()
 				})
@@ -277,7 +277,7 @@ func (a *App) threadHeader(c *ui.Context, back func(), right func()) {
 			back()
 		}
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(1).Children(func() {
-			ui.Text(c, a.sessionTitle(a.selected)).FontSize(15).Bold().NoWrap().Ellipsis("…").Shrink(1)
+			ui.Text(c, a.sessionTitle(a.selected)).FontSize(15).Bold().SingleLine().Shrink(1)
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 				working := a.Working(a.selected.Group)
 				spinner(c, "m/spin", 11, a.phaseColor(t, a.selected.Group), working)
@@ -285,7 +285,7 @@ func (a *App) threadHeader(c *ui.Context, back func(), right func()) {
 				if working {
 					txt += " · " + activityLabel(a.activity[a.selected.Group].phase)
 				}
-				ui.Text(c, txt).FontSize(11).TextColor(t.TextMuted).NoWrap().Ellipsis("…").Shrink(1)
+				ui.Text(c, txt).FontSize(11).TextColor(t.TextMuted).SingleLine().Shrink(1)
 			})
 		})
 		if right != nil {

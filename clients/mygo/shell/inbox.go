@@ -142,7 +142,7 @@ func (a *App) inboxCard(c *ui.Context, it backend.InboxItem, hmin float32) {
 			if it.Session == "" && it.Kind == "note" {
 				where = it.Group
 			}
-			l := ui.Text(c, where).FontSize(11).TextColor(t.Accent).NoWrap().Ellipsis("…").Shrink(1).Cursor(ui.CursorPointer).
+			l := ui.Text(c, where).FontSize(11).TextColor(t.Accent).SingleLine().Shrink(1).Cursor(ui.CursorPointer).
 				Tooltip("open this session")
 			if l.Clicked() {
 				a.Select(ref)

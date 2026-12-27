@@ -60,7 +60,7 @@ decision: open tool approvals, Session.Pending); Working / Settled buckets by se
 - Tool calls folded per turn "Worked for 20s · N tool calls" -> unchanged (T3 shape already).
 - Streaming cursor on the running assistant message -> unchanged.
 - Live line "spinner phase · clocks (detail) Stop" while a turn runs -> unchanged.
-- Header status (phase + turn clock, tok/s sparkline, fleet tok/s)  D: top bar right, before
+- Header status of the SELECTED session (phase + turn clock while its turn runs, else "decision N" or "settled · age"; tok/s sparkline, fleet tok/s)  D: top bar right, before
   the action icons. M: phase in the thread sub line; tok/s on the Stats tab.
 - Images: thumbnails in user bubbles (click opens viewer) -> unchanged.
 - Auto-follow log end, keep position when scrolled up -> unchanged.

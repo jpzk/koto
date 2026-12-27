@@ -37,7 +37,7 @@ func (a *App) contextCard(c *ui.Context) {
 	ui.Column(c.Key("ctxcard")).Gap(8).Padding(12).Radius(10).Background(t.Surface).Border(1, t.Border).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			groupChip(c, ref.Group, 18)
-			ui.Text(c, ref.Group).FontSize(13).Bold().NoWrap().Ellipsis("…").Shrink(1)
+			ui.Text(c, ref.Group).FontSize(13).Bold().SingleLine().Shrink(1)
 			ui.Spacer(c)
 			state, col := "stopped", t.TextMuted
 			if g != nil && g.Running {
@@ -111,7 +111,7 @@ func (a *App) lineage(c *ui.Context) {
 				} else {
 					ui.Icon(c, icJob).Width(12).Height(12).TextColor(col)
 				}
-				ui.Text(c, "job "+j.ID).FontSize(12).NoWrap().Ellipsis("…").Shrink(1)
+				ui.Text(c, "job "+j.ID).FontSize(12).SingleLine().Shrink(1)
 				ui.Spacer(c)
 				ui.Text(c, j.Status).FontSize(11).TextColor(col).NoWrap()
 			})

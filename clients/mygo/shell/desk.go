@@ -113,7 +113,7 @@ func (a *App) topBar(c *ui.Context) {
 			groupChip(c, a.selected.Group, 18)
 			ui.Text(c, a.selected.Group).FontSize(13).TextColor(t.TextMuted).NoWrap()
 			ui.Text(c, "/").FontSize(13).TextColor(t.TextMuted)
-			ui.Text(c, a.sessionTitle(a.selected)).FontSize(13).Bold().NoWrap().Ellipsis("…").Shrink(1)
+			ui.Text(c, a.sessionTitle(a.selected)).FontSize(13).Bold().SingleLine().Shrink(1)
 		} else {
 			ui.Text(c, "koto").FontSize(13).Bold()
 		}
@@ -235,7 +235,7 @@ func (a *App) sidebar(c *ui.Context) {
 				dot = t.Warning
 			}
 			ui.Box(c).Width(7).Height(7).Radius(4).Background(dot)
-			ui.Text(c, a.link).FontSize(11).TextColor(t.TextMuted).NoWrap().Ellipsis("…").Shrink(1)
+			ui.Text(c, a.link).FontSize(11).TextColor(t.TextMuted).SingleLine().Shrink(1)
 			ui.Spacer(c)
 			if a.logout != nil && iconButton(c, "side/logout", "Log out", "Log out", icLogout, false) {
 				a.logout()
@@ -249,7 +249,7 @@ func (a *App) sessionCard(c *ui.Context, cd card, mobile bool) {
 	s := cd.s
 	sel := a.hasSel && a.selected == s.ref
 	b := ui.ButtonBase(c.Key("card/" + s.ref.String())).Label(SessionLabel(s.s)).Column(). // the label tests click
-												PaddingX(10).PaddingY(8).Gap(3).Radius(8).AlignItems(ui.Stretch).Children(func() {
+												PaddingX(10).PaddingY(7).Gap(2).Radius(8).AlignItems(ui.Stretch).Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			groupChip(c, s.ref.Group, 14)
 			ui.Text(c, s.ref.Group).FontSize(11).TextColor(t.TextMuted).NoWrap()
@@ -263,9 +263,9 @@ func (a *App) sessionCard(c *ui.Context, cd card, mobile bool) {
 			}
 			a.statusChip(c, cd)
 		})
-		ui.Text(c, cd.title).FontSize(13).NoWrap().Ellipsis("…")
+		ui.Text(c, cd.title).FontSize(13).SingleLine()
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, s.ref.String()).FontSize(11).TextColor(t.TextMuted).NoWrap().Ellipsis("…").Shrink(1)
+			ui.Text(c, s.ref.String()).FontSize(11).TextColor(t.TextMuted).SingleLine().Shrink(1)
 			ui.Spacer(c)
 			modeChip(c, s.s.Mode)
 			model := ""
@@ -273,10 +273,8 @@ func (a *App) sessionCard(c *ui.Context, cd card, mobile bool) {
 				model = g.Model
 			}
 			ui.Icon(c, agentIcon(model)).Width(12).Height(12).TextColor(t.TextMuted)
-			n := len(s.s.Goals) + len(s.s.Jobs)
-			if n > 0 {
-				ui.Text(c, fmt.Sprintf("%d·", n)).FontSize(10).TextColor(t.TextMuted)
-			}
+			countTag(c, icGoal, len(s.s.Goals), "goal")
+			countTag(c, icJob, len(s.s.Jobs), "job")
 			if cd.working {
 				spinner(c, "cspin/"+s.ref.String(), 12, a.phaseColor(t, s.ref.Group), true)
 			} else {
@@ -302,24 +300,60 @@ func (a *App) sessionCard(c *ui.Context, cd card, mobile bool) {
 	}
 }
 
-// statusChip is a card's state on the right, as T3's thread rows have it:
-// open approvals first ("Decision 2", amber: a pending operator decision), then a running turn (its
-// clock, in the phase color), else the age of the last message.
-func (a *App) statusChip(c *ui.Context, cd card) {
+// countTag is a card's goal or job count: its icon and the number, with
+// the plural spelled out in the label and tooltip; nothing when n is 0.
+func countTag(c *ui.Context, ic *ui.SVG, n int, what string) {
+	if n == 0 {
+		return
+	}
 	t := c.Theme()
+	label := fmt.Sprintf("%d %s", n, what)
+	if n != 1 {
+		label += "s"
+	}
+	ui.Row(c).Gap(2).AlignItems(ui.Center).Label(label).Tooltip(label).Children(func() {
+		ui.Icon(c, ic).Width(11).Height(11).TextColor(t.TextMuted)
+		ui.Text(c, fmt.Sprint(n)).FontSize(10).Font(mono).TextColor(t.TextMuted).NoWrap()
+	})
+}
+
+// rowStatus is what a card shows in its right column, so every row has
+// one: an open decision first (amber, a pending operator decision), then
+// a running turn (its clock, in the phase color), then a goal of the
+// session that runs, then the age of the last message, else "new".
+func (a *App) rowStatus(cd card) (kind, txt string) {
 	s := cd.s
 	switch {
 	case s.s.Pending > 0:
-		amber := ui.Hex("#e0a23a")
-		ui.Text(c, fmt.Sprintf("Decision %d", s.s.Pending)).FontSize(10).Bold().TextColor(amber).
-			Background(fade(amber, 40)).PaddingX(6).PaddingY(1).Radius(6).NoWrap().
-			Tooltip(fmt.Sprintf("%d tool call(s) wait for your decision", s.s.Pending))
+		return "decision", fmt.Sprintf("Decision %d", s.s.Pending)
 	case cd.working:
-		col := a.phaseColor(t, s.ref.Group)
-		ui.Text(c, a.treeBusy(s.ref.Group)).FontSize(10).Font(mono).TextColor(col).
-			Background(fade(col, 36)).PaddingX(6).PaddingY(1).Radius(6).NoWrap()
+		return "running", a.treeBusy(s.ref.Group)
+	case cd.kids:
+		return "goal", "goal running"
 	case cd.last > 0:
-		ui.Text(c, ago(a.now(), cd.last)).FontSize(11).TextColor(t.TextMuted)
+		return "age", ago(a.now(), cd.last)
+	}
+	return "new", "new"
+}
+
+// statusChip draws rowStatus on the right of the card's first line, as
+// T3's thread rows have it.
+func (a *App) statusChip(c *ui.Context, cd card) {
+	t := c.Theme()
+	kind, txt := a.rowStatus(cd)
+	chip := func(col ui.Color) ui.Element {
+		return ui.Text(c, txt).FontSize(10).TextColor(col).Background(fade(col, 36)).
+			PaddingX(6).PaddingY(1).Radius(6).NoWrap()
+	}
+	switch kind {
+	case "decision":
+		chip(amber).Bold().Tooltip(fmt.Sprintf("%d tool call(s) wait for your decision", cd.s.s.Pending))
+	case "running":
+		chip(a.phaseColor(t, cd.s.ref.Group)).Font(mono)
+	case "goal":
+		chip(t.Warning).Tooltip("a goal this session set is running")
+	default:
+		ui.Text(c, txt).FontSize(11).TextColor(t.TextMuted).NoWrap()
 	}
 }
 
@@ -351,13 +385,11 @@ func (a *App) bucket(c *ui.Context, name string, cards []card, folded *bool, mob
 		ic = icChevron
 	}
 	b := ui.ButtonBase(k).Label(head).Tooltip("Fold or unfold the " + strings.ToLower(name) + " sessions").
-		Gap(6).PaddingX(8).PaddingY(6).Radius(6).MinHeight(a.touchMin()).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, name).FontSize(12).Bold().TextColor(t.TextMuted)
-		col := t.TextMuted
-		if name == "Working" {
-			col = t.Warning
-		}
-		ui.Text(c, fmt.Sprint(len(cards))).FontSize(12).Font(mono).TextColor(col)
+		Gap(6).PaddingX(10).PaddingY(4).Radius(6).MinHeight(a.bucketMin()).Justify(ui.Start).AlignItems(ui.Center).Children(func() {
+		// T3: the label left, the count and the chevron right, all muted.
+		ui.Text(c, name).FontSize(12).Bold().TextColor(t.TextMuted).NoWrap()
+		ui.Spacer(c)
+		ui.Text(c, fmt.Sprint(len(cards))).FontSize(12).Font(mono).TextColor(t.TextMuted).NoWrap()
 		ui.Icon(c, ic).Width(12).Height(12).TextColor(t.TextMuted)
 	})
 	if mobile {
@@ -581,7 +613,7 @@ func (a *App) toolFold(c *ui.Context, tools []*item, start, end float64) {
 			})
 			if !*open {
 				last := tools[len(tools)-1]
-				ui.Text(k, toolLine(last)).FontSize(12).Font(mono).TextColor(fade(t.TextMuted, 170)).NoWrap().Ellipsis("…")
+				ui.Text(k, toolLine(last)).FontSize(12).Font(mono).TextColor(fade(t.TextMuted, 170)).SingleLine()
 			}
 		})
 		if b.Clicked() {
@@ -612,7 +644,7 @@ func (a *App) liveLine(c *ui.Context) {
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		col := a.phaseColor(t, g)
 		spinner(c, "live/spin", 14, col, true)
-		ui.Text(c, a.ActivityText(g)).FontSize(13).TextColor(t.TextMuted).NoWrap().Ellipsis("…").Shrink(1)
+		ui.Text(c, a.ActivityText(g)).FontSize(13).TextColor(t.TextMuted).SingleLine().Shrink(1)
 		b := ui.ButtonBase(c.Key("live/stop")).Label("Interrupt").PaddingX(8).PaddingY(2).Radius(6).Children(func() {
 			ui.Text(c, "Stop").FontSize(12).Bold()
 		})
@@ -713,7 +745,7 @@ func (a *App) attachButton(c *ui.Context, ic *ui.SVG) {
 // has no way to switch it.
 func (a *App) modelLabel(c *ui.Context) {
 	if g := a.group(a.selected.Group); a.hasSel && g != nil && g.Model != "" {
-		ui.Text(c, g.Model).FontSize(12).TextColor(c.Theme().TextMuted).NoWrap().Shrink(1).Ellipsis("…")
+		ui.Text(c, g.Model).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine().Shrink(1)
 	}
 }
 
@@ -753,7 +785,7 @@ func panelRow(c *ui.Context, k, v string) {
 	t := c.Theme()
 	ui.Row(c).Gap(8).Children(func() {
 		ui.Text(c, k).FontSize(12).TextColor(t.TextMuted).Width(52)
-		ui.Text(c, v).FontSize(12).NoWrap().Ellipsis("…").Shrink(1)
+		ui.Text(c, v).FontSize(12).SingleLine().Shrink(1)
 	})
 }
 
@@ -787,4 +819,20 @@ func modeChip(c *ui.Context, mode string) {
 		label, col, tip = "confirm", t.Warning, "confirm: you approve each tool"
 	}
 	ui.Text(c, label).FontSize(10).Font(mono).TextColor(col).Border(1, fade(col, 110)).PaddingX(5).Radius(8).NoWrap().Tooltip(tip)
+}
+
+// Mobile list rhythm, after phone-threads: section headers and the goal
+// rows are tighter than a full touch target (they stay easy to tap, the
+// session rows keep TouchTarget).
+const (
+	bucketMinMobile   = 32
+	goalFoldMinMobile = 28
+	goalRowMinMobile  = 36
+)
+
+func (a *App) bucketMin() float32 {
+	if a.mobile {
+		return bucketMinMobile
+	}
+	return 0
 }

@@ -7,6 +7,7 @@ package shell
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -135,6 +136,30 @@ func (a *App) phaseColor(t *ui.Theme, group string) ui.Color {
 	return t.Warning
 }
 
+// amber marks a pending operator decision (cs-ask, tool approvals).
+var amber = ui.Hex("#e0a23a")
+
+// SessionStatus is the selected session's own state for the header, not
+// its group's or the fleet's: the running phase with its clocks while this
+// session's turn runs, "decision N" while tool calls wait for the
+// operator, else "settled" with the age of its last message.
+func (a *App) SessionStatus(ref Ref) (txt string, working bool) {
+	if a.sessionWorking(ref) {
+		return a.ActivityText(ref.Group), true
+	}
+	s := a.node(ref)
+	if s != nil && s.s.Pending > 0 {
+		return fmt.Sprintf("decision %d", s.s.Pending), false
+	}
+	txt = "settled"
+	if s != nil {
+		if last := a.sessionLast(s); last > 0 {
+			txt += " · " + ago(a.now(), last)
+		}
+	}
+	return txt, false
+}
+
 // headerStatus is the chat header's right side: a spinner and the phase
 // with its clocks, then the group's tok/s as a sparkline, and the fleet's.
 func (a *App) headerStatus(c *ui.Context, ch *chat, compact bool) {
@@ -143,15 +168,21 @@ func (a *App) headerStatus(c *ui.Context, ch *chat, compact bool) {
 		return
 	}
 	g := a.selected.Group
-	col := a.phaseColor(t, g)
-	working := a.Working(g)
-	txt := a.ActivityText(g)
+	txt, working := a.SessionStatus(a.selected)
+	col := t.TextMuted
+	switch {
+	case working:
+		col = a.phaseColor(t, g)
+	case strings.HasPrefix(txt, "decision"):
+		col = amber
+	}
 	if compact && working {
 		txt = activityLabel(a.activity[g].phase)
 	}
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(1).Children(func() {
+	ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(1).MinWidth(0).Children(func() {
 		spinner(c, "act/spin", 14, col, working)
-		ui.Text(c, txt).FontSize(12).TextColor(col).NoWrap().Shrink(1)
+		ui.Text(c, txt).FontSize(12).TextColor(col).SingleLine().Shrink(1).
+			Tooltip("state of " + a.selected.String())
 	})
 	if compact || ch == nil || !ch.hasStats {
 		return
