@@ -172,13 +172,13 @@ func (a *App) usageStrip(c *ui.Context) {
 		return
 	}
 	t := c.Theme()
-	const pad, gap, size = sp2, sp1, txtS
+	const pad, gap = sp2, sp1
 	var all []string
 	for _, p := range parts {
 		all = append(all, p.text+p.note)
 	}
 	width := func(s string) float32 {
-		w, _ := c.MeasureText(0, ui.Span{Text: s, Size: size})
+		w, _ := c.MeasureText(0, ui.Span{Text: s, Size: txtS})
 		return w
 	}
 	row := ui.Row(c.Key("usage")).Height(h).PaddingX(pad).AlignItems(ui.Stretch)
@@ -192,10 +192,10 @@ func (a *App) usageStrip(c *ui.Context) {
 			Tooltip("Show all usage").Gap(gap).AlignItems(ui.Center).Children(func() {
 			for i, p := range fitUsage(parts, room, width("·")+2*gap, width) {
 				if i > 0 {
-					ui.Text(c, "·").FontSize(size).TextColor(t.TextMuted).NoWrap()
+					ui.Text(c, "·").FontSize(txtS).TextColor(t.TextMuted).NoWrap()
 				}
 				s := p.text + p.note
-				el := ui.Text(c.Key("usage/"+p.text), s).FontSize(size).TextColor(usageColor(t, p.pct, t.TextMuted)).NoWrap()
+				el := ui.Text(c.Key("usage/"+p.text), s).FontSize(txtS).TextColor(usageColor(t, p.pct, t.TextMuted)).NoWrap()
 				r := el.Bounds()
 				a.usageLine = append(a.usageLine, SnapText{Text: s, Box: [4]float32{r.X, r.Y, r.W, r.H}, Need: width(s)})
 			}

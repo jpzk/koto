@@ -10,8 +10,9 @@ import (
 // ?mock=1&list=long): 17 sessions in 5 groups with every row status
 // (decision, stopped VM, provider retry, running turn, running goal,
 // unread, age, new), every permission mode, long titles and names, goals
-// and jobs. m.live holds the activity and stats frames every subscriber
-// gets after its replay.
+// and jobs. m.live holds the activity frames every subscriber
+// gets after its replay; two sessions the list, thread and panel shots do
+// not open have stats, for the phone's Stats tab.
 func (m *Mock) seedLayout() {
 	grp := func(name, model, effort string, up bool) *backend.Group {
 		return &backend.Group{Name: name, Model: model, Effort: effort, Running: up}
@@ -95,4 +96,6 @@ func (m *Mock) seedLayout() {
 		act("infrastructure-nightly-sweeps", "default", "retry", 12*time.Minute),
 		act("researcher", "goal-btc-signal", "llm", 9*time.Second),
 	}
+	m.sess[key{"researcher", "goal-btc-signal"}].stats = &backend.Stats{TokS: 38, TokSAll: 61, Ctx: 0.34, Cache: 0.92, RL5h: 0.41, RL7d: 0.15, CPU: 0.88, Mem: 0.63, Space: 0.27}
+	m.sess[key{"main", "release-1.19.0-candidate-with-a-long-session-name"}].stats = &backend.Stats{TokS: 23, TokSAll: 61, Ctx: 1, Cache: 0.4, RL5h: 0.41, RL7d: 0.15, CPU: 0.05, Mem: 0.37, Space: 0.71}
 }

@@ -8,8 +8,8 @@ palette block in `shell/desk.go`. Flat: surfaces part by fill, no hairlines.
 - Spacing: 4 px grid. `sp1` 4, `sp2` 8, `sp3` 12, `sp4` 16, `sp6` 24.
 - Type: `txtS` 12 (secondary, numbers), `txtM` 14 (body and titles on the desktop,
   secondary text on the phone), `txtL` 16 (header titles, body on the phone),
-  `txtXL` 24 (screen titles). 12 is the smallest. Mono is for code, tool output,
-  paths and the terminal only.
+  `txtXL` 24 (screen titles). 12 is the smallest, everywhere (`TestNoTextUnder12`).
+  Mono is for code, tool output, paths and the terminal only.
 - Radii: `radS` 8 (rows, buttons), `radM` 12 (cards), `radL` 16 (bubbles,
   composer); round things use half their height.
 - Font: the client asks for the theme's default family, which MyGo's canvas text

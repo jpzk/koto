@@ -1,10 +1,15 @@
 package shell
 
 import (
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"go/types"
 	"os"
 	"path/filepath"
-	"regexp"
-	"strconv"
+	"slices"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -329,20 +334,18 @@ func TestMovedItemsKept(t *testing.T) {
 	}
 }
 
-// Four type sizes, 12 the smallest: every FontSize names one of layout.go's
-// constants, the inbox's and the usage card's too.
+// Four type sizes, 12 the smallest, checked in the source: every FontSize,
+// and every call of a function that hands its parameter to FontSize
+// (linkState), names one of layout.go's constants. No file is exempt: the
+// inbox and the usage card follow the scale too.
 func TestNoTextUnder12(t *testing.T) {
-	for _, v := range []float32{txtS, txtM, txtL, txtXL, theme.FontSize, deskMetrics.sub, phoneMetrics.sub, deskMetrics.title, phoneMetrics.title} {
+	for _, v := range []float32{txtS, txtM, txtL, txtXL, theme.FontSize, deskMetrics.sub, phoneMetrics.sub, deskMetrics.title, phoneMetrics.title, deskMetrics.body, phoneMetrics.body} {
 		if v < 12 {
 			t.Errorf("a type size of %v, want >= 12", v)
 		}
 	}
-	call := regexp.MustCompile(`FontSize\((a\.metrics\(\)\.body|[^()]*)\)`)
-	fn := regexp.MustCompile(`^func (?:\([^)]*\) )?(\w+)`)
-	named := map[string]bool{"txtS": true, "txtM": true, "txtL": true, "txtXL": true, "m.title": true, "m.sub": true,
-		"size": true, "a.metrics().body": true}
 	files, _ := filepath.Glob("*.go")
-	n := 0
+	src := map[string]string{}
 	for _, f := range files {
 		if strings.HasSuffix(f, "_test.go") {
 			continue
@@ -351,26 +354,123 @@ func TestNoTextUnder12(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		in := ""
-		for i, line := range strings.Split(string(b), "\n") {
-			if m := fn.FindStringSubmatch(line); m != nil {
-				in = m[1]
-			}
-			for _, m := range call.FindAllStringSubmatch(line, -1) {
-				n++
-				if named[m[1]] {
-					continue
-				}
-				if v, err := strconv.ParseFloat(m[1], 32); err == nil && v < 12 {
-					t.Errorf("%s:%d: text of %v px in %s", f, i+1, v, in)
-				} else {
-					t.Errorf("%s:%d: FontSize(%s) in %s, want a size of layout.go", f, i+1, m[1], in)
-				}
+		src[f] = string(b)
+	}
+	bad, n := textSizeProblems(t, src)
+	for _, p := range bad {
+		t.Error(p)
+	}
+	if n["FontSize"] < 40 || n["linkState"] < 1 {
+		t.Errorf("checked %v calls, the scan is broken", n)
+	}
+
+	// The scan sees through a helper: the header's link state at 11 px fails.
+	const call = "a.linkState(c, txtS)"
+	if !strings.Contains(src["desk.go"], call) {
+		t.Fatalf("desk.go does not call %q", call)
+	}
+	src["desk.go"] = strings.Replace(src["desk.go"], call, "a.linkState(c, 11)", 1)
+	if bad, _ := textSizeProblems(t, src); len(bad) != 1 || !strings.Contains(bad[0], "linkState of size 11") {
+		t.Errorf("a link state of 11 px reports %q, want one problem", bad)
+	}
+}
+
+// textSizeProblems lists the text sizes in src (file name to source) that
+// are not on the scale, and counts the calls it checked by function name.
+func textSizeProblems(t *testing.T, src map[string]string) (bad []string, n map[string]int) {
+	t.Helper()
+	named := map[string]bool{"txtS": true, "txtM": true, "txtL": true, "txtXL": true,
+		"m.title": true, "m.sub": true, "a.metrics().body": true}
+
+	fset := token.NewFileSet()
+	var fns []*ast.FuncDecl
+	for name, s := range src {
+		f, err := parser.ParseFile(fset, name, s, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range f.Decls {
+			if fn, ok := d.(*ast.FuncDecl); ok && fn.Body != nil {
+				fns = append(fns, fn)
 			}
 		}
 	}
-	if n < 40 {
-		t.Errorf("found %d FontSize calls, the scan is broken", n)
+	params := func(fn *ast.FuncDecl) (names []string) {
+		for _, p := range fn.Type.Params.List {
+			for _, id := range p.Names {
+				names = append(names, id.Name)
+			}
+		}
+		return names
+	}
+	// sizeArg is the argument that is a text size, by function; a function
+	// that passes its own parameter on joins until nothing changes.
+	sizeArg := map[string]int{"FontSize": 0}
+	calls := func(fn *ast.FuncDecl, visit func(name string, arg ast.Expr)) {
+		ast.Inspect(fn.Body, func(node ast.Node) bool {
+			call, ok := node.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			name := ""
+			switch f := call.Fun.(type) {
+			case *ast.Ident:
+				name = f.Name
+			case *ast.SelectorExpr:
+				name = f.Sel.Name
+			}
+			if i, ok := sizeArg[name]; ok && i < len(call.Args) {
+				visit(name, call.Args[i])
+			}
+			return true
+		})
+	}
+	for grew := true; grew; {
+		grew = false
+		for _, fn := range fns {
+			calls(fn, func(_ string, arg ast.Expr) {
+				i := slices.Index(params(fn), types.ExprString(arg))
+				if _, known := sizeArg[fn.Name.Name]; i >= 0 && !known {
+					sizeArg[fn.Name.Name], grew = i, true
+				}
+			})
+		}
+	}
+	n = map[string]int{}
+	for _, fn := range fns {
+		calls(fn, func(name string, arg ast.Expr) {
+			n[name]++
+			s := types.ExprString(arg)
+			if named[s] || slices.Contains(params(fn), s) { // a parameter: its callers are checked
+				return
+			}
+			bad = append(bad, fmt.Sprintf("%s: %s of size %s in %s, want a size of layout.go", fset.Position(arg.Pos()), name, s, fn.Name.Name))
+		})
+	}
+	sort.Strings(bad)
+	return bad, n
+}
+
+// The phone's Stats tab draws the usage card of every session that has sent
+// stats, each with its own numbers.
+func TestStatsTabMeters(t *testing.T) {
+	h := layoutHarness(t, 390, 844)
+	a := h.app
+	refs := []Ref{{"researcher", "goal-btc-signal"}, {"main", "release-1.19.0-candidate-with-a-long-session-name"}}
+	for _, ref := range refs {
+		a.Select(ref)
+		h.drainUntil("stats of "+ref.String(), func() bool { return a.current().hasStats })
+	}
+	a.Back()
+	a.MobileTabSet("stats")
+	h.measure()
+	for _, w := range []string{"Fleet", "researcher/goal-btc-signal", "main/release-1.19.0", "cpu", "memory", "disk", "filled", "5h limit", "7d limit", "88%", "71%"} {
+		h.want(w)
+	}
+	for _, ref := range refs {
+		if _, ok := a.rects["panel/m/st/"+ref.String()]; !ok {
+			t.Errorf("%s has no usage card", ref)
+		}
 	}
 }
 
