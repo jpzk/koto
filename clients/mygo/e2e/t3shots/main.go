@@ -1,0 +1,262 @@
+// Command t3shots renders the web client over the in-memory mock (?mock=1)
+// in a real headless Chromium and saves DevTools screenshots of the T3
+// layout: desktop 1440x900 and mobile 390x844, both at deviceScaleFactor 2,
+// list, thread, composer and right panel (mobile: context sheet). It serves
+// a -tags e2e build (window.__kotoE2E) itself. Screenshots are taken after
+// fixed delays via Page.captureScreenshot: the wasm render loop never goes
+// idle, so there is no "wait for idle".
+//
+//	t3shots -cdp http://127.0.0.1:9333 -dist dist/e2e -out shots
+package main
+
+import (
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"image/png"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"golang.org/x/net/websocket"
+)
+
+type cdp struct {
+	ws   *websocket.Conn
+	mu   sync.Mutex
+	id   int
+	wait map[int]chan reply
+}
+
+type reply struct {
+	res json.RawMessage
+	err string
+}
+
+func (c *cdp) read() {
+	for {
+		var m struct {
+			ID     int             `json:"id"`
+			Result json.RawMessage `json:"result"`
+			Error  *struct {
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		if err := websocket.JSON.Receive(c.ws, &m); err != nil {
+			c.mu.Lock()
+			for _, ch := range c.wait {
+				ch <- reply{err: err.Error()}
+			}
+			c.wait = map[int]chan reply{}
+			c.mu.Unlock()
+			return
+		}
+		if m.ID == 0 {
+			continue
+		}
+		c.mu.Lock()
+		ch := c.wait[m.ID]
+		delete(c.wait, m.ID)
+		c.mu.Unlock()
+		if ch == nil {
+			continue
+		}
+		r := reply{res: m.Result}
+		if m.Error != nil {
+			r.err = m.Error.Message
+		}
+		ch <- r
+	}
+}
+
+func (c *cdp) call(method string, params any) (json.RawMessage, error) {
+	c.mu.Lock()
+	c.id++
+	id := c.id
+	ch := make(chan reply, 1)
+	c.wait[id] = ch
+	c.mu.Unlock()
+	if err := websocket.JSON.Send(c.ws, map[string]any{"id": id, "method": method, "params": params}); err != nil {
+		return nil, err
+	}
+	select {
+	case r := <-ch:
+		if r.err != "" {
+			return nil, fmt.Errorf("%s: %s", method, r.err)
+		}
+		return r.res, nil
+	case <-time.After(30 * time.Second):
+		return nil, fmt.Errorf("%s: timeout", method)
+	}
+}
+
+func (c *cdp) eval(expr string) (any, error) {
+	r, err := c.call("Runtime.evaluate", map[string]any{"expression": expr, "returnByValue": true, "awaitPromise": true})
+	if err != nil {
+		return nil, err
+	}
+	var v struct {
+		Result struct {
+			Value any `json:"value"`
+		} `json:"result"`
+		Exc *struct {
+			Text string `json:"text"`
+		} `json:"exceptionDetails"`
+	}
+	if err := json.Unmarshal(r, &v); err != nil {
+		return nil, err
+	}
+	if v.Exc != nil {
+		return nil, fmt.Errorf("js: %s", v.Exc.Text)
+	}
+	return v.Result.Value, nil
+}
+
+func (c *cdp) act(expr string) {
+	v, err := c.eval("window.__kotoE2E." + expr)
+	if err != nil || v != "ok" {
+		fail("%s -> %v %v", expr, v, err)
+	}
+}
+
+type snap struct {
+	Screen string `json:"screen"`
+	App    *struct {
+		Layout string `json:"layout"`
+		Loaded bool   `json:"loaded"`
+	} `json:"app"`
+}
+
+func (c *cdp) state() snap {
+	v, _ := c.eval(`typeof window.__kotoState === "function" ? window.__kotoState() : "{}"`)
+	s, _ := v.(string)
+	var st snap
+	_ = json.Unmarshal([]byte(s), &st)
+	return st
+}
+
+func (c *cdp) until(what string, ok func(snap) bool) snap {
+	for dl := time.Now().Add(60 * time.Second); time.Now().Before(dl); time.Sleep(250 * time.Millisecond) {
+		if st := c.state(); ok(st) {
+			return st
+		}
+	}
+	fail("timed out waiting for %s", what)
+	return snap{}
+}
+
+var outDir = flag.String("out", "shots", "screenshot directory")
+
+// shot waits a fixed delay, captures the viewport and checks the png size.
+func (c *cdp) shot(name string, w, h int) {
+	time.Sleep(1500 * time.Millisecond)
+	r, err := c.call("Page.captureScreenshot", map[string]any{"format": "png"})
+	if err != nil {
+		fail("%s: %v", name, err)
+	}
+	var v struct{ Data string }
+	_ = json.Unmarshal(r, &v)
+	b, err := base64.StdEncoding.DecodeString(v.Data)
+	if err != nil {
+		fail("%s: %v", name, err)
+	}
+	img, err := png.Decode(bytes.NewReader(b))
+	if err != nil {
+		fail("%s: %v", name, err)
+	}
+	bd := img.Bounds()
+	if bd.Dx() != 2*w || bd.Dy() != 2*h {
+		fail("%s: %dx%d px, want %dx%d (dsf 2)", name, bd.Dx(), bd.Dy(), 2*w, 2*h)
+	}
+	if err := os.WriteFile(filepath.Join(*outDir, name), b, 0o644); err != nil {
+		fail("%s: %v", name, err)
+	}
+	fmt.Printf("shot %s %dx%d %d bytes layout=%s\n", name, bd.Dx(), bd.Dy(), len(b), c.state().App.Layout)
+}
+
+func fail(f string, a ...any) {
+	fmt.Printf("FAIL: "+f+"\n", a...)
+	os.Exit(1)
+}
+
+func page(base, url string, w, h int, mobile bool) *cdp {
+	req, _ := http.NewRequest(http.MethodPut, base+"/json/new?about:blank", nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		fail("json/new: %v", err)
+	}
+	b, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	var t struct{ WebSocketDebuggerURL string }
+	if err := json.Unmarshal(b, &t); err != nil {
+		fail("json/new: %v %s", err, b)
+	}
+	ws, err := websocket.Dial(t.WebSocketDebuggerURL, "", "http://127.0.0.1")
+	if err != nil {
+		fail("dial: %v", err)
+	}
+	ws.MaxPayloadBytes = 64 << 20
+	c := &cdp{ws: ws, wait: map[int]chan reply{}}
+	go c.read()
+	if _, err := c.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": w, "height": h, "deviceScaleFactor": 2, "mobile": mobile}); err != nil {
+		fail("metrics: %v", err)
+	}
+	if _, err := c.call("Emulation.setTouchEmulationEnabled", map[string]any{"enabled": mobile, "maxTouchPoints": 5}); err != nil {
+		fail("touch: %v", err)
+	}
+	if _, err := c.call("Page.navigate", map[string]any{"url": url}); err != nil {
+		fail("navigate: %v", err)
+	}
+	c.until("app loaded", func(s snap) bool { return s.Screen == "app" && s.App != nil && s.App.Loaded })
+	return c
+}
+
+func main() {
+	base := flag.String("cdp", "http://127.0.0.1:9333", "DevTools HTTP base")
+	dist := flag.String("dist", "dist/e2e", "-tags e2e web build to serve")
+	flag.Parse()
+	if err := os.MkdirAll(*outDir, 0o755); err != nil {
+		fail("%v", err)
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		fail("%v", err)
+	}
+	go http.Serve(ln, http.FileServer(http.Dir(*dist)))
+	url := "http://" + ln.Addr().String() + "/?mock=1"
+	fmt.Println("serving", *dist, "at", url)
+
+	d := page(*base, url, 1440, 900, false)
+	d.until("desktop layout", func(s snap) bool { return strings.HasPrefix(s.App.Layout, "desktop") })
+	d.shot("desktop-list.png", 1440, 900)
+	d.act(`select("main","default")`)
+	d.shot("desktop-thread.png", 1440, 900)
+	d.act(`select("researcher","btc-signal")`)
+	d.act(`setDraft("check the 4h funding rate against the signal before the next iteration")`)
+	d.shot("desktop-composer.png", 1440, 900)
+	d.act(`togglePanel()`)
+	d.shot("desktop-panel.png", 1440, 900)
+
+	m := page(*base, url, 390, 844, true)
+	m.until("mobile list", func(s snap) bool { return s.App.Layout == "mobile-tree" })
+	m.shot("mobile-list.png", 390, 844)
+	m.act(`tab("stats")`)
+	m.shot("mobile-stats.png", 390, 844)
+	m.act(`tab("chats")`)
+	m.act(`select("main","default")`)
+	m.until("mobile chat", func(s snap) bool { return s.App.Layout == "mobile-chat" })
+	m.shot("mobile-thread.png", 390, 844)
+	m.act(`select("researcher","btc-signal")`)
+	m.act(`setDraft("check the 4h funding rate first")`)
+	m.shot("mobile-composer.png", 390, 844)
+	m.act(`openSheet()`)
+	m.shot("mobile-panel.png", 390, 844)
+	fmt.Println("T3SHOTS PASS")
+}

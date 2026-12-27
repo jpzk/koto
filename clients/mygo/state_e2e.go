@@ -98,6 +98,9 @@ func exposeState(app func() *shell.App, login func() *shell.Login, zoom *shell.Z
 	}))
 	e.Set("closeViewer", withApp(func(a *shell.App, _ []js.Value) any { a.CloseViewer(); return "ok" }))
 	e.Set("back", withApp(func(a *shell.App, _ []js.Value) any { a.Back(); return "ok" }))
+	e.Set("togglePanel", withApp(func(a *shell.App, _ []js.Value) any { a.TogglePanel(); return "ok" }))
+	e.Set("openSheet", withApp(func(a *shell.App, _ []js.Value) any { a.OpenSheet(); return "ok" }))
+	e.Set("tab", withApp(func(a *shell.App, args []js.Value) any { a.MobileTabSet(args[0].String()); return "ok" }))
 	e.Set("toggleShell", withApp(func(a *shell.App, _ []js.Value) any {
 		if !a.CanShell() {
 			return "no shell backend"

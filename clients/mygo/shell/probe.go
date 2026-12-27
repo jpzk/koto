@@ -129,3 +129,15 @@ func (a *App) runPending(c *ui.Context) {
 		c.OpenURL(u)
 	}
 }
+
+// TogglePanel shows or hides the desktop right panel as the top bar's
+// Context panel button does. UI thread.
+func (a *App) TogglePanel() { a.panelOpen = !a.panelOpen }
+
+// OpenSheet opens the mobile thread's context sheet as the action pill's
+// Context button does. UI thread.
+func (a *App) OpenSheet() { a.mSheet = true }
+
+// MobileTabSet switches the mobile list screen's tab bar (chats, stats,
+// settings) as a tap on the tab does. UI thread.
+func (a *App) MobileTabSet(t string) { a.mobileTab = t }
