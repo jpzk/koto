@@ -231,12 +231,18 @@ var meterTip = map[string]string{
 // 7d windows) on the right. It wraps on a narrow screen.
 func (a *App) usageStrip(c *ui.Context) {
 	ch := a.current()
-	if ch == nil || (!ch.hasStats && !ch.hasUse) {
+	if ch == nil {
+		return
+	}
+	if !ch.hasStats && !ch.hasUse {
+		// Hold the strip's first line before data arrives, so the message
+		// box does not jump up under the pointer when it does.
+		ui.Box(c.Key("usage")).Height(usageLineH)
 		return
 	}
 	s := ch.stats
 	t := c.Theme()
-	ui.Row(c.Key("usage")).Padding(6, 6, 0, 6).Gap(12).Wrap().AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("usage")).MinHeight(usageLineH).Padding(6, 6, 0, 6).Gap(12).Wrap().AlignItems(ui.Center).Children(func() {
 		if ch.hasStats {
 			a.meter(c, "cpu", s.CPU, false)
 			a.meter(c, "mem", s.Mem, false)
@@ -263,3 +269,7 @@ func (a *App) usageStrip(c *ui.Context) {
 		a.meter(c, "7d", s.RL7d, false)
 	})
 }
+
+// usageLineH is the usage strip's one-line height (6 top padding + a
+// line of 11px mono), reserved before the first usage/stats event.
+const usageLineH = 22
