@@ -287,11 +287,20 @@ func main() {
 	for _, w := range []int{1440, 390, 320, 240} {
 		p := page(*base, url+"&usage=high", w, 844, w < 1000)
 		p.act(`select("researcher","btc-signal")`)
-		for i := 0; i < 4; i++ { // draw the frames that lay it out
-			_, _ = p.call("Input.dispatchMouseEvent", map[string]any{"type": "mouseMoved", "x": 2 + i, "y": 2})
-			time.Sleep(200 * time.Millisecond)
-		}
-		line := p.state().App.UsageLine
+		time.Sleep(800 * time.Millisecond)
+		// A box is where the text was the frame before: a new text has none
+		// yet. Reading the state goes through the UI, which then draws again.
+		line := p.until(fmt.Sprintf("the usage line at %d", w), func(s snap) bool {
+			if s.App == nil {
+				return false
+			}
+			for _, u := range s.App.UsageLine {
+				if u.Box[2] <= 0 {
+					return false
+				}
+			}
+			return len(s.App.UsageLine) > 0
+		}).App.UsageLine
 		worst := false
 		for _, s := range line {
 			worst = worst || s.Text == "memory 96%"
