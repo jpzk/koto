@@ -33,7 +33,7 @@ edge and indent their content by `childIndent` (16).
 ## Session row (52 px desktop, 68 px phone)
 
     title, medium weight, ellipsis ......... [one status]
-    group/session · model · effort · mode ........... [v]
+    group/session · model · effort  mode ............ [v]
 
 - Line 1: the title and one status, by priority (`rowStatus`, `TestRowStatusPriority`):
   1. decision: "Decision N", solid amber, the only solid pill in the list
@@ -46,7 +46,7 @@ edge and indent their content by `childIndent` (16).
   title whatever its status.
 - Line 2: muted. The session name shows only when it is not already the title.
   The mode shows only when it is not the default (yolo): plan blue, confirm
-  amber, as text.
+  amber, as text after a gap, without a dot (a dot would dangle after an ellipsis).
 - The chevron folds the goals and jobs under the row. It sits on line 2 so that
   line 1 has one thing on the right.
 

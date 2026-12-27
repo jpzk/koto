@@ -373,3 +373,20 @@ func TestNoTextUnder12(t *testing.T) {
 		t.Errorf("found %d FontSize calls, the scan is broken", n)
 	}
 }
+
+// The desktop header is the title and one short status: the output speed
+// is in the panel only.
+func TestHeaderHasNoSpeed(t *testing.T) {
+	h := layoutHarness(t, 1440, 900)
+	a := h.app
+	a.Select(Ref{"researcher", "btc-signal"})
+	ch := a.current()
+	ch.stats, ch.hasStats = backend.Stats{TokS: 12, TokSAll: 40}, true
+	a.panelOpen = false
+	h.measure()
+	h.wantNot("tok/s")
+	h.wantNot("Σ")
+	a.panelOpen = true
+	h.measure()
+	h.want("12 tok/s")
+}

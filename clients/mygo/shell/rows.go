@@ -35,7 +35,7 @@ func (a *App) sessionCard(c *ui.Context, cd card, mobile bool) {
 				ui.Spacer(c)
 				a.statusSlot(c, cd)
 			})
-			sub := ui.Row(c).Height(m.subH).AlignItems(ui.Center)
+			sub := ui.Row(c).Height(m.subH).Gap(sp2).AlignItems(ui.Center)
 			if kids {
 				sub.PaddingEnd(iconS + sp2) // the chevron's room
 			}
@@ -219,7 +219,6 @@ func modeText(c *ui.Context, mode string, size float32) {
 	default:
 		return
 	}
-	ui.Text(c, " · ").FontSize(size).TextColor(t.TextMuted).NoWrap().PreserveSpaces()
 	ui.Text(c, mode).FontSize(size).TextColor(col).NoWrap()
 }
 

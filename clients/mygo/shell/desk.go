@@ -415,21 +415,23 @@ func (a *App) turnLog(c *ui.Context, ch *chat) {
 
 func (a *App) bubble(c *ui.Context, it *item) {
 	t := c.Theme()
-	ui.Row(c).Justify(ui.End).Children(func() {
-		ui.Column(c).MaxWidthPercent(80).PaddingX(sp4).PaddingY(sp3).Radius(radL).Background(t.Surface).
-			Gap(sp2).Children(func() {
-			if it.ImageMime != "" {
-				a.thumbView(c, it)
-			}
-			a.sel(ui.RichText(c).FontSize(a.metrics().body).LineHeight(bodyLine)).Children(func() { a.linkified(c, shownText(it), false, 0) })
+	ui.Column(c).Gap(sp1).AlignItems(ui.Stretch).Children(func() {
+		ui.Row(c).Justify(ui.End).Children(func() {
+			ui.Column(c).MaxWidthPercent(80).PaddingX(sp4).PaddingY(sp3).Radius(radL).Background(t.Surface).
+				Gap(sp2).Children(func() {
+				if it.ImageMime != "" {
+					a.thumbView(c, it)
+				}
+				a.sel(ui.RichText(c).FontSize(a.metrics().body).LineHeight(bodyLine)).Children(func() { a.linkified(c, shownText(it), false, 0) })
+			})
 		})
+		// The phone shows when it was sent under it, as T3's thread does.
+		if a.mobile && it.TS > 0 {
+			ui.Row(c.Key("ts/" + it.ID)).Justify(ui.End).PaddingX(sp1).Children(func() {
+				ui.Text(c, msgClock(a.now(), it.TS)).FontSize(txtS).TextColor(t.TextMuted)
+			})
+		}
 	})
-	// The phone shows when it was sent under it, as T3's thread does.
-	if a.mobile && it.TS > 0 {
-		ui.Row(c.Key("ts/" + it.ID)).Justify(ui.End).PaddingX(sp1).Children(func() {
-			ui.Text(c, msgClock(a.now(), it.TS)).FontSize(txtS).TextColor(t.TextMuted)
-		})
-	}
 }
 
 // msgClock is a message's time: "14:05" today, "Mon 14:05" this week,
