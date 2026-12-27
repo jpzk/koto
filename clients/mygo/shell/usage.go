@@ -61,10 +61,10 @@ func usageColor(t *ui.Theme, pct int, normal ui.Color) ui.Color {
 }
 
 // usagePart is one text of the usage line; pct sets its color, and is 0
-// for one that is not a warning.
+// for one that is not a warning. note follows text where there is room.
 type usagePart struct {
-	text string
-	pct  int
+	text, note string
+	pct        int
 }
 
 // usageParts is the usage line: the context fill, then what needs
@@ -96,7 +96,7 @@ func (a *App) usageParts(ch *chat) []usagePart {
 		case m.name == ctxName:
 			lead.pct = m.pct
 		default:
-			warn = append(warn, usagePart{fmt.Sprintf("%s %d%%%s", m.name, m.pct, m.note), m.pct})
+			warn = append(warn, usagePart{fmt.Sprintf("%s %d%%", m.name, m.pct), m.note, m.pct})
 		}
 	}
 	if ctx < 0 {
@@ -125,8 +125,9 @@ func (a *App) resetsIn(s backend.Stats) string {
 }
 
 // usageStrip is the line under the message box, desktop and phone alike.
-// It never wraps; a click opens the usage card: the right panel, on the
-// phone the context sheet.
+// It never wraps: where the whole line does not fit (two warnings on a
+// phone) the reset time is left to the card, so no number is cut. A click
+// opens the usage card: the right panel, on the phone the context sheet.
 func (a *App) usageStrip(c *ui.Context) {
 	ch := a.current()
 	if ch == nil {
@@ -139,18 +140,30 @@ func (a *App) usageStrip(c *ui.Context) {
 		return
 	}
 	t := c.Theme()
+	const pad, gap, size = 6, 4, 12
 	var texts []string
 	for _, p := range parts {
-		texts = append(texts, p.text)
+		texts = append(texts, p.text+p.note)
 	}
-	ui.Row(c.Key("usage")).Height(h).PaddingX(6).AlignItems(ui.Stretch).Children(func() {
+	row := ui.Row(c.Key("usage")).Height(h).PaddingX(pad).AlignItems(ui.Stretch)
+	need, _ := c.MeasureText(0, ui.Span{Text: strings.Join(texts, "·"), Size: size})
+	need += float32(2*gap*(len(parts)-1)) + 1 // 1 for rounding
+	room := row.Bounds().W - 2*pad
+	if room <= 0 {
+		c.AnimationFrame() // first frame: lay out once more for the bounds
+	}
+	row.Children(func() {
 		b := ui.ButtonBase(c.Key("usage/open")).Label("Usage: " + strings.Join(texts, ", ")).
-			Tooltip("Show all usage").Gap(4).Shrink(1).MinWidth(0).AlignItems(ui.Center).Children(func() {
+			Tooltip("Show all usage").Gap(gap).Shrink(1).MinWidth(0).AlignItems(ui.Center).Children(func() {
 			for i, p := range parts {
 				if i > 0 {
-					ui.Text(c, "·").FontSize(12).TextColor(t.TextMuted).NoWrap()
+					ui.Text(c, "·").FontSize(size).TextColor(t.TextMuted).NoWrap()
 				}
-				el := ui.Text(c, p.text).FontSize(12).TextColor(usageColor(t, p.pct, t.TextMuted)).SingleLine()
+				text := p.text
+				if need <= room {
+					text += p.note
+				}
+				el := ui.Text(c, text).FontSize(size).TextColor(usageColor(t, p.pct, t.TextMuted)).SingleLine()
 				if i > 0 {
 					el.Shrink(1)
 				}

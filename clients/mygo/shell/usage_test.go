@@ -50,7 +50,8 @@ func (h *harness) usageTexts() (out []string, rects []ui.Rect) {
 
 // Under the message box: the context and nothing else, unless a metric is
 // at 80 percent or more; then at most two, the worst first. One line that
-// neither wraps nor is cut, at both widths.
+// neither wraps nor is cut, at both widths: the phone drops the reset time
+// when two warnings leave it no room.
 func TestUsageLine(t *testing.T) {
 	with := func(f func(*backend.Stats)) backend.Stats { s := calm; f(&s); return s }
 	cases := []struct {
@@ -75,8 +76,14 @@ func TestUsageLine(t *testing.T) {
 			t.Run(fmt.Sprintf("%d/%s", w, c.name), func(t *testing.T) {
 				h := usageHarness(t, w, c.ctx, c.s)
 				got, rects := h.usageTexts()
-				if !reflect.DeepEqual(got, c.want) {
-					t.Fatalf("line %q, want %q", got, c.want)
+				want := slices.Clone(c.want)
+				if w == 390 && len(want) == 3 {
+					for i := range want {
+						want[i], _, _ = strings.Cut(want[i], ", resets")
+					}
+				}
+				if !reflect.DeepEqual(got, want) {
+					t.Fatalf("line %q, want %q", got, want)
 				}
 				for i, r := range rects {
 					if r.Y < h.app.composerBox.Y+h.app.composerBox.H || r.Y != rects[0].Y || r.H > 20 {
