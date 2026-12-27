@@ -170,12 +170,12 @@ func (a *App) inboxCard(c *ui.Context, it backend.InboxItem, hmin float32) {
 	}
 	ui.Column(c).Gap(6).Padding(10).Radius(10).Background(fade(col, 40)).Background(panelBg).Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, kind).FontSize(10).Font(mono).TextColor(col).Background(fade(col, 40)).PaddingX(5).Radius(8).NoWrap()
+			ui.Text(c, kind).FontSize(10).Font(mono).TextColor(ink).Background(col).PaddingX(5).Radius(8).NoWrap()
 			where := ref.String()
 			if it.Session == "" && it.Kind == "note" {
 				where = it.Group
 			}
-			l := ui.Text(c, where).FontSize(11).TextColor(t.Accent).SingleLine().Shrink(1).Cursor(ui.CursorPointer).
+			l := ui.Text(c, where).FontSize(11).TextColor(info).SingleLine().Shrink(1).Cursor(ui.CursorPointer).
 				Tooltip("open this session")
 			if l.Clicked() {
 				a.Select(ref)

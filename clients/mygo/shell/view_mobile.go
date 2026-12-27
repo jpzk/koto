@@ -214,7 +214,7 @@ func (a *App) mobileStats(c *ui.Context) {
 		}
 		ui.Column(c.Key("m/fleet")).Padding(14).Radius(14).Background(t.Surface).Gap(4).Children(func() {
 			ui.Text(c, "Fleet").FontSize(12).TextColor(t.TextMuted)
-			ui.Text(c, fmt.Sprintf("%.0f tok/s", fleet)).FontSize(22).Bold().Font(mono).TextColor(t.Warning)
+			ui.Text(c, fmt.Sprintf("%.0f tok/s", fleet)).FontSize(22).Bold().Font(mono).TextColor(t.Success)
 		})
 		for _, r := range refs {
 			ch := a.chats[r]
@@ -223,7 +223,7 @@ func (a *App) mobileStats(c *ui.Context) {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, r.String()).FontSize(13).Bold().SingleLine().Shrink(1)
 					ui.Spacer(c)
-					ui.Text(c, fmt.Sprintf("%.0f tok/s", s.TokS)).FontSize(12).Font(mono).TextColor(t.Warning).NoWrap()
+					ui.Text(c, fmt.Sprintf("%.0f tok/s", s.TokS)).FontSize(12).Font(mono).TextColor(t.Success).NoWrap()
 				})
 				ui.Row(c).Gap(12).Wrap().AlignItems(ui.Center).Children(func() {
 					a.meter(c, "cpu", s.CPU, false)

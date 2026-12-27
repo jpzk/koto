@@ -20,24 +20,53 @@ import (
 
 const colW = 760 // the chat column's width at most
 
+// The operator palette: the only hex colours in the shell. Pages and
+// surfaces are near-black and flat; body text stays near-white; the six
+// accents carry meaning, and a fill of one carries ink text.
+var (
+	colBg      = ui.Hex("#0F0F0F") // the page
+	colPanel   = ui.Hex("#161616") // sidebar, panel, dialogs
+	colSurface = ui.Hex("#1A1A1A") // cards, composer, a row under the pointer
+	colRaised  = ui.Hex("#202020") // a selected row
+	colPressed = ui.Hex("#262626")
+	colText    = ui.Hex("#ECECEC") // body text
+	colMuted   = ui.Hex("#8B8B8B") // secondary text
+
+	colLavender      = ui.Hex("#D6ADF2") // accent: selection, send, unread, you
+	colLavenderHover = ui.Hex("#E2C4F6")
+	colLavenderPress = ui.Hex("#C796EA")
+	colGreen         = ui.Hex("#61C985") // success, running
+	colAmber         = ui.Hex("#E3B866") // warning, a decision, waiting
+	colBlue          = ui.Hex("#74B9FF") // links, info
+	colCoral         = ui.Hex("#EE9A7D") // danger, stopped, error
+	colMint          = ui.Hex("#8FD4A4") // done, settled
+
+	colInk       = ui.Hex("#141414")         // text on an accent fill
+	colInkMuted  = ui.RGBA(20, 20, 20, 0.68) // secondary text on an accent fill
+	colBadgeFill = ui.RGBA(20, 20, 20, 0.10) // a badge inside an accent fill
+
+	colTermBg = ui.Hex("#16181D") // the shared terminal's grid
+	colTermFg = ui.Hex("#D8DEE9")
+)
+
 // koTheme is the near-black theme of both layouts.
 func koTheme() *ui.Theme {
 	t := ui.DarkTheme()
-	t.Background = ui.Hex("#0f0f0f")
-	t.Surface = ui.Hex("#1a1a1a")
-	t.SurfaceHover = ui.Hex("#202020")
-	t.SurfacePressed = ui.Hex("#262626")
+	t.Background = colBg
+	t.Surface = colSurface
+	t.SurfaceHover = colRaised
+	t.SurfacePressed = colPressed
 	t.Border = ui.Color{} // flat: no hairlines anywhere, surfaces part by fill
-	t.Text = ui.Hex("#ececec")
-	t.TextMuted = ui.Hex("#8b8b8b")
-	t.Accent = ui.Hex("#e7e7e7")
-	t.AccentHover = ui.Hex("#ffffff")
-	t.AccentPressed = ui.Hex("#cfcfcf")
-	t.AccentText = ink
-	t.Warning = ui.Hex("#f0883e")
-	t.Success = ui.Hex("#3fb950")
-	t.Danger = ui.Hex("#f85149")
-	t.Selection = ui.RGBA(120, 140, 255, 0.35)
+	t.Text = colText
+	t.TextMuted = colMuted
+	t.Accent = colLavender
+	t.AccentHover = colLavenderHover
+	t.AccentPressed = colLavenderPress
+	t.AccentText = colInk
+	t.Warning = colAmber
+	t.Success = colGreen
+	t.Danger = colCoral
+	t.Selection = ui.RGBA(214, 173, 242, 0.30) // lavender
 	t.Focus = ui.RGBA(255, 255, 255, 0.25)
 	t.Scrollbar = ui.RGBA(255, 255, 255, 0.18)
 	t.Radius = 8
@@ -46,11 +75,13 @@ func koTheme() *ui.Theme {
 
 var (
 	// Flat: the page is the darkest; raised surfaces step up from it.
-	sideBg  = ui.Hex("#161616")
-	ink     = ui.Hex("#141414") // text on accent and warning fills
-	panelBg = ui.Hex("#161616")
-	selBg   = ui.Hex("#202020") // a selected row
-	hoverBg = ui.Hex("#1a1a1a") // a row under the pointer
+	sideBg  = colPanel
+	ink     = colInk // text on accent, warning and status fills
+	panelBg = colPanel
+	selBg   = colRaised  // a selected row
+	hoverBg = colSurface // a row under the pointer
+	info    = colBlue    // links and where-to-go text
+	settled = colMint    // done: a met goal
 )
 
 // deskView is the desktop window.
@@ -240,7 +271,7 @@ func (a *App) sessionCard(c *ui.Context, cd card, mobile bool) {
 				ui.Text(c, me).FontSize(10).TextColor(fade(t.TextMuted, 200)).SingleLine().Shrink(1)
 			}
 			if g := a.group(s.ref.Group); g != nil && !g.Running {
-				ui.Text(c, "VM stopped").FontSize(10).TextColor(t.Warning).NoWrap()
+				ui.Text(c, "VM stopped").FontSize(10).TextColor(t.Danger).NoWrap()
 			}
 			ui.Spacer(c)
 			if s.s.Unread > 0 {
@@ -328,16 +359,16 @@ func (a *App) statusChip(c *ui.Context, cd card) {
 	t := c.Theme()
 	kind, txt := a.rowStatus(cd)
 	chip := func(col ui.Color) ui.Element {
-		return ui.Text(c, txt).FontSize(10).TextColor(col).Background(fade(col, 36)).
+		return ui.Text(c, txt).FontSize(10).TextColor(ink).Background(col).
 			PaddingX(6).PaddingY(1).Radius(6).NoWrap()
 	}
 	switch kind {
 	case "decision":
-		chip(amber).Bold().Tooltip(fmt.Sprintf("%d tool call(s) wait for your decision", cd.s.s.Pending))
+		chip(t.Warning).Bold().Tooltip(fmt.Sprintf("%d tool call(s) wait for your decision", cd.s.s.Pending))
 	case "running":
 		chip(a.phaseColor(t, cd.s.ref.Group)).Font(mono)
 	case "goal":
-		chip(t.Warning).Tooltip("a goal this session set is running")
+		chip(t.Success).Tooltip("a goal this session set is running")
 	default:
 		ui.Text(c, txt).FontSize(11).TextColor(t.TextMuted).NoWrap()
 	}
@@ -794,17 +825,18 @@ func (a *App) touchMin() float32 {
 }
 
 // modeChip is a session's permission mode as a small pill: yolo (tools run
-// unasked) gray, plan (read-only) amber, confirm (each tool approved) yellow.
+// unasked) gray, plan (read-only) blue, confirm (each tool approved) amber,
+// each a fill with ink text.
 func modeChip(c *ui.Context, mode string) {
 	t := c.Theme()
-	label, col, tip := "yolo", fade(t.TextMuted, 200), "yolo: tools run unasked"
+	label, col, tip := "yolo", t.TextMuted, "yolo: tools run unasked"
 	switch mode {
 	case "plan":
-		label, col, tip = "plan", ui.Hex("#e0913a"), "plan: read-only, nothing runs"
+		label, col, tip = "plan", info, "plan: read-only, nothing runs"
 	case "confirm":
 		label, col, tip = "confirm", t.Warning, "confirm: you approve each tool"
 	}
-	ui.Text(c, label).FontSize(10).Font(mono).TextColor(col).Background(fade(col, 40)).PaddingX(5).Radius(8).NoWrap().Tooltip(tip)
+	ui.Text(c, label).FontSize(10).Font(mono).TextColor(ink).Background(col).PaddingX(5).Radius(8).NoWrap().Tooltip(tip)
 }
 
 // Mobile list rhythm, after phone-threads: section headers and the goal

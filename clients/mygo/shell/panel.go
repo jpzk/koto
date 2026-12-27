@@ -115,7 +115,7 @@ func (a *App) lineage(c *ui.Context) {
 		for _, j := range jobs {
 			col := t.TextMuted
 			if j.Status == "running" {
-				col = t.Warning
+				col = t.Success
 			}
 			ui.Row(c.Key("job/" + j.ID)).Gap(6).PaddingX(6).PaddingY(4).AlignItems(ui.Center).Tooltip(j.Cmd).Children(func() {
 				if j.Status == "running" {
