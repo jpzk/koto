@@ -36,15 +36,14 @@ func TestOtelErrSignal(t *testing.T) {
 // Repeats inside one signal are still counted and reported once the window
 // passes, with the signal named in the suppressed note.
 func TestOtelErrLimitSuppressedCountPerSignal(t *testing.T) {
-	errLimitSetup(t)
-	otelErrEvery = 200 * time.Millisecond
+	lim, clk := errLimitSetup(t)
 	stop := captureDaemonOutput(t)
 	for i := 0; i < 5; i++ {
-		otelHandleErr(errTrace(fmt.Sprintf("t%d", i)))
+		lim.handle(errTrace(fmt.Sprintf("t%d", i)))
 	}
-	otelHandleErr(errMetrics("m0"))
-	time.Sleep(250 * time.Millisecond)
-	otelHandleErr(errTrace("t5"))
+	lim.handle(errMetrics("m0"))
+	clk.Advance(time.Hour) // exactly one window later (limit is "< every")
+	lim.handle(errTrace("t5"))
 	out := stop()
 	errLimitCheck(t, out, []string{"[t0]", "[m0]", "[t5] (4 similar traces errors suppressed)"}, []string{"[t1]", "[t4]"})
 }
