@@ -14,37 +14,29 @@ import (
 	"koto/clients/mygo/backend"
 )
 
-// sessionCard is a session's row: the title and one status, then where it
-// runs and on what. The chevron on the second line folds its goals and jobs.
+// sessionCard is a session's block: its row, two lines with the title and
+// one status, then where it runs and on what, and its goals and running jobs
+// under it. The chevron on the second line folds those.
+//
+// On the phone the whole block is one target that opens the session: child
+// rows are closer than a finger is wide, so they take no taps of their own
+// (a goal opens from the context sheet, whose rows are a finger high). On
+// the desktop a goal's row opens the goal.
 func (a *App) sessionCard(c *ui.Context, cd card, mobile bool) {
-	t := c.Theme()
-	m := a.metrics()
 	s := cd.s
 	ref := s.ref.String()
 	sel := a.hasSel && a.selected == s.ref && !a.inboxOpen
 	kids := a.hasChildren(cd)
 	ui.Column(c.Key("row/" + ref)).AlignItems(ui.Stretch).Children(func() {
 		b := ui.ButtonBase(c.Key("card/" + ref)).Label(SessionLabel(s.s)).Tooltip(a.rowTip(cd)).Column(). // the label tests click
-															PaddingX(rowPad).PaddingY(m.padY).Radius(radS).AlignItems(ui.Stretch).Children(func() {
-			ui.Row(c).Height(m.titleH).Gap(slotGap).AlignItems(ui.Center).Children(func() {
-				wt := wtMedium
-				if s.s.Unread > 0 {
-					wt = wtBold
-				}
-				a.mark("title/"+ref, ui.Text(c, cd.title).FontSize(m.title).FontWeight(wt).SingleLine().Shrink(1).MinWidth(0))
-				ui.Spacer(c)
-				a.statusSlot(c, cd)
-			})
-			sub := ui.Row(c).Height(m.subH).Gap(sp2).AlignItems(ui.Center)
-			if kids {
-				sub.PaddingEnd(iconS + sp2) // the chevron's room
+															Radius(radS).AlignItems(ui.Stretch).Children(func() {
+			a.rowLines(c, cd, kids)
+			if mobile && kids && !a.goalFold[s.ref] {
+				a.sessionChildren(c, cd, mobile)
+				ui.Box(c).Height(sp2) // the block's own end, inside it
 			}
-			sub.Children(func() {
-				a.mark("sub/"+ref, ui.Text(c, a.rowSub(cd)).FontSize(m.sub).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0))
-				modeText(c, s.s.Mode, m.sub)
-			})
 		})
-		a.mark("row/"+ref, b)
+		a.mark("block/"+ref, b)
 		switch {
 		case sel:
 			b.Background(selBg)
@@ -61,25 +53,64 @@ func (a *App) sessionCard(c *ui.Context, cd card, mobile bool) {
 			}
 		}
 		if kids {
-			a.foldButton(c, s.ref, mobile)
+			a.foldButton(c, cd, mobile)
 		}
 	})
+	if !mobile {
+		a.sessionChildren(c, cd, mobile)
+	}
 }
 
-// foldButton is the chevron at the end of a row's second line. It is laid
-// over the row, a finger wide on the phone, so it moves neither line.
-func (a *App) foldButton(c *ui.Context, ref Ref, mobile bool) {
+// rowLines are the row's two lines.
+func (a *App) rowLines(c *ui.Context, cd card, kids bool) {
+	t := c.Theme()
 	m := a.metrics()
+	s := cd.s
+	ref := s.ref.String()
+	a.mark("row/"+ref, ui.Column(c).PaddingX(rowPad).PaddingY(m.padY).AlignItems(ui.Stretch).Children(func() {
+		ui.Row(c).Height(m.titleH).Gap(slotGap).AlignItems(ui.Center).Children(func() {
+			wt := wtMedium
+			if s.s.Unread > 0 {
+				wt = wtBold
+			}
+			a.mark("title/"+ref, ui.Text(c, cd.title).FontSize(m.title).FontWeight(wt).SingleLine().Shrink(1).MinWidth(0))
+			ui.Spacer(c)
+			a.statusSlot(c, cd)
+		})
+		ui.Row(c).Height(m.subH).Gap(sp2).AlignItems(ui.Center).Children(func() {
+			a.mark("sub/"+ref, ui.Text(c, a.rowSub(cd)).FontSize(m.sub).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0))
+			ui.Spacer(c)
+			if kids {
+				// The chevron's place; foldButton draws it over this.
+				a.mark("chev/"+ref, ui.Box(c).Width(iconS).Height(iconS).Shrink(0))
+			}
+			if col, ok := modeColor(t, s.s.Mode); ok {
+				a.mark("mode/"+ref, ui.Text(c, s.s.Mode).FontSize(m.sub).TextColor(col).NoWrap().Shrink(0))
+			}
+		})
+	}))
+}
+
+// foldButton is the chevron on a row's second line, before the mode if the
+// row shows one, else at the end. It is laid over the row, a finger wide on
+// the phone, so it moves neither line.
+func (a *App) foldButton(c *ui.Context, cd card, mobile bool) {
+	m := a.metrics()
+	ref := cd.s.ref
 	folded := a.goalFold[ref]
 	ic := icChevDown
 	if folded {
 		ic = icChevron
 	}
-	// Centred on the glyph where that fits; the glyph ends where the
-	// status above it does.
-	right := max(0, rowPad-(m.foldW-iconS)/2)
+	end := float32(rowPad) // from the glyph's end to the row's
+	if _, ok := modeColor(c.Theme(), cd.s.s.Mode); ok {
+		w, _ := c.MeasureText(0, ui.Span{Text: cd.s.s.Mode, Size: m.sub})
+		end += w + sp2
+	}
+	// Centred on the glyph where that fits.
+	right := max(0, end-(m.foldW-iconS)/2)
 	b := ui.ButtonBase(c.Key("fold/" + ref.String())).Label("Fold " + ref.String()).Tooltip("Show or hide the goals and jobs of this session").
-		Absolute().Right(right).Bottom(m.foldBot).Width(m.foldW).Height(m.foldW).Radius(radS).PaddingEnd(rowPad - right).
+		Absolute().Right(right).Top(m.rowH() - m.foldW - m.foldBot).Width(m.foldW).Height(m.foldW).Radius(radS).PaddingEnd(end - right).
 		Justify(ui.End).AlignItems(ui.Center).Children(func() {
 		ui.Icon(c, ic).Width(iconS).Height(iconS).TextColor(c.Theme().TextMuted)
 	})
@@ -207,19 +238,17 @@ func (a *App) statusSlot(c *ui.Context, cd card) {
 // dot is a small filled circle before a status.
 func dot(c *ui.Context, col ui.Color) { ui.Box(c).Width(8).Height(8).Radius(4).Background(col) }
 
-// modeText is a session's permission mode on a row when it is not the
-// default (yolo, tools run unasked): plan blue, confirm amber.
-func modeText(c *ui.Context, mode string, size float32) {
-	t := c.Theme()
-	col := info
+// modeColor is the colour of a session's permission mode on its row, which
+// shows it when it is not the default (yolo, tools run unasked): plan blue,
+// confirm amber.
+func modeColor(t *ui.Theme, mode string) (ui.Color, bool) {
 	switch mode {
 	case "plan":
+		return info, true
 	case "confirm":
-		col = t.Warning
-	default:
-		return
+		return t.Warning, true
 	}
-	ui.Text(c, mode).FontSize(size).TextColor(col).NoWrap()
+	return ui.Color{}, false
 }
 
 // modeTip says what a permission mode means.
@@ -286,7 +315,6 @@ func (a *App) bucket(c *ui.Context, name string, cards []card, folded *bool, mob
 	}
 	for _, cd := range cards {
 		a.sessionCard(c, cd, mobile)
-		a.sessionChildren(c, cd, mobile)
 	}
 }
 

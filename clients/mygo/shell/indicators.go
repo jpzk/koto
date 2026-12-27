@@ -143,12 +143,14 @@ func (a *App) SessionStatus(ref Ref) (txt string, working bool) {
 	return txt, st.Turn
 }
 
-// headerStatus is the desktop header's one short status beside the title.
+// headerStatus is the desktop header's one short status beside the title:
+// the title gives way (titleMax), the status never does.
 func (a *App) headerStatus(c *ui.Context) {
 	if !a.hasSel {
 		return
 	}
 	kind, txt := a.statusText(a.selected, a.State(a.selected))
-	ui.Text(c, txt).FontSize(txtS).TextColor(statusColor(c.Theme(), kind)).NoWrap().
-		Tooltip("state of " + a.selected.String())
+	a.statusNeed, _ = c.MeasureText(0, ui.Span{Text: txt, Size: txtS})
+	a.mark("top/status", ui.Text(c, txt).FontSize(txtS).TextColor(statusColor(c.Theme(), kind)).NoWrap().Shrink(0).
+		Tooltip("state of "+a.selected.String()))
 }

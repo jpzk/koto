@@ -165,7 +165,8 @@ type App struct {
 	groupOnly  string // only this group's sessions; "" is all projects
 	mSheet     bool
 
-	rects map[string][4]float32 // layout marks of the last frame (MeasureLayout, layout.go)
+	rects      map[string][4]float32 // layout marks of the last frame (MeasureLayout, layout.go)
+	statusNeed float32               // the width the desktop header's status needs (Snapshot)
 }
 
 // New returns the UI state for be. post must run fn on the UI thread and

@@ -81,7 +81,7 @@ func TestInboxViewLongNotices(t *testing.T) {
 		box    [4]float32
 	}{
 		{"390x844", 390, 844, "mobile-inbox", [4]float32{0, 0, 390, 844}},
-		{"1440x900", 1440, 900, "desktop-inbox", [4]float32{300, 46, 1140, 854}},
+		{"1440x900", 1440, 900, "desktop-inbox", [4]float32{sidebarWidth, headerH, 1440 - sidebarWidth, 900 - headerH}},
 	} {
 		t.Run(v.name, func(t *testing.T) {
 			h, _ := inboxHarness(t, v.w, v.h, true)

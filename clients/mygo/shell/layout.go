@@ -59,6 +59,8 @@ const (
 	btnH    = 32 // a square button on the desktop
 
 	sidebarWidth = 300
+
+	titleMax = 560 // the desktop header's title, at most
 )
 
 // metrics are the sizes that differ between the desktop and the phone.
@@ -67,16 +69,17 @@ type metrics struct {
 	titleH, subH   float32 // their boxes
 	padY           float32 // above and below them
 	ctl            float32 // height of a control: filter, search, bucket head
-	child          float32 // height of a goal or job row
+	child          float32 // height of a goal or job row in the list
+	panelChild     float32 // the same in the panel, where a goal is tapped
 	body           float32 // chat text
 	chatPad        float32 // the chat's side padding
 	foldW, foldBot float32 // the fold chevron's button: its side, its room below
 }
 
 var (
-	deskMetrics = metrics{title: txtM, sub: txtS, titleH: 20, subH: 16, padY: sp2, ctl: 32, child: 28,
+	deskMetrics = metrics{title: txtM, sub: txtS, titleH: 20, subH: 16, padY: sp2, ctl: 32, child: 28, panelChild: 28,
 		body: txtM, chatPad: sp6, foldW: 28, foldBot: 2}
-	phoneMetrics = metrics{title: txtL, sub: txtM, titleH: 24, subH: 20, padY: sp3, ctl: TouchTarget, child: TouchTarget,
+	phoneMetrics = metrics{title: txtL, sub: txtM, titleH: 24, subH: 20, padY: sp3, ctl: TouchTarget, child: 32, panelChild: TouchTarget,
 		body: txtL, chatPad: sp4, foldW: TouchTarget, foldBot: 0}
 )
 
@@ -118,13 +121,26 @@ func LayoutProblems(s Snapshot) []string {
 		kind, ref, _ := strings.Cut(name, "/")
 		lo, hi := float32(0), s.Width
 		switch kind {
-		case "search", "filter", "bucket", "row", "child", "fold":
+		case "search", "filter", "bucket", "block", "row", "child", "fold":
 			lo, hi = listInset, col-listInset
-		case "title", "sub", "slot":
+		case "title", "sub", "slot", "mode":
 			lo, hi = edge, col-edge
 		}
 		if r[0] < lo-slack || r[0]+r[2] > hi+slack {
 			out = append(out, fmt.Sprintf("%s spans %.1f to %.1f, outside %.1f to %.1f", name, r[0], r[0]+r[2], lo, hi))
+		}
+		// The mode ends where the status above it does, chevron or not.
+		if kind == "mode" && r[0]+r[2] < hi-slack {
+			out = append(out, fmt.Sprintf("%s ends at %.1f, want %.1f, as the status", name, r[0]+r[2], hi))
+		}
+		if kind == "sub" {
+			next := s.Rects["mode/"+ref]
+			if f, ok := s.Rects["chev/"+ref]; ok {
+				next = f
+			}
+			if next[2] > 0 && r[0]+r[2] > next[0]-sp2+slack {
+				out = append(out, fmt.Sprintf("%s ends at %.1f, less than %d before what follows at %.1f", name, r[0]+r[2], sp2, next[0]))
+			}
 		}
 		if kind != "slot" {
 			continue
@@ -132,6 +148,20 @@ func LayoutProblems(s Snapshot) []string {
 		ref = ref[:strings.LastIndexByte(ref, '/')]
 		if t, ok := s.Rects["title/"+ref]; ok && t[0]+t[2] > r[0]-slotGap+slack {
 			out = append(out, fmt.Sprintf("title/%s ends at %.1f, less than %d before its status at %.1f", ref, t[0]+t[2], slotGap, r[0]))
+		}
+	}
+	// The desktop header: the status clear of the title, never cut.
+	if t, ok := s.Rects["top/title"]; ok && s.Layout == "desktop" {
+		st, head := s.Rects["top/status"], s.Rects["top/head"]
+		end := head[0] + head[2] - sp4 // the buttons follow
+		if t[2] > titleMax+slack {
+			out = append(out, fmt.Sprintf("top/title is %.1f wide, more than %d", t[2], titleMax))
+		}
+		if t[0]+t[2] > st[0]-sp4+slack {
+			out = append(out, fmt.Sprintf("top/title ends at %.1f, less than %d before the status at %.1f", t[0]+t[2], sp4, st[0]))
+		}
+		if st[2] < s.StatusNeed-slack || st[0]+st[2] > end+slack {
+			out = append(out, fmt.Sprintf("top/status spans %.1f to %.1f, needs %.1f and to end before %.1f", st[0], st[0]+st[2], s.StatusNeed, end))
 		}
 	}
 	sort.Strings(out)

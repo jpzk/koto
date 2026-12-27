@@ -132,8 +132,8 @@ func (a *App) inboxBar(c *ui.Context) {
 	if iconButton(c, "top/inboxback", "Back", "Back to the chat (Esc)", icBack, false) {
 		a.CloseInbox()
 	}
-	ui.Text(c, "Inbox").FontSize(13).Bold().NoWrap()
-	ui.Text(c, a.inboxSummary()).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine().Shrink(1)
+	ui.Text(c, "Inbox").FontSize(txtL).Bold().NoWrap()
+	ui.Text(c, a.inboxSummary()).FontSize(txtS).TextColor(c.Theme().TextMuted).SingleLine().Shrink(1).MinWidth(0)
 	ui.Spacer(c)
 	a.inboxClear(c)
 	a.inboxButton(c, "top/inbox", 0)
@@ -141,7 +141,7 @@ func (a *App) inboxBar(c *ui.Context) {
 
 // inboxCenter is the desktop's center column.
 func (a *App) inboxCenter(c *ui.Context) {
-	a.inboxView(c, func() { a.inboxList(c, 24, 20) })
+	a.inboxView(c, func() { a.inboxList(c, sp6, sp4) })
 }
 
 // mobileInbox is the phone's inbox screen: the round back button and the
@@ -160,7 +160,7 @@ func (a *App) mobileInbox(c *ui.Context) {
 			})
 			a.inboxClear(c)
 		})
-		a.inboxList(c, 12, 8)
+		a.inboxList(c, listInset, sp2)
 	})
 }
 
@@ -185,18 +185,23 @@ func (a *App) inboxList(c *ui.Context, padX, padY float32) {
 	pos := map[string]cardPos{}
 	var order []string
 	sc := ui.Scroll(c.Key("inbox/list")).Grow(1).Shrink(1).AlignItems(ui.Stretch).Children(func() {
-		body := ui.Column(c).MaxWidth(colW).FillWidth().AlignSelf(ui.Center).PaddingX(padX).PaddingY(padY).Gap(8).AlignItems(ui.Stretch)
+		body := ui.Column(c).MaxWidth(colW).FillWidth().AlignSelf(ui.Center).PaddingX(padX).PaddingY(padY).Gap(sp2).AlignItems(ui.Stretch)
 		top := body.Bounds().Y
 		body.Children(func() {
 			if len(a.inbox) == 0 {
-				ui.Text(c, "Nothing waits for you.").TextColor(t.TextMuted).PaddingY(16)
+				ui.Text(c, "Nothing waits for you.").TextColor(t.TextMuted).Padding(sp4, rowPad)
 				return
 			}
 			seen := map[string]int{}
 			for _, notes := range []bool{false, true} {
+				head := false
 				for _, it := range a.inbox {
 					if (it.Kind == "note") != notes {
 						continue
+					}
+					if !head {
+						head = true
+						a.inboxHead(c, notes, len(order) > 0)
 					}
 					// Keyed by what the item is, not by its place: an item
 					// that comes or goes above must not reset this card,
@@ -276,8 +281,32 @@ func (a *App) inboxTap(c *ui.Context, it backend.InboxItem, name string, b ui.El
 	return b.Clicked() && !a.inboxScroll.justDragged(c)
 }
 
+// inboxHead names a section of the list, as the session list's bucket heads
+// do; gap keeps it off the section above.
+func (a *App) inboxHead(c *ui.Context, notes, gap bool) {
+	name := "To decide"
+	if notes {
+		name = "Notes"
+	}
+	top := float32(0)
+	if gap {
+		top = sp4
+	}
+	a.mark("inbox/"+name, ui.Text(c, name).FontSize(txtS).FontWeight(wtMedium).TextColor(c.Theme().TextMuted).NoWrap().Padding(top, rowPad, 0, rowPad))
+}
+
+// inboxFill is a card's surface: what waits for a decision is raised off
+// the page, a note is a step quieter.
+func inboxFill(kind string) ui.Color {
+	if kind == "note" {
+		return panelBg
+	}
+	return colRaised
+}
+
 func (a *App) inboxCard(c *ui.Context, it backend.InboxItem, hmin float32) ui.Element {
 	t := c.Theme()
+	m := a.metrics()
 	ref := Ref{Group: it.Group, Session: it.Session}
 	kind, col := it.Kind, t.Warning
 	switch it.Kind {
@@ -293,14 +322,19 @@ func (a *App) inboxCard(c *ui.Context, it backend.InboxItem, hmin float32) ui.El
 			kind, col = "alert", t.Danger
 		}
 	}
-	return ui.Column(c).Gap(6).Padding(10).Radius(10).Background(fade(col, 40)).Background(panelBg).Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, kind).FontSize(10).Font(mono).TextColor(ink).Background(col).PaddingX(5).Radius(8).NoWrap()
+	return ui.Column(c).Gap(sp2).Padding(rowPad).Radius(radM).Background(inboxFill(it.Kind)).Children(func() {
+		ui.Row(c).Gap(sp2).AlignItems(ui.Center).Children(func() {
+			k := ui.Text(c, kind).FontSize(txtS).NoWrap()
+			if it.Kind == "note" {
+				k.TextColor(col)
+			} else {
+				k.TextColor(ink).Background(col).PaddingX(sp2).Radius(radS)
+			}
 			where := ref.String()
 			if it.Session == "" && it.Kind == "note" {
 				where = it.Group
 			}
-			l := ui.Text(c, where).FontSize(11).TextColor(info).SingleLine().Shrink(1).Cursor(ui.CursorPointer).
+			l := ui.Text(c, where).FontSize(txtS).TextColor(info).SingleLine().Shrink(1).Cursor(ui.CursorPointer).
 				Tooltip("open this session")
 			if a.inboxTap(c, it, "session", l) {
 				a.Select(ref) // leaves the inbox
@@ -311,22 +345,22 @@ func (a *App) inboxCard(c *ui.Context, it backend.InboxItem, hmin float32) ui.El
 			ui.Spacer(c)
 			if it.Deadline > 0 {
 				if left := time.Unix(int64(it.Deadline), 0).Sub(a.now()); left > 0 {
-					ui.Text(c, "denied in "+fmtElapsed(left)).FontSize(11).Font(mono).TextColor(t.TextMuted).NoWrap()
+					ui.Text(c, "denied in "+fmtElapsed(left)).FontSize(txtS).TextColor(t.TextMuted).NoWrap()
 				}
 			} else if it.TS > 0 {
-				ui.Text(c, ago(a.now(), it.TS)).FontSize(11).TextColor(t.TextMuted).NoWrap()
+				ui.Text(c, ago(a.now(), it.TS)).FontSize(txtS).TextColor(t.TextMuted).NoWrap()
 			}
 		})
-		ui.Text(c, it.Title).FontSize(13).Bold()
+		ui.Text(c, it.Title).FontSize(m.title).Bold()
 		if it.Body != "" {
 			isTool := it.Kind == "approval"
-			b := a.sel(ui.Text(c, it.Body).FontSize(12).TextColor(t.TextMuted))
+			b := a.sel(ui.Text(c, it.Body).FontSize(m.sub).TextColor(t.TextMuted))
 			if isTool {
-				b.Font(mono).Padding(8).Radius(6).Background(termBg)
+				b.Font(mono).Padding(sp2).Radius(radS).Background(termBg)
 			}
 		}
 		act := backend.InboxAct{Kind: it.Kind, ID: it.ID, Group: it.Group, Session: it.Session}
-		ui.Row(c).Gap(8).Wrap().Children(func() {
+		ui.Row(c).Gap(sp2).Wrap().Children(func() {
 			switch it.Kind {
 			case "approval":
 				if a.inboxTap(c, it, "allow", ui.PrimaryButton(c.Key("allow"), "Allow").Label("Allow").MinHeight(hmin)) {
@@ -356,7 +390,7 @@ func (a *App) inboxCard(c *ui.Context, it backend.InboxItem, hmin float32) ui.El
 			// Free-text answer: the only way to answer an ask without
 			// options, and "other" for one with options.
 			txt := a.askDraft(it)
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Gap(sp2).AlignItems(ui.Center).Children(func() {
 				in := ui.TextInput(c.Key("answer"), txt).Placeholder("type an answer").Label("Answer").Grow(1).MinHeight(hmin)
 				send := a.inboxTap(c, it, "answer", ui.PrimaryButton(c.Key("send"), "Answer").Label("Answer").MinHeight(hmin).
 					Disabled(strings.TrimSpace(*txt) == ""))
@@ -368,7 +402,7 @@ func (a *App) inboxCard(c *ui.Context, it backend.InboxItem, hmin float32) ui.El
 				}
 			})
 		}
-		ui.Row(c).Gap(8).Wrap().Children(func() {
+		ui.Row(c).Gap(sp2).Wrap().Children(func() {
 			switch it.Kind {
 			case "plan":
 				if a.inboxTap(c, it, "approve", ui.PrimaryButton(c.Key("approve"), "Approve plan").Label("Approve plan").MinHeight(hmin)) {

@@ -131,9 +131,9 @@ func TestListSharedEdges(t *testing.T) {
 		for name, r := range a.rects {
 			kind, _, _ := strings.Cut(name, "/")
 			switch kind {
-			case "search", "filter", "bucket", "row", "child":
-			case "slot":
-				// The status ends on the text edge.
+			case "search", "filter", "bucket", "block", "row", "child":
+			case "slot", "mode":
+				// The status ends on the text edge, and so does the mode under it.
 				if r[0]+r[2] != width-edge {
 					t.Errorf("%d: %s ends at %v, want %v", sz.w, name, r[0]+r[2], width-edge)
 				}
@@ -164,6 +164,7 @@ func TestPanelSharedEdges(t *testing.T) {
 		a := h.app
 		a.Select(Ref{"researcher", "btc-signal"})
 		a.panelOpen, a.mobileChat, a.mSheet = true, true, true
+		h.drainUntil("the usage", func() bool { return a.current().hasStats })
 		h.measure()
 		x0 := float32(sz.w - panelW)
 		if a.mobile {
@@ -178,8 +179,8 @@ func TestPanelSharedEdges(t *testing.T) {
 				}
 			}
 		}
-		if n != 6 { // the card, three goals, two jobs
-			t.Errorf("%d: %d panel boxes, want 6", sz.w, n)
+		if n != 7 { // the card, the usage card, three goals, two jobs
+			t.Errorf("%d: %d panel boxes, want 7", sz.w, n)
 		}
 	}
 }
@@ -190,7 +191,7 @@ func TestPanelSharedEdges(t *testing.T) {
 func TestLongTitlesFit(t *testing.T) {
 	for _, sz := range layoutSizes {
 		h := layoutHarness(t, sz.w, sz.h)
-		if bad := LayoutProblems(h.app.Snapshot()); len(bad) > 0 {
+		if bad := h.layoutProblems(); len(bad) > 0 {
 			t.Errorf("%d: %s", sz.w, strings.Join(bad, "\n"))
 		}
 	}
@@ -214,7 +215,8 @@ func TestLayoutProblemsCatches(t *testing.T) {
 	}
 }
 
-// On the phone everything tappable in the list is a finger high.
+// On the phone everything tappable in the list is a finger high. Child rows
+// are not targets: they are part of their session's block (TestPhoneBlock).
 func TestListTouchTargets(t *testing.T) {
 	h := layoutHarness(t, 390, 844)
 	h.app.mSearch = true
@@ -222,7 +224,7 @@ func TestListTouchTargets(t *testing.T) {
 	n := 0
 	for name, r := range h.app.rects {
 		switch kind, _, _ := strings.Cut(name, "/"); kind {
-		case "search", "filter", "bucket", "row", "child", "fold":
+		case "search", "filter", "bucket", "block", "row", "fold":
 			n++
 			if r[3] < TouchTarget {
 				t.Errorf("%s is %v high, want >= %v", name, r[3], TouchTarget)
@@ -322,14 +324,13 @@ func TestMovedItemsKept(t *testing.T) {
 	a.panelOpen = true
 	h.measure()
 	for _, w := range []string{"VM running", "session", "idle, last message 6m", "claude-opus-5 · medium", "mode", "plan",
-		"2 running", "job Pw81mzQa", "done", "12 tok/s", "Σ 40"} {
+		"2 running", "job Pw81mzQa", "done", "12 tok/s", "40 tok/s"} {
 		h.want(w)
 	}
 }
 
 // Four type sizes, 12 the smallest: every FontSize names one of layout.go's
-// constants. Left to their own goals (feat/inbox-view, feat/usage-strip):
-// the inbox's cards and the usage strip with its meters.
+// constants, the inbox's and the usage card's too.
 func TestNoTextUnder12(t *testing.T) {
 	for _, v := range []float32{txtS, txtM, txtL, txtXL, theme.FontSize, deskMetrics.sub, phoneMetrics.sub, deskMetrics.title, phoneMetrics.title} {
 		if v < 12 {
@@ -338,7 +339,6 @@ func TestNoTextUnder12(t *testing.T) {
 	}
 	call := regexp.MustCompile(`FontSize\((a\.metrics\(\)\.body|[^()]*)\)`)
 	fn := regexp.MustCompile(`^func (?:\([^)]*\) )?(\w+)`)
-	elsewhere := map[string]bool{"inboxModal": true, "inboxCard": true, "meter": true, "usageStrip": true}
 	named := map[string]bool{"txtS": true, "txtM": true, "txtL": true, "txtXL": true, "m.title": true, "m.sub": true,
 		"size": true, "a.metrics().body": true}
 	files, _ := filepath.Glob("*.go")
@@ -358,7 +358,7 @@ func TestNoTextUnder12(t *testing.T) {
 			}
 			for _, m := range call.FindAllStringSubmatch(line, -1) {
 				n++
-				if named[m[1]] || elsewhere[in] {
+				if named[m[1]] {
 					continue
 				}
 				if v, err := strconv.ParseFloat(m[1], 32); err == nil && v < 12 {

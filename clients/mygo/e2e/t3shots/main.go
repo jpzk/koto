@@ -345,7 +345,7 @@ func main() {
 
 	// The inbox view with long notices (mock.LongInbox), both sizes:
 	// shot first, then check it fills its place: the center column next to
-	// the 300 wide sidebar under the 46 high top bar, the phone's screen.
+	// the 300 wide sidebar under the 48 high top bar, the phone's screen.
 	bad := false
 	for _, v := range []struct {
 		name   string
@@ -353,7 +353,7 @@ func main() {
 		mobile bool
 		layout string
 		box    [4]float64
-	}{{"desktop-inbox.png", 1440, 900, false, "desktop-inbox", [4]float64{300, 46, 1140, 854}},
+	}{{"desktop-inbox.png", 1440, 900, false, "desktop-inbox", [4]float64{300, 48, 1140, 852}},
 		{"mobile-inbox.png", 390, 844, true, "mobile-inbox", [4]float64{0, 0, 390, 844}}} {
 		p := page(*base, url+"&inbox=long", v.w, v.h, v.mobile)
 		p.act(`inbox()`)

@@ -157,10 +157,10 @@ func (a *App) topBar(c *ui.Context) {
 			return
 		}
 		if a.hasSel {
-			ui.Row(c).Gap(sp3).AlignItems(ui.Center).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-				a.mark("top/title", ui.Text(c, a.sessionTitle(a.selected)).FontSize(txtL).Bold().SingleLine().Shrink(1).MinWidth(0))
+			a.mark("top/head", ui.Row(c).Gap(sp4).AlignItems(ui.Center).Grow(1).Shrink(1).MinWidth(0).PaddingEnd(sp4)).Children(func() {
+				a.mark("top/title", ui.Text(c, a.sessionTitle(a.selected)).FontSize(txtL).Bold().SingleLine().Shrink(1).MinWidth(0).MaxWidth(titleMax)).Tooltip(a.sessionTitle(a.selected))
 				if a.hideSide {
-					ui.Text(c, a.selected.Group).FontSize(txtS).TextColor(t.TextMuted).NoWrap()
+					ui.Text(c, a.selected.Group).FontSize(txtS).TextColor(t.TextMuted).NoWrap().Shrink(0)
 				}
 				a.headerStatus(c)
 			})

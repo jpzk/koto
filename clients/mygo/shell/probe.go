@@ -32,8 +32,9 @@ type Snapshot struct {
 	AttachErr  string         `json:"attach_error"`
 	Error      string         `json:"error"`
 	Usage      map[string]any `json:"usage,omitempty"`
-	Status     string         `json:"status"` // the selected session's header status (state.go rule)
-	Cards      []SnapCard     `json:"cards"`  // the sidebar / mobile list rows as drawn
+	Status     string         `json:"status"`      // the selected session's header status (state.go rule)
+	StatusNeed float32        `json:"status_need"` // the width the desktop header's status needs
+	Cards      []SnapCard     `json:"cards"`       // the sidebar / mobile list rows as drawn
 	// Rects are the marked elements' boxes, x y w h in content DIPs, only
 	// after MeasureLayout (layout.go).
 	Rects map[string][4]float32 `json:"rects,omitempty"`
@@ -121,6 +122,7 @@ func (a *App) Snapshot() Snapshot {
 	if a.hasSel {
 		s.Selected = a.selected.String()
 		s.Status, _ = a.SessionStatus(a.selected)
+		s.StatusNeed = a.statusNeed
 	}
 	for _, cd := range a.cards() {
 		kind, txt := a.rowStatus(cd)

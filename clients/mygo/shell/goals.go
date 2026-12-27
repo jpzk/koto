@@ -49,46 +49,48 @@ func (a *App) hasChildren(cd card) bool {
 
 // sessionChildren draws, unless folded away with the row's chevron, a row
 // per goal of card cd's session and then per running job. The finished jobs
-// are in the panel's "Goals & jobs".
+// are in the panel's "Goals & jobs". On the phone they are plain parts of
+// the session's block (sessionCard).
 func (a *App) sessionChildren(c *ui.Context, cd card, mobile bool) {
 	ref := cd.s.ref
 	if !a.hasChildren(cd) || a.goalFold[ref] {
 		return
 	}
+	h := a.metrics().child
 	k := c.Key("goals/" + ref.String())
 	ui.Column(k).AlignItems(ui.Stretch).Children(func() {
 		for _, gl := range cd.s.s.Goals {
-			b := a.goalRow(k, ref.Group, gl, childIndent)
+			b := a.goalRow(k, ref.Group, gl, childIndent, h, !mobile)
 			a.mark("child/"+ref.String()+"/"+gl.Name, b)
-			if mobile {
-				a.treeScroll.grab(c, b)
-			}
-			if b.Clicked() && !(mobile && a.treeScroll.justDragged(c)) {
+			if !mobile && b.Clicked() {
 				a.Select(Ref{Group: ref.Group, Session: "goal-" + gl.Name})
-				if mobile {
-					a.OpenChat()
-				}
 			}
 		}
 		for _, j := range a.runningJobs(cd) {
-			a.mark("child/"+ref.String()+"/"+j.ID, a.jobRow(k, j, childIndent))
+			a.mark("child/"+ref.String()+"/"+j.ID, a.jobRow(k, j, childIndent, h, !mobile))
 		}
 	})
 }
 
-// goalRow is a goal: its name, iteration and status. The caller handles the
-// click, which opens the goal's own session (goal-<name>).
-func (a *App) goalRow(c *ui.Context, group string, gl backend.Goal, indent float32) ui.Element {
+// goalRow is a goal, h high: its name, iteration and status. With open it is
+// a button whose click, which the caller handles, opens the goal's own
+// session (goal-<name>).
+func (a *App) goalRow(c *ui.Context, group string, gl backend.Goal, indent, h float32, open bool) ui.Element {
 	t := c.Theme()
 	m := a.metrics()
 	ref := Ref{Group: group, Session: "goal-" + gl.Name}
-	sel := a.hasSel && a.selected == ref && !a.inboxOpen
 	working := a.goalWorking(group, gl)
 	status := a.shownStatus(group, gl.Status)
 	col := goalStatusColor(t, status)
 	txt := strings.ReplaceAll(status, "_", " ")
-	b := ui.ButtonBase(c.Key("goal/" + gl.Name)).Label("goal " + gl.Name).Tooltip("goal · " + txt + " · opens " + ref.String()).
-		Gap(sp2).PaddingStart(rowPad + indent).PaddingEnd(rowPad).Radius(radS).MinHeight(m.child).AlignItems(ui.Center).Children(func() {
+	k := c.Key("goal/" + gl.Name)
+	var b ui.Element
+	if open {
+		b = ui.ButtonBase(k).Label("goal " + gl.Name).Tooltip("goal · " + txt + " · opens " + ref.String())
+	} else {
+		b = ui.Row(k)
+	}
+	b.Gap(sp2).PaddingStart(rowPad + indent).PaddingEnd(rowPad).Radius(radS).MinHeight(h).AlignItems(ui.Center).Children(func() {
 		if working {
 			spinner(c, "gs/"+ref.String(), 12, col, true)
 		} else {
@@ -102,25 +104,28 @@ func (a *App) goalRow(c *ui.Context, group string, gl backend.Goal, indent float
 		ui.Text(c, txt).FontSize(txtS).TextColor(col).NoWrap()
 	})
 	switch {
-	case sel:
+	case open && a.hasSel && a.selected == ref && !a.inboxOpen:
 		b.Background(selBg)
-	case b.Hovered():
+	case open && b.Hovered():
 		b.Background(hoverBg)
 	}
 	return b
 }
 
-// jobRow is a background job, its command in the tooltip. j.Status is the
-// status as shown (shownStatus).
-func (a *App) jobRow(c *ui.Context, j backend.Job, indent float32) ui.Element {
+// jobRow is a background job, h high, its command in the tooltip if tip.
+// j.Status is the status as shown (shownStatus).
+func (a *App) jobRow(c *ui.Context, j backend.Job, indent, h float32, tip bool) ui.Element {
 	t := c.Theme()
 	m := a.metrics()
 	col := t.TextMuted
 	if j.Status == "running" {
 		col = t.Success
 	}
-	return ui.Row(c.Key("job/" + j.ID)).Gap(sp2).PaddingStart(rowPad + indent).PaddingEnd(rowPad).MinHeight(m.child).
-		AlignItems(ui.Center).Tooltip(j.Cmd).Children(func() {
+	r := ui.Row(c.Key("job/" + j.ID)).Gap(sp2).PaddingStart(rowPad + indent).PaddingEnd(rowPad).MinHeight(h).AlignItems(ui.Center)
+	if tip {
+		r.Tooltip(j.Cmd)
+	}
+	return r.Children(func() {
 		if j.Status == "running" {
 			spinner(c, "js/"+j.ID, 12, col, true)
 		} else {

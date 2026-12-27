@@ -113,14 +113,14 @@ func (a *App) lineage(c *ui.Context) {
 			return
 		}
 		for _, gl := range goals {
-			b := a.goalRow(c.Key("lin"), group, gl, 0)
+			b := a.goalRow(c.Key("lin"), group, gl, 0, a.metrics().panelChild, true)
 			a.mark("panel/child/"+gl.Name, b)
 			if b.Clicked() {
 				a.Select(Ref{Group: group, Session: "goal-" + gl.Name})
 			}
 		}
 		for _, j := range jobs {
-			a.mark("panel/child/"+j.ID, a.jobRow(c, j, 0))
+			a.mark("panel/child/"+j.ID, a.jobRow(c, j, 0, a.metrics().panelChild, true))
 		}
 	})
 }
