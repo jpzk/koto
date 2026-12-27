@@ -2,8 +2,7 @@ package shell
 
 // indicators.go: koto-tui's live status in the GUI. The chat header's right
 // side has the group's phase with its clocks (or idle) and tok/s · Σ tok/s;
-// the bottom row has the VM's cpu/mem/space and ctx, cache and the 5h/7d
-// rate-limit windows; the tree marks the groups that are working.
+// the tree marks the groups that are working. The gauges are in usage.go.
 
 import (
 	"fmt"
@@ -180,93 +179,3 @@ func (a *App) headerStatus(c *ui.Context, ch *chat, compact bool) {
 			Tooltip("all groups' output tokens/s")
 	})
 }
-
-// meter is one chip: label, ring gauge, percentage; frac < 0 (unknown)
-// draws nothing. goodHigh flips the colors for the cache, where high is
-// good.
-func (a *App) meter(c *ui.Context, label string, frac float64, goodHigh bool) {
-	if frac < 0 {
-		return
-	}
-	frac = min(frac, 10)
-	t := c.Theme()
-	bad := frac
-	if goodHigh {
-		bad = 1 - frac
-	}
-	col := t.Success
-	switch {
-	case bad >= 0.85:
-		col = t.Danger
-	case bad >= 0.6:
-		col = t.Warning
-	}
-	shown := a.gauges[label]
-	if shown == nil {
-		shown = new(float32)
-		a.gauges[label] = shown
-	}
-	ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, label).FontSize(11).Font(mono).TextColor(t.TextMuted).NoWrap()
-		gauge(c, "gauge/"+label, 16, frac, col, t.SurfacePressed, shown)
-		ui.Text(c, fmt.Sprintf("%d%%", int(frac*100))).FontSize(11).Font(mono).Bold().TextColor(col).NoWrap()
-	}).Tooltip(meterTip[label])
-}
-
-var meterTip = map[string]string{
-	"cpu":   "the group VM's cpu, over all its vcpus",
-	"mem":   "the group VM's memory, as the guest sees it",
-	"space": "the group VM's /workspace filesystem",
-	"ctx":   "context window filled by the last call",
-	"cache": "prompt cache hit of the last call",
-	"5h":    "5 hour rate-limit window used",
-	"7d":    "7 day rate-limit window used",
-}
-
-// usageStrip sits under the message box, desktop and phone alike: the
-// group VM's gauges on the left, the budget (context, cache, the 5h and
-// 7d windows) on the right. It wraps on a narrow screen.
-func (a *App) usageStrip(c *ui.Context) {
-	ch := a.current()
-	if ch == nil {
-		return
-	}
-	if !ch.hasStats && !ch.hasUse {
-		// Hold the strip's first line before data arrives, so the message
-		// box does not jump up under the pointer when it does.
-		ui.Box(c.Key("usage")).Height(usageLineH)
-		return
-	}
-	s := ch.stats
-	t := c.Theme()
-	ui.Row(c.Key("usage")).MinHeight(usageLineH).Padding(6, 6, 0, 6).Gap(12).Wrap().AlignItems(ui.Center).Children(func() {
-		if ch.hasStats {
-			a.meter(c, "cpu", s.CPU, false)
-			a.meter(c, "mem", s.Mem, false)
-			a.meter(c, "space", s.Space, false)
-		}
-		ui.Box(c).Grow(1)
-		if ch.hasUse {
-			ui.Text(c, CtxChip(ch.usage)).FontSize(11).Font(mono).TextColor(t.TextMuted).NoWrap()
-		}
-		if !ch.hasStats {
-			return
-		}
-		if !ch.hasUse {
-			a.meter(c, "ctx", s.Ctx, false)
-		}
-		a.meter(c, "cache", s.Cache, true)
-		a.meter(c, "5h", s.RL5h, false)
-		if s.RL5h >= 0 && s.RL5hEnds > 0 {
-			if left := time.Unix(s.RL5hEnds, 0).Sub(a.now()); left > 0 {
-				ui.Text(c, "↻ "+fmtElapsed(left)).FontSize(11).Font(mono).TextColor(t.TextMuted).NoWrap().
-					Tooltip("the 5h window resets in")
-			}
-		}
-		a.meter(c, "7d", s.RL7d, false)
-	})
-}
-
-// usageLineH is the usage strip's one-line height (6 top padding + a
-// line of 11px mono), reserved before the first usage/stats event.
-const usageLineH = 22

@@ -194,7 +194,7 @@ func (a *App) tabBar(c *ui.Context) {
 }
 
 // mobileStats is the stats tab: the fleet's and each group's output
-// tokens/s and the gauges the bridge last sent (EvStats), nothing made up.
+// tokens/s and the usage card of the numbers the bridge last sent (EvStats).
 func (a *App) mobileStats(c *ui.Context) {
 	t := c.Theme()
 	screenTitle(c, "Stats", nil)
@@ -218,22 +218,7 @@ func (a *App) mobileStats(c *ui.Context) {
 		})
 		for _, r := range refs {
 			ch := a.chats[r]
-			s := ch.stats
-			ui.Column(c.Key("m/st/" + r.String())).Padding(12).Radius(14).Background(t.Surface).Gap(8).Children(func() {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, r.String()).FontSize(13).Bold().SingleLine().Shrink(1)
-					ui.Spacer(c)
-					ui.Text(c, fmt.Sprintf("%.0f tok/s", s.TokS)).FontSize(12).Font(mono).TextColor(t.Success).NoWrap()
-				})
-				ui.Row(c).Gap(12).Wrap().AlignItems(ui.Center).Children(func() {
-					a.meter(c, "cpu", s.CPU, false)
-					a.meter(c, "mem", s.Mem, false)
-					a.meter(c, "space", s.Space, false)
-					a.meter(c, "ctx", s.Ctx, false)
-					a.meter(c, "5h", s.RL5h, false)
-					a.meter(c, "7d", s.RL7d, false)
-				})
-			})
+			a.usageCard(c, "m/st/"+r.String(), r.String(), ch)
 		}
 	})
 }
@@ -317,7 +302,7 @@ func (a *App) mobileChatPane(c *ui.Context) {
 		sc := ui.Scroll(c.Key("m/chat")).Grow(1).PaddingX(14).PaddingY(12).Gap(14).Children(func() { a.turnLog(c, ch) })
 		a.chatScroll.attach(c, sc)
 		a.takeDrops(sc)
-		ui.Column(c).PaddingX(10).PaddingY(8).Children(func() { a.composerCard(c); a.usageStrip(c) })
+		ui.Column(c).Padding(8, 10, 0, 10).Children(func() { a.composerCard(c); a.usageStrip(c) })
 	}
 	if !a.termOpen {
 		chat()
@@ -330,13 +315,14 @@ func (a *App) mobileChatPane(c *ui.Context) {
 }
 
 // mobileSheet is the desktop right panel's content full screen: the
-// context card and the lineage. Back returns to the thread; opening a
-// goal's session from the lineage shows that thread.
+// context card, the usage card and the lineage. Back returns to the thread;
+// opening a goal's session from the lineage shows that thread.
 func (a *App) mobileSheet(c *ui.Context) {
 	sel := a.selected
 	a.threadHeader(c, func() { a.mSheet = false }, nil)
 	ui.Scroll(c.Key("m/sheet")).Grow(1).PaddingX(14).PaddingY(10).Gap(14).AlignItems(ui.Stretch).Children(func() {
 		a.contextCard(c)
+		a.usageCard(c, "usagecard", "Usage", a.current())
 		a.lineage(c)
 	})
 	if a.selected != sel {

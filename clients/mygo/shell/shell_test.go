@@ -139,15 +139,15 @@ func TestTreeFoldUnfold(t *testing.T) {
 func TestSelectSessionSwitchesChatAndCtx(t *testing.T) {
 	h := newHarness(t, 0)
 	h.want("Two goals are active")
-	h.want("ctx 21% | in 41.2k out 3.1k")
+	h.want("21% context")
 	h.wantNot("Early Sharpe")
 
 	h.selectSession("btc-signal", Ref{"researcher", "btc-signal"})
 	h.want("researcher/btc-signal")
 	h.want("Early Sharpe on the 2024 split")
-	h.want("ctx 76% | in 151.3k out 12.8k")
+	h.want("76% context")
 	h.wantNot("Two goals are active")
-	h.wantNot("ctx 21%")
+	h.wantNot("21% context")
 
 	// Tool output is collapsed until opened.
 	h.want("tool bash: go run ./backtest")
@@ -161,12 +161,12 @@ func TestSelectSessionSwitchesChatAndCtx(t *testing.T) {
 	h.want("All 5 modules green")
 	h.wantNot("triage [1]")
 
-	// Back to the first session: its chat and chip return; the replayed
+	// Back to the first session: its chat and context return; the replayed
 	// transcript merges by id, nothing is duplicated.
 	h.click("default")
 	h.tt.Frame()
 	h.want("Two goals are active")
-	h.want("ctx 21% | in 41.2k out 3.1k")
+	h.want("21% context")
 	h.wantNot("Early Sharpe")
 }
 
@@ -174,7 +174,7 @@ func TestSendAppendsAndStreamsReply(t *testing.T) {
 	h := newHarness(t, 0)
 	ref := Ref{"main", "triage"}
 	ch := h.selectSession("triage [1]", ref)
-	h.want("ctx 5% | in 9.8k out 640")
+	h.want("5% context")
 	before := len(ch.items)
 
 	h.click("Message")
@@ -215,7 +215,10 @@ func TestSendAppendsAndStreamsReply(t *testing.T) {
 	h.wantNot("Stop")
 	h.want("tool bash: count open ledger items")
 	h.wantNot("jq '.items")
-	h.want("ctx 6% | in 11.1k out")
+	h.want("6% context")
+	if in := kTokens(ch.usage.TokensIn); in != "11.1k" {
+		t.Errorf("tokens in %s after the turn, want 11.1k", in)
+	}
 }
 
 func TestInterruptStopsTurn(t *testing.T) {

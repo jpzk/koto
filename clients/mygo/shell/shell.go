@@ -138,7 +138,6 @@ type App struct {
 	// set, stands in for time.Now in tests.
 	activity map[string]actInfo
 	clock    func() time.Time
-	gauges   map[string]*float32 // each meter's drawn value, which eases
 
 	// Desktop layout (desk.go): the sidebar hidden, the right panel shown,
 	// the sidebar's search.
@@ -161,7 +160,7 @@ type App struct {
 // New returns the UI state for be. post must run fn on the UI thread and
 // then redraw.
 func New(be backend.Backend, post func(func())) *App {
-	return &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: 300, link: "mock backend", chatScroll: dragScroll{follow: true}, deskChat: dragScroll{follow: true}, zoom: NewZoom(nil), termSplit: 50, termSplitM: 45, activity: map[string]actInfo{}, gauges: map[string]*float32{}}
+	return &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: 300, link: "mock backend", chatScroll: dragScroll{follow: true}, deskChat: dragScroll{follow: true}, zoom: NewZoom(nil), termSplit: 50, termSplitM: 45, activity: map[string]actInfo{}}
 }
 
 // SetZoom has the app use z, shared with the login screen and kept in its

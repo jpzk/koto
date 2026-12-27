@@ -121,9 +121,10 @@ forms (Decision N / clock / goal running / age); a stopped VM shows "VM stopped"
 - Sidebar hide/show  D: collapse icon next to "koto web", show icon in the top bar.
 - Connection state + log out  D: sidebar footer [dot + state] [log out icon]. M: Settings tab
   (connection, Log out, zoom hint text); moved off the old list footer.
-- Stats (NEW tab, T3 stats)  M: Stats tab = fleet tok/s + per-session tok/s and gauges, only
-  from EvStats the bridge sent ("no stats yet" otherwise). D: same numbers in the top bar and
-  the usage strip.
+- Stats (NEW tab, T3 stats)  M: Stats tab = fleet tok/s + the usage card per session, only
+  from EvStats the bridge sent ("no stats yet" otherwise). D: the usage card in the right
+  panel (M: also the context sheet). Under the composer one line: "76% context", plus at most
+  two metrics at 80% or more (TestUsageLine); it opens the panel.
 - Mobile tab bar (T3 floating pill)  M: Chats / Stats / Settings (TestMobileTabs). No branches
   tab (no git in koto).
 - Zoom: ctrl/cmd + - 0, ctrl+wheel/pinch, persisted. No on-screen control (removed on purpose

@@ -1,7 +1,8 @@
 package shell
 
 // panel.go: the desktop right panel, after T3 Code's: a context card with
-// what the session runs on, then "Goals & jobs", the goals and jobs it started.
+// what the session runs on, the usage card (usage.go), then "Goals & jobs",
+// the goals and jobs it started.
 // The top bar's panel icon shows and hides it; it starts hidden, so the
 // chat keeps the width by default. Only real data shows: T3's branch,
 // commit and changes have no source in the backend contract and are left
@@ -17,17 +18,18 @@ import (
 
 const panelW = 300
 
-// rightPanel is the selected session's context and lineage.
+// rightPanel is the selected session's context, usage and lineage.
 func (a *App) rightPanel(c *ui.Context) {
 	ui.Scroll(c.Key("panel")).Width(panelW).Background(panelBg).
 		PaddingX(14).PaddingY(14).Gap(14).Children(func() {
 		a.contextCard(c)
+		a.usageCard(c, "usagecard", "Usage", a.current())
 		a.lineage(c)
 	})
 }
 
 // contextCard: the group VM and its state, the session, the model, the
-// permission mode, open approvals and the context window.
+// permission mode and open approvals.
 func (a *App) contextCard(c *ui.Context) {
 	t := c.Theme()
 	ref := a.selected
@@ -71,9 +73,6 @@ func (a *App) contextCard(c *ui.Context) {
 			if sn.s.Pending > 0 {
 				panelRow(c, "approve", fmt.Sprintf("%d tool call(s) waiting", sn.s.Pending))
 			}
-		}
-		if ch := a.current(); ch != nil && ch.hasUse {
-			panelRow(c, "ctx", CtxChip(ch.usage))
 		}
 	})
 }

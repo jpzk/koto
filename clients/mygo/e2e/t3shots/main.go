@@ -273,6 +273,7 @@ func main() {
 		p.shot(v.name+"-high.png", v.w, v.h)
 		p.act(v.open)
 		p.shot(v.name+"-high-panel.png", v.w, v.h)
+		_, _ = p.call("Page.close", nil) // each open page renders on
 	}
 
 	// Browser pinch-zoom and pan at 390x844: the page zoomed 2x by the
