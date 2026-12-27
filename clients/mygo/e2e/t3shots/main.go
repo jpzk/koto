@@ -260,6 +260,21 @@ func main() {
 	m.act(`openSheet()`)
 	m.shot("mobile-panel.png", 390, 844)
 
+	// The same with limits past the warning mark (?usage=high): the line
+	// under the composer, then the panel.
+	for _, v := range []struct {
+		name   string
+		w, h   int
+		mobile bool
+		open   string
+	}{{"desktop", 1440, 900, false, `togglePanel()`}, {"mobile", 390, 844, true, `openSheet()`}} {
+		p := page(*base, url+"&usage=high", v.w, v.h, v.mobile)
+		p.act(`select("researcher","btc-signal")`)
+		p.shot(v.name+"-high.png", v.w, v.h)
+		p.act(v.open)
+		p.shot(v.name+"-high-panel.png", v.w, v.h)
+	}
+
 	// Browser pinch-zoom and pan at 390x844: the page zoomed 2x by the
 	// browser (as a pinch the page does not stop would) and panned; the
 	// app must stay inside the visual viewport, the page never scrolled
