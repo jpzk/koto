@@ -19,6 +19,10 @@ type Options struct {
 	// Delay is the pause between streamed chunks. Zero streams as fast as
 	// the subscriber reads, which tests use.
 	Delay time.Duration
+	// Hold, when set, stops every turn after its first chunk until Hold is
+	// closed or the turn is interrupted. Tests that act on a running turn
+	// use it, so the turn cannot end first on a slow host.
+	Hold <-chan struct{}
 	// Now stamps messages; nil uses time.Now.
 	Now func() time.Time
 	// Files are what ReadFile serves, keyed "group/path".
@@ -38,6 +42,7 @@ type sessionData struct {
 	turn        string
 	subs        map[int]chan backend.Event
 	interrupted bool
+	stop        chan struct{} // closed when the running turn is interrupted
 }
 
 // Mock implements backend.Backend.
@@ -280,7 +285,8 @@ func (m *Mock) Send(ctx context.Context, group, session, text string, img *backe
 	m.publish(sd, echo)
 	m.publish(sd, backend.Event{T: backend.EvTurn, Group: group, Session: session, State: backend.TurnRunning})
 	sd.interrupted = false
-	go m.turn(sd, group, session, m.id(), m.id(), text)
+	sd.stop = make(chan struct{})
+	go m.turn(sd, sd.stop, group, session, m.id(), m.id(), text)
 	return nil
 }
 
@@ -308,8 +314,11 @@ func (m *Mock) Interrupt(ctx context.Context, group, session string) error {
 	if err != nil {
 		return err
 	}
-	if sd.turn == backend.TurnRunning {
+	if sd.turn == backend.TurnRunning && !sd.interrupted {
 		sd.interrupted = true
+		if sd.stop != nil {
+			close(sd.stop)
+		}
 	}
 	return nil
 }
@@ -322,7 +331,7 @@ func ReplyChunks(text string) []string {
 	}
 }
 
-func (m *Mock) turn(sd *sessionData, group, session, replyID, toolID, text string) {
+func (m *Mock) turn(sd *sessionData, stop <-chan struct{}, group, session, replyID, toolID, text string) {
 	pause := func() {
 		if m.opt.Delay > 0 {
 			time.Sleep(m.opt.Delay)
@@ -354,10 +363,16 @@ func (m *Mock) turn(sd *sessionData, group, session, replyID, toolID, text strin
 	if !emit(backend.Event{T: backend.EvMsg, ID: replyID, Role: backend.RoleAssistant, TS: m.ts(0)}) {
 		return
 	}
-	for _, c := range ReplyChunks(text) {
+	for i, c := range ReplyChunks(text) {
 		pause()
 		if !emit(backend.Event{T: backend.EvDelta, ID: replyID, Text: c}) {
 			return
+		}
+		if i == 0 && m.opt.Hold != nil {
+			select {
+			case <-m.opt.Hold:
+			case <-stop:
+			}
 		}
 	}
 	pause()
