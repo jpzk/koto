@@ -19,6 +19,7 @@ type Snapshot struct {
 	Running    bool           `json:"running"`
 	Draft      string         `json:"draft"`
 	Composer   [4]float32     `json:"composer"` // the message box, x y w h in window DIPs (last frame)
+	Inbox      [4]float32     `json:"inbox"`    // the open inbox dialog, x y w h in window DIPs (last frame); zero when closed
 	Messages   []SnapMessage  `json:"messages"`
 	Thumbs     int            `json:"thumbs"`
 	Viewer     string         `json:"viewer"`
@@ -64,6 +65,9 @@ func (a *App) Snapshot() Snapshot {
 	s := Snapshot{Layout: a.Layout(), Width: a.width, Zoom: a.zoom.Value(), Link: a.link, Loaded: a.loaded, Running: a.running(),
 		Draft: a.draft, Thumbs: a.ThumbCount(), Viewer: a.ViewerState(), Attached: a.Attached(),
 		AttachErr: a.attachErr, Error: a.errText, Composer: [4]float32{a.composerBox.X, a.composerBox.Y, a.composerBox.W, a.composerBox.H}}
+	if a.inboxOpen {
+		s.Inbox = [4]float32{a.inboxBox.X, a.inboxBox.Y, a.inboxBox.W, a.inboxBox.H}
+	}
 	if a.confirmOpen {
 		s.Confirm = a.confirmURL
 	}

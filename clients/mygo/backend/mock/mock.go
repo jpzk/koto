@@ -25,6 +25,9 @@ type Options struct {
 	Files map[string]backend.File
 	// OnSend, when set, sees every Send (tests check what was sent).
 	OnSend func(group, session, text string, img *backend.Image)
+	// LongInbox starts the inbox with LongInbox instead of the short
+	// fixtures (layout checks, ?mock=1&inbox=long).
+	LongInbox bool
 }
 
 type key struct{ group, session string }
@@ -64,6 +67,9 @@ func New(opt Options) *Mock {
 	m := &Mock{opt: opt, sess: map[key]*sessionData{}}
 	m.seed()
 	m.inbox = m.inboxFixtures()
+	if opt.LongInbox {
+		m.inbox = LongInbox(opt.Now())
+	}
 	return m
 }
 

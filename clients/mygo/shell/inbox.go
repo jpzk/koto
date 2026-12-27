@@ -80,7 +80,13 @@ func (a *App) inboxModal(c *ui.Context) {
 	hmin := a.touchMin()
 	dec, notes := a.inboxCounts()
 	ui.Modal(c.Key("inbox"), &a.inboxOpen, func() {
-		ui.Column(c).Gap(10).Width(560).MaxWidth(560).Children(func() {
+		box := ui.Column(c).Gap(10).Width(560).MaxWidth(560)
+		defer func() {
+			if a.inboxBox = box.Bounds(); a.inboxBox.W == 0 {
+				c.AnimationFrame() // just opened: lay out once more for the bounds
+			}
+		}()
+		box.Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Icon(c, icInbox).Width(17).Height(17).TextColor(t.Text)
 				ui.Text(c, "Inbox").Bold()
@@ -252,3 +258,7 @@ func askTextAct(act backend.InboxAct, text string) (backend.InboxAct, bool) {
 	act.Allow, act.Option, act.Text = true, 0, t
 	return act, true
 }
+
+// ToggleInbox opens or closes the inbox dialog, as the inbox button does
+// (e2e driver).
+func (a *App) ToggleInbox() { a.inboxOpen = !a.inboxOpen }
