@@ -46,7 +46,7 @@ type sessionData struct {
 	log         []backend.Event // msg and tool events, in order
 	usage       backend.Event
 	turn        string
-	stats       *backend.Stats // sent once after the replay (seedLayout)
+	stats       *backend.Stats // sent instead of the default ones (seedLayout)
 	subs        map[int]chan backend.Event
 	interrupted bool
 	stop        chan struct{} // closed when the running turn is interrupted
@@ -208,11 +208,12 @@ func (m *Mock) Subscribe(ctx context.Context, group, session string) (<-chan bac
 		ch <- ev
 	}
 	ch <- sd.usage
-	ch <- m.stats(group, session, sd.usage)
-	ch <- backend.Event{T: backend.EvTurn, Group: group, Session: session, State: sd.turn}
+	stats := m.stats(group, session, sd.usage)
 	if sd.stats != nil {
-		ch <- backend.Event{T: backend.EvStats, Group: group, Session: session, Stats: sd.stats}
+		stats.Stats = sd.stats
 	}
+	ch <- stats
+	ch <- backend.Event{T: backend.EvTurn, Group: group, Session: session, State: sd.turn}
 	ch <- m.inboxEvent()
 	for _, ev := range m.live {
 		ch <- ev
