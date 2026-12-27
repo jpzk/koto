@@ -274,27 +274,34 @@ func TestOtelUnreachableReceiverNeverBlocks(t *testing.T) {
 				}
 			}
 			// Hard bound that captures blocking: no single call may stall
-			// (a blocking queue stalls one call for a whole export timeout,
-			// seconds, and can leave p99 untouched). Every export-on call
-			// returns within 100ms while the receiver is blackholed /
-			// refused / stalled; disk-backed calls additionally get the
-			// worst export-off time of the same call (a disk hiccup is not
-			// export blocking).
+			// (a blocking queue stalls one call for a whole export, and can
+			// leave p99 untouched). It is applied to the memory-only
+			// buckets: every export-side call koto makes (span begin/end,
+			// otelRecordLLM, otelLogStream) is in "turn span" or "otel
+			// hooks". logMetric/logAppend add only those same calls on top
+			// of a disk write, so a hard bound there measures disk stalls
+			// (seen: 2.5-2.9s on CI), not export; they keep the relative
+			// p99 checks above.
+			//
+			// Why 1s (full RCA in the PR fixing this flake): a call that
+			// waits on export waits for that export to end. Blackholed and
+			// stalled receivers hold an export for the 10s OTLP default
+			// timeout; a refused receiver is retryable and the first
+			// backoff is 5s x (1 +/- 0.5) >= 2.5s. So a blocked call costs
+			// >= 2.5s. A non-blocked call is in-memory work whose worst
+			// observed CI time was 139ms of pure descheduling (one 100ms
+			// CFS quota period plus GC assist). 1s sits 2.5x under the
+			// blocking floor and ~7x over the scheduler noise.
+			const stallLim = time.Second
 			for _, c := range []struct {
-				name     string
-				on, base []time.Duration
+				name string
+				on   []time.Duration
 			}{
-				{"logMetric", dMetric, bMetric},
-				{"logAppend", dAppend, bAppend},
-				{"turn span", dSpan, nil},
-				{"otel hooks", dHook, nil},
+				{"turn span", dSpan},
+				{"otel hooks", dHook},
 			} {
-				lim := 100 * time.Millisecond
-				if c.base != nil {
-					lim += slices.Max(c.base)
-				}
-				if m := slices.Max(c.on); m > lim {
-					t.Errorf("%s max = %v, want < %v: receiver %s stalled a call", c.name, m, lim, tc.name)
+				if m := slices.Max(c.on); m > stallLim {
+					t.Errorf("%s max = %v, want < %v: receiver %s stalled a call", c.name, m, stallLim, tc.name)
 				}
 			}
 			if lim := 2*totalOff + 10*time.Second; total > lim {
@@ -319,12 +326,14 @@ func TestOtelUnreachableReceiverNeverBlocks(t *testing.T) {
 			if otelOn() {
 				t.Error("otel still on after shutdown")
 			}
-			// Hooks after shutdown are no-ops, still non-blocking.
+			// Hooks after shutdown are no-ops, still non-blocking. Same
+			// stallLim: blocking here would also cost a whole export
+			// (>= 2.5s); 50ms was below one CFS period (seen: 126ms).
 			t0 := time.Now()
 			logMetric(g, "/v1/messages", 200, nil, nil, time.Millisecond)
 			otelTurnBegin(g, "").end(nil)
-			if d := time.Since(t0); d > 50*time.Millisecond {
-				t.Errorf("hooks after shutdown took %v", d)
+			if d := time.Since(t0); d > stallLim {
+				t.Errorf("hooks after shutdown took %v, want < %v", d, stallLim)
 			}
 		})
 	}
