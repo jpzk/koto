@@ -222,7 +222,8 @@ func TestSendAppendsAndStreamsReply(t *testing.T) {
 }
 
 func TestInterruptStopsTurn(t *testing.T) {
-	h := newHarness(t, 40*time.Millisecond)
+	// Held: only the interrupt can end the turn.
+	h := newHarnessWith(t, mock.Options{Hold: make(chan struct{})})
 	ch := h.app.current()
 	before := len(ch.items)
 	h.click("Message")

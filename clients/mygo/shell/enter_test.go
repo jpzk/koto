@@ -2,12 +2,13 @@ package shell
 
 import (
 	"strings"
+	"sync"
 	"testing"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 
 	"koto/clients/mygo/backend"
+	"koto/clients/mygo/backend/mock"
 )
 
 // enterLayout puts h in the desktop layout, or opens the first session's
@@ -94,7 +95,11 @@ func TestEnterSteersRunningTurn(t *testing.T) {
 		mobile bool
 	}{{"desktop", false}, {"mobile", true}} {
 		t.Run(tc.name, func(t *testing.T) {
-			h := newHarness(t, 40*time.Millisecond)
+			// The turn runs until release, however slow the host is.
+			hold := make(chan struct{})
+			release := sync.OnceFunc(func() { close(hold) })
+			t.Cleanup(release)
+			h := newHarnessWith(t, mock.Options{Hold: hold})
 			ch := enterLayout(t, h, tc.mobile)
 			h.drainUntil("turn idle", func() bool { return ch.turn == backend.TurnIdle })
 			before := len(ch.items)
@@ -124,6 +129,8 @@ func TestEnterSteersRunningTurn(t *testing.T) {
 					t.Fatalf("Enter while running sent a new message instead of steering")
 				}
 			}
+			release()
+			h.drainUntil("turn done", func() bool { return ch.turn == backend.TurnIdle })
 		})
 	}
 }
