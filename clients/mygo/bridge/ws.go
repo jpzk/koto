@@ -91,6 +91,7 @@ type (
 		Name     string       `json:"name"`
 		Running  bool         `json:"running"`
 		Model    string       `json:"model"`
+		Effort   string       `json:"effort,omitempty"` // the group's reasoning effort; "" = not set (never a made-up default)
 		Sessions []sessionOut `json:"sessions"`
 	}
 	groupsFrame struct {
@@ -206,7 +207,7 @@ func buildGroups(groups map[string]*pb.GroupInfo, goals []*pb.GoalItem) []groupO
 				sess[i].Pending = int(p)
 			}
 		}
-		out = append(out, groupOut{Name: n, Running: gi.GetRunning(), Model: gi.GetModel(), Sessions: sess})
+		out = append(out, groupOut{Name: n, Running: gi.GetRunning(), Model: gi.GetModel(), Effort: gi.GetEffort(), Sessions: sess})
 	}
 	return out
 }

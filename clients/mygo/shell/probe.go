@@ -58,6 +58,7 @@ type SnapCard struct {
 	Kind    string `json:"kind"`   // rowStatus kind: decision running goal age new
 	Chip    string `json:"chip"`
 	Pending int    `json:"pending,omitempty"`
+	Meta    string `json:"meta,omitempty"` // the group's model · effort as the row shows it (ModelEffort)
 }
 
 // Snapshot returns the state the last frame showed. UI thread.
@@ -91,7 +92,8 @@ func (a *App) Snapshot() Snapshot {
 		if cd.st.Working() {
 			b = "working"
 		}
-		s.Cards = append(s.Cards, SnapCard{Ref: cd.s.ref.String(), Title: cd.title, Bucket: b, Kind: kind, Chip: txt, Pending: cd.st.Pending})
+		s.Cards = append(s.Cards, SnapCard{Ref: cd.s.ref.String(), Title: cd.title, Bucket: b, Kind: kind, Chip: txt, Pending: cd.st.Pending,
+			Meta: ModelEffort(a.group(cd.s.ref.Group))})
 	}
 	if ch := a.current(); ch != nil {
 		for _, it := range ch.items {

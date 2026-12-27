@@ -25,6 +25,7 @@ package main
 // and daemon.ready, serves ws/ as tg's /workspace, waits for client.done.
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -56,6 +57,11 @@ func TestMyGoE2E(t *testing.T) {
 	goalTestSetup(t)
 	// tg's chat session for the client (the tree lists registered sessions).
 	registerSession("tg", "web")
+	// tg's model and effort, through the same config path as koto ctl
+	// config: the list row shows them (GroupInfo.Effort through koto-web).
+	if r := configCmd(configReq{Group: "tg", Model: json.RawMessage(`"claude-opus-5"`), Effort: json.RawMessage(`"high"`)}); !r.OK {
+		t.Fatalf("config tg model/effort: %+v", r)
+	}
 	if err := os.MkdirAll(filepath.Join(HERE, "creds"), 0o700); err != nil {
 		t.Fatal(err)
 	}

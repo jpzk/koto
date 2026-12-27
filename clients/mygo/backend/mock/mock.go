@@ -106,7 +106,7 @@ func (m *Mock) add(g *backend.Group, s backend.Session, ctxPct float64, in, out 
 }
 
 func (m *Mock) seed() {
-	main := &backend.Group{Name: "main", Running: true, Model: "claude-opus-5"}
+	main := &backend.Group{Name: "main", Running: true, Model: "claude-opus-5", Effort: "high"}
 	m.add(main, backend.Session{Name: "default", Jobs: []backend.Job{{ID: "etfvt6fv", Status: "done", Cmd: "git clone koto"}}},
 		20.6, 41200, 3100,
 		user("sup, what is running right now?"),
@@ -119,7 +119,7 @@ func (m *Mock) seed() {
 		user("anything red in CI?"),
 		assistant("No. All 5 modules green on develop at 14be7fb; govulncheck and osv clean."),
 	)
-	res := &backend.Group{Name: "researcher", Running: true, Model: "claude-opus-5"}
+	res := &backend.Group{Name: "researcher", Running: true, Model: "claude-opus-5", Effort: "medium"}
 	m.add(res, backend.Session{Name: "btc-signal", Mode: "plan",
 		Goals: []backend.Goal{{Name: "btc-signal", Status: "running", Iteration: 4, Max: 10}},
 		Jobs:  []backend.Job{{ID: "Kq2b9xLm", Status: "running", Cmd: "go run ./backtest"}}},

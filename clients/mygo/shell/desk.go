@@ -50,6 +50,7 @@ var (
 	ink     = ui.Hex("#141414") // text on accent and warning fills
 	panelBg = ui.Hex("#161616")
 	selBg   = ui.Hex("#202020") // a selected row
+	hoverBg = ui.Hex("#1a1a1a") // a row under the pointer
 )
 
 // deskView is the desktop window.
@@ -235,6 +236,9 @@ func (a *App) sessionCard(c *ui.Context, cd card, mobile bool) {
 												PaddingX(10).PaddingY(7).Gap(2).Radius(8).AlignItems(ui.Stretch).Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, s.ref.Group).FontSize(11).TextColor(t.TextMuted).NoWrap()
+			if me := ModelEffort(a.group(s.ref.Group)); me != "" {
+				ui.Text(c, me).FontSize(10).TextColor(fade(t.TextMuted, 200)).SingleLine().Shrink(1)
+			}
 			if g := a.group(s.ref.Group); g != nil && !g.Running {
 				ui.Text(c, "VM stopped").FontSize(10).TextColor(t.Warning).NoWrap()
 			}
@@ -266,9 +270,9 @@ func (a *App) sessionCard(c *ui.Context, cd card, mobile bool) {
 	})
 	switch {
 	case sel:
-		b.Background(t.Surface)
-	case b.Hovered():
 		b.Background(selBg)
+	case b.Hovered():
+		b.Background(hoverBg)
 	}
 	if mobile {
 		b.MinHeight(TouchTarget)
@@ -378,7 +382,7 @@ func (a *App) bucket(c *ui.Context, name string, cards []card, folded *bool, mob
 		a.treeScroll.grab(c, b)
 	}
 	if b.Hovered() {
-		b.Background(selBg)
+		b.Background(hoverBg)
 	}
 	if b.Clicked() && !(mobile && a.treeScroll.justDragged(c)) {
 		*folded = !*folded
@@ -817,4 +821,20 @@ func (a *App) bucketMin() float32 {
 		return bucketMinMobile
 	}
 	return 0
+}
+
+// ModelEffort is a group's model and reasoning effort as a row shows
+// them, "claude-opus-5 · high"; the model alone when no effort is set
+// (never a made-up default), "" when neither is known.
+func ModelEffort(g *backend.Group) string {
+	if g == nil {
+		return ""
+	}
+	switch {
+	case g.Model != "" && g.Effort != "":
+		return g.Model + " · " + g.Effort
+	case g.Effort != "":
+		return g.Effort
+	}
+	return g.Model
 }

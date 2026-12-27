@@ -57,7 +57,7 @@ func (f *fakeAPI) call(n string) {
 func (f *fakeAPI) List(context.Context, *pb.ListReq, ...grpc.CallOption) (*pb.ListResp, error) {
 	f.call("List")
 	return &pb.ListResp{Ok: true, Groups: map[string]*pb.GroupInfo{
-		"demo": {Running: true, Model: "claude-opus-5", Sessions: []string{"side"},
+		"demo": {Running: true, Model: "claude-opus-5", Effort: "high", Sessions: []string{"side"},
 			Jobs: []*pb.JobInfo{{Id: "j1", Session: "side", Status: "running", Cmd: "make"}}},
 	}}, nil
 }
@@ -220,7 +220,7 @@ func TestWSUnknownFrameThenList(t *testing.T) {
 	}
 	gs := m["groups"].([]any)
 	g := gs[0].(map[string]any)
-	if g["name"] != "demo" || g["running"] != true || g["model"] != "claude-opus-5" {
+	if g["name"] != "demo" || g["running"] != true || g["model"] != "claude-opus-5" || g["effort"] != "high" {
 		t.Fatalf("group = %v", g)
 	}
 	sess := g["sessions"].([]any)
