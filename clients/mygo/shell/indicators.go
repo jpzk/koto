@@ -7,6 +7,7 @@ package shell
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -135,6 +136,19 @@ func (a *App) phaseColor(t *ui.Theme, group string) ui.Color {
 	return t.Warning
 }
 
+// amber marks a pending operator decision (cs-ask, tool approvals).
+var amber = ui.Hex("#e0a23a")
+
+// SessionStatus is the selected session's own state for the header, not
+// its group's or the fleet's, by the status rule in state.go: "decision N",
+// the running phase with its clocks, "turn idle · goal running",
+// "VM stopped", else "turn idle · <age>".
+func (a *App) SessionStatus(ref Ref) (txt string, working bool) {
+	st := a.State(ref)
+	_, txt = a.statusText(ref, st)
+	return txt, st.Turn
+}
+
 // headerStatus is the chat header's right side: a spinner and the phase
 // with its clocks, then the group's tok/s as a sparkline, and the fleet's.
 func (a *App) headerStatus(c *ui.Context, ch *chat, compact bool) {
@@ -143,15 +157,21 @@ func (a *App) headerStatus(c *ui.Context, ch *chat, compact bool) {
 		return
 	}
 	g := a.selected.Group
-	col := a.phaseColor(t, g)
-	working := a.Working(g)
-	txt := a.ActivityText(g)
+	txt, working := a.SessionStatus(a.selected)
+	col := t.TextMuted
+	switch {
+	case working:
+		col = a.phaseColor(t, g)
+	case strings.HasPrefix(txt, "decision"):
+		col = amber
+	}
 	if compact && working {
 		txt = activityLabel(a.activity[g].phase)
 	}
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(1).Children(func() {
+	ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(1).MinWidth(0).Children(func() {
 		spinner(c, "act/spin", 14, col, working)
-		ui.Text(c, txt).FontSize(12).TextColor(col).NoWrap().Shrink(1)
+		ui.Text(c, txt).FontSize(12).TextColor(col).SingleLine().Shrink(1).
+			Tooltip("state of " + a.selected.String())
 	})
 	if compact || ch == nil || !ch.hasStats {
 		return
@@ -211,12 +231,18 @@ var meterTip = map[string]string{
 // 7d windows) on the right. It wraps on a narrow screen.
 func (a *App) usageStrip(c *ui.Context) {
 	ch := a.current()
-	if ch == nil || (!ch.hasStats && !ch.hasUse) {
+	if ch == nil {
+		return
+	}
+	if !ch.hasStats && !ch.hasUse {
+		// Hold the strip's first line before data arrives, so the message
+		// box does not jump up under the pointer when it does.
+		ui.Box(c.Key("usage")).Height(usageLineH)
 		return
 	}
 	s := ch.stats
 	t := c.Theme()
-	ui.Row(c.Key("usage")).Padding(6, 6, 0, 6).Gap(12).Wrap().AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("usage")).MinHeight(usageLineH).Padding(6, 6, 0, 6).Gap(12).Wrap().AlignItems(ui.Center).Children(func() {
 		if ch.hasStats {
 			a.meter(c, "cpu", s.CPU, false)
 			a.meter(c, "mem", s.Mem, false)
@@ -243,3 +269,7 @@ func (a *App) usageStrip(c *ui.Context) {
 		a.meter(c, "7d", s.RL7d, false)
 	})
 }
+
+// usageLineH is the usage strip's one-line height (6 top padding + a
+// line of 11px mono), reserved before the first usage/stats event.
+const usageLineH = 22

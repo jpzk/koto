@@ -119,6 +119,7 @@ func TestTreeRender(t *testing.T) {
 	h.selectSession("btc-signal", Ref{"researcher", "btc-signal"})
 	h.want("btc-signal")
 	h.wantNot("Lineage")
+	h.wantNot("Goals & jobs")
 }
 
 // The sidebar's search keeps the cards that match.

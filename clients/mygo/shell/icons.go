@@ -3,7 +3,11 @@ package shell
 // icons.go: the line icons of the desktop layout, drawn here (24x24,
 // stroke currentColor) rather than taken from an icon set.
 
-import "github.com/egoist/mygo/ui"
+import (
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+)
 
 func svg(body string) *ui.SVG {
 	s, err := ui.ParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">` + body + `</svg>`))
@@ -14,6 +18,13 @@ func svg(body string) *ui.SVG {
 }
 
 var (
+	icSearch   = svg(`<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/>`)
+	icBack     = svg(`<path d="M15 6l-6 6 6 6"/>`)
+	icChats    = svg(`<path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4 3v-3H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/>`)
+	icStats    = svg(`<path d="M5 20V11M12 20V5M19 20v-6"/>`)
+	icSettings = svg(`<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>`)
+	icInfo     = svg(`<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>`)
+	icPlus     = svg(`<path d="M12 5v14M5 12h14"/>`)
 	icSidebar  = svg(`<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>`)
 	icPanel    = svg(`<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>`)
 	icTerminal = svg(`<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/>`)
@@ -29,3 +40,36 @@ var (
 	icGroup    = svg(`<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 12h6M12 9v6"/>`)
 	icInbox    = svg(`<path d="M4 13l2.5-7.5A2 2 0 0 1 8.4 4h7.2a2 2 0 0 1 1.9 1.5L20 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M4 13h4.5l1.5 2.5h4l1.5-2.5H20"/>`)
 )
+
+// Agent glyphs for the session rows. The contract has no provider field,
+// so the glyph is derived from Group.Model (see agentKind): a derivation
+// of real data, never a guess. Unknown or empty models get the dot.
+var (
+	icAgentClaude = svg(`<path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/>`)
+	icAgentOpenAI = svg(`<path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z"/><circle cx="12" cy="12" r="3"/>`)
+	icAgentDot    = svg(`<circle cx="12" cy="12" r="3.5"/>`)
+)
+
+// agentKind maps a model name to its agent family: "claude" for claude-*,
+// "openai" for gpt-*/o1-3*/codex, "" for anything else (generic dot).
+func agentKind(model string) string {
+	m := strings.ToLower(strings.TrimSpace(model))
+	switch {
+	case strings.HasPrefix(m, "claude"):
+		return "claude"
+	case strings.HasPrefix(m, "gpt"), strings.Contains(m, "codex"),
+		strings.HasPrefix(m, "o1"), strings.HasPrefix(m, "o3"):
+		return "openai"
+	}
+	return ""
+}
+
+func agentIcon(model string) *ui.SVG {
+	switch agentKind(model) {
+	case "claude":
+		return icAgentClaude
+	case "openai":
+		return icAgentOpenAI
+	}
+	return icAgentDot
+}

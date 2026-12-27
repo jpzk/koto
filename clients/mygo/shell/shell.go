@@ -141,15 +141,26 @@ type App struct {
 
 	// Desktop layout (desk.go): the sidebar hidden, the right panel shown,
 	// the sidebar's search.
-	hideSide bool
-	goalFold map[Ref]bool // a card whose goals are folded away
-	search   string
+	hideSide  bool
+	panelOpen bool         // the right panel (context, lineage); closed by default
+	foldWork  bool         // the sidebar Working bucket is folded
+	foldDone  bool         // the sidebar Settled bucket is folded
+	goalFold  map[Ref]bool // a card whose goals are folded away
+	search    string
+
+	// Mobile layout (view_mobile.go): the bottom tab, the search field and
+	// the group filter menu shown, the group filter, the context sheet.
+	mobileTab  string // "" (chats), "stats" or "settings"
+	mSearch    bool
+	filterMenu bool
+	groupOnly  string // only this group's sessions; "" is all projects
+	mSheet     bool
 }
 
 // New returns the UI state for be. post must run fn on the UI thread and
 // then redraw.
 func New(be backend.Backend, post func(func())) *App {
-	return &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: 260, link: "mock backend", chatScroll: dragScroll{follow: true}, deskChat: dragScroll{follow: true}, zoom: NewZoom(nil), termSplit: 50, termSplitM: 45, activity: map[string]actInfo{}, gauges: map[string]*float32{}}
+	return &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: 300, link: "mock backend", chatScroll: dragScroll{follow: true}, deskChat: dragScroll{follow: true}, zoom: NewZoom(nil), termSplit: 50, termSplitM: 45, activity: map[string]actInfo{}, gauges: map[string]*float32{}}
 }
 
 // SetZoom has the app use z, shared with the login screen and kept in its

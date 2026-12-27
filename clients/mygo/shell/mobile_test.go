@@ -8,7 +8,7 @@ import (
 	"koto/clients/mygo/backend"
 )
 
-// Below 700 DIPs the client shows one panel: the tree, then a session's
+// Below 900 DIPs the client shows one panel: the tree, then a session's
 // chat with a back button, the message bar at the bottom with the usage
 // strip (ctx chip) under it, every tap target at least 44 DIPs tall.
 func TestMobileLayout(t *testing.T) {
@@ -148,9 +148,9 @@ func TestMobileTreeDrag(t *testing.T) {
 	if st.MaxY <= 0 {
 		t.Skipf("mock tree fits in 300 DIPs (MaxY %v)", st.MaxY)
 	}
-	// Just above the status line, which now holds TouchTarget tall zoom
-	// buttons: the row this test dragged before they were there.
-	x, y := float32(195), float32(236)
+	// Inside the list: under the title and the filter pill, above the
+	// floating tab bar.
+	x, y := float32(195), float32(210)
 	h.tt.Press(x, y)
 	h.tt.Frame()
 	for range 5 {
