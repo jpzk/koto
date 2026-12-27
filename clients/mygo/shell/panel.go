@@ -1,7 +1,7 @@
 package shell
 
 // panel.go: the desktop right panel, after T3 Code's: a context card with
-// what the session runs on, then "Lineage", the goals and jobs it started.
+// what the session runs on, then "Goals & jobs", the goals and jobs it started.
 // The top bar's panel icon shows and hides it; it starts hidden, so the
 // chat keeps the width by default. Only real data shows: T3's branch,
 // commit and changes have no source in the backend contract and are left
@@ -67,7 +67,7 @@ func (a *App) contextCard(c *ui.Context) {
 	})
 }
 
-// lineage is "Lineage · N running" and a row per goal (it opens the
+// lineage is "Goals & jobs · N running" and a row per goal (it opens the
 // goal's session) and per job (its command in the tooltip).
 func (a *App) lineage(c *ui.Context) {
 	t := c.Theme()
@@ -90,7 +90,7 @@ func (a *App) lineage(c *ui.Context) {
 	}
 	ui.Column(c.Key("lineage")).Gap(4).Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).PaddingBottom(4).Children(func() {
-			ui.Text(c, "Lineage").FontSize(12).Bold()
+			ui.Text(c, "Goals & jobs").FontSize(12).Bold()
 			ui.Text(c, fmt.Sprintf("· %d running", running)).FontSize(12).TextColor(t.TextMuted)
 		})
 		if len(goals)+len(jobs) == 0 {

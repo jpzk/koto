@@ -31,10 +31,10 @@ func TestRightPanelToggle(t *testing.T) {
 	h.tt.SetSize(1440, 900)
 	h.tt.Frame()
 	h.selectSession("btc-signal", Ref{"researcher", "btc-signal"})
-	h.wantNot("Lineage")
+	h.wantNot("Goals & jobs")
 	h.click("Context panel")
 	h.tt.Frame()
-	for _, s := range []string{"Lineage", "· 2 running", "job Kq2b9xLm", "claude-opus-5", "plan"} {
+	for _, s := range []string{"Goals & jobs", "· 2 running", "job Kq2b9xLm", "claude-opus-5", "plan"} {
 		h.want(s)
 	}
 	if !h.app.panelOpen {
@@ -42,7 +42,7 @@ func TestRightPanelToggle(t *testing.T) {
 	}
 	h.click("Context panel")
 	h.tt.Frame()
-	h.wantNot("Lineage")
+	h.wantNot("Goals & jobs")
 }
 
 // The sidebar groups the cards in "Working N" and "Settled N"; a bucket's
@@ -74,10 +74,10 @@ func TestBucketsFold(t *testing.T) {
 	h.want("main/default")
 }
 
-// Approvals show as T3's amber chip on the card, not a bare "!N".
-func TestApprovalChip(t *testing.T) {
+// Pending decisions show as T3 style amber chip on the card, not a bare "!N".
+func TestDecisionChip(t *testing.T) {
 	h := newHarness(t, 0)
-	h.want("Approval 1")
+	h.want("Decision 1")
 }
 
 // The desktop shows the last backend error above the composer.
@@ -117,7 +117,7 @@ func TestMobileTabs(t *testing.T) {
 	calls := 0
 	h.app.SetLogout(func() { calls++ })
 	h.phone()
-	h.want("Threads")
+	h.want("Sessions")
 	h.wantNoLabel("Log out")
 	for _, s := range []string{"Chats", "Stats", "Settings"} {
 		h.tapTarget(s)
@@ -173,13 +173,13 @@ func TestMobileSearchToggle(t *testing.T) {
 	h.wantNoLabel("Search sessions")
 }
 
-// The "All projects" pill filters the list to one group's sessions.
+// The "All groups" pill filters the list to one group's sessions.
 func TestMobileGroupFilter(t *testing.T) {
 	h := newHarness(t, 0)
 	h.phone()
 	g := h.app.groups[len(h.app.groups)-1].g.Name
-	h.tapTarget("Project filter")
-	h.click("Project filter")
+	h.tapTarget("Group filter")
+	h.click("Group filter")
 	h.tt.Frame()
 	h.click("Only " + g)
 	h.tt.Frame()
@@ -192,12 +192,12 @@ func TestMobileGroupFilter(t *testing.T) {
 		}
 	}
 	h.want(g)
-	h.click("Project filter")
+	h.click("Group filter")
 	h.tt.Frame()
-	h.click("Only All projects")
+	h.click("Only All groups")
 	h.tt.Frame()
 	if h.app.groupOnly != "" {
-		t.Errorf("filter %q after All projects", h.app.groupOnly)
+		t.Errorf("filter %q after All groups", h.app.groupOnly)
 	}
 }
 
@@ -231,13 +231,13 @@ func TestMobileThread(t *testing.T) {
 	}
 	h.click("Context")
 	h.tt.Frame()
-	h.want("Lineage")
+	h.want("Goals & jobs")
 	if h.app.Layout() != "mobile-chat" {
 		t.Errorf("sheet layout %q", h.app.Layout())
 	}
 	h.click("Back")
 	h.tt.Frame()
-	h.wantNot("Lineage")
+	h.wantNot("Goals & jobs")
 	if h.app.Layout() != "mobile-chat" {
 		t.Fatalf("sheet back: layout %q", h.app.Layout())
 	}
@@ -245,5 +245,33 @@ func TestMobileThread(t *testing.T) {
 	h.tt.Frame()
 	if h.app.Layout() != "mobile-tree" {
 		t.Errorf("thread back: layout %q", h.app.Layout())
+	}
+}
+
+// The desktop sidebar has the same group filter, so a filter set on the
+// phone is visible (and clearable) after the window grows past 900.
+func TestDesktopGroupFilter(t *testing.T) {
+	h := newHarness(t, 0)
+	h.tt.SetSize(1440, 900)
+	h.tt.Frame()
+	g := h.app.groups[len(h.app.groups)-1].g.Name
+	h.click("Group filter")
+	h.tt.Frame()
+	h.click("Only " + g)
+	h.tt.Frame()
+	if h.app.groupOnly != g {
+		t.Fatalf("filter %q, want %q", h.app.groupOnly, g)
+	}
+	for _, cd := range h.app.cards() {
+		if cd.s.ref.Group != g {
+			t.Errorf("card %v shown under filter %q", cd.s.ref, g)
+		}
+	}
+	h.click("Group filter")
+	h.tt.Frame()
+	h.click("Only All groups")
+	h.tt.Frame()
+	if h.app.groupOnly != "" {
+		t.Errorf("filter %q after All groups", h.app.groupOnly)
 	}
 }

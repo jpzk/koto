@@ -126,7 +126,7 @@ func pill(c *ui.Context, key, text, label string, on bool) bool {
 // mobileList is the chats tab: the sessions in their buckets.
 func (a *App) mobileList(c *ui.Context) {
 	t := c.Theme()
-	screenTitle(c, "Threads", func() {
+	screenTitle(c, "Sessions", func() {
 		a.inboxButton(c, "m/inbox", TouchTarget)
 		if roundButton(c, "m/searchbtn", "Search", "Search the sessions", icSearch, a.mSearch) {
 			a.mSearch = !a.mSearch
@@ -140,42 +140,7 @@ func (a *App) mobileList(c *ui.Context) {
 			ui.SearchField(c.Key("m/search"), &a.search).Placeholder("Search").Label("Search sessions").Grow(1).MinHeight(TouchTarget)
 		})
 	}
-	// T3's filter pills: only "All projects" has data here (the groups).
-	ui.Row(c).PaddingX(12).PaddingY(6).Gap(8).AlignItems(ui.Center).Children(func() {
-		name := "All projects"
-		if a.groupOnly != "" {
-			name = a.groupOnly
-		}
-		if pill(c, "m/filter", name, "Project filter", a.filterMenu) {
-			a.filterMenu = !a.filterMenu
-		}
-	})
-	if a.filterMenu {
-		ui.Row(c.Key("m/filters")).PaddingX(12).PaddingY(4).Gap(6).Wrap().Children(func() {
-			opt := func(g, text string) {
-				on := a.groupOnly == g
-				b := ui.ButtonBase(c.Key("m/f/" + g)).Label("Only " + text).MinHeight(TouchTarget).PaddingX(12).
-					Radius(10).AlignItems(ui.Center).Gap(6).Children(func() {
-					if g != "" {
-						groupChip(c, g, 16)
-					}
-					ui.Text(c, text).FontSize(13).NoWrap()
-				})
-				if on {
-					b.Background(t.Selection)
-				} else {
-					b.Background(t.Surface)
-				}
-				if b.Clicked() {
-					a.groupOnly, a.filterMenu = g, false
-				}
-			}
-			opt("", "All projects")
-			for _, g := range a.groups {
-				opt(g.g.Name, g.g.Name)
-			}
-		})
-	}
+	a.groupFilter(c, "m/", TouchTarget)
 	a.treeScroll.before()
 	sc := ui.Scroll(c.Key("m/tree")).Grow(1).PaddingX(8).PaddingY(6).Gap(2).AlignItems(ui.Stretch).Children(func() {
 		if !a.loaded {
@@ -380,4 +345,48 @@ func (a *App) mobileSheet(c *ui.Context) {
 	if a.selected != sel {
 		a.mSheet = false
 	}
+}
+
+// groupFilter is T3's "All projects" pill, for koto's groups: it opens a
+// row of "Only <group>" options that narrow the session list (desktop
+// sidebar and phone list both, so the filter is never hidden state).
+// Environments, Select and new-folder have no koto concept and are left out.
+func (a *App) groupFilter(c *ui.Context, key string, min float32) {
+	t := c.Theme()
+	ui.Row(c).PaddingX(12).PaddingY(6).Gap(8).AlignItems(ui.Center).Children(func() {
+		name := "All groups"
+		if a.groupOnly != "" {
+			name = a.groupOnly
+		}
+		if pill(c, key+"filter", name, "Group filter", a.filterMenu) {
+			a.filterMenu = !a.filterMenu
+		}
+	})
+	if !a.filterMenu {
+		return
+	}
+	ui.Row(c.Key(key + "filters")).PaddingX(12).PaddingY(4).Gap(6).Wrap().Children(func() {
+		opt := func(g, text string) {
+			on := a.groupOnly == g
+			b := ui.ButtonBase(c.Key(key + "f/" + g)).Label("Only " + text).MinHeight(min).PaddingX(12).
+				Radius(10).AlignItems(ui.Center).Gap(6).Children(func() {
+				if g != "" {
+					groupChip(c, g, 16)
+				}
+				ui.Text(c, text).FontSize(13).NoWrap()
+			})
+			if on {
+				b.Background(t.Selection)
+			} else {
+				b.Background(t.Surface)
+			}
+			if b.Clicked() {
+				a.groupOnly, a.filterMenu = g, false
+			}
+		}
+		opt("", "All groups")
+		for _, g := range a.groups {
+			opt(g.g.Name, g.g.Name)
+		}
+	})
 }

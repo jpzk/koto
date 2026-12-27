@@ -1,155 +1,130 @@
-# mygo-t3: feature map (current client -> T3 Code layout)
+# mygo-t3: feature map (current client -> T3 Code visual language, koto semantics)
 
-Base: jpzk/koto develop @ 031765d, clients/mygo. Breakpoint moves from 700 to 900 DIPs
-(zoomed content width, as today). "D" = desktop (>= 900, 3 columns), "M" = mobile (< 900).
-Concept map: thread = session; project = group; machine = the group's VM; Lineage = the
-session's goals + jobs; Approval = open tool approvals (Session.Pending) or inbox items.
+Base: jpzk/koto develop @ 031765d, clients/mygo. T3 Code is the visual language (dark, 3
+columns, sidebar list, bubbles, pill composer, mobile list + thread + tab bar), not a literal
+copy: labels and shapes follow koto. Breakpoint moves from 700 to 900 DIPs (zoomed content
+width). "D" = desktop (>= 900, 3 columns), "M" = mobile (< 900).
+Concept map (T3 -> koto, as shown on screen): thread -> session ("Sessions" title);
+project badge -> group badge; "All projects" -> "All groups"; machine -> the group's VM;
+Lineage -> "Goals & jobs" of the session; Approval chip -> "Decision N" (pending operator
+decision: open tool approvals, Session.Pending); Working / Settled buckets by session state.
 
 ## 1. Session list / navigation
 
-- Session list (cards, tree order -> working first then most recent, main/default leads)
-  D: left sidebar (~300-360px) thread rows. M: list screen rows.
-- Card content: group badge (initials, hashed color) + group name + relative age (now/7m/2h/3d)
-  D/M: row line 1 "[badge] group  7m" (D) / leading badge (M). Kept.
-- Card title (latest prompt, else bridge title, else session name)
-  D/M: bold title line, ellipsis.
-- Card sub line "group/session"
-  D: sub line (T3 shows branch there; we show group/session, the honest equivalent).
-  M: sub line with machine icon = "group VM" + session.
-- Unread count badge (Session.Unread)
-  D/M: small accent pill right of the age. Not in T3 design; kept (small, no conflict).
-- Working state: turn clock (1m05s) + spinner in phase color
-  D/M: status chip right "Working 1m05s" with spinner (T3 "Waiting 18s" chip).
-- Settled state: check icon
-  D/M: age text right (T3 shows age for settled, "Done" only for just-finished). We have no
-  "done" signal distinct from idle -> settled rows show age; no fake "Done" chip.
-- Pending tool approvals "!N" (Session.Pending)
-  D/M: amber "Approval" chip (T3 Approval) with count in tooltip/label "Approval N".
-- Permission mode chip (yolo/plan/confirm)
-  D: kept as small pill on the sub line, right side next to the agent spot. M: same.
-  T3 has no mode chip; kept because it is safety relevant (CONFLICT-light: extra element).
-- Goals/jobs count "N·" on the card
-  D/M: kept as the folded lineage hint "N" on the sub line; full list moves to the Lineage panel.
-- Goal children under the card (fold chevron "N goals", goal rows w/ spinner, i/max, status;
-  row opens goal-<name> session)
-  D: stays nested under its card in the sidebar (indented rows), AND listed in right panel
-  Lineage. M: nested under the card in the list. Goal sessions stay hidden as cards (as today).
-- Search (sessions by title/ref; flat list while searching)
-  D: sidebar "Search" row (magnifier) with icon buttons right. M: round search button top right
-  toggles a search field under the title.
-- Working / Settled counters
-  D/M: bottom collapsible buckets "Working N >" / "Settled N >" (T3). Clicking a bucket folds
-  that bucket's rows. M adds them above the tab bar as in ref.
-- Group running/stopped (Group.Running)
-  D/M: stopped groups' badge dims + "stopped" in sub line (was "(stopped)" in the old tree).
-- ctrl+o next session (desktop shortcut)  -> unchanged, D and M.
-- Mobile list <-> chat navigation (OpenChat / Back)
-  M: list screen -> thread screen with round back button. Kept, plus bottom tab bar on list.
-- Mobile drag-to-scroll + fling on list and chat (dragScroll) -> unchanged.
+- Session list (cards; working first, then most recent; main/default leads)
+  D: left sidebar (300px) cards. M: "Sessions" list screen (chats tab), same cards.
+- Card line 1: group badge (initials, hashed color) + group name + status chip right.
+- Group running/stopped (Group.Running; old tree "(stopped)")
+  D/M: "stopped" in warning color after the group name on line 1 (TestStoppedGroupMarked).
+- Card title (latest prompt, else bridge title, else session name)  D/M: line 2, ellipsis.
+- Card sub line "group/session"  D/M: line 3 (T3 shows a branch there; the session ref is
+  the honest koto equivalent).
+- Unread count badge (Session.Unread)  D/M: accent pill on line 1 before the status chip.
+- Working state: turn clock + spinner in phase color
+  D/M: status chip right with the turn clock (phase color) + spinner on line 3.
+- Settled state  D/M: age text right (now/7m/2h/3d) + check icon on line 3. No "Done" chip:
+  no "just finished" signal distinct from idle.
+- Pending tool approvals (Session.Pending, old "!N")
+  D/M: amber "Decision N" chip (T3 Approval shape), tooltip "N tool call(s) wait for your
+  decision" (TestDecisionChip).
+- Permission mode chip (yolo/plan/confirm)  D/M: kept on line 3 (koto-only, safety relevant),
+  styled as a small T3 pill.
+- Agent icon per row (T3 claude/codex/pi glyph)  D/M: line 3, derived from Group.Model
+  (agentKind: claude* -> spark, gpt*/o1/o3/codex -> openai hexagon, else dot). A derivation of
+  real data, the contract has no provider field (TestAgentKind).
+- Goals/jobs count "N·"  D/M: kept on line 3 (koto-only); full list in "Goals & jobs".
+- Goal children under the card (fold "N goals", goal rows with spinner, i/max, status; a row
+  opens the goal-<name> session)  D/M: nested under the card, unchanged. Goal sessions stay
+  hidden as cards.
+- Search (title/ref; flat list while searching)  D: sidebar "Search" field. M: round search
+  button in the title row toggles the field; closing it clears the query.
+- Group filter (NEW, T3 "All projects" pill)  D: "All groups" pill under the sidebar search.
+  M: same pill under the title. Opens "Only <group>" options; one shared filter state so it is
+  never hidden when the window crosses 900 (TestMobileGroupFilter, TestDesktopGroupFilter).
+- Working / Settled counters  D/M: foldable bucket heads "Working N" / "Settled N"
+  (TestBucketsFold).
+- ctrl+o next session  -> unchanged (TestCtrlONextSession).
+- Mobile list <-> thread navigation (OpenChat / Back)  M: card opens the thread screen, round
+  back button returns. Layout names unchanged.
+- Mobile drag-to-scroll + fling (dragScroll) -> unchanged (TestMobileTreeDrag).
 
 ## 2. Thread (chat) view
 
-- Breadcrumb "badge group / title"  D: top bar left (T3). M: thread header title + sub
-  "group · session" (T3 "project · machine") with chevron.
+- Breadcrumb  D: top bar "[badge] group / title". M: thread header: title over
+  "group · session[ · phase]".
 - Messages: user = right bubble, assistant = markdown text, system = muted text
-  D/M: as T3 (already close); M adds timestamp under user bubble (Msg.TS is real data).
-  Copy button under the user bubble (T3) -> CONFLICT for now: clipboard write needs a
-  syscall/js clipboard path that does not exist in the client; proposal: omit (no fake button).
-- Markdown-lite (bold, inline code, fenced code box)  -> unchanged.
+  D/M: as T3; M shows the time under user bubbles (Msg.TS).
+- Markdown-lite (bold, inline code, fenced code box) -> unchanged.
 - Links: URLs (confirm modal then window.open), workspace paths (file viewer via /file)
-  -> unchanged; D viewer stays a modal, M viewer full screen with back.
-- Tool calls folded per turn "Worked for 20s · N tool calls >" with last-call preview, open
-  shows each call + output  -> unchanged (matches T3 "Worked for 20s >").
+  -> unchanged; D viewer modal, M viewer full screen ("mobile-viewer").
+- Tool calls folded per turn "Worked for 20s · N tool calls" -> unchanged (T3 shape already).
 - Streaming cursor on the running assistant message -> unchanged.
-- Live line "spinner phase · clocks (detail) Stop" while a turn runs
-  D/M: T3 "Waiting on N subagents ... Stop" line. Kept.
-- Header status: phase text + turn clock, tok/s sparkline, fleet Σ tok/s
-  D: top bar right before the panel toggles. M: compact phase in the thread sub line;
-  sparkline moves to the right panel / not shown on M header (space).
-- Images: thumbnails in user bubbles (click opens viewer)  -> unchanged.
+- Live line "spinner phase · clocks (detail) Stop" while a turn runs -> unchanged.
+- Header status (phase + turn clock, tok/s sparkline, fleet tok/s)  D: top bar right, before
+  the action icons. M: phase in the thread sub line; tok/s on the Stats tab.
+- Images: thumbnails in user bubbles (click opens viewer) -> unchanged.
 - Auto-follow log end, keep position when scrolled up -> unchanged.
-- Error text (errText)
-  D: currently NOT shown on desktop (statusLine is dead code, regression). New: an error
-  line above the composer on D and M (M already has it under the header).
+- Error text (errText)  D: error line above the composer (was not shown on desktop before,
+  fixed; TestDesktopErrorLine). M: unchanged.
 
 ## 3. Composer
 
-- Draft textarea, Enter sends, Shift+Enter newline, IME-safe; steers while running
-  D: big rounded box pinned bottom, placeholder "Ask anything" ("Steer the running turn"
-  while running). M: pill composer. T3 placeholder mentions "@ files, $ skills, / commands":
-  CONFLICT: we have no @/$// completion -> keep "Ask anything", do not advertise.
-- Attach image (paperclip, file picker; phone: file or camera menu), drag-and-drop onto chat,
-  attach chip with size + Remove, "image cannot steer" error
-  D: paperclip bottom-left of the box (T3). M: "+" left of the pill opens file/camera.
-- Model label (Group.Model)
-  D/M: model pill right (T3 "Opus 5.5 High"). Display only: no model switching in the
-  backend contract -> no dropdown chevron action (CONFLICT: T3 pill is a picker; we show it read-only).
-- Send / Steer round button  -> right end (T3). Interrupt (stop icon) while running -> next to send.
-- Mic button (M, T3)  -> CONFLICT: no speech input in the client/backend; omit.
-- Usage strip under the composer (cpu/mem/space gauges, ctx chip, cache, 5h with reset clock, 7d)
-  D: stays under the composer (commit c78cda2 moved it there on purpose and removed the old
-  right panel). The new right panel starts HIDDEN for the same reason: chat keeps the width.
-  M: kept under the composer pill (compact, wraps).
+- Draft, Enter sends, Shift+Enter newline, IME-safe, steers while running
+  D: big rounded box pinned bottom, "Ask anything" ("Steer the running turn" while running).
+  M: pill composer. No "@ files, $ skills, / commands" text: koto has no completion.
+- Attach image (paperclip; phone file/camera menu), drag-and-drop, chip with size + Remove,
+  "image cannot steer" error  D: paperclip bottom-left in the box. M: "+" left in the pill.
+- Model label (Group.Model)  D/M: right side, read only (pending operator: model switch).
+- Send / Steer round button, Interrupt (stop) while running  D/M: right end.
+- Usage strip (cpu/mem/space, ctx, cache, 5h with reset, 7d)  D/M: under the composer
+  (koto-only; c78cda2 put it there on purpose).
 
-## 4. Right panel (desktop, toggleable) / mobile equivalents
+## 4. Right panel (desktop, toggleable) / mobile equivalent
 
-- NEW context card (T3 machine/open/branch/commit/changes): only real data:
-  group VM name + running/stopped, session, model, permission mode, pending approvals,
-  ctx/tokens. Branch / commit / changes +0 -0 / "Open in editor" / "Setup worktree":
-  CANNOT be backed (no git data in the contract) -> omitted, not stubbed.
-- NEW "Lineage · N running": the session's goals (status, i/max, opens goal session) and
-  jobs (id, status, cmd tooltip). T3 shows per-child elapsed time: we have no start time
-  for goals/jobs -> show status + iteration instead.
-- Toggles: 3 top-right icons in T3 (panel modes). We map: [terminal] [inbox] [right panel].
-  M: thread header action pill (T3 terminal/branch/folder) -> [terminal] [inbox] [info sheet
-  = right panel content as a full-screen sheet].
+- Context card (T3 machine card): group VM + running/stopped, session, model, mode, pending
+  decisions, ctx/tokens. No branch/commit/changes/open-in-editor (no git data in koto).
+- "Goals & jobs · N running" (T3 Lineage): the session's goals (status, i/max, opens the goal
+  session) and jobs (id, status, cmd tooltip). No per-child elapsed time (pending operator).
+- Panel starts hidden (chat keeps the width). D: top bar icons [inbox] [terminal] [context
+  panel] (TestRightPanelToggle). M: thread action pill [terminal] [inbox] [Context] -> full
+  screen sheet with the same content (TestMobileThread).
 
 ## 5. Global actions
 
-- Operator inbox (approvals Allow/Deny, asks w/ options + typed answer + Decline, goal plan
-  Approve/Re-plan/Dismiss, notes, Dismiss notes; count badge yellow/muted)
-  D: inbox icon in top-right toggles + modal (as today). M: thread action pill and the list
-  header; modal stays. T3 has no inbox; it is the koto Approval surface, kept.
-- Shared terminal (tmux attach, resize/fit, keyboard incl. ctrl keys, Reattach, phone key row,
-  split drag)  D: top-right terminal toggle, opens below the chat (split). M: action pill
-  terminal button, chat above / terminal below. T3 ref has the same terminal icon.
-- Sidebar hide/show  D: collapse icon next to the title (T3), show icon in the top bar.
-- Logout + connection state (dot + "bridge connected"/"reconnecting")
-  D: sidebar footer row: [connection dot + state] [log out icon]. No settings menu: the
-  only setting would be zoom, see below. M: bottom tab bar "settings" tab -> settings screen (connection,
-  log out). T3 "branches"/"stats" tabs: branches -> CONFLICT (no git data, omitted);
-  stats -> fleet tok/s + usage of the selected session (real EvStats data).
-- Zoom: ctrl/cmd + - 0, ctrl+wheel/pinch, persisted. NO on-screen control: it was removed on
-  purpose (commit 342f875, TestZoomNoControl guards it), so the relayout does not bring it back.
-- New thread / compose (T3 round compose button, desktop new-thread icon)
-  CONFLICT: the backend contract has no "create session" call; sending to a new session name
-  would need Send to an unknown session. Proposal: omit the button (do not fake it), or a
-  follow-up adding a create-session verb to the bridge.
-- Filter pills (M: All environments / All projects / Select), desktop filter + new-folder icons
-  "All projects" -> group filter (real: groups list) kept as a filter. "All environments" ->
-  CONFLICT: one environment (the koto host); omit. "Select" (multi-select bulk actions) ->
-  CONFLICT: no bulk actions in the contract; omit. new-folder -> omit (no projects to create).
-- Snoozed bucket (M ref) -> CONFLICT: no snooze concept; omit.
-- Agent/provider icon per row (claude/codex/pi)
-  The contract has no provider field. Group.Model is real: derive a glyph from the model
-  name prefix (claude-* -> claude spark, gpt-*/codex -> openai, else generic dot). This is a
-  derivation, not fake data; unknown models show the generic dot.
-- Subagent card with avatars (T3)  -> maps to goals spawned by the session; shown as the
-  Lineage panel, not inline in the chat (no per-message linkage in the data).
+- Operator inbox (approvals Allow/Deny, asks with options + typed answer + Decline, goal plan
+  Approve/Re-plan/Dismiss, notes; count badge)  D: top bar inbox icon + modal. M: inbox button
+  in the "Sessions" title row and in the thread action pill; modal unchanged.
+- Shared terminal (tmux attach, fit, keyboard incl. ctrl keys, Reattach, phone key row, split
+  drag)  D: top bar terminal icon, opens below the chat. M: action pill terminal button.
+- Sidebar hide/show  D: collapse icon next to "koto web", show icon in the top bar.
+- Connection state + log out  D: sidebar footer [dot + state] [log out icon]. M: Settings tab
+  (connection, Log out, zoom hint text); moved off the old list footer.
+- Stats (NEW tab, T3 stats)  M: Stats tab = fleet tok/s + per-session tok/s and gauges, only
+  from EvStats the bridge sent ("no stats yet" otherwise). D: same numbers in the top bar and
+  the usage strip.
+- Mobile tab bar (T3 floating pill)  M: Chats / Stats / Settings (TestMobileTabs). No branches
+  tab (no git in koto).
+- Zoom: ctrl/cmd + - 0, ctrl+wheel/pinch, persisted. No on-screen control (removed on purpose
+  in 342f875, TestZoomNoControl).
 
-## 6. Login / PWA / platform (unchanged, outside the relayout)
+## 6. Login / PWA / platform (unchanged)
 
-- One-time code login screen (POST /auth), connecting screen  -> restyled to the theme only.
-- PWA: manifest, service worker, icons, standalone  -> unchanged.
+- One-time code login (POST /auth), connecting screen -> theme only.
+- PWA manifest, service worker, icons, standalone -> unchanged.
 - e2e hooks (window.__kotoState / __kotoE2E, Snapshot incl. Layout()) -> kept; Layout names
-  stay "desktop" / "mobile-tree" / "mobile-chat" / "mobile-viewer" for the e2e driver.
+  stay "desktop" / "mobile-tree" / "mobile-chat" / "mobile-viewer".
 
-## CONFLICT summary (needs operator ok, all proposed as omit)
-1. New thread / compose button: no create-session in the backend contract.
-2. Branch / commit / changes / open-in-editor / worktree: no git data.
-3. Copy under user message: no clipboard path yet.
-4. Mic: no speech input.
-5. "@ files, $ skills, / commands" placeholder: no completion.
-6. Model pill is read-only (no model switching in the contract).
-7. Snooze, environments filter, Select/bulk, new-folder, branches tab: no backing concept.
-8. Lineage elapsed time per child: goals/jobs carry no start time.
+## CONFLICT / omitted
+
+T3-only, no koto concept -> dropped, no placeholders:
+- git branch / commit / changes / open in editor / setup worktree, branches tab.
+- Snoozed bucket, "All environments" pill, "Select" bulk actions, new-folder icon.
+- Mic button; "@ files, $ skills, / commands" completion hint.
+
+Pending operator answer -> omitted for now, layout slots left easy to add:
+1. New session / compose button: no create-session call in the backend contract
+   (slot: sidebar header next to the collapse icon; M: round button beside the tab bar).
+2. Copy under the user message: no clipboard path in the client (slot: the M time row).
+3. Model switch: contract is read-only (slot: the model label in the composer).
+4. Per-child elapsed time in "Goals & jobs": goals/jobs carry no start time (slot: the row's
+   right side, now status + i/max).

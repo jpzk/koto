@@ -222,6 +222,7 @@ func (a *App) sidebar(c *ui.Context) {
 		ui.Row(c).PaddingX(10).PaddingY(4).Children(func() {
 			ui.SearchField(c.Key("search"), &a.search).Placeholder("Search").Label("Search sessions").Grow(1)
 		})
+		a.groupFilter(c, "side/", 0)
 		ui.Scroll(c.Key("cards")).Grow(1).PaddingX(6).PaddingY(6).Gap(2).Children(func() {
 			if !a.loaded {
 				ui.Text(c, "connecting…").FontSize(12).TextColor(t.TextMuted).Padding(8)
@@ -252,6 +253,9 @@ func (a *App) sessionCard(c *ui.Context, cd card, mobile bool) {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			groupChip(c, s.ref.Group, 14)
 			ui.Text(c, s.ref.Group).FontSize(11).TextColor(t.TextMuted).NoWrap()
+			if g := a.group(s.ref.Group); g != nil && !g.Running {
+				ui.Text(c, "stopped").FontSize(10).TextColor(t.Warning).NoWrap()
+			}
 			ui.Spacer(c)
 			if s.s.Unread > 0 {
 				ui.Text(c, fmt.Sprint(s.s.Unread)).FontSize(10).Bold().TextColor(t.AccentText).
@@ -264,6 +268,11 @@ func (a *App) sessionCard(c *ui.Context, cd card, mobile bool) {
 			ui.Text(c, s.ref.String()).FontSize(11).TextColor(t.TextMuted).NoWrap().Ellipsis("…").Shrink(1)
 			ui.Spacer(c)
 			modeChip(c, s.s.Mode)
+			model := ""
+			if g := a.group(s.ref.Group); g != nil {
+				model = g.Model
+			}
+			ui.Icon(c, agentIcon(model)).Width(12).Height(12).TextColor(t.TextMuted)
 			n := len(s.s.Goals) + len(s.s.Jobs)
 			if n > 0 {
 				ui.Text(c, fmt.Sprintf("%d·", n)).FontSize(10).TextColor(t.TextMuted)
@@ -294,7 +303,7 @@ func (a *App) sessionCard(c *ui.Context, cd card, mobile bool) {
 }
 
 // statusChip is a card's state on the right, as T3's thread rows have it:
-// open approvals first ("Approval 2", amber), then a running turn (its
+// open approvals first ("Decision 2", amber: a pending operator decision), then a running turn (its
 // clock, in the phase color), else the age of the last message.
 func (a *App) statusChip(c *ui.Context, cd card) {
 	t := c.Theme()
@@ -302,9 +311,9 @@ func (a *App) statusChip(c *ui.Context, cd card) {
 	switch {
 	case s.s.Pending > 0:
 		amber := ui.Hex("#e0a23a")
-		ui.Text(c, fmt.Sprintf("Approval %d", s.s.Pending)).FontSize(10).Bold().TextColor(amber).
+		ui.Text(c, fmt.Sprintf("Decision %d", s.s.Pending)).FontSize(10).Bold().TextColor(amber).
 			Background(fade(amber, 40)).PaddingX(6).PaddingY(1).Radius(6).NoWrap().
-			Tooltip(fmt.Sprintf("%d tool call(s) wait for approval", s.s.Pending))
+			Tooltip(fmt.Sprintf("%d tool call(s) wait for your decision", s.s.Pending))
 	case cd.working:
 		col := a.phaseColor(t, s.ref.Group)
 		ui.Text(c, a.treeBusy(s.ref.Group)).FontSize(10).Font(mono).TextColor(col).
