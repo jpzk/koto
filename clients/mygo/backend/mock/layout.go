@@ -1,0 +1,98 @@
+package mock
+
+import (
+	"time"
+
+	"koto/clients/mygo/backend"
+)
+
+// seedLayout fills the mock for layout checks (Options.Layout,
+// ?mock=1&list=long): 17 sessions in 5 groups with every row status
+// (decision, stopped VM, provider retry, running turn, running goal,
+// unread, age, new), every permission mode, long titles and names, goals
+// and jobs. m.live holds the activity and stats frames every subscriber
+// gets after its replay.
+func (m *Mock) seedLayout() {
+	grp := func(name, model, effort string, up bool) *backend.Group {
+		return &backend.Group{Name: name, Model: model, Effort: effort, Running: up}
+	}
+	// sess adds a session whose last message is age old.
+	sess := func(g *backend.Group, s backend.Session, age time.Duration, lines ...line) {
+		if len(lines) > 0 {
+			s.Last = m.ts(-age)
+		}
+		m.add(g, s, 34.2, 68400, 5200, lines...)
+		log := m.sess[key{g.Name, s.Name}].log
+		for i := range log {
+			log[i].TS = m.ts(-age - time.Duration(len(log)-1-i)*time.Minute)
+		}
+	}
+	turn := func(q, a string) []line { return []line{user(q), assistant(a)} }
+
+	main := grp("main", "claude-opus-5", "high", true)
+	sess(main, backend.Session{Name: "default", Title: "sup, what is running right now?",
+		Jobs: []backend.Job{{ID: "etfvt6fv", Status: "done", Cmd: "git clone koto"}}}, 3*time.Minute,
+		user("sup, what is running right now?"),
+		assistant("Two goals are active: `mygo-web` on builder and `btc-signal` on researcher. One job finished cleanly.\n\nThe release branch is still waiting for your decision, and the nightly sweep on infrastructure-nightly-sweeps retries its provider."),
+		tool("bash", "cs-job list", "$ cs-job list\netfvt6fv  done  rc=0  git clone koto"),
+		assistant("Clone finished in 27s, branch **feat/mygo-client** is ready. Next step:\n```sh\ngo test ./... && ./build-web.sh\n```\nThat takes about a minute."),
+		user("ok, compare the funding-rate signal on 2024-2026 data against the plain momentum baseline and tell me which one survives fees"),
+		assistant("Neither one does on its own. The funding-rate signal keeps 0.4 of its 0.9 Sharpe after fees, momentum keeps 0.1; combined they reach 0.6 with half the turnover."),
+	)
+	sess(main, backend.Session{Name: "triage", Title: "anything red in CI?", Unread: 1, Mode: "confirm", Pending: 1}, time.Minute,
+		turn("anything red in CI?", "One job wants to delete a cache directory, I need your approval.")...)
+	sess(main, backend.Session{Name: "release-1.19.0-candidate-with-a-long-session-name", Mode: "plan", Unread: 12,
+		Title: "prepare the 1.19.0 release notes, collect every merged pull request since 1.18.2 and check the artifact hashes"}, 9*time.Minute,
+		turn("prepare the 1.19.0 release notes, collect every merged pull request since 1.18.2 and check the artifact hashes", "Notes drafted, 41 pull requests.")...)
+	sess(main, backend.Session{Name: "notes", Title: "notes"}, 26*time.Hour, assistant("Saved."))
+	sess(main, backend.Session{Name: "scratch"}, 0)
+
+	res := grp("researcher", "claude-opus-5", "medium", true)
+	sess(res, backend.Session{Name: "btc-signal", Mode: "plan", Title: "backtest the funding-rate signal on 2024-2026 data and report the drawdown per quarter",
+		Goals: []backend.Goal{
+			{Name: "btc-signal", Status: "running", Iteration: 4, Max: 10},
+			{Name: "funding-rate-divergence-paper-review", Status: "awaiting_approval", Iteration: 0, Max: 6},
+			{Name: "fees", Status: "met", Iteration: 3, Max: 5}},
+		Jobs: []backend.Job{
+			{ID: "Kq2b9xLm", Status: "running", Cmd: "go run ./backtest -from 2024-01-01 -to 2026-12-01 -signal funding-rate"},
+			{ID: "Pw81mzQa", Status: "done", Cmd: "go vet ./..."}}}, 6*time.Minute,
+		turn("backtest the funding-rate signal on 2024-2026 data and report the drawdown per quarter", "Backtest running, early Sharpe on the 2024 split is 0.9 before fees.")...)
+	sess(res, backend.Session{Name: "goal-btc-signal", Title: "iteration 4 of 10"}, 2*time.Minute, turn("iteration 4 of 10", "Working on item 3.")...)
+	sess(res, backend.Session{Name: "sol-mev", Title: "which searchers land the most bundles on Solana this month?"}, 5*time.Hour,
+		turn("which searchers land the most bundles on Solana this month?", "Three of them land 61%.")...)
+	sess(res, backend.Session{Name: "papers", Title: "summarise the restaking slashing papers", Unread: 3}, 47*time.Minute,
+		turn("summarise the restaking slashing papers", "Three papers, one page.")...)
+
+	bld := grp("builder", "claude-opus-5", "", false)
+	sess(bld, backend.Session{Name: "goal-mygo-web", Title: "scaffold the mygo web client, phase 1",
+		Goals: []backend.Goal{{Name: "mygo-web", Status: "paused", Iteration: 1, Max: 8}},
+		Jobs:  []backend.Job{{ID: "wasm01", Status: "orphaned", Cmd: "GOOS=js GOARCH=wasm go build"}}}, 3*time.Hour,
+		turn("scaffold the mygo web client, phase 1", "Ledger created with 12 items.")...)
+	sess(bld, backend.Session{Name: "kernel", Title: "rebuild the guest kernel with the csum_start fix"}, 50*time.Hour,
+		turn("rebuild the guest kernel with the csum_start fix", "Built.")...)
+
+	cod := grp("codex", "gpt-5.5-codex", "high", true)
+	sess(cod, backend.Session{Name: "default", Title: "review the proxy allowlist for the minimax upstream"}, 30*time.Second,
+		turn("review the proxy allowlist for the minimax upstream", "Reading daemon/proxy.go.")...)
+	sess(cod, backend.Session{Name: "tests", Title: "make the otel tests deterministic", Mode: "confirm"}, 18*time.Hour,
+		turn("make the otel tests deterministic", "Done, 40 runs without a failure.")...)
+	sess(cod, backend.Session{Name: "docs", Title: "docs"}, 4*24*time.Hour, assistant("Docs updated."))
+
+	inf := grp("infrastructure-nightly-sweeps", "claude-opus-5", "high", true)
+	sess(inf, backend.Session{Name: "default", Title: "sweep every open port on the staging hosts"}, 12*time.Minute,
+		turn("sweep every open port on the staging hosts", "Scanning.")...)
+	sess(inf, backend.Session{Name: "disk", Title: "why does the staging disk fill up every night at three o'clock?"}, 31*time.Hour,
+		turn("why does the staging disk fill up every night at three o'clock?", "Log rotation is off.")...)
+	sess(inf, backend.Session{Name: "certs", Title: "renew the internal certificates"}, 6*24*time.Hour,
+		turn("renew the internal certificates", "Renewed.")...)
+
+	m.groups = []backend.Group{*main, *res, *bld, *cod, *inf}
+	act := func(group, session, phase string, turn time.Duration) backend.Event {
+		return backend.Event{T: backend.EvActivity, Group: group, Session: session, Phase: phase, Since: m.ts(-turn)}
+	}
+	m.live = []backend.Event{
+		act("codex", "", "work", 65*time.Second),
+		act("infrastructure-nightly-sweeps", "", "retry", 12*time.Minute),
+		act("researcher", "goal-btc-signal", "llm", 9*time.Second),
+	}
+}

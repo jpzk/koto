@@ -222,6 +222,7 @@ func page(base, url string, w, h int, mobile bool) *cdp {
 func main() {
 	base := flag.String("cdp", "http://127.0.0.1:9333", "DevTools HTTP base")
 	dist := flag.String("dist", "dist/e2e", "-tags e2e web build to serve")
+	only := flag.Bool("layout", false, "only the layout scenes (?list=long)")
 	flag.Parse()
 	if err := os.MkdirAll(*outDir, 0o755); err != nil {
 		fail("%v", err)
@@ -233,6 +234,12 @@ func main() {
 	go http.Serve(ln, http.FileServer(http.Dir(*dist)))
 	url := "http://" + ln.Addr().String() + "/?mock=1"
 	fmt.Println("serving", *dist, "at", url)
+
+	if *only {
+		layoutScenes(*base, url+"&list=long")
+		fmt.Println("T3SHOTS PASS")
+		return
+	}
 
 	d := page(*base, url, 1440, 900, false)
 	d.until("desktop layout", func(s snap) bool { return strings.HasPrefix(s.App.Layout, "desktop") })
@@ -315,5 +322,9 @@ func main() {
 	if bad {
 		fail("inbox dialog outside the viewport")
 	}
+
+	// The layout scenes over mock.Options.Layout (17 sessions, every row
+	// status, long titles): list, thread and panel on both sizes.
+	layoutScenes(*base, url+"&list=long")
 	fmt.Println("T3SHOTS PASS")
 }

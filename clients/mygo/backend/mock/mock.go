@@ -28,6 +28,9 @@ type Options struct {
 	// LongInbox starts the inbox with LongInbox instead of the short
 	// fixtures (layout checks, ?mock=1&inbox=long).
 	LongInbox bool
+	// Layout seeds the sessions of seedLayout instead of the short
+	// fixtures (layout checks, ?mock=1&list=long).
+	Layout bool
 }
 
 type key struct{ group, session string }
@@ -49,6 +52,7 @@ type Mock struct {
 	nextID int
 	subID  int
 	inbox  []backend.InboxItem
+	live   []backend.Event // sent to every subscriber after its replay (seedLayout)
 }
 
 var (
@@ -65,7 +69,11 @@ func New(opt Options) *Mock {
 		opt.Now = time.Now
 	}
 	m := &Mock{opt: opt, sess: map[key]*sessionData{}}
-	m.seed()
+	if opt.Layout {
+		m.seedLayout()
+	} else {
+		m.seed()
+	}
 	m.inbox = m.inboxFixtures()
 	if opt.LongInbox {
 		m.inbox = LongInbox(opt.Now())
@@ -193,6 +201,9 @@ func (m *Mock) Subscribe(ctx context.Context, group, session string) (<-chan bac
 	ch <- sd.usage
 	ch <- backend.Event{T: backend.EvTurn, Group: group, Session: session, State: sd.turn}
 	ch <- m.inboxEvent()
+	for _, ev := range m.live {
+		ch <- ev
+	}
 	m.subID++
 	id := m.subID
 	sd.subs[id] = ch
