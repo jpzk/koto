@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/ui"
+
 	"koto/clients/mygo/backend"
 )
 
@@ -212,16 +214,30 @@ func TestInboxDecisionsApart(t *testing.T) {
 	}
 }
 
-// layoutProblems is LayoutProblems over the last frame. The build image has
-// no fonts: MeasureText then counts more per character than a text is drawn
-// with, so the status's width is checked against the drawn 6 a character
-// here and against its real need in the browser (e2e FLOW layout).
+// layoutProblems is LayoutProblems over the last frame. Here a text can be
+// drawn narrower than MeasureText says (without fonts, as in the build
+// image, it is), so the status is held against the width it is drawn with
+// where nothing limits it. The browser checks the measured one (e2e FLOW
+// layout).
 func (h *harness) layoutProblems() []string {
 	s := h.app.Snapshot()
 	s.StatusNeed = 0
 	if s.Layout == "desktop" {
 		_, txt := h.app.statusText(h.app.selected, h.app.State(h.app.selected))
-		s.StatusNeed = float32(6 * len([]rune(txt)))
+		s.StatusNeed = drawnWidth(txt)
 	}
 	return LayoutProblems(s)
+}
+
+// drawnWidth is the width of txt at txtS drawn alone, in this machine's font.
+func drawnWidth(txt string) (w float32) {
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).Children(func() {
+			w = ui.Text(c, txt).FontSize(txtS).NoWrap().Shrink(0).Bounds().W
+		})
+	}, 2000, 100)
+	for range 3 {
+		tt.Frame()
+	}
+	return w
 }
