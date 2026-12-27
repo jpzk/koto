@@ -86,7 +86,7 @@ func (a *App) mobileView(c *ui.Context) {
 func roundButton(c *ui.Context, key, label, tip string, ic *ui.SVG, on bool) bool {
 	t := c.Theme()
 	b := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(tip).Width(TouchTarget).Height(TouchTarget).
-		Radius(TouchTarget/2).Border(1, t.Border).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+		Radius(TouchTarget / 2).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
 		ui.Icon(c, ic).Width(18).Height(18).TextColor(t.Text)
 	})
 	if on {
@@ -110,8 +110,8 @@ func screenTitle(c *ui.Context, title string, right func()) {
 // pill is a TouchTarget-tall rounded chip button.
 func pill(c *ui.Context, key, text, label string, on bool) bool {
 	t := c.Theme()
-	b := ui.ButtonBase(c.Key(key)).Label(label).MinHeight(TouchTarget).PaddingX(14).Radius(TouchTarget/2).
-		Border(1, t.Border).Gap(6).AlignItems(ui.Center).Children(func() {
+	b := ui.ButtonBase(c.Key(key)).Label(label).MinHeight(TouchTarget).PaddingX(14).Radius(TouchTarget / 2).
+		Gap(6).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, text).FontSize(13).NoWrap()
 		ui.Icon(c, icChevDown).Width(12).Height(12).TextColor(t.TextMuted)
 	})
@@ -162,7 +162,7 @@ func (a *App) mobileList(c *ui.Context) {
 func (a *App) tabBar(c *ui.Context) {
 	t := c.Theme()
 	ui.Row(c).Justify(ui.Center).PaddingX(16).PaddingY(10).Children(func() {
-		ui.Row(c.Key("m/tabs")).Gap(4).Padding(4).Radius(28).Background(t.Surface).Border(1, t.Border).Children(func() {
+		ui.Row(c.Key("m/tabs")).Gap(4).Padding(4).Radius(28).Background(t.Surface).Children(func() {
 			tab := func(id, label string, ic *ui.SVG) {
 				on := a.MobileTab() == id
 				b := ui.ButtonBase(c.Key("tab/" + id)).Label(label).MinWidth(72).MinHeight(TouchTarget).Radius(22).
@@ -212,16 +212,15 @@ func (a *App) mobileStats(c *ui.Context) {
 			ui.Text(c, "no stats yet: open a session").TextColor(t.TextMuted).Padding(12)
 			return
 		}
-		ui.Column(c.Key("m/fleet")).Padding(14).Radius(14).Background(t.Surface).Border(1, t.Border).Gap(4).Children(func() {
+		ui.Column(c.Key("m/fleet")).Padding(14).Radius(14).Background(t.Surface).Gap(4).Children(func() {
 			ui.Text(c, "Fleet").FontSize(12).TextColor(t.TextMuted)
 			ui.Text(c, fmt.Sprintf("%.0f tok/s", fleet)).FontSize(22).Bold().Font(mono).TextColor(t.Warning)
 		})
 		for _, r := range refs {
 			ch := a.chats[r]
 			s := ch.stats
-			ui.Column(c.Key("m/st/"+r.String())).Padding(12).Radius(14).Background(t.Surface).Border(1, t.Border).Gap(8).Children(func() {
+			ui.Column(c.Key("m/st/" + r.String())).Padding(12).Radius(14).Background(t.Surface).Gap(8).Children(func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					groupChip(c, r.Group, 16)
 					ui.Text(c, r.String()).FontSize(13).Bold().SingleLine().Shrink(1)
 					ui.Spacer(c)
 					ui.Text(c, fmt.Sprintf("%.0f tok/s", s.TokS)).FontSize(12).Font(mono).TextColor(t.Warning).NoWrap()
@@ -244,7 +243,7 @@ func (a *App) mobileSettings(c *ui.Context) {
 	t := c.Theme()
 	screenTitle(c, "Settings", nil)
 	ui.Column(c).Grow(1).PaddingX(12).PaddingY(6).Gap(10).Children(func() {
-		ui.Column(c.Key("m/conn")).Padding(14).Radius(14).Background(t.Surface).Border(1, t.Border).Gap(10).Children(func() {
+		ui.Column(c.Key("m/conn")).Padding(14).Radius(14).Background(t.Surface).Gap(10).Children(func() {
 			ui.Text(c, "Connection").FontSize(12).TextColor(t.TextMuted)
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				dot := t.Success
@@ -299,7 +298,7 @@ func (a *App) mobileChatPane(c *ui.Context) {
 	t := c.Theme()
 	ch := a.current()
 	a.threadHeader(c, a.Back, func() {
-		ui.Row(c.Key("m/actions")).Gap(0).Padding(0, 2).Radius(TouchTarget/2).Background(t.Surface).Border(1, t.Border).AlignItems(ui.Center).Children(func() {
+		ui.Row(c.Key("m/actions")).Gap(0).Padding(0, 2).Radius(TouchTarget / 2).Background(t.Surface).AlignItems(ui.Center).Children(func() {
 			if a.CanShell() && iconButtonMin(c, "m/term", "Terminal", "The shared terminal", icTerminal, a.termOpen, TouchTarget) {
 				a.ToggleShell()
 				a.termFocus = a.termOpen
@@ -369,7 +368,6 @@ func (a *App) groupFilter(c *ui.Context, key string, min float32) {
 			b := ui.ButtonBase(c.Key(key + "f/" + g)).Label("Only " + text).MinHeight(min).PaddingX(12).
 				Radius(10).AlignItems(ui.Center).Gap(6).Children(func() {
 				if g != "" {
-					groupChip(c, g, 16)
 				}
 				ui.Text(c, text).FontSize(13).NoWrap()
 			})

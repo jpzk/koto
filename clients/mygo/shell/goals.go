@@ -79,7 +79,7 @@ func (a *App) goalChildren(c *ui.Context, cd card, mobile bool) {
 			a.treeScroll.grab(c, fb)
 		}
 		if fb.Hovered() {
-			fb.Background(ui.Hex("#111111"))
+			fb.Background(selBg)
 		}
 		if fb.Clicked() && !(mobile && a.treeScroll.justDragged(c)) {
 			if a.goalFold == nil {
@@ -121,7 +121,7 @@ func (a *App) goalRow(c *ui.Context, group string, gl backend.Goal, mobile bool,
 	case sel:
 		b.Background(t.Surface)
 	case b.Hovered():
-		b.Background(ui.Hex("#111111"))
+		b.Background(selBg)
 	}
 	if mobile {
 		a.treeScroll.grab(c, b)

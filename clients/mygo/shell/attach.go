@@ -160,7 +160,7 @@ func (a *App) attachChip(c *ui.Context, touch bool) {
 		hmin = TouchTarget
 	}
 	ui.Row(c).PaddingX(12).PaddingY(4).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Row(c).Padding(4).Gap(8).Radius(6).Border(1, t.Border).Background(t.Surface).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Padding(4).Gap(8).Radius(6).Background(t.Surface).AlignItems(ui.Center).Children(func() {
 			if at.bmp != nil {
 				ui.Image(c, at.bmp).Fit(ui.Contain).Width(40).Height(40)
 				if at.frames++; at.frames == 2 {

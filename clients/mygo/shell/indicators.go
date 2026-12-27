@@ -211,7 +211,7 @@ func (a *App) meter(c *ui.Context, label string, frac float64, goodHigh bool) {
 	}
 	ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, label).FontSize(11).Font(mono).TextColor(t.TextMuted).NoWrap()
-		gauge(c, "gauge/"+label, 16, frac, col, t.Border, shown)
+		gauge(c, "gauge/"+label, 16, frac, col, t.SurfacePressed, shown)
 		ui.Text(c, fmt.Sprintf("%d%%", int(frac*100))).FontSize(11).Font(mono).Bold().TextColor(col).NoWrap()
 	}).Tooltip(meterTip[label])
 }

@@ -258,7 +258,7 @@ func (a *App) markdown(c *ui.Context, s string) {
 	for i, b := range ParseMarkdown(s) {
 		k := c.Key(i)
 		if b.Code {
-			ui.Column(k).Padding(8).Radius(6).Background(t.Surface).Border(1, t.Border).Children(func() {
+			ui.Column(k).Padding(8).Radius(6).Background(t.Surface).Children(func() {
 				a.sel(ui.Text(k, b.Text).Font(mono).FontSize(12))
 			})
 			continue
