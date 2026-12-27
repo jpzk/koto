@@ -214,7 +214,11 @@ func (a *App) inboxCard(c *ui.Context, it backend.InboxItem, hmin float32) {
 				}
 			case "ask":
 				for i, o := range it.Options {
-					if ui.Button(c.Key(fmt.Sprintf("opt/%d", i)), o).Label(o).MinHeight(hmin).Clicked() {
+					// A long option wraps inside the dialog instead of
+					// running past its edge (the stock label is one line).
+					opt := ui.Button(c.Key(fmt.Sprintf("opt/%d", i)), "").Label(o).MinHeight(hmin).Shrink(1).
+						Children(func() { ui.Text(c, o).Shrink(1) })
+					if opt.Clicked() {
 						act.Allow, act.Option = true, i+1
 						a.inboxAct(act)
 					}
