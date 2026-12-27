@@ -48,11 +48,11 @@ func (a *App) inboxButton(c *ui.Context, key string, min float32) {
 		}
 		switch {
 		case dec > 0:
-			ui.Text(c, fmt.Sprint(dec)).FontSize(10).Bold().Font(mono).TextColor(ui.Hex("#000000")).
+			ui.Text(c, fmt.Sprint(dec)).FontSize(10).Bold().Font(mono).TextColor(ink).
 				Background(t.Warning).PaddingX(5).Radius(8)
 		case notes > 0:
 			ui.Text(c, fmt.Sprint(notes)).FontSize(10).Font(mono).TextColor(t.TextMuted).
-				Border(1, t.Border).PaddingX(5).Radius(8)
+				PaddingX(5).Radius(8)
 		}
 	})
 }
@@ -72,6 +72,31 @@ func (a *App) inboxAct(act backend.InboxAct) {
 	}()
 }
 
+// Inbox dialog geometry: 560 wide at most, inside the window less a
+// margin on each side; on a phone the margin and the padding are smaller,
+// so the cards keep room. The list scrolls inside the dialog, under a
+// header that always shows.
+const (
+	inboxW      = 560
+	inboxListH  = 560
+	inboxHeadH  = 64 // the header row (a touch target) and the gap under it
+	inboxMargin = 20
+	inboxPad    = 20
+	phoneMargin = 8
+	phonePad    = 12
+)
+
+// inboxFit returns the dialog's margin, padding, content width and the
+// list's height at most for a w x h window.
+func inboxFit(w, h float32) (margin, pad, cw, listH float32) {
+	margin, pad = float32(inboxMargin), float32(inboxPad)
+	if w < inboxW+2*(inboxMargin+inboxPad) {
+		margin, pad = phoneMargin, phonePad
+	}
+	cw = min(inboxW, max(w-2*(margin+pad), 0))
+	listH = min(inboxListH, max(h-2*(margin+pad)-inboxHeadH, 0))
+	return
+}
 func (a *App) inboxModal(c *ui.Context) {
 	if !a.inboxOpen {
 		return
@@ -79,12 +104,21 @@ func (a *App) inboxModal(c *ui.Context) {
 	t := c.Theme()
 	hmin := a.touchMin()
 	dec, notes := a.inboxCounts()
+	w, h := c.Size()
+	margin, pad, cw, listH := inboxFit(w, h)
 	ui.Modal(c.Key("inbox"), &a.inboxOpen, func() {
-		ui.Column(c).Gap(10).Width(560).MaxWidth(560).Children(func() {
+		box := ui.Column(c).Gap(10).Width(cw).MaxWidth(cw).MaxHeight(max(h-2*(margin+pad), 0))
+		defer func() {
+			if a.inboxBox = box.Bounds(); a.inboxBox.W == 0 {
+				c.AnimationFrame() // just opened: lay out once more for the bounds
+			}
+		}()
+		box.Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Icon(c, icInbox).Width(17).Height(17).TextColor(t.Text)
-				ui.Text(c, "Inbox").Bold()
-				ui.Text(c, fmt.Sprintf("%d to decide · %d notes", dec, notes)).FontSize(12).TextColor(t.TextMuted)
+				ui.Text(c, "Inbox").Bold().NoWrap()
+				ui.Text(c, fmt.Sprintf("%d to decide · %d notes", dec, notes)).FontSize(12).TextColor(t.TextMuted).
+					SingleLine().Shrink(1)
 				ui.Spacer(c)
 				if notes > 0 && ui.Button(c.Key("inbox/clear"), "Dismiss notes").Label("Dismiss notes").MinHeight(hmin).Clicked() {
 					var ids []string
@@ -103,7 +137,7 @@ func (a *App) inboxModal(c *ui.Context) {
 				ui.Text(c, "Nothing waits for you.").TextColor(t.TextMuted).PaddingY(16)
 				return
 			}
-			ui.Scroll(c.Key("inbox/list")).MaxHeight(560).Gap(8).AlignItems(ui.Stretch).Children(func() {
+			ui.Scroll(c.Key("inbox/list")).MaxHeight(listH).Shrink(1).Gap(8).AlignItems(ui.Stretch).Children(func() {
 				// decisions first, then notes, each oldest first (as they arrived)
 				for _, notes := range []bool{false, true} {
 					for i, it := range a.inbox {
@@ -114,7 +148,7 @@ func (a *App) inboxModal(c *ui.Context) {
 				}
 			})
 		})
-	})
+	}).Padding(pad).MaxWidth(max(w-2*margin, 0)).MaxHeight(max(h-2*margin, 0)).NoShadow().Background(panelBg)
 }
 
 func (a *App) inboxCard(c *ui.Context, it backend.InboxItem, hmin float32) {
@@ -134,15 +168,14 @@ func (a *App) inboxCard(c *ui.Context, it backend.InboxItem, hmin float32) {
 			kind, col = "alert", t.Danger
 		}
 	}
-	ui.Column(c).Gap(6).Padding(10).Radius(10).Border(1, fade(col, 120)).Background(panelBg).Children(func() {
+	ui.Column(c).Gap(6).Padding(10).Radius(10).Background(fade(col, 40)).Background(panelBg).Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, kind).FontSize(10).Font(mono).TextColor(col).Border(1, fade(col, 110)).PaddingX(5).Radius(8).NoWrap()
-			groupChip(c, it.Group, 14)
+			ui.Text(c, kind).FontSize(10).Font(mono).TextColor(ink).Background(col).PaddingX(5).Radius(8).NoWrap()
 			where := ref.String()
 			if it.Session == "" && it.Kind == "note" {
 				where = it.Group
 			}
-			l := ui.Text(c, where).FontSize(11).TextColor(t.Accent).SingleLine().Shrink(1).Cursor(ui.CursorPointer).
+			l := ui.Text(c, where).FontSize(11).TextColor(info).SingleLine().Shrink(1).Cursor(ui.CursorPointer).
 				Tooltip("open this session")
 			if l.Clicked() {
 				a.Select(ref)
@@ -181,7 +214,11 @@ func (a *App) inboxCard(c *ui.Context, it backend.InboxItem, hmin float32) {
 				}
 			case "ask":
 				for i, o := range it.Options {
-					if ui.Button(c.Key(fmt.Sprintf("opt/%d", i)), o).Label(o).MinHeight(hmin).Clicked() {
+					// A long option wraps inside the dialog instead of
+					// running past its edge (the stock label is one line).
+					opt := ui.Button(c.Key(fmt.Sprintf("opt/%d", i)), "").Label(o).MinHeight(hmin).Shrink(1).
+						Children(func() { ui.Text(c, o).Shrink(1) })
+					if opt.Clicked() {
 						act.Allow, act.Option = true, i+1
 						a.inboxAct(act)
 					}
@@ -252,3 +289,7 @@ func askTextAct(act backend.InboxAct, text string) (backend.InboxAct, bool) {
 	act.Allow, act.Option, act.Text = true, 0, t
 	return act, true
 }
+
+// ToggleInbox opens or closes the inbox dialog, as the inbox button does
+// (e2e driver).
+func (a *App) ToggleInbox() { a.inboxOpen = !a.inboxOpen }

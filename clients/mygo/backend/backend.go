@@ -76,6 +76,7 @@ type Group struct {
 	Name     string    `json:"name"`
 	Running  bool      `json:"running"`
 	Model    string    `json:"model"`
+	Effort   string    `json:"effort,omitempty"` // reasoning effort; "" = not set
 	Sessions []Session `json:"sessions"`
 }
 

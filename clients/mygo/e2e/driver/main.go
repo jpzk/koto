@@ -491,11 +491,13 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 	// latest prompt (or session name) and a right-column chip.
 	st, err = c.until("the list row of "+ref, 10*time.Second, func(s state) bool {
 		cd := s.card(ref)
-		return cd != nil && cd.Title != "" && cd.Chip != ""
+		// The daemon half sets tg's model and effort through the real
+		// config path; koto-web carries GroupInfo.Effort to the row.
+		return cd != nil && cd.Title != "" && cd.Chip != "" && cd.Meta == "claude-opus-5 · high"
 	})
 	if err == nil {
 		cd := st.card(ref)
-		detail = fmt.Sprintf("row %s title %q bucket %s chip %q (%s), header %q", cd.Ref, cd.Title, cd.Bucket, cd.Chip, cd.Kind, st.App.Status)
+		detail = fmt.Sprintf("row %s title %q bucket %s chip %q (%s) meta %q, header %q", cd.Ref, cd.Title, cd.Bucket, cd.Chip, cd.Kind, cd.Meta, st.App.Status)
 	}
 	flow("list", err, detail)
 	if err != nil {
@@ -951,6 +953,7 @@ type card struct {
 	Kind    string `json:"kind"`
 	Chip    string `json:"chip"`
 	Pending int    `json:"pending"`
+	Meta    string `json:"meta"`
 }
 
 // card returns the list row of ref, or nil.

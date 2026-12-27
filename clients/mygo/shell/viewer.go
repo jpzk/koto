@@ -198,7 +198,7 @@ func (a *App) confirmModal(c *ui.Context) {
 // linkText shows a link inside a paragraph; a click follows it.
 func (a *App) linkText(c *ui.Context, sp LinkSpan, bold, code bool) {
 	t := c.Theme()
-	e := ui.Text(c, sp.Text).TextColor(t.Accent).Underline().Cursor(ui.CursorPointer)
+	e := ui.Text(c, sp.Text).TextColor(info).Underline().Cursor(ui.CursorPointer)
 	if bold {
 		e.Bold()
 	}

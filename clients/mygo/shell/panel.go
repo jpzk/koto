@@ -19,8 +19,7 @@ const panelW = 300
 
 // rightPanel is the selected session's context and lineage.
 func (a *App) rightPanel(c *ui.Context) {
-	t := c.Theme()
-	ui.Scroll(c.Key("panel")).Width(panelW).Background(panelBg).Border(1, t.Border).
+	ui.Scroll(c.Key("panel")).Width(panelW).Background(panelBg).
 		PaddingX(14).PaddingY(14).Gap(14).Children(func() {
 		a.contextCard(c)
 		a.lineage(c)
@@ -34,9 +33,8 @@ func (a *App) contextCard(c *ui.Context) {
 	ref := a.selected
 	g := a.group(ref.Group)
 	sn := a.node(ref)
-	ui.Column(c.Key("ctxcard")).Gap(8).Padding(12).Radius(10).Background(t.Surface).Border(1, t.Border).Children(func() {
+	ui.Column(c.Key("ctxcard")).Gap(8).Padding(12).Radius(10).Background(t.Surface).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			groupChip(c, ref.Group, 18)
 			ui.Text(c, ref.Group).FontSize(13).Bold().SingleLine().Shrink(1)
 			ui.Spacer(c)
 			st := a.State(ref)
@@ -117,7 +115,7 @@ func (a *App) lineage(c *ui.Context) {
 		for _, j := range jobs {
 			col := t.TextMuted
 			if j.Status == "running" {
-				col = t.Warning
+				col = t.Success
 			}
 			ui.Row(c.Key("job/" + j.ID)).Gap(6).PaddingX(6).PaddingY(4).AlignItems(ui.Center).Tooltip(j.Cmd).Children(func() {
 				if j.Status == "running" {

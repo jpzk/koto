@@ -114,7 +114,7 @@ func next(t *testing.T, ch <-chan backend.Event) backend.Event {
 	return backend.Event{}
 }
 
-const groupsFrame = `{"t":"groups","groups":[{"name":"demo","running":true,"model":"m","sessions":[{"name":"default","unread":0,"goals":[],"jobs":[]}]}]}`
+const groupsFrame = `{"t":"groups","groups":[{"name":"demo","running":true,"model":"m","effort":"high","sessions":[{"name":"default","unread":0,"goals":[],"jobs":[]}]}]}`
 
 func TestBackoff(t *testing.T) {
 	ms := time.Millisecond
@@ -145,7 +145,7 @@ func TestGroups(t *testing.T) {
 	p.send(t, groupsFrame)
 	select {
 	case g := <-res:
-		if len(g) != 1 || g[0].Name != "demo" || g[0].Sessions[0].Name != "default" {
+		if len(g) != 1 || g[0].Name != "demo" || g[0].Model != "m" || g[0].Effort != "high" || g[0].Sessions[0].Name != "default" {
 			t.Fatalf("groups = %+v", g)
 		}
 	case <-time.After(5 * time.Second):

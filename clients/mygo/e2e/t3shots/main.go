@@ -129,8 +129,9 @@ func (c *cdp) act(expr string) {
 type snap struct {
 	Screen string `json:"screen"`
 	App    *struct {
-		Layout string `json:"layout"`
-		Loaded bool   `json:"loaded"`
+		Layout string     `json:"layout"`
+		Loaded bool       `json:"loaded"`
+		Inbox  [4]float64 `json:"inbox"`
 	} `json:"app"`
 }
 
@@ -258,5 +259,61 @@ func main() {
 	m.shot("mobile-composer.png", 390, 844)
 	m.act(`openSheet()`)
 	m.shot("mobile-panel.png", 390, 844)
+
+	// Browser pinch-zoom and pan at 390x844: the page zoomed 2x by the
+	// browser (as a pinch the page does not stop would) and panned; the
+	// app must stay inside the visual viewport, the page never scrolled
+	// off it.
+	m.act(`tab("chats")`)
+	if _, err := m.call("Emulation.setPageScaleFactor", map[string]any{"pageScaleFactor": 2}); err != nil {
+		fail("pageScale: %v", err)
+	}
+	time.Sleep(500 * time.Millisecond)
+	_, _ = m.eval(`window.scrollTo(120, 300), window.visualViewport && window.visualViewport.scale`)
+	m.shot("mobile-pinch.png", 390, 844)
+	fit, err := m.eval(`(() => { const v = window.visualViewport, r = document.getElementById("mygo").getBoundingClientRect();
+		const ok = Math.abs(r.left - v.offsetLeft) < 2 && Math.abs(r.top - v.offsetTop) < 2 &&
+			Math.abs(r.width - v.width) < 2 && Math.abs(r.height - v.height) < 2 &&
+			document.documentElement.scrollWidth <= window.innerWidth + 1;
+		return (ok ? "ok" : "FAIL") + " vv=" + [v.offsetLeft, v.offsetTop, v.width, v.height, v.scale].map(Math.round) +
+			" app=" + [r.left, r.top, r.width, r.height].map(Math.round) + " scrollW=" + document.documentElement.scrollWidth })()`)
+	pinchBad := err != nil || !strings.HasPrefix(fmt.Sprint(fit), "ok")
+	fmt.Printf("pinch fit: %v %v\n", fit, err)
+	_, _ = m.call("Emulation.setPageScaleFactor", map[string]any{"pageScaleFactor": 1})
+
+	// The inbox dialog with long notices (mock.LongInbox), both sizes:
+	// shot first, then check it stays inside the viewport.
+	bad := false
+	for _, v := range []struct {
+		name   string
+		w, h   int
+		mobile bool
+	}{{"desktop-inbox.png", 1440, 900, false}, {"mobile-inbox.png", 390, 844, true}} {
+		p := page(*base, url+"&inbox=long", v.w, v.h, v.mobile)
+		p.act(`inbox()`)
+		// The render loop idles: a pointer move draws the frames that lay
+		// the dialog out (its bounds are the last frame's).
+		for i := 0; i < 3; i++ {
+			_, _ = p.call("Input.dispatchMouseEvent", map[string]any{"type": "mouseMoved", "x": 2 + i, "y": 2})
+			time.Sleep(200 * time.Millisecond)
+		}
+		p.shot(v.name, v.w, v.h)
+		b := p.state().App.Inbox
+		if b[2] <= 0 || b[3] <= 0 {
+			fmt.Printf("INBOX FIT FAIL %s: no dialog rect %v (not open or not laid out)\n", v.name, b)
+			bad = true
+		} else if b[0] < 0 || b[1] < 0 || b[0]+b[2] > float64(v.w) || b[1]+b[3] > float64(v.h) {
+			fmt.Printf("INBOX FIT FAIL %s: dialog %v outside %dx%d\n", v.name, b, v.w, v.h)
+			bad = true
+		} else {
+			fmt.Printf("inbox fit ok %s: dialog %v inside %dx%d\n", v.name, b, v.w, v.h)
+		}
+	}
+	if pinchBad {
+		fail("app outside the visual viewport after pinch-zoom + pan")
+	}
+	if bad {
+		fail("inbox dialog outside the viewport")
+	}
 	fmt.Println("T3SHOTS PASS")
 }

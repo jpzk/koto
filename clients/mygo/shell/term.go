@@ -31,8 +31,8 @@ const (
 )
 
 var (
-	termBg = ui.Hex("#16181d")
-	termFg = ui.Hex("#d8dee9")
+	termBg = colTermBg
+	termFg = colTermFg
 )
 
 // termPane is one attached (or attaching, or ended) shared terminal.

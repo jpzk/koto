@@ -26,16 +26,16 @@ func (a *App) goalWorking(group string, gl backend.Goal) bool {
 	return a.sessionWorking(Ref{Group: group, Session: "goal-" + gl.Name})
 }
 
-// goalStatusColor: moving amber, waiting for a human yellow, met green,
+// goalStatusColor: moving green, waiting for a human amber, met mint,
 // the rest muted.
 func goalStatusColor(t *ui.Theme, status string) ui.Color {
 	switch status {
 	case "running", "planning":
-		return t.Warning
-	case "awaiting_approval":
-		return ui.Hex("#e0913a")
-	case "met":
 		return t.Success
+	case "awaiting_approval":
+		return t.Warning
+	case "met":
+		return settled
 	}
 	return t.TextMuted
 }
@@ -69,7 +69,7 @@ func (a *App) goalChildren(c *ui.Context, cd card, mobile bool) {
 			// As the bucket headers: the label left, count and chevron right, muted.
 			ui.Text(k, "Goals").FontSize(11).TextColor(t.TextMuted).NoWrap()
 			if folded && cd.kids {
-				spinner(k, "gspin/"+parent.String(), 10, t.Warning, true)
+				spinner(k, "gspin/"+parent.String(), 10, t.Success, true)
 			}
 			ui.Spacer(k)
 			ui.Text(k, fmt.Sprint(len(goals))).FontSize(11).Font(mono).TextColor(t.TextMuted).NoWrap()
@@ -79,7 +79,7 @@ func (a *App) goalChildren(c *ui.Context, cd card, mobile bool) {
 			a.treeScroll.grab(c, fb)
 		}
 		if fb.Hovered() {
-			fb.Background(ui.Hex("#111111"))
+			fb.Background(hoverBg)
 		}
 		if fb.Clicked() && !(mobile && a.treeScroll.justDragged(c)) {
 			if a.goalFold == nil {
@@ -119,9 +119,9 @@ func (a *App) goalRow(c *ui.Context, group string, gl backend.Goal, mobile bool,
 	})
 	switch {
 	case sel:
-		b.Background(t.Surface)
+		b.Background(selBg)
 	case b.Hovered():
-		b.Background(ui.Hex("#111111"))
+		b.Background(hoverBg)
 	}
 	if mobile {
 		a.treeScroll.grab(c, b)

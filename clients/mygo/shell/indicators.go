@@ -123,8 +123,8 @@ func (a *App) tick(c *ui.Context) {
 	}
 }
 
-// phaseColor: amber at work, as koto-tui's running dot; red while the
-// provider retries; muted when idle.
+// phaseColor: green at work; coral while the provider retries; muted
+// when idle.
 func (a *App) phaseColor(t *ui.Theme, group string) ui.Color {
 	act, ok := a.activity[group]
 	switch {
@@ -133,11 +133,8 @@ func (a *App) phaseColor(t *ui.Theme, group string) ui.Color {
 	case act.phase == "retry":
 		return t.Danger
 	}
-	return t.Warning
+	return t.Success
 }
-
-// amber marks a pending operator decision (cs-ask, tool approvals).
-var amber = ui.Hex("#e0a23a")
 
 // SessionStatus is the selected session's own state for the header, not
 // its group's or the fleet's, by the status rule in state.go: "decision N",
@@ -163,7 +160,7 @@ func (a *App) headerStatus(c *ui.Context, ch *chat, compact bool) {
 	case working:
 		col = a.phaseColor(t, g)
 	case strings.HasPrefix(txt, "decision"):
-		col = amber
+		col = t.Warning
 	}
 	if compact && working {
 		txt = activityLabel(a.activity[g].phase)
@@ -177,8 +174,8 @@ func (a *App) headerStatus(c *ui.Context, ch *chat, compact bool) {
 		return
 	}
 	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-		sparkline(c, "act/tok", 56, 16, ch.tokHist, 10, t.Warning).Tooltip("this group's output tokens/s, last 2 minutes")
-		ui.Text(c, fmt.Sprintf("%.0f tok/s", ch.stats.TokS)).FontSize(12).Font(mono).TextColor(t.Warning).NoWrap()
+		sparkline(c, "act/tok", 56, 16, ch.tokHist, 10, t.Success).Tooltip("this group's output tokens/s, last 2 minutes")
+		ui.Text(c, fmt.Sprintf("%.0f tok/s", ch.stats.TokS)).FontSize(12).Font(mono).TextColor(t.Success).NoWrap()
 		ui.Text(c, fmt.Sprintf("Σ %.0f", ch.stats.TokSAll)).FontSize(12).Font(mono).TextColor(t.TextMuted).NoWrap().
 			Tooltip("all groups' output tokens/s")
 	})
@@ -211,7 +208,7 @@ func (a *App) meter(c *ui.Context, label string, frac float64, goodHigh bool) {
 	}
 	ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, label).FontSize(11).Font(mono).TextColor(t.TextMuted).NoWrap()
-		gauge(c, "gauge/"+label, 16, frac, col, t.Border, shown)
+		gauge(c, "gauge/"+label, 16, frac, col, t.SurfacePressed, shown)
 		ui.Text(c, fmt.Sprintf("%d%%", int(frac*100))).FontSize(11).Font(mono).Bold().TextColor(col).NoWrap()
 	}).Tooltip(meterTip[label])
 }

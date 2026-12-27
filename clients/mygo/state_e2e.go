@@ -96,6 +96,7 @@ func exposeState(app func() *shell.App, login func() *shell.Login, zoom *shell.Z
 		}
 		return "ok"
 	}))
+	e.Set("inbox", withApp(func(a *shell.App, _ []js.Value) any { a.ToggleInbox(); return "ok" }))
 	e.Set("closeViewer", withApp(func(a *shell.App, _ []js.Value) any { a.CloseViewer(); return "ok" }))
 	e.Set("back", withApp(func(a *shell.App, _ []js.Value) any { a.Back(); return "ok" }))
 	e.Set("togglePanel", withApp(func(a *shell.App, _ []js.Value) any { a.TogglePanel(); return "ok" }))
