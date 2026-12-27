@@ -31,6 +31,9 @@ type Options struct {
 	// Layout seeds the sessions of seedLayout instead of the short
 	// fixtures (layout checks, ?mock=1&list=long).
 	Layout bool
+	// HighUsage puts the memory and both rate limits past the warning mark
+	// (?mock=1&usage=high).
+	HighUsage bool
 }
 
 type key struct{ group, session string }
@@ -199,6 +202,7 @@ func (m *Mock) Subscribe(ctx context.Context, group, session string) (<-chan bac
 		ch <- ev
 	}
 	ch <- sd.usage
+	ch <- m.stats(group, session, sd.usage)
 	ch <- backend.Event{T: backend.EvTurn, Group: group, Session: session, State: sd.turn}
 	ch <- m.inboxEvent()
 	for _, ev := range m.live {

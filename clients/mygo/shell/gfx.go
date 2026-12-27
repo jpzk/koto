@@ -70,29 +70,6 @@ func pulseDot(p *ui.Painter, cx, cy, r float32, col ui.Color) {
 	p.AnimationFrameRate(animFPS)
 }
 
-// gauge is a ring filled clockwise from 12 o'clock to frac, easing to a
-// new value rather than jumping. shown holds the value drawn last.
-func gauge(c *ui.Context, key string, size float32, frac float64, col, track ui.Color, shown *float32) ui.Element {
-	return ui.Box(c.Key(key)).Width(size).Height(size).Draw(func(p *ui.Painter, r ui.Rect) {
-		want := float32(max(0, min(frac, 1)))
-		if d := want - *shown; d > 0.002 || d < -0.002 {
-			*shown += d * 0.25
-			p.AnimationFrameRate(animFPS)
-		} else {
-			*shown = want
-		}
-		cx, cy := r.X+r.W/2, r.Y+r.H/2
-		w := max(2, min(r.W, r.H)/5)
-		rad := min(r.W, r.H)/2 - w/2
-		var ring ui.Path
-		ring.Circle(cx, cy, rad)
-		p.StrokePath(&ring, w, track)
-		if *shown > 0.001 {
-			p.StrokePath(arcPath(cx, cy, rad, 0, *shown), w, col)
-		}
-	})
-}
-
 // sparkline is a series as a filled area under a line, newest on the
 // right, scaled to its own peak (at least floor).
 func sparkline(c *ui.Context, key string, w, h float32, vals []float64, floor float64, col ui.Color) ui.Element {

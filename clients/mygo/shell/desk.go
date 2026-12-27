@@ -4,7 +4,7 @@ package shell
 // sidebar of session cards, a top bar with the breadcrumb and the panel
 // toggles, the chat in a centered column with each turn's tool calls
 // folded, a composer card, and a right panel with the session's lineage
-// (goals, jobs, peer groups) and its gauges. The terminal opens below the
+// (goals, jobs, peer groups) and its usage. The terminal opens below the
 // chat.
 
 import (

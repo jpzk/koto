@@ -10,7 +10,7 @@ import (
 
 // Below 900 DIPs the client shows one panel: the tree, then a session's
 // chat with a back button, the message bar at the bottom with the usage
-// strip (ctx chip) under it, every tap target at least 44 DIPs tall.
+// line (context) under it, every tap target at least 44 DIPs tall.
 func TestMobileLayout(t *testing.T) {
 	h := newHarness(t, 0)
 	if got := h.app.Layout(); got != "desktop" {
@@ -33,7 +33,7 @@ func TestMobileLayout(t *testing.T) {
 	}
 	h.drainUntil("ctx chip", func() bool { ch := h.app.current(); return ch != nil && ch.hasUse })
 	ch := h.app.current()
-	chip := CtxChip(ch.usage)
+	chip := fmt.Sprintf("%.0f%% context", ch.usage.CtxPct)
 	r, ok := h.tt.Find(chip)
 	if !ok {
 		t.Fatalf("no ctx chip %q; texts %q", chip, h.tt.Texts())

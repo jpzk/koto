@@ -55,7 +55,7 @@ The row is two lines with one status (docs/DESIGN.md). Nothing left the app
 Also moved: the header's group name (row, panel; in the header while the
 sidebar is hidden, always on the phone), the header's spinner and phase detail
 (live line in the chat, panel row "turn"), tok/s with its sparkline and the
-fleet's sum (panel row "speed"; phone also the Stats tab), the phone header's
+fleet's sum (Usage card, "Output"; phone also the Stats tab), the phone header's
 session name (panel row "session"), the panel's "vm" row (it repeated the card
 title) and "goal" row (the "Goals & jobs" list under it). New: running jobs show
 under their session in the list; finished ones stay in the panel.
@@ -96,7 +96,7 @@ under their session in the list; finished ones stay in the panel.
 - Streaming cursor on the running assistant message -> unchanged.
 - Live line "spinner phase · clocks (detail) Stop" while a turn runs -> unchanged.
 - Header status of the SELECTED session (section 0)  D: beside the title. M: in the thread sub
-  line. tok/s, its sparkline and the fleet sum: panel row "speed", M also the Stats tab.
+  line. tok/s, its sparkline and the fleet sum: Usage card, "Output", M also the Stats tab.
 - Images: thumbnails in user bubbles (click opens viewer) -> unchanged.
 - Auto-follow log end, keep position when scrolled up -> unchanged.
 - Error text (errText)  D: error line above the composer (was not shown on desktop before,
@@ -111,13 +111,13 @@ under their session in the list; finished ones stay in the panel.
   "image cannot steer" error  D: paperclip bottom-left in the box. M: "+" left in the pill.
 - Model label (Group.Model)  D/M: right side, read only (pending operator: model switch).
 - Send / Steer round button, Interrupt (stop) while running  D/M: right end.
-- Usage strip (cpu/mem/space, ctx, cache, 5h with reset, 7d)  D/M: under the composer
-  (koto-only; c78cda2 put it there on purpose).
+- Usage line (context, plus what is at 80% or more)  D/M: under the composer
+  (koto-only; c78cda2 put it there on purpose); every number is in the Usage card.
 
 ## 4. Right panel (desktop, toggleable) / mobile equivalent
 
 - Context card (T3 machine card): group and its VM, session, turn, model, mode, pending
-  decisions, context, speed. No branch/commit/changes/open-in-editor (no git data in koto).
+  decisions. Usage card under it: context, limits, VM, output. No branch/commit/changes/open-in-editor (no git data in koto).
 - "Goals & jobs · N running" (T3 Lineage): the session's goals (status, i/max, opens the goal
   session) and jobs (id, status, cmd tooltip). No per-child elapsed time (pending operator).
 - Panel starts hidden (chat keeps the width). D: top bar icons [inbox] [terminal] [context
@@ -134,9 +134,10 @@ under their session in the list; finished ones stay in the panel.
 - Sidebar hide/show  D: collapse icon next to "koto web", show icon in the top bar.
 - Connection state + log out  D: sidebar footer [dot + state] [log out icon]. M: Settings tab
   (connection, Log out, zoom hint text); moved off the old list footer.
-- Stats (NEW tab, T3 stats)  M: Stats tab = fleet tok/s + per-session tok/s and gauges, only
-  from EvStats the bridge sent ("no stats yet" otherwise). D: tok/s and the fleet sum in the
-  panel row "speed", the gauges in the usage strip.
+- Stats (NEW tab, T3 stats)  M: Stats tab = fleet tok/s + the usage card per session, only
+  from EvStats the bridge sent ("no stats yet" otherwise). D: the usage card in the right
+  panel (M: also the context sheet). Under the composer one line: "76% context", plus at most
+  two metrics at 80% or more (TestUsageLine); it opens the panel.
 - Mobile tab bar (T3 floating pill)  M: Chats / Stats / Settings (TestMobileTabs). No branches
   tab (no git in koto).
 - Zoom: ctrl/cmd + - 0, ctrl+wheel/pinch, persisted. No on-screen control (removed on purpose

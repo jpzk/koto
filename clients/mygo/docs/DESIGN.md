@@ -59,11 +59,11 @@ heading. Finished jobs are in the panel.
 
 Title, then one short muted status. The group shows in the desktop header only
 when the sidebar is hidden (the selected row has it otherwise). tok/s moved to
-the info card. The inbox count overlaps its icon.
+the Usage card. The inbox count overlaps its icon.
 
 ## Info card
 
-Group and VM state, then session, turn, model, mode and context. Values do not
+Group and VM state, then session, turn, model and mode. Values do not
 repeat their label.
 
 ## Chat

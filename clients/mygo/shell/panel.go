@@ -1,7 +1,8 @@
 package shell
 
 // panel.go: the desktop right panel, after T3 Code's: a context card with
-// what the session runs on, then "Goals & jobs", the goals and jobs it started.
+// what the session runs on, the usage card (usage.go), then "Goals & jobs",
+// the goals and jobs it started.
 // The top bar's panel icon shows and hides it; it starts hidden, so the
 // chat keeps the width by default. Only real data shows: T3's branch,
 // commit and changes have no source in the backend contract and are left
@@ -17,19 +18,20 @@ import (
 
 const panelW = 300
 
-// rightPanel is the selected session's context and lineage. Its card and
-// rows share one box and padding, as the session list's do.
+// rightPanel is the selected session's context, usage and lineage. Its cards
+// and rows share one box and padding, as the session list's do.
 func (a *App) rightPanel(c *ui.Context) {
 	ui.Scroll(c.Key("panel")).Width(panelW).Shrink(0).Background(panelBg).
 		PaddingX(listInset).PaddingY(sp2).Gap(sp4).AlignItems(ui.Stretch).Children(func() {
 		a.contextCard(c)
+		a.usageCard(c, "usagecard", "Usage", a.current())
 		a.lineage(c)
 	})
 }
 
 // contextCard: the group with its VM's state, then the session, its turn,
-// model, permission mode, open approvals and context window. Goals are in
-// the list under it.
+// model, permission mode and open approvals. The context window and the speed
+// are in the usage card, goals in the list under it.
 func (a *App) contextCard(c *ui.Context) {
 	t := c.Theme()
 	ref := a.selected
@@ -72,14 +74,6 @@ func (a *App) contextCard(c *ui.Context) {
 			panelRowEl(c, "mode", func() { panelVal(c, mode).Tooltip(modeTip(mode)) })
 			if sn.s.Pending > 0 {
 				panelRowEl(c, "approve", func() { panelVal(c, plural(sn.s.Pending, "tool call")+" waiting").TextColor(t.Warning) })
-			}
-		}
-		if ch := a.current(); ch != nil {
-			if ch.hasUse {
-				panelRow(c, "context", fmt.Sprintf("%.0f%%, in %s, out %s", ch.usage.CtxPct, kTokens(ch.usage.TokensIn), kTokens(ch.usage.TokensOut)))
-			}
-			if ch.hasStats {
-				tokRow(c, ch)
 			}
 		}
 	}))

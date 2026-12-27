@@ -178,7 +178,7 @@ func (a *App) tabBar(c *ui.Context) {
 }
 
 // mobileStats is the stats tab: the fleet's and each group's output
-// tokens/s and the gauges the bridge last sent (EvStats), nothing made up.
+// tokens/s and the usage card of the numbers the bridge last sent (EvStats).
 func (a *App) mobileStats(c *ui.Context) {
 	t := c.Theme()
 	screenTitle(c, "Stats", nil)
@@ -202,22 +202,7 @@ func (a *App) mobileStats(c *ui.Context) {
 		})
 		for _, r := range refs {
 			ch := a.chats[r]
-			s := ch.stats
-			ui.Column(c.Key("m/st/" + r.String())).Padding(rowPad).Radius(radM).Background(t.Surface).Gap(sp2).Children(func() {
-				ui.Row(c).Gap(sp2).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, r.String()).FontSize(txtM).Bold().SingleLine().Shrink(1)
-					ui.Spacer(c)
-					ui.Text(c, fmt.Sprintf("%.0f tok/s", s.TokS)).FontSize(txtS).Font(mono).TextColor(t.Success).NoWrap()
-				})
-				ui.Row(c).Gap(sp3).Wrap().AlignItems(ui.Center).Children(func() {
-					a.meter(c, "cpu", s.CPU, false)
-					a.meter(c, "mem", s.Mem, false)
-					a.meter(c, "space", s.Space, false)
-					a.meter(c, "ctx", s.Ctx, false)
-					a.meter(c, "5h", s.RL5h, false)
-					a.meter(c, "7d", s.RL7d, false)
-				})
-			})
+			a.usageCard(c, "m/st/"+r.String(), r.String(), ch)
 		}
 	})
 }
@@ -275,7 +260,7 @@ func (a *App) threadHeader(c *ui.Context, back func(), right func()) {
 
 // mobileChatPane is the thread screen: the header with its action pill
 // (terminal, inbox, context), the chat, the pill composer and the usage
-// strip under it; the terminal splits in below the chat.
+// line under it; the terminal splits in below the chat.
 func (a *App) mobileChatPane(c *ui.Context) {
 	t := c.Theme()
 	ch := a.current()
@@ -299,7 +284,7 @@ func (a *App) mobileChatPane(c *ui.Context) {
 		sc := ui.Scroll(c.Key("m/chat")).Grow(1).PaddingX(sp4).PaddingY(sp3).Gap(sp4).Children(func() { a.turnLog(c, ch) })
 		a.chatScroll.attach(c, sc)
 		a.takeDrops(sc)
-		ui.Column(c).PaddingX(sp2).PaddingY(sp2).Children(func() { a.composerCard(c); a.usageStrip(c) })
+		ui.Column(c).Padding(sp2, sp2, 0, sp2).Children(func() { a.composerCard(c); a.usageStrip(c) }) // the line is a finger high
 	}
 	if !a.termOpen {
 		chat()
@@ -312,13 +297,14 @@ func (a *App) mobileChatPane(c *ui.Context) {
 }
 
 // mobileSheet is the desktop right panel's content full screen: the
-// context card and the lineage. Back returns to the thread; opening a
-// goal's session from the lineage shows that thread.
+// context card, the usage card and the lineage. Back returns to the thread;
+// opening a goal's session from the lineage shows that thread.
 func (a *App) mobileSheet(c *ui.Context) {
 	sel := a.selected
 	a.threadHeader(c, func() { a.mSheet = false }, nil)
 	ui.Scroll(c.Key("m/sheet")).Grow(1).PaddingX(listInset).PaddingY(sp2).Gap(sp4).AlignItems(ui.Stretch).Children(func() {
 		a.contextCard(c)
+		a.usageCard(c, "usagecard", "Usage", a.current())
 		a.lineage(c)
 	})
 	if a.selected != sel {

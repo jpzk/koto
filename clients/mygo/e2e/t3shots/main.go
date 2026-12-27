@@ -129,9 +129,14 @@ func (c *cdp) act(expr string) {
 type snap struct {
 	Screen string `json:"screen"`
 	App    *struct {
-		Layout string     `json:"layout"`
-		Loaded bool       `json:"loaded"`
-		Inbox  [4]float64 `json:"inbox"`
+		Layout    string     `json:"layout"`
+		Loaded    bool       `json:"loaded"`
+		Inbox     [4]float64 `json:"inbox"`
+		UsageLine []struct {
+			Text string     `json:"text"`
+			Box  [4]float64 `json:"box"`
+			Need float64    `json:"need"`
+		} `json:"usage_line"`
 	} `json:"app"`
 }
 
@@ -266,6 +271,56 @@ func main() {
 	m.shot("mobile-composer.png", 390, 844)
 	m.act(`openSheet()`)
 	m.shot("mobile-panel.png", 390, 844)
+
+	// The same with limits past the warning mark (?usage=high): the line
+	// under the composer, then the panel.
+	for _, v := range []struct {
+		name   string
+		w, h   int
+		mobile bool
+		open   string
+	}{{"desktop", 1440, 900, false, `togglePanel()`}, {"mobile", 390, 844, true, `openSheet()`}} {
+		p := page(*base, url+"&usage=high", v.w, v.h, v.mobile)
+		p.act(`select("researcher","btc-signal")`)
+		p.shot(v.name+"-high.png", v.w, v.h)
+		p.act(v.open)
+		p.shot(v.name+"-high-panel.png", v.w, v.h)
+		_, _ = p.call("Page.close", nil) // each open page renders on
+	}
+
+	// The usage line in the browser's real font, from wide to very narrow:
+	// every text whole, on one line, inside the window, the worst metric
+	// always there.
+	for _, w := range []int{1440, 390, 320, 240} {
+		p := page(*base, url+"&usage=high", w, 844, w < 1000)
+		p.act(`select("researcher","btc-signal")`)
+		time.Sleep(800 * time.Millisecond)
+		// A box is where the text was the frame before: a new text has none
+		// yet. Reading the state goes through the UI, which then draws again.
+		line := p.until(fmt.Sprintf("the usage line at %d", w), func(s snap) bool {
+			if s.App == nil {
+				return false
+			}
+			for _, u := range s.App.UsageLine {
+				if u.Box[2] <= 0 {
+					return false
+				}
+			}
+			return len(s.App.UsageLine) > 0
+		}).App.UsageLine
+		worst := false
+		for _, s := range line {
+			worst = worst || s.Text == "memory 96%"
+			if s.Need <= 0 || s.Box[2] < s.Need-0.5 || s.Box[0] < 0 || s.Box[0]+s.Box[2] > float64(w) || s.Box[1] != line[0].Box[1] {
+				fail("usage line at %d: %q cut or off the line: box %v, needs %v", w, s.Text, s.Box, s.Need)
+			}
+		}
+		if !worst || len(line) > 3 {
+			fail("usage line at %d: %+v, want memory 96%% and at most 3 texts", w, line)
+		}
+		fmt.Printf("usage line ok at %d: %+v\n", w, line)
+		_, _ = p.call("Page.close", nil)
+	}
 
 	// Browser pinch-zoom and pan at 390x844: the page zoomed 2x by the
 	// browser (as a pinch the page does not stop would) and panned; the
