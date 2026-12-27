@@ -91,8 +91,8 @@ func (m *Mock) seedLayout() {
 		return backend.Event{T: backend.EvActivity, Group: group, Session: session, Phase: phase, Since: m.ts(-turn)}
 	}
 	m.live = []backend.Event{
-		act("codex", "", "work", 65*time.Second),
-		act("infrastructure-nightly-sweeps", "", "retry", 12*time.Minute),
+		act("codex", "default", "work", 65*time.Second),
+		act("infrastructure-nightly-sweeps", "default", "retry", 12*time.Minute),
 		act("researcher", "goal-btc-signal", "llm", 9*time.Second),
 	}
 }
