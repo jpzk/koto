@@ -35,7 +35,7 @@ edge and indent their content by `childIndent` (16).
     title, medium weight, ellipsis ......... [one status]
     group/session · model · effort · mode ........... [v]
 
-- Line 1: the title and one status, by priority (`rowSlot`, `TestRowSlotPriority`):
+- Line 1: the title and one status, by priority (`rowStatus`, `TestRowStatusPriority`):
   1. decision: "Decision N", solid amber, the only solid pill in the list
   2. trouble: "VM stopped", or "retrying" while the provider retries (coral text)
   3. running: spinner and turn clock, or a green dot and "goal" when only a goal
