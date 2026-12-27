@@ -62,3 +62,21 @@ func TestStatusRule(t *testing.T) {
 	h.want("VM running")
 	h.want("goal running")
 }
+
+// On builder's stopped VM the mock's stale "running" goal and job read
+// "VM stopped": no spinner, not counted as running.
+func TestStoppedVMRunsNothing(t *testing.T) {
+	h := newHarness(t, 0)
+	h.tt.SetSize(1440, 900)
+	if got := h.app.shownStatus("builder", "running"); got != "VM stopped" {
+		t.Errorf("builder running -> %q", got)
+	}
+	if got := h.app.shownStatus("researcher", "running"); got != "running" {
+		t.Errorf("researcher running -> %q", got)
+	}
+	ref := Ref{"builder", "goal-mygo-web"}
+	h.app.selected, h.app.hasSel, h.app.panelOpen = ref, true, true
+	h.tt.Frame()
+	h.want("· 0 running")
+	h.want("VM stopped")
+}

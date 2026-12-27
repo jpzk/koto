@@ -16,6 +16,9 @@ import (
 // goalWorking reports whether a goal is moving: planning or running, or its
 // session is in a turn.
 func (a *App) goalWorking(group string, gl backend.Goal) bool {
+	if !a.vmUp(group) {
+		return false
+	}
 	switch gl.Status {
 	case "running", "planning":
 		return true
@@ -98,8 +101,9 @@ func (a *App) goalRow(c *ui.Context, group string, gl backend.Goal, mobile bool,
 	ref := Ref{Group: group, Session: "goal-" + gl.Name}
 	sel := a.hasSel && a.selected == ref
 	working := a.goalWorking(group, gl)
-	col := goalStatusColor(t, gl.Status)
-	b := ui.ButtonBase(c.Key("goal/" + gl.Name)).Label("goal " + gl.Name).Tooltip("goal · " + gl.Status + " · opens " + ref.String()).
+	status := a.shownStatus(group, gl.Status)
+	col := goalStatusColor(t, status)
+	b := ui.ButtonBase(c.Key("goal/" + gl.Name)).Label("goal " + gl.Name).Tooltip("goal · " + status + " · opens " + ref.String()).
 		Gap(6).PaddingX(6).PaddingY(4).Radius(6).MinHeight(hmin).AlignItems(ui.Center).Children(func() {
 		if working {
 			spinner(c, "gs/"+ref.String(), 12, col, true)
@@ -111,7 +115,7 @@ func (a *App) goalRow(c *ui.Context, group string, gl backend.Goal, mobile bool,
 		if gl.Max > 0 {
 			ui.Text(c, fmt.Sprintf("%d/%d", gl.Iteration, gl.Max)).FontSize(11).Font(mono).TextColor(t.TextMuted).NoWrap()
 		}
-		ui.Text(c, gl.Status).FontSize(11).TextColor(col).NoWrap()
+		ui.Text(c, status).FontSize(11).TextColor(col).NoWrap()
 	})
 	switch {
 	case sel:

@@ -122,11 +122,14 @@ func (m *Mock) seed() {
 		assistant("Backtest running. Early Sharpe on the 2024 split is 0.9 before fees; fees will eat most of it."),
 		tool("bash", "go run ./backtest", "$ go run ./backtest -from 2024-01-01\nloaded 912 days\nsharpe(pre-fee)=0.91 maxdd=-18.2%"),
 	)
+	// builder is stopped: the daemon pauses its running/planning goals on
+	// stop (goalPauseOnStop, PausedReason "stopped") and its jobs die with
+	// the VM (cs-job "orphaned"), so nothing on it reads running.
 	bld := &backend.Group{Name: "builder", Running: false, Model: "claude-opus-5"}
 	m.add(bld, backend.Session{Name: "goal-mygo-web",
-		Goals: []backend.Goal{{Name: "mygo-web", Status: "running", Iteration: 1, Max: 8}},
+		Goals: []backend.Goal{{Name: "mygo-web", Status: "paused", Iteration: 1, Max: 8}},
 		Jobs: []backend.Job{
-			{ID: "wasm01", Status: "running", Cmd: "GOOS=js GOARCH=wasm go build"},
+			{ID: "wasm01", Status: "orphaned", Cmd: "GOOS=js GOARCH=wasm go build"},
 			{ID: "vuln01", Status: "failed", Cmd: "govulncheck ./..."},
 		}},
 		49.9, 99900, 8800,

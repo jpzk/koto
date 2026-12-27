@@ -17,8 +17,11 @@ import "fmt"
 //
 // plus "decision N": N tool calls of the turn wait for the operator.
 //
-// A stopped VM runs nothing, so on a stopped VM turn and goal are idle
-// whatever stale activity says.
+// A stopped VM runs nothing: the daemon pauses its running/planning goals
+// on stop (daemon goalPauseOnStop, PausedReason "stopped") and its jobs die
+// with the VM. So on a stopped VM turn and goal are idle, and a stale
+// "running" goal/job status (an event that raced the stop) is drawn as
+// "VM stopped" (shownStatus), never as running.
 //
 // Bucket: Working ⇔ VM running ∧ (turn running ∨ goal running ∨ decision
 // pending). Everything else is Settled.
@@ -85,4 +88,22 @@ func (a *App) statusText(ref Ref, st SessState) (kind, txt string) {
 		return "age", "turn idle · " + ago(a.now(), st.Last)
 	}
 	return "new", "turn idle · new"
+}
+
+// vmUp: the group's VM runs (unknown groups count as up).
+func (a *App) vmUp(group string) bool {
+	g := a.group(group)
+	return g == nil || g.Running
+}
+
+// shownStatus is a goal's or job's status as drawn: on a stopped VM nothing
+// runs, so a stale "running"/"planning" reads "VM stopped" (rule above).
+func (a *App) shownStatus(group, status string) string {
+	switch status {
+	case "running", "planning":
+		if !a.vmUp(group) {
+			return "VM stopped"
+		}
+	}
+	return status
 }

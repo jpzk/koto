@@ -88,7 +88,7 @@ func (a *App) lineage(c *ui.Context) {
 	var goals []backend.Goal
 	var jobs []backend.Job
 	if sn != nil {
-		goals, jobs = sn.s.Goals, sn.s.Jobs
+		goals, jobs = sn.s.Goals, append([]backend.Job(nil), sn.s.Jobs...) // copy: statuses are rewritten for display
 	}
 	running := 0
 	for _, gl := range goals {
@@ -96,8 +96,9 @@ func (a *App) lineage(c *ui.Context) {
 			running++
 		}
 	}
-	for _, j := range jobs {
-		if j.Status == "running" {
+	for i := range jobs {
+		jobs[i].Status = a.shownStatus(a.selected.Group, jobs[i].Status)
+		if jobs[i].Status == "running" {
 			running++
 		}
 	}

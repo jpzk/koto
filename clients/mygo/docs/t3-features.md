@@ -19,7 +19,10 @@ Every session has three independent states, always labelled by name:
 - goal: "goal running" (a goal this session set is planning/running, or its goal-<name>
   session's turn runs).
 Plus "decision N": N tool calls wait for the operator.
-A stopped VM runs nothing: turn and goal read idle on it whatever stale events say.
+A stopped VM runs nothing: the daemon pauses its running/planning goals on stop
+(goalPauseOnStop, PausedReason "stopped") and its jobs die with the VM, so turn and goal
+read idle; a stale "running" goal/job status that raced the stop is drawn "VM stopped".
+The mock follows the daemon: stopped builder has goal mygo-web "paused", job "orphaned".
 Bucket: Working iff VM running and (turn running or goal running or decision pending);
 everything else is Settled.
 One status text, same priority everywhere (desktop header, mobile thread header, row chip):

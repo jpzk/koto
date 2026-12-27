@@ -29,6 +29,8 @@ type Snapshot struct {
 	AttachErr  string         `json:"attach_error"`
 	Error      string         `json:"error"`
 	Usage      map[string]any `json:"usage,omitempty"`
+	Status     string         `json:"status"` // the selected session's header status (state.go rule)
+	Cards      []SnapCard     `json:"cards"`  // the sidebar / mobile list rows as drawn
 }
 
 // SnapGroup is a tree group and its session names.
@@ -44,6 +46,17 @@ type SnapMessage struct {
 	Text      string `json:"text"`
 	ImageMime string `json:"image_mime,omitempty"`
 	Thumb     bool   `json:"thumb,omitempty"`
+}
+
+// SnapCard is one list row: its bucket, right-column chip and open
+// decisions.
+type SnapCard struct {
+	Ref     string `json:"ref"`
+	Title   string `json:"title"`
+	Bucket  string `json:"bucket"` // working / settled
+	Kind    string `json:"kind"`   // rowStatus kind: decision running goal age new
+	Chip    string `json:"chip"`
+	Pending int    `json:"pending,omitempty"`
 }
 
 // Snapshot returns the state the last frame showed. UI thread.
@@ -66,6 +79,15 @@ func (a *App) Snapshot() Snapshot {
 	}
 	if a.hasSel {
 		s.Selected = a.selected.String()
+		s.Status, _ = a.SessionStatus(a.selected)
+	}
+	for _, cd := range a.cards() {
+		kind, txt := a.rowStatus(cd)
+		b := "settled"
+		if cd.st.Working() {
+			b = "working"
+		}
+		s.Cards = append(s.Cards, SnapCard{Ref: cd.s.ref.String(), Title: cd.title, Bucket: b, Kind: kind, Chip: txt, Pending: cd.st.Pending})
 	}
 	if ch := a.current(); ch != nil {
 		for _, it := range ch.items {

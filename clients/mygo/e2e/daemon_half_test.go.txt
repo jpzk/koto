@@ -27,9 +27,11 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -85,6 +87,24 @@ func TestMyGoE2E(t *testing.T) {
 			{&pb.TurnFrame{Kind: &pb.TurnFrame_Text{Text: []byte("\n")}}, 300 * time.Millisecond},
 			{&pb.TurnFrame{Kind: &pb.TurnFrame_Usage{Usage: &pb.TurnUsage{InputTokens: 20_000, OutputTokens: 42}}}, 100 * time.Millisecond},
 			{&pb.TurnFrame{Kind: &pb.TurnFrame_TurnEnd{TurnEnd: true}}, 0},
+		}
+		if strings.Contains(msg, "DECIDE") {
+			// A confirm turn: the guest asks for a tool approval and holds
+			// the turn open, so the client shows a pending decision built
+			// from the daemon's real PendingApprovals. Answers coming back
+			// down the stream are drained; the turn ends after the hold and
+			// the daemon denies what is still open (stream-end).
+			go func() { _, _ = io.Copy(io.Discard, guest) }()
+			steps = []struct {
+				f     *pb.TurnFrame
+				pause time.Duration
+			}{
+				{&pb.TurnFrame{Kind: &pb.TurnFrame_Open{Open: &pb.TurnOpen{Slot: int32(hold.slot)}}}, 300 * time.Millisecond},
+				{&pb.TurnFrame{Kind: &pb.TurnFrame_Text{Text: []byte("need a decision\n")}}, 300 * time.Millisecond},
+				{&pb.TurnFrame{Kind: &pb.TurnFrame_ApprovalRequest{ApprovalRequest: &pb.ApprovalRequest{
+					Id: "e2e-approval-1", Tool: "Bash", InputJson: `{"command":"rm -rf build"}`, Summary: "rm -rf build"}}}, 15 * time.Second},
+				{&pb.TurnFrame{Kind: &pb.TurnFrame_TurnEnd{TurnEnd: true}}, 0},
+			}
 		}
 		for _, s := range steps {
 			if err := w(s.f); err != nil {

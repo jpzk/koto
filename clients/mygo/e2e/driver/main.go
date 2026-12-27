@@ -177,6 +177,8 @@ type state struct {
 		Attached   string `json:"attached"`
 		AttachErr  string `json:"attach_error"`
 		Error      string `json:"error"`
+		Status     string `json:"status"`
+		Cards      []card `json:"cards"`
 	} `json:"app"`
 	raw string
 }
@@ -480,6 +482,79 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 			trunc(st.App.Messages[len(st.App.Messages)-1].Text, 120)
 	}
 	flow("hello", err, detail)
+	if err != nil {
+		return err
+	}
+
+	// ---- list row, decision, history (T3 relayout, real daemon frames) ---------
+	// The list row of ref is in the snapshot's cards with its title from the
+	// latest prompt (or session name) and a right-column chip.
+	st, err = c.until("the list row of "+ref, 10*time.Second, func(s state) bool {
+		cd := s.card(ref)
+		return cd != nil && cd.Title != "" && cd.Chip != ""
+	})
+	if err == nil {
+		cd := st.card(ref)
+		detail = fmt.Sprintf("row %s title %q bucket %s chip %q (%s), header %q", cd.Ref, cd.Title, cd.Bucket, cd.Chip, cd.Kind, st.App.Status)
+	}
+	flow("list", err, detail)
+	if err != nil {
+		return err
+	}
+	// "DECIDE" makes the daemon half's guest send a real ApprovalRequest
+	// frame and hold the turn: the daemon's PendingApprovals reach the
+	// client through koto-web, the row moves to Working with "Decision 1"
+	// and the header says "decision 1"; when the held turn ends the daemon
+	// denies it (stream-end) and the row settles again.
+	err = c.act(`window.__kotoE2E.send("DECIDE please")`)
+	if err == nil {
+		st, err = c.until("the pending decision", 30*time.Second, func(s state) bool {
+			cd := s.card(ref)
+			return cd != nil && cd.Pending == 1 && cd.Kind == "decision" &&
+				strings.HasPrefix(s.App.Status, "decision 1")
+		})
+	}
+	if err == nil {
+		cd := st.card(ref)
+		detail = fmt.Sprintf("ApprovalRequest frame -> row chip %q bucket %s, header %q", cd.Chip, cd.Bucket, st.App.Status)
+		_, _ = c.shot("desktop-decision.png", 1500*time.Millisecond)
+		st, err = c.until("the decision to close at turn end", 40*time.Second, func(s state) bool {
+			cd := s.card(ref)
+			return cd != nil && cd.Pending == 0 && !s.App.Running && cd.Kind != "decision"
+		})
+		if err == nil {
+			detail += fmt.Sprintf("; turn end -> chip %q bucket %s header %q", st.card(ref).Chip, st.card(ref).Bucket, st.App.Status)
+		}
+	}
+	flow("decision", err, detail)
+	if err != nil {
+		return err
+	}
+	// Reload the page: the session cookie keeps the login, and the thread's
+	// history (hello + the reply) comes back from koto-web/the daemon.
+	if _, err = c.call("Page.reload", map[string]any{"ignoreCache": true}); err == nil {
+		_, err = c.until("the app after reload", 60*time.Second, func(s state) bool {
+			return s.Screen == "app" && s.App != nil && s.App.Loaded && len(s.App.Groups) > 0
+		})
+	}
+	if err == nil {
+		err = c.act(fmt.Sprintf("window.__kotoE2E.select(%q, %q)", *group, sess))
+	}
+	if err == nil {
+		st, err = c.until("the thread history", 30*time.Second, func(s state) bool {
+			user, asst := false, false
+			for _, m := range s.App.Messages {
+				user = user || (m.Role == "user" && m.Text == "hello")
+				asst = asst || (user && m.Role == "assistant" && strings.Contains(m.Text, *reply1))
+			}
+			return s.App.Selected == ref && s.App.Link == "bridge connected" && user && asst
+		})
+	}
+	if err == nil {
+		detail = fmt.Sprintf("reload -> %s history has user \"hello\" and the assistant reply (%d messages)", ref, len(st.App.Messages))
+		_, _ = c.shot("desktop-history.png", 1500*time.Millisecond)
+	}
+	flow("history", err, detail)
 	if err != nil {
 		return err
 	}
@@ -865,5 +940,28 @@ func (c *cdp) enterSends(text, where string) error {
 		return err
 	}
 	logf("Enter at %s sent %q, draft empty", where, text)
+	return nil
+}
+
+// card is one list row of the snapshot (shell.SnapCard).
+type card struct {
+	Ref     string `json:"ref"`
+	Title   string `json:"title"`
+	Bucket  string `json:"bucket"`
+	Kind    string `json:"kind"`
+	Chip    string `json:"chip"`
+	Pending int    `json:"pending"`
+}
+
+// card returns the list row of ref, or nil.
+func (s state) card(ref string) *card {
+	if s.App == nil {
+		return nil
+	}
+	for i := range s.App.Cards {
+		if s.App.Cards[i].Ref == ref {
+			return &s.App.Cards[i]
+		}
+	}
 	return nil
 }
