@@ -177,7 +177,7 @@ func (a *App) cards() []card {
 	}
 	for _, g := range a.groups {
 		for _, s := range g.sessions {
-			if child[s.ref] {
+			if child[s.ref] || (a.groupOnly != "" && s.ref.Group != a.groupOnly) {
 				continue
 			}
 			cd := card{s: s, title: a.sessionTitle(s.ref), last: a.sessionLast(s), working: a.sessionWorking(s.ref)}
@@ -524,6 +524,25 @@ func (a *App) bubble(c *ui.Context, it *item) {
 			a.sel(ui.RichText(c)).Children(func() { a.linkified(c, shownText(it), false, 0) })
 		})
 	})
+	// The phone shows when it was sent under it, as T3's thread does.
+	if a.mobile && it.TS > 0 {
+		ui.Row(c.Key("ts/" + it.ID)).Justify(ui.End).PaddingX(6).Children(func() {
+			ui.Text(c, msgClock(a.now(), it.TS)).FontSize(11).TextColor(t.TextMuted)
+		})
+	}
+}
+
+// msgClock is a message's time: "14:05" today, "Mon 14:05" this week,
+// else "Dec 3 14:05".
+func msgClock(now time.Time, ts float64) string {
+	at := time.Unix(0, int64(ts*1e9)).In(now.Location())
+	switch {
+	case at.YearDay() == now.YearDay() && at.Year() == now.Year():
+		return at.Format("15:04")
+	case now.Sub(at) < 6*24*time.Hour:
+		return at.Format("Mon 15:04")
+	}
+	return at.Format("Jan 2 15:04")
 }
 
 // toolFold is a turn's run of tool calls as one line, "Worked for 20s ›"
@@ -598,78 +617,123 @@ func (a *App) liveLine(c *ui.Context) {
 }
 
 // composerCard is the message box: the draft, then attach, the model and
-// the round send button. Enter sends (steers a running turn), Shift+Enter
-// breaks the line, as in composer.
 func (a *App) composerCard(c *ui.Context) {
 	t := c.Theme()
 	running := a.running()
 	a.attachChip(c, false)
+	if a.mobile {
+		a.composerPill(c, running)
+		return
+	}
 	ui.Column(c).Radius(16).Border(1, t.Border).Background(ui.Hex("#121212")).PaddingX(14).PaddingY(10).Gap(6).Children(func() {
-		ph := "Ask anything"
-		if running {
-			ph = "Steer the running turn"
-		}
-		ta := ui.TextAreaBase(c.Key("draft"), &a.draft).Placeholder(ph).Label("Message").Lines(1, 10).PaddingY(4).
-			Disabled(!a.hasSel)
-		a.composerBox = ta.Bounds()
-		ta.OnTextKey(func(k ui.TextKey) bool {
-			if k.Key != ui.KeyEnter || k.Mods != 0 {
-				return false
-			}
-			if a.submitText(k.Text()) {
-				k.SetText("")
-				a.draft = ""
-			}
-			return true
-		})
-		if a.attachMenu && a.camera != nil {
-			ui.Row(c).Gap(8).Children(func() {
-				if ui.Button(c.Key("att/file"), "Photo or file").Label("Photo or file").MinHeight(a.touchMin()).Clicked() {
-					a.pickWith(a.picker)
-				}
-				if ui.Button(c.Key("att/cam"), "Camera").Label("Camera").MinHeight(a.touchMin()).Clicked() {
-					a.pickWith(a.camera)
-				}
-			})
-		}
+		a.draftBox(c, running).PaddingY(4)
+		a.attachMenuRow(c)
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			if a.picker != nil && a.hasSel && iconButtonMin(c, "attach", "Attach", "Attach an image", icAttach, false, a.touchMin()) {
-				if a.camera != nil && a.mobile {
-					a.attachMenu = !a.attachMenu // file or camera
-				} else {
-					a.pick()
-				}
-			}
+			a.attachButton(c, icAttach)
 			ui.Spacer(c)
-			if g := a.group(a.selected.Group); a.hasSel && g != nil && g.Model != "" {
-				ui.Text(c, g.Model).FontSize(12).TextColor(t.TextMuted).NoWrap()
-			}
-			if running {
-				if iconButtonMin(c, "interrupt", "Interrupt", "Stop the running turn", icStop, false, a.touchMin()) {
-					a.interrupt()
-				}
-			}
-			label := "Send"
-			if running {
-				label = "Steer"
-			}
-			ok := a.canSubmit()
-			sz := max(30, a.touchMin())
-			b := ui.ButtonBase(c.Key("send")).Label(label).Tooltip(label + " (Enter)").Width(sz).Height(sz).Radius(sz / 2).
-				Justify(ui.Center).AlignItems(ui.Center).Disabled(!ok).Children(func() {
-				col := t.AccentText
-				ui.Icon(c, icSend).Width(16).Height(16).TextColor(col)
-			})
-			if ok {
-				b.Background(t.Accent)
-			} else {
-				b.Background(t.SurfacePressed)
-			}
-			if b.Clicked() {
-				a.submit()
-			}
+			a.modelLabel(c)
+			a.sendButtons(c, running)
 		})
 	})
+}
+
+// composerPill is the phone's message box, after T3's: one rounded pill,
+// "+" (attach) on the left, the draft, then the model and send.
+func (a *App) composerPill(c *ui.Context, running bool) {
+	t := c.Theme()
+	ui.Column(c.Key("pill")).Radius(24).Border(1, t.Border).Background(ui.Hex("#121212")).PaddingX(6).PaddingY(2).Gap(4).Children(func() {
+		a.attachMenuRow(c)
+		ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+			a.attachButton(c, icPlus)
+			a.draftBox(c, running).Grow(1).Shrink(1).PaddingY(10).MinHeight(TouchTarget)
+			a.modelLabel(c)
+			a.sendButtons(c, running)
+		})
+	})
+}
+
+// draftBox is the draft. Enter sends (steers a running turn), Shift+Enter
+// breaks the line.
+func (a *App) draftBox(c *ui.Context, running bool) ui.Element {
+	ph := "Ask anything"
+	if running {
+		ph = "Steer the running turn"
+	}
+	ta := ui.TextAreaBase(c.Key("draft"), &a.draft).Placeholder(ph).Label("Message").Lines(1, 10).
+		Disabled(!a.hasSel)
+	a.composerBox = ta.Bounds()
+	ta.OnTextKey(func(k ui.TextKey) bool {
+		if k.Key != ui.KeyEnter || k.Mods != 0 {
+			return false
+		}
+		if a.submitText(k.Text()) {
+			k.SetText("")
+			a.draft = ""
+		}
+		return true
+	})
+	return ta
+}
+
+// attachMenuRow is the phone's file-or-camera choice once "attach" is hit.
+func (a *App) attachMenuRow(c *ui.Context) {
+	if !a.attachMenu || a.camera == nil {
+		return
+	}
+	ui.Row(c).Gap(8).Padding(4, 8, 0, 8).Children(func() {
+		if ui.Button(c.Key("att/file"), "Photo or file").Label("Photo or file").MinHeight(a.touchMin()).Clicked() {
+			a.pickWith(a.picker)
+		}
+		if ui.Button(c.Key("att/cam"), "Camera").Label("Camera").MinHeight(a.touchMin()).Clicked() {
+			a.pickWith(a.camera)
+		}
+	})
+}
+
+func (a *App) attachButton(c *ui.Context, ic *ui.SVG) {
+	if a.picker != nil && a.hasSel && iconButtonMin(c, "attach", "Attach", "Attach an image", ic, false, a.touchMin()) {
+		if a.camera != nil && a.mobile {
+			a.attachMenu = !a.attachMenu // file or camera
+		} else {
+			a.pick()
+		}
+	}
+}
+
+// modelLabel is the group's model, display only: the backend contract
+// has no way to switch it.
+func (a *App) modelLabel(c *ui.Context) {
+	if g := a.group(a.selected.Group); a.hasSel && g != nil && g.Model != "" {
+		ui.Text(c, g.Model).FontSize(12).TextColor(c.Theme().TextMuted).NoWrap().Shrink(1).Ellipsis("…")
+	}
+}
+
+// sendButtons is Interrupt while a turn runs, then the round send/steer.
+func (a *App) sendButtons(c *ui.Context, running bool) {
+	t := c.Theme()
+	if running {
+		if iconButtonMin(c, "interrupt", "Interrupt", "Stop the running turn", icStop, false, a.touchMin()) {
+			a.interrupt()
+		}
+	}
+	label := "Send"
+	if running {
+		label = "Steer"
+	}
+	ok := a.canSubmit()
+	sz := max(30, a.touchMin())
+	b := ui.ButtonBase(c.Key("send")).Label(label).Tooltip(label + " (Enter)").Width(sz).Height(sz).Radius(sz / 2).
+		Justify(ui.Center).AlignItems(ui.Center).Disabled(!ok).Children(func() {
+		ui.Icon(c, icSend).Width(16).Height(16).TextColor(t.AccentText)
+	})
+	if ok {
+		b.Background(t.Accent)
+	} else {
+		b.Background(t.SurfacePressed)
+	}
+	if b.Clicked() {
+		a.submit()
+	}
 }
 
 func sectionHead(c *ui.Context, s string) {

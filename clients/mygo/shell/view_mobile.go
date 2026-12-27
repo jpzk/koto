@@ -1,7 +1,14 @@
 package shell
 
+// view_mobile.go: the phone layout, after T3 Code's: a list screen (big
+// title, round search, a project filter pill, the Working / Settled
+// buckets, a floating tab bar) and a thread screen (round back button,
+// title over "group · session", a pill of actions, the chat and a pill
+// composer). Only data the backend has shows (docs/t3-features.md).
+
 import (
 	"fmt"
+	"sort"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -28,67 +35,265 @@ func (a *App) Layout() string {
 	return "mobile-tree"
 }
 
+// MobileTab is the list screen's tab: "chats", "stats" or "settings".
+func (a *App) MobileTab() string {
+	if a.mobileTab == "" {
+		return "chats"
+	}
+	return a.mobileTab
+}
+
 // OpenChat switches the mobile layout to the selected session's chat.
 func (a *App) OpenChat() {
 	if a.hasSel {
 		a.mobileChat = true
+		a.mSheet = false
 	}
 }
 
-// Back returns the mobile layout from the chat to the tree.
-func (a *App) Back() { a.mobileChat = false }
+// Back returns the mobile layout from the chat to the list.
+func (a *App) Back() { a.mobileChat, a.mSheet = false, false }
 
-// mobileView is one panel at a time: the tree, or a session's chat with
-// a back button, the ctx chip in its header and the message bar at the
-// bottom.
+// mobileView is one screen at a time: a file, a session's thread, or the
+// list screen with its tabs.
 func (a *App) mobileView(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Fill().Background(t.Background).Children(func() {
-		if a.view != nil {
+		switch {
+		case a.view != nil:
 			a.mobileViewer(c)
-			return
-		}
-		if a.mobileChat && a.hasSel {
+		case a.mobileChat && a.hasSel && a.mSheet:
+			a.mobileSheet(c)
+		case a.mobileChat && a.hasSel:
 			a.mobileChatPane(c)
-			return
+		default:
+			switch a.MobileTab() {
+			case "stats":
+				a.mobileStats(c)
+			case "settings":
+				a.mobileSettings(c)
+			default:
+				a.mobileList(c)
+			}
+			a.tabBar(c)
 		}
-		a.mobileList(c)
 	})
 	a.inboxModal(c)
 	a.confirmModal(c)
 }
 
-// mobileList is the sessions as cards, as the desktop sidebar has them.
+// roundButton is a TouchTarget circle with an icon, T3's header buttons.
+func roundButton(c *ui.Context, key, label, tip string, ic *ui.SVG, on bool) bool {
+	t := c.Theme()
+	b := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(tip).Width(TouchTarget).Height(TouchTarget).
+		Radius(TouchTarget/2).Border(1, t.Border).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+		ui.Icon(c, ic).Width(18).Height(18).TextColor(t.Text)
+	})
+	if on {
+		b.Background(t.SurfaceHover)
+	} else {
+		b.Background(t.Surface)
+	}
+	return b.Clicked()
+}
+
+// screenTitle is the list screens' big title with the right-hand buttons.
+func screenTitle(c *ui.Context, title string, right func()) {
+	ui.Row(c).MinHeight(TouchTarget).Padding(10, 16, 4, 16).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, title).FontSize(28).Bold().Grow(1).NoWrap()
+		if right != nil {
+			right()
+		}
+	})
+}
+
+// pill is a TouchTarget-tall rounded chip button.
+func pill(c *ui.Context, key, text, label string, on bool) bool {
+	t := c.Theme()
+	b := ui.ButtonBase(c.Key(key)).Label(label).MinHeight(TouchTarget).PaddingX(14).Radius(TouchTarget/2).
+		Border(1, t.Border).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, text).FontSize(13).NoWrap()
+		ui.Icon(c, icChevDown).Width(12).Height(12).TextColor(t.TextMuted)
+	})
+	if on {
+		b.Background(t.SurfaceHover)
+	} else {
+		b.Background(t.Surface)
+	}
+	return b.Clicked()
+}
+
+// mobileList is the chats tab: the sessions in their buckets.
 func (a *App) mobileList(c *ui.Context) {
 	t := c.Theme()
-	ui.Row(c).MinHeight(TouchTarget).PaddingX(14).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "koto").FontSize(16).Bold()
-		ui.Text(c, "web").FontSize(16).TextColor(t.TextMuted)
-		ui.Spacer(c)
+	screenTitle(c, "Threads", func() {
 		a.inboxButton(c, "m/inbox", TouchTarget)
+		if roundButton(c, "m/searchbtn", "Search", "Search the sessions", icSearch, a.mSearch) {
+			a.mSearch = !a.mSearch
+			if !a.mSearch {
+				a.search = ""
+			}
+		}
 	})
-	ui.Row(c).PaddingX(10).PaddingY(4).Children(func() {
-		ui.SearchField(c.Key("m/search"), &a.search).Placeholder("Search").Label("Search sessions").Grow(1).MinHeight(TouchTarget)
+	if a.mSearch {
+		ui.Row(c).PaddingX(12).PaddingY(4).Children(func() {
+			ui.SearchField(c.Key("m/search"), &a.search).Placeholder("Search").Label("Search sessions").Grow(1).MinHeight(TouchTarget)
+		})
+	}
+	// T3's filter pills: only "All projects" has data here (the groups).
+	ui.Row(c).PaddingX(12).PaddingY(6).Gap(8).AlignItems(ui.Center).Children(func() {
+		name := "All projects"
+		if a.groupOnly != "" {
+			name = a.groupOnly
+		}
+		if pill(c, "m/filter", name, "Project filter", a.filterMenu) {
+			a.filterMenu = !a.filterMenu
+		}
 	})
+	if a.filterMenu {
+		ui.Row(c.Key("m/filters")).PaddingX(12).PaddingY(4).Gap(6).Wrap().Children(func() {
+			opt := func(g, text string) {
+				on := a.groupOnly == g
+				b := ui.ButtonBase(c.Key("m/f/" + g)).Label("Only " + text).MinHeight(TouchTarget).PaddingX(12).
+					Radius(10).AlignItems(ui.Center).Gap(6).Children(func() {
+					if g != "" {
+						groupChip(c, g, 16)
+					}
+					ui.Text(c, text).FontSize(13).NoWrap()
+				})
+				if on {
+					b.Background(t.Selection)
+				} else {
+					b.Background(t.Surface)
+				}
+				if b.Clicked() {
+					a.groupOnly, a.filterMenu = g, false
+				}
+			}
+			opt("", "All projects")
+			for _, g := range a.groups {
+				opt(g.g.Name, g.g.Name)
+			}
+		})
+	}
 	a.treeScroll.before()
-	sc := ui.Scroll(c.Key("m/tree")).Grow(1).PaddingX(6).PaddingY(6).Gap(2).AlignItems(ui.Stretch).Children(func() {
+	sc := ui.Scroll(c.Key("m/tree")).Grow(1).PaddingX(8).PaddingY(6).Gap(2).AlignItems(ui.Stretch).Children(func() {
 		if !a.loaded {
 			ui.Text(c, "loading groups").TextColor(t.TextMuted).Padding(12)
 			return
 		}
-		a.buckets(c, a.cards(), true)
+		cards := a.cards()
+		if len(cards) == 0 {
+			ui.Text(c, "no sessions").TextColor(t.TextMuted).Padding(12)
+		}
+		a.buckets(c, cards, true)
 	})
 	a.treeScroll.attach(c, sc)
-	ui.Row(c).PaddingX(14).PaddingY(8).Gap(6).AlignItems(ui.Center).Children(func() {
-		dot := t.Success
-		if a.link != "bridge connected" && a.link != "mock backend" {
-			dot = t.Warning
+}
+
+// tabBar is T3's floating pill of tabs at the bottom of the list screens.
+// T3 also has a round compose button: the backend cannot create a
+// session, so there is none (docs/t3-features.md, conflict).
+func (a *App) tabBar(c *ui.Context) {
+	t := c.Theme()
+	ui.Row(c).Justify(ui.Center).PaddingX(16).PaddingY(10).Children(func() {
+		ui.Row(c.Key("m/tabs")).Gap(4).Padding(4).Radius(28).Background(t.Surface).Border(1, t.Border).Children(func() {
+			tab := func(id, label string, ic *ui.SVG) {
+				on := a.MobileTab() == id
+				b := ui.ButtonBase(c.Key("tab/" + id)).Label(label).MinWidth(72).MinHeight(TouchTarget).Radius(22).
+					Justify(ui.Center).AlignItems(ui.Center).Gap(6).Children(func() {
+					col := t.TextMuted
+					if on {
+						col = t.Text
+					}
+					ui.Icon(c, ic).Width(18).Height(18).TextColor(col)
+					if on {
+						ui.Text(c, label).FontSize(12).Bold().NoWrap()
+					}
+				})
+				if on {
+					b.Background(t.SurfaceHover)
+				}
+				if b.Clicked() {
+					a.mobileTab = id
+					if id == "chats" {
+						a.mobileTab = ""
+					}
+				}
+			}
+			tab("chats", "Chats", icChats)
+			tab("stats", "Stats", icStats)
+			tab("settings", "Settings", icSettings)
+		})
+	})
+}
+
+// mobileStats is the stats tab: the fleet's and each group's output
+// tokens/s and the gauges the bridge last sent (EvStats), nothing made up.
+func (a *App) mobileStats(c *ui.Context) {
+	t := c.Theme()
+	screenTitle(c, "Stats", nil)
+	var refs []Ref
+	fleet := -1.0
+	for r, ch := range a.chats {
+		if ch.hasStats {
+			refs = append(refs, r)
+			fleet = max(fleet, ch.stats.TokSAll)
 		}
-		ui.Box(c).Width(7).Height(7).Radius(4).Background(dot)
-		ui.Text(c, a.link).FontSize(11).TextColor(t.TextMuted).NoWrap().Grow(1).Shrink(1)
-		if a.logout != nil && ui.Button(c.Key("menu/logout"), "Log out").Label("Log out").MinHeight(TouchTarget).Clicked() {
-			a.logout()
+	}
+	sort.Slice(refs, func(i, j int) bool { return refs[i].String() < refs[j].String() })
+	ui.Scroll(c.Key("m/stats")).Grow(1).PaddingX(12).PaddingY(6).Gap(10).AlignItems(ui.Stretch).Children(func() {
+		if len(refs) == 0 {
+			ui.Text(c, "no stats yet: open a session").TextColor(t.TextMuted).Padding(12)
+			return
 		}
+		ui.Column(c.Key("m/fleet")).Padding(14).Radius(14).Background(t.Surface).Border(1, t.Border).Gap(4).Children(func() {
+			ui.Text(c, "Fleet").FontSize(12).TextColor(t.TextMuted)
+			ui.Text(c, fmt.Sprintf("%.0f tok/s", fleet)).FontSize(22).Bold().Font(mono).TextColor(t.Warning)
+		})
+		for _, r := range refs {
+			ch := a.chats[r]
+			s := ch.stats
+			ui.Column(c.Key("m/st/"+r.String())).Padding(12).Radius(14).Background(t.Surface).Border(1, t.Border).Gap(8).Children(func() {
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					groupChip(c, r.Group, 16)
+					ui.Text(c, r.String()).FontSize(13).Bold().NoWrap().Ellipsis("…").Shrink(1)
+					ui.Spacer(c)
+					ui.Text(c, fmt.Sprintf("%.0f tok/s", s.TokS)).FontSize(12).Font(mono).TextColor(t.Warning).NoWrap()
+				})
+				ui.Row(c).Gap(12).Wrap().AlignItems(ui.Center).Children(func() {
+					a.meter(c, "cpu", s.CPU, false)
+					a.meter(c, "mem", s.Mem, false)
+					a.meter(c, "space", s.Space, false)
+					a.meter(c, "ctx", s.Ctx, false)
+					a.meter(c, "5h", s.RL5h, false)
+					a.meter(c, "7d", s.RL7d, false)
+				})
+			})
+		}
+	})
+}
+
+// mobileSettings is the settings tab: the connection and log out.
+func (a *App) mobileSettings(c *ui.Context) {
+	t := c.Theme()
+	screenTitle(c, "Settings", nil)
+	ui.Column(c).Grow(1).PaddingX(12).PaddingY(6).Gap(10).Children(func() {
+		ui.Column(c.Key("m/conn")).Padding(14).Radius(14).Background(t.Surface).Border(1, t.Border).Gap(10).Children(func() {
+			ui.Text(c, "Connection").FontSize(12).TextColor(t.TextMuted)
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				dot := t.Success
+				if a.link != "bridge connected" && a.link != "mock backend" {
+					dot = t.Warning
+				}
+				ui.Box(c).Width(8).Height(8).Radius(4).Background(dot)
+				ui.Text(c, a.link).FontSize(14).NoWrap().Grow(1).Shrink(1)
+			})
+			if a.logout != nil && ui.Button(c.Key("menu/logout"), "Log out").Label("Log out").MinHeight(TouchTarget).Clicked() {
+				a.logout()
+			}
+		})
+		ui.Text(c, "Zoom: pinch, or ctrl + / ctrl - with a keyboard.").FontSize(12).TextColor(t.TextMuted).PaddingX(4)
 	})
 }
 
@@ -98,123 +303,49 @@ func header(c *ui.Context, fn func()) {
 		Background(c.Theme().Surface).Children(fn)
 }
 
-func (a *App) mobileTree(c *ui.Context) {
+// threadHeader is the thread screen's top: the round back button, the
+// title over "group · session" (or the running phase), then fn.
+func (a *App) threadHeader(c *ui.Context, back func(), right func()) {
 	t := c.Theme()
-	header(c, func() {
-		ui.Text(c, "koto").Bold().Grow(1)
-	})
-	a.treeScroll.before()
-	sc := ui.Scroll(c.Key("m/tree")).Grow(1).AlignItems(ui.Stretch).Children(func() {
-		if !a.loaded {
-			ui.Text(c, "loading groups").TextColor(t.TextMuted).Padding(12)
-			return
+	ui.Row(c).MinHeight(TouchTarget).Padding(6, 10, 6, 10).Gap(10).AlignItems(ui.Center).Children(func() {
+		if roundButton(c, "m/back", "Back", "Back to the threads", icBack, false) {
+			back()
 		}
-		root, peers := a.treeRoot()
-		if root != nil {
-			a.mobileGroup(c, root, 0, peers)
-			return
-		}
-		for _, g := range peers {
-			a.mobileGroup(c, g, 0, nil)
-		}
-	})
-	a.treeScroll.attach(c, sc)
-}
-
-// row is a full-width tappable row TouchTarget tall, indented by depth.
-func row(c *ui.Context, depth int, bg ui.Color, fn func()) ui.Element {
-	return ui.Row(c).MinHeight(TouchTarget).Padding(0, 12, 0, 12+float32(depth)*20).Gap(8).
-		AlignItems(ui.Center).Background(bg).Children(fn)
-}
-
-// mobileGroup is a group row at depth with its sessions; peers (main's)
-// nest below them one level deeper, as in koto-tui.
-func (a *App) mobileGroup(c *ui.Context, g *groupNode, depth int, peers []*groupNode) {
-	t := c.Theme()
-	chev := "▸"
-	if g.open {
-		chev = "▾"
-	}
-	label := g.g.Name
-	if !g.g.Running {
-		label += " (stopped)"
-	}
-	if b := a.treeBusy(g.g.Name); b != "" {
-		label += "  " + b
-	}
-	gr := row(c.Key("mg/"+g.g.Name), depth, t.Background, func() {
-		ui.Text(c, chev).TextColor(t.TextMuted)
-		ui.Text(c, label).Bold()
-		if a.Working(g.g.Name) {
-			ui.Box(c).Grow(1)
-			spinner(c, "mspin/"+g.g.Name, 16, a.phaseColor(t, g.g.Name), true)
-		}
-	}).Label(label)
-	a.treeScroll.grab(c, gr)
-	if gr.Clicked() {
-		g.open = !g.open
-	}
-	if !g.open {
-		return
-	}
-	for _, s := range g.sessions {
-		bg := t.Background
-		if a.hasSel && a.selected == s.ref {
-			bg = t.Selection
-		}
-		lbl := SessionLabel(s.s)
-		sr := row(c.Key("ms/"+s.ref.String()), depth+1, bg, func() {
-			ui.Text(c, lbl).Grow(1)
-		}).Label(lbl)
-		a.treeScroll.grab(c, sr)
-		if sr.Clicked() {
-			a.Select(s.ref)
-			a.OpenChat()
-		}
-		for _, gl := range s.s.Goals {
-			row(c.Key("mgoal/"+s.ref.String()+"/"+gl.Name), depth+2, t.Background, func() {
-				ui.Text(c, fmt.Sprintf("goal %s %d/%d %s", gl.Name, gl.Iteration, gl.Max, gl.Status)).FontSize(12).TextColor(t.TextMuted)
+		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(1).Children(func() {
+			ui.Text(c, a.sessionTitle(a.selected)).FontSize(15).Bold().NoWrap().Ellipsis("…").Shrink(1)
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				working := a.Working(a.selected.Group)
+				spinner(c, "m/spin", 11, a.phaseColor(t, a.selected.Group), working)
+				txt := a.selected.Group + " · " + sessionName(a.selected.Session)
+				if working {
+					txt += " · " + activityLabel(a.activity[a.selected.Group].phase)
+				}
+				ui.Text(c, txt).FontSize(11).TextColor(t.TextMuted).NoWrap().Ellipsis("…").Shrink(1)
 			})
+		})
+		if right != nil {
+			right()
 		}
-		for _, j := range s.s.Jobs {
-			row(c.Key("mjob/"+s.ref.String()+"/"+j.ID), depth+2, t.Background, func() {
-				ui.Text(c, fmt.Sprintf("job %s %s", j.ID, j.Status)).FontSize(12).TextColor(t.TextMuted)
-			})
-		}
-	}
-	for _, p := range peers {
-		a.mobileGroup(c, p, depth+1, nil)
-	}
+	})
 }
 
+// mobileChatPane is the thread screen: the header with its action pill
+// (terminal, inbox, context), the chat, the pill composer and the usage
+// strip under it; the terminal splits in below the chat.
 func (a *App) mobileChatPane(c *ui.Context) {
 	t := c.Theme()
 	ch := a.current()
-	ui.Row(c).MinHeight(TouchTarget).PaddingX(4).Gap(4).AlignItems(ui.Center).Children(func() {
-		b := ui.ButtonBase(c.Key("m/back")).Label("Back").MinWidth(TouchTarget).MinHeight(TouchTarget).
-			Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "‹").FontSize(22).TextColor(t.TextMuted)
+	a.threadHeader(c, a.Back, func() {
+		ui.Row(c.Key("m/actions")).Gap(0).Padding(0, 2).Radius(TouchTarget/2).Background(t.Surface).Border(1, t.Border).AlignItems(ui.Center).Children(func() {
+			if a.CanShell() && iconButtonMin(c, "m/term", "Terminal", "The shared terminal", icTerminal, a.termOpen, TouchTarget) {
+				a.ToggleShell()
+				a.termFocus = a.termOpen
+			}
+			a.inboxButton(c, "m/inbox2", TouchTarget)
+			if iconButtonMin(c, "m/ctx", "Context", "The session's context and lineage", icInfo, false, TouchTarget) {
+				a.mSheet = true
+			}
 		})
-		if b.Clicked() {
-			a.Back()
-		}
-		groupChip(c, a.selected.Group, 18)
-		ui.Column(c).Grow(1).Shrink(1).Children(func() {
-			ui.Text(c, a.sessionTitle(a.selected)).FontSize(14).Bold().NoWrap().Ellipsis("…")
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				spinner(c, "m/spin", 11, a.phaseColor(t, a.selected.Group), a.Working(a.selected.Group))
-				txt := a.selected.String() + " · idle"
-				if a.Working(a.selected.Group) {
-					txt = a.selected.String() + " · " + activityLabel(a.activity[a.selected.Group].phase)
-				}
-				ui.Text(c, txt).FontSize(11).TextColor(t.TextMuted).NoWrap().Ellipsis("…")
-			})
-		})
-		a.inboxButton(c, "m/inbox2", TouchTarget)
-		if a.CanShell() && iconButtonMin(c, "m/term", "Terminal", "The shared terminal", icTerminal, a.termOpen, TouchTarget) {
-			a.ToggleShell()
-			a.termFocus = a.termOpen
-		}
 	})
 	if a.errText != "" {
 		ui.Text(c, "error: "+a.errText).FontSize(12).TextColor(t.Danger).Padding(4, 12)
@@ -234,4 +365,19 @@ func (a *App) mobileChatPane(c *ui.Context) {
 	ui.SplitVerticalPercent(c, &a.termSplitM,
 		func() { ui.Column(c).Fill().Children(chat) },
 		func() { ui.Column(c).Fill().Background(termBg).Children(func() { a.termView(c, true) }) }).Grow(1)
+}
+
+// mobileSheet is the desktop right panel's content full screen: the
+// context card and the lineage. Back returns to the thread; opening a
+// goal's session from the lineage shows that thread.
+func (a *App) mobileSheet(c *ui.Context) {
+	sel := a.selected
+	a.threadHeader(c, func() { a.mSheet = false }, nil)
+	ui.Scroll(c.Key("m/sheet")).Grow(1).PaddingX(14).PaddingY(10).Gap(14).AlignItems(ui.Stretch).Children(func() {
+		a.contextCard(c)
+		a.lineage(c)
+	})
+	if a.selected != sel {
+		a.mSheet = false
+	}
 }

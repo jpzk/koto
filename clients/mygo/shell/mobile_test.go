@@ -148,9 +148,9 @@ func TestMobileTreeDrag(t *testing.T) {
 	if st.MaxY <= 0 {
 		t.Skipf("mock tree fits in 300 DIPs (MaxY %v)", st.MaxY)
 	}
-	// Just above the status line, which now holds TouchTarget tall zoom
-	// buttons: the row this test dragged before they were there.
-	x, y := float32(195), float32(236)
+	// Inside the list: under the title and the filter pill, above the
+	// floating tab bar.
+	x, y := float32(195), float32(210)
 	h.tt.Press(x, y)
 	h.tt.Frame()
 	for range 5 {

@@ -147,6 +147,14 @@ type App struct {
 	foldDone  bool         // the sidebar Settled bucket is folded
 	goalFold  map[Ref]bool // a card whose goals are folded away
 	search    string
+
+	// Mobile layout (view_mobile.go): the bottom tab, the search field and
+	// the group filter menu shown, the group filter, the context sheet.
+	mobileTab  string // "" (chats), "stats" or "settings"
+	mSearch    bool
+	filterMenu bool
+	groupOnly  string // only this group's sessions; "" is all projects
+	mSheet     bool
 }
 
 // New returns the UI state for be. post must run fn on the UI thread and
