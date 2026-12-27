@@ -135,8 +135,8 @@ under their session in the list; finished ones stay in the panel.
 - Connection state + log out  D: sidebar footer [dot + state] [log out icon]. M: Settings tab
   (connection, Log out, zoom hint text); moved off the old list footer.
 - Stats (NEW tab, T3 stats)  M: Stats tab = fleet tok/s + per-session tok/s and gauges, only
-  from EvStats the bridge sent ("no stats yet" otherwise). D: same numbers in the top bar and
-  the usage strip.
+  from EvStats the bridge sent ("no stats yet" otherwise). D: tok/s and the fleet sum in the
+  panel row "speed", the gauges in the usage strip.
 - Mobile tab bar (T3 floating pill)  M: Chats / Stats / Settings (TestMobileTabs). No branches
   tab (no git in koto).
 - Zoom: ctrl/cmd + - 0, ctrl+wheel/pinch, persisted. No on-screen control (removed on purpose
