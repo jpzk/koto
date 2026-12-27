@@ -52,7 +52,7 @@ func TestBucketsFold(t *testing.T) {
 	h.settleGoals()
 	work, done := 0, 0
 	for _, cd := range h.app.cards() {
-		if cd.working || cd.kids {
+		if cd.st.Working() {
 			work++
 		} else {
 			done++

@@ -140,24 +140,13 @@ func (a *App) phaseColor(t *ui.Theme, group string) ui.Color {
 var amber = ui.Hex("#e0a23a")
 
 // SessionStatus is the selected session's own state for the header, not
-// its group's or the fleet's: the running phase with its clocks while this
-// session's turn runs, "decision N" while tool calls wait for the
-// operator, else "settled" with the age of its last message.
+// its group's or the fleet's, by the status rule in state.go: "decision N",
+// the running phase with its clocks, "turn idle · goal running",
+// "VM stopped", else "turn idle · <age>".
 func (a *App) SessionStatus(ref Ref) (txt string, working bool) {
-	if a.sessionWorking(ref) {
-		return a.ActivityText(ref.Group), true
-	}
-	s := a.node(ref)
-	if s != nil && s.s.Pending > 0 {
-		return fmt.Sprintf("decision %d", s.s.Pending), false
-	}
-	txt = "settled"
-	if s != nil {
-		if last := a.sessionLast(s); last > 0 {
-			txt += " · " + ago(a.now(), last)
-		}
-	}
-	return txt, false
+	st := a.State(ref)
+	_, txt = a.statusText(ref, st)
+	return txt, st.Turn
 }
 
 // headerStatus is the chat header's right side: a spinner and the phase

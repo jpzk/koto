@@ -279,12 +279,10 @@ func (a *App) threadHeader(c *ui.Context, back func(), right func()) {
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(1).Children(func() {
 			ui.Text(c, a.sessionTitle(a.selected)).FontSize(15).Bold().SingleLine().Shrink(1)
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				working := a.Working(a.selected.Group)
-				spinner(c, "m/spin", 11, a.phaseColor(t, a.selected.Group), working)
-				txt := a.selected.Group + " · " + sessionName(a.selected.Session)
-				if working {
-					txt += " · " + activityLabel(a.activity[a.selected.Group].phase)
-				}
+				st := a.State(a.selected)
+				spinner(c, "m/spin", 11, a.phaseColor(t, a.selected.Group), st.Turn)
+				_, stxt := a.statusText(a.selected, st)
+				txt := a.selected.Group + " · " + sessionName(a.selected.Session) + " · " + stxt
 				ui.Text(c, txt).FontSize(11).TextColor(t.TextMuted).SingleLine().Shrink(1)
 			})
 		})

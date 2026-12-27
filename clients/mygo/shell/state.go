@@ -1,0 +1,88 @@
+package shell
+
+import "fmt"
+
+// Status rule (one rule, used by the sidebar buckets, row chips, the
+// header, the mobile thread header and the right panel):
+//
+// A session has three independent states, each labelled by name so they
+// never read as one another:
+//
+//   - VM:   "VM running" / "VM stopped"   (its group's VM, Group.Running)
+//   - turn: "turn running" / "turn idle"  (this session's own turn; the
+//     daemon names the session in its activity event, or the chat's turn
+//     state is TurnRunning)
+//   - goal: "goal running"                (a goal this session set is
+//     planning/running, or its goal-<name> session's turn runs)
+//
+// plus "decision N": N tool calls of the turn wait for the operator.
+//
+// A stopped VM runs nothing, so on a stopped VM turn and goal are idle
+// whatever stale activity says.
+//
+// Bucket: Working ⇔ VM running ∧ (turn running ∨ goal running ∨ decision
+// pending). Everything else is Settled.
+//
+// Chip priority (one per row, also the header text):
+// decision > turn running (phase + clock) > goal running > VM stopped >
+// turn idle · age.
+type SessState struct {
+	VM      bool // the group's VM runs
+	Turn    bool // this session's turn runs
+	Goal    bool // a goal this session set moves
+	Pending int  // tool calls waiting for the operator
+	Last    float64
+}
+
+// Working is the bucket rule.
+func (s SessState) Working() bool { return s.VM && (s.Turn || s.Goal || s.Pending > 0) }
+
+// VMLabel is the panel's VM state.
+func (s SessState) VMLabel() string {
+	if s.VM {
+		return "VM running"
+	}
+	return "VM stopped"
+}
+
+// State derives the session's SessState from what the client knows.
+func (a *App) State(ref Ref) SessState {
+	st := SessState{VM: true}
+	if g := a.group(ref.Group); g != nil {
+		st.VM = g.Running
+	}
+	sn := a.node(ref)
+	if sn != nil {
+		st.Pending = sn.s.Pending
+		st.Last = a.sessionLast(sn)
+	}
+	if !st.VM {
+		return st
+	}
+	st.Turn = a.sessionWorking(ref)
+	if sn != nil {
+		for _, gl := range sn.s.Goals {
+			if a.goalWorking(ref.Group, gl) {
+				st.Goal = true
+			}
+		}
+	}
+	return st
+}
+
+// statusText applies the chip priority; kind names the branch.
+func (a *App) statusText(ref Ref, st SessState) (kind, txt string) {
+	switch {
+	case st.Pending > 0:
+		return "decision", fmt.Sprintf("decision %d", st.Pending)
+	case st.Turn:
+		return "running", a.ActivityText(ref.Group)
+	case st.Goal:
+		return "goal", "turn idle · goal running"
+	case !st.VM:
+		return "vm", "VM stopped"
+	case st.Last > 0:
+		return "age", "turn idle · " + ago(a.now(), st.Last)
+	}
+	return "new", "turn idle · new"
+}

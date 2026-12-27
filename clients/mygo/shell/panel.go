@@ -39,15 +39,28 @@ func (a *App) contextCard(c *ui.Context) {
 			groupChip(c, ref.Group, 18)
 			ui.Text(c, ref.Group).FontSize(13).Bold().SingleLine().Shrink(1)
 			ui.Spacer(c)
-			state, col := "stopped", t.TextMuted
-			if g != nil && g.Running {
-				state, col = "running", t.Success
+			st := a.State(ref)
+			state, col := st.VMLabel(), t.TextMuted
+			if st.VM {
+				col = t.Success
 			}
 			ui.Box(c).Width(7).Height(7).Radius(4).Background(col)
 			ui.Text(c, state).FontSize(11).TextColor(col).NoWrap()
 		})
 		panelRow(c, "vm", ref.Group)
 		panelRow(c, "session", sessionName(ref.Session))
+		// the three states of the status rule (state.go), each by name
+		ps := a.State(ref)
+		turn := "turn idle"
+		if ps.Turn {
+			turn = "turn running"
+		}
+		panelRow(c, "turn", turn)
+		goal := "no goal running"
+		if ps.Goal {
+			goal = "goal running"
+		}
+		panelRow(c, "goal", goal)
 		if g != nil && g.Model != "" {
 			panelRow(c, "model", g.Model)
 		}

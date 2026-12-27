@@ -154,8 +154,9 @@ type card struct {
 	s       *sessionNode
 	title   string
 	last    float64
-	working bool
-	kids    bool // a goal it started is working (sorts it with the working)
+	working bool // its own turn runs (SessState.Turn)
+	kids    bool // a goal it set moves (SessState.Goal)
+	st      SessState
 }
 
 func (a *App) cards() []card {
@@ -180,14 +181,10 @@ func (a *App) cards() []card {
 			if child[s.ref] || (a.groupOnly != "" && s.ref.Group != a.groupOnly) {
 				continue
 			}
-			cd := card{s: s, title: a.sessionTitle(s.ref), last: a.sessionLast(s), working: a.sessionWorking(s.ref)}
+			st := a.State(s.ref)
+			cd := card{s: s, title: a.sessionTitle(s.ref), last: st.Last, working: st.Turn, kids: st.Goal, st: st}
 			if q != "" && !strings.Contains(strings.ToLower(cd.title+" "+s.ref.String()), q) {
 				continue
-			}
-			for _, gl := range s.s.Goals {
-				if a.goalWorking(s.ref.Group, gl) {
-					cd.kids = true
-				}
 			}
 			out = append(out, cd)
 		}
@@ -195,7 +192,7 @@ func (a *App) cards() []card {
 	// Working first, then the most recent; main's default session leads
 	// its peers, as the root of the fleet.
 	sort.SliceStable(out, func(i, j int) bool {
-		wi, wj := out[i].working || out[i].kids, out[j].working || out[j].kids
+		wi, wj := out[i].st.Working(), out[j].st.Working()
 		if wi != wj {
 			return wi
 		}
@@ -254,7 +251,7 @@ func (a *App) sessionCard(c *ui.Context, cd card, mobile bool) {
 			groupChip(c, s.ref.Group, 14)
 			ui.Text(c, s.ref.Group).FontSize(11).TextColor(t.TextMuted).NoWrap()
 			if g := a.group(s.ref.Group); g != nil && !g.Running {
-				ui.Text(c, "stopped").FontSize(10).TextColor(t.Warning).NoWrap()
+				ui.Text(c, "VM stopped").FontSize(10).TextColor(t.Warning).NoWrap()
 			}
 			ui.Spacer(c)
 			if s.s.Unread > 0 {
@@ -363,7 +360,7 @@ func (a *App) statusChip(c *ui.Context, cd card) {
 func (a *App) buckets(c *ui.Context, cards []card, mobile bool) {
 	var work, done []card
 	for _, cd := range cards {
-		if cd.working || cd.kids {
+		if cd.st.Working() {
 			work = append(work, cd)
 		} else {
 			done = append(done, cd)

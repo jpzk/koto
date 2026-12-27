@@ -9,13 +9,32 @@ project badge -> group badge; "All projects" -> "All groups"; machine -> the gro
 Lineage -> "Goals & jobs" of the session; Approval chip -> "Decision N" (pending operator
 decision: open tool approvals, Session.Pending); Working / Settled buckets by session state.
 
+
+## 0. Status rule (one rule; shell/state.go, TestStatusRule)
+
+Every session has three independent states, always labelled by name:
+- VM: "VM running" / "VM stopped" (its group's VM, Group.Running).
+- turn: "turn running" / "turn idle" (this session's own turn: daemon activity names the
+  session, or the chat's turn state is running).
+- goal: "goal running" (a goal this session set is planning/running, or its goal-<name>
+  session's turn runs).
+Plus "decision N": N tool calls wait for the operator.
+A stopped VM runs nothing: turn and goal read idle on it whatever stale events say.
+Bucket: Working iff VM running and (turn running or goal running or decision pending);
+everything else is Settled.
+One status text, same priority everywhere (desktop header, mobile thread header, row chip):
+decision N > running phase + clock > "turn idle · goal running" > "VM stopped" >
+"turn idle · <age>". The right panel's context card shows all three explicitly
+(header dot "VM running"/"VM stopped", rows "turn", "goal"). The row chip uses the short
+forms (Decision N / clock / goal running / age); a stopped VM shows "VM stopped" on line 1.
+
 ## 1. Session list / navigation
 
 - Session list (cards; working first, then most recent; main/default leads)
   D: left sidebar (300px) cards. M: "Sessions" list screen (chats tab), same cards.
 - Card line 1: group badge (initials, hashed color) + group name + status chip right.
 - Group running/stopped (Group.Running; old tree "(stopped)")
-  D/M: "stopped" in warning color after the group name on line 1 (TestStoppedGroupMarked).
+  D/M: "VM stopped" in warning color after the group name on line 1 (TestStoppedGroupMarked); bucketed Settled (section 0).
 - Card title (latest prompt, else bridge title, else session name)  D/M: line 2, ellipsis.
 - Card sub line "group/session"  D/M: line 3 (T3 shows a branch there; the session ref is
   the honest koto equivalent).

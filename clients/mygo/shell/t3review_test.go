@@ -68,11 +68,10 @@ func TestHeaderSessionStatus(t *testing.T) {
 		t.Errorf("working %v, sessionWorking %v", working, h.app.sessionWorking(sel))
 	}
 	if !working {
-		if !strings.HasPrefix(txt, "settled") {
-			t.Errorf("status %q, want settled…", txt)
+		if !strings.HasPrefix(txt, "turn idle") && txt != "VM stopped" {
+			t.Errorf("status %q, want turn idle…", txt)
 		}
 		h.want(txt)
-		h.wantNot("idle")
 	}
 	tri := Ref{"main", "triage"}
 	if txt, _ := h.app.SessionStatus(tri); txt != "decision 1" {
