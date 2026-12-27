@@ -80,8 +80,12 @@ type App struct {
 	draft    string
 	// composerBox is where the message box was last frame (Snapshot).
 	composerBox ui.Rect
-	errText     string
-	sidebarW    float32
+	// usageLine is the usage line as last drawn, usageW the window width it
+	// was laid out for.
+	usageLine []SnapText
+	usageW    float32
+	errText   string
+	sidebarW  float32
 
 	subRef    Ref
 	subCancel context.CancelFunc

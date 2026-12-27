@@ -129,9 +129,14 @@ func (c *cdp) act(expr string) {
 type snap struct {
 	Screen string `json:"screen"`
 	App    *struct {
-		Layout string     `json:"layout"`
-		Loaded bool       `json:"loaded"`
-		Inbox  [4]float64 `json:"inbox"`
+		Layout    string     `json:"layout"`
+		Loaded    bool       `json:"loaded"`
+		Inbox     [4]float64 `json:"inbox"`
+		UsageLine []struct {
+			Text string     `json:"text"`
+			Box  [4]float64 `json:"box"`
+			Need float64    `json:"need"`
+		} `json:"usage_line"`
 	} `json:"app"`
 }
 
@@ -274,6 +279,31 @@ func main() {
 		p.act(v.open)
 		p.shot(v.name+"-high-panel.png", v.w, v.h)
 		_, _ = p.call("Page.close", nil) // each open page renders on
+	}
+
+	// The usage line in the browser's real font, from wide to very narrow:
+	// every text whole, on one line, inside the window, the worst metric
+	// always there.
+	for _, w := range []int{1440, 390, 320, 240} {
+		p := page(*base, url+"&usage=high", w, 844, w < 1000)
+		p.act(`select("researcher","btc-signal")`)
+		for i := 0; i < 4; i++ { // draw the frames that lay it out
+			_, _ = p.call("Input.dispatchMouseEvent", map[string]any{"type": "mouseMoved", "x": 2 + i, "y": 2})
+			time.Sleep(200 * time.Millisecond)
+		}
+		line := p.state().App.UsageLine
+		worst := false
+		for _, s := range line {
+			worst = worst || s.Text == "memory 96%"
+			if s.Need <= 0 || s.Box[2] < s.Need-0.5 || s.Box[0] < 0 || s.Box[0]+s.Box[2] > float64(w) || s.Box[1] != line[0].Box[1] {
+				fail("usage line at %d: %q cut or off the line: box %v, needs %v", w, s.Text, s.Box, s.Need)
+			}
+		}
+		if !worst || len(line) > 3 {
+			fail("usage line at %d: %+v, want memory 96%% and at most 3 texts", w, line)
+		}
+		fmt.Printf("usage line ok at %d: %+v\n", w, line)
+		_, _ = p.call("Page.close", nil)
 	}
 
 	// Browser pinch-zoom and pan at 390x844: the page zoomed 2x by the

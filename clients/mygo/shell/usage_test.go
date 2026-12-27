@@ -253,3 +253,35 @@ func TestMockStats(t *testing.T) {
 		t.Errorf("%d warnings with HighUsage, want %d", n, usageMaxWarn)
 	}
 }
+
+// What gives way when the line does not fit: the note, the plain context,
+// the second warning; never a number, and never the worst one.
+func TestFitUsage(t *testing.T) {
+	width := func(s string) float32 { return float32(10 * len(s)) }
+	ctx, mem := usagePart{text: "76% context"}, usagePart{text: "memory 96%", pct: 96}
+	lim := usagePart{"5h limit 86%", ", resets in 1h 12m", 86}
+	hot := usagePart{text: "91% context", pct: 91}
+	tie := usagePart{text: "7d limit 96%", pct: 96}
+	for _, c := range []struct {
+		parts []usagePart
+		room  float32
+		want  string
+	}{
+		{[]usagePart{ctx, mem, lim}, 511, "76% context|memory 96%|5h limit 86%, resets in 1h 12m"},
+		{[]usagePart{ctx, mem, lim}, 510, "76% context|memory 96%|5h limit 86%"},
+		{[]usagePart{ctx, mem, lim}, 330, "memory 96%|5h limit 86%"},
+		{[]usagePart{ctx, mem, lim}, 220, "memory 96%"},
+		{[]usagePart{ctx, mem, lim}, 0, "memory 96%"},
+		{[]usagePart{hot, lim}, 200, "91% context"},
+		{[]usagePart{mem, tie}, 200, "memory 96%"},
+		{[]usagePart{ctx}, 0, "76% context"},
+	} {
+		var got []string
+		for _, p := range fitUsage(c.parts, c.room, 0, width) {
+			got = append(got, p.text+p.note)
+		}
+		if s := strings.Join(got, "|"); s != c.want {
+			t.Errorf("room %v: %q, want %q", c.room, s, c.want)
+		}
+	}
+}

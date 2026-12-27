@@ -8,6 +8,7 @@ package shell
 import (
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -124,11 +125,42 @@ func (a *App) resetsIn(s backend.Stats) string {
 	}
 }
 
+// fitUsage is what of parts fits in room, each text measured by width and
+// sep the space between two. No number is ever cut: first the notes go (they
+// are in the card), then the lowest metric, the plain context (0) before
+// the second warning. The worst one always stays.
+func fitUsage(parts []usagePart, room, sep float32, width func(string) float32) []usagePart {
+	fits := func(ps []usagePart) bool {
+		need := sep*float32(len(ps)-1) + 1 // 1 for rounding
+		for _, p := range ps {
+			need += width(p.text + p.note)
+		}
+		return need <= room
+	}
+	if fits(parts) {
+		return parts
+	}
+	out := slices.Clone(parts)
+	for i := range out {
+		out[i].note = ""
+	}
+	for len(out) > 1 && !fits(out) {
+		low := 0
+		for i, p := range out {
+			if p.pct < out[low].pct || p.pct == out[low].pct && p.pct > 0 {
+				low = i
+			}
+		}
+		out = slices.Delete(out, low, low+1)
+	}
+	return out
+}
+
 // usageStrip is the line under the message box, desktop and phone alike.
-// It never wraps: where the whole line does not fit (two warnings on a
-// phone) the reset time is left to the card, so no number is cut. A click
-// opens the usage card: the right panel, on the phone the context sheet.
+// It never wraps and never cuts a number (fitUsage). A click opens the
+// usage card: the right panel, on the phone the context sheet.
 func (a *App) usageStrip(c *ui.Context) {
+	a.usageLine = a.usageLine[:0]
 	ch := a.current()
 	if ch == nil {
 		return
@@ -141,32 +173,31 @@ func (a *App) usageStrip(c *ui.Context) {
 	}
 	t := c.Theme()
 	const pad, gap, size = 6, 4, 12
-	var texts []string
+	var all []string
 	for _, p := range parts {
-		texts = append(texts, p.text+p.note)
+		all = append(all, p.text+p.note)
+	}
+	width := func(s string) float32 {
+		w, _ := c.MeasureText(0, ui.Span{Text: s, Size: size})
+		return w
 	}
 	row := ui.Row(c.Key("usage")).Height(h).PaddingX(pad).AlignItems(ui.Stretch)
-	need, _ := c.MeasureText(0, ui.Span{Text: strings.Join(texts, "·"), Size: size})
-	need += float32(2*gap*(len(parts)-1)) + 1 // 1 for rounding
 	room := row.Bounds().W - 2*pad
-	if room <= 0 {
-		c.AnimationFrame() // first frame: lay out once more for the bounds
+	if room <= 0 || a.usageW != a.width {
+		a.usageW = a.width
+		c.AnimationFrame() // the bounds are the last frame's: lay out once more
 	}
 	row.Children(func() {
-		b := ui.ButtonBase(c.Key("usage/open")).Label("Usage: " + strings.Join(texts, ", ")).
-			Tooltip("Show all usage").Gap(gap).Shrink(1).MinWidth(0).AlignItems(ui.Center).Children(func() {
-			for i, p := range parts {
+		b := ui.ButtonBase(c.Key("usage/open")).Label("Usage: " + strings.Join(all, ", ")).
+			Tooltip("Show all usage").Gap(gap).AlignItems(ui.Center).Children(func() {
+			for i, p := range fitUsage(parts, room, width("·")+2*gap, width) {
 				if i > 0 {
 					ui.Text(c, "·").FontSize(size).TextColor(t.TextMuted).NoWrap()
 				}
-				text := p.text
-				if need <= room {
-					text += p.note
-				}
-				el := ui.Text(c, text).FontSize(size).TextColor(usageColor(t, p.pct, t.TextMuted)).SingleLine()
-				if i > 0 {
-					el.Shrink(1)
-				}
+				s := p.text + p.note
+				el := ui.Text(c.Key("usage/"+p.text), s).FontSize(size).TextColor(usageColor(t, p.pct, t.TextMuted)).NoWrap()
+				r := el.Bounds()
+				a.usageLine = append(a.usageLine, SnapText{Text: s, Box: [4]float32{r.X, r.Y, r.W, r.H}, Need: width(s)})
 			}
 		})
 		if b.Clicked() {
