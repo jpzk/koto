@@ -2,15 +2,21 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
-    <meta name="theme-color" content="#1e1e2e" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#0f0f0f" />
     <meta name="color-scheme" content="dark light" />
     <title>koto</title>
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" type="image/png" href="icon-192.png" />
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
     <style>
-      html, body { margin: 0; height: 100%; background: #1e1e2e; } #mygo { width: 100%; height: 100%; }
+      /* The page never scrolls, pans or page-zooms: pinch is the app zoom
+         (zoom_js.go, as ctrl+= / ctrl+-), and #mygo follows the visual
+         viewport (fitViewport below) should the browser zoom anyway. */
+      html, body { margin: 0; height: 100%; background: #0f0f0f; overflow: hidden; overscroll-behavior: none;
+        touch-action: none; -webkit-text-size-adjust: 100%; }
+      body { position: fixed; inset: 0; }
+      #mygo { position: fixed; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; touch-action: none; }
       #kload { --bg: #1e1e2e; --fg: #cdd6f4; --dim: #a6adc8; --track: #313244; --fill: #89b4fa; --err: #f38ba8;
         position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
         background: var(--bg); color: var(--fg); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -39,6 +45,32 @@
       </div>
     </div>
     <div id="mygo"></div>
+    <script>
+      // fitViewport keeps the app on the visual viewport: should the
+      // browser page-zoom despite the viewport meta (iOS Safari ignores
+      // user-scalable=no) and pan, #mygo moves and resizes to what shows,
+      // so nothing is stranded off screen; at scale 1 it is the window.
+      // Pinch and ctrl+wheel are the app zoom; Safari's gesture events
+      // never zoom the page.
+      (function () {
+        const el = document.getElementById("mygo"), v = window.visualViewport;
+        function fitViewport() {
+          if (!v) return;
+          el.style.left = v.offsetLeft + "px";
+          el.style.top = v.offsetTop + "px";
+          el.style.width = v.width + "px";
+          el.style.height = v.height + "px";
+        }
+        if (v) {
+          v.addEventListener("resize", fitViewport);
+          v.addEventListener("scroll", fitViewport);
+          fitViewport();
+        }
+        const stop = (e) => e.preventDefault();
+        for (const t of ["gesturestart", "gesturechange", "gestureend"]) document.addEventListener(t, stop, { passive: false });
+        window.addEventListener("scroll", () => { if (!v || v.scale <= 1) window.scrollTo(0, 0); }, { passive: true });
+      })();
+    </script>
     <script src="__WASM_EXEC__"></script>
     <script>
       (function () {
