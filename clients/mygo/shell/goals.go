@@ -1,12 +1,13 @@
 package shell
 
-// goals.go: a session's goals as children of its card in the sidebar (and
-// the phone list), as the TUI tree nests them: one row per goal with its
-// iteration and status, folded away with the chevron. A row opens the
-// goal's own session (goal-<name>).
+// goals.go: a session's goals and running jobs as children of its row in the
+// list, as the TUI tree nests them: one row each, a goal with its
+// iteration and status, folded away with the row's chevron. A goal opens its
+// own session (goal-<name>).
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 
@@ -40,96 +41,92 @@ func goalStatusColor(t *ui.Theme, status string) ui.Color {
 	return t.TextMuted
 }
 
-// goalChildren draws the fold toggle and, unless folded, a row per goal of
-// card cd's session.
-func (a *App) goalChildren(c *ui.Context, cd card, mobile bool) {
-	goals := cd.s.s.Goals
-	if len(goals) == 0 || a.search != "" {
+// hasChildren: card cd's session set goals or has jobs running, and the
+// list is not a flat search result.
+func (a *App) hasChildren(cd card) bool {
+	return a.search == "" && len(cd.s.s.Goals)+len(a.runningJobs(cd)) > 0
+}
+
+// sessionChildren draws, unless folded away with the row's chevron, a row
+// per goal of card cd's session and then per running job. The finished jobs
+// are in the panel's "Goals & jobs".
+func (a *App) sessionChildren(c *ui.Context, cd card, mobile bool) {
+	ref := cd.s.ref
+	if !a.hasChildren(cd) || a.goalFold[ref] {
 		return
 	}
-	t := c.Theme()
-	parent := cd.s.ref
-	folded := a.goalFold[parent]
-	hmin := float32(0)
-	if mobile {
-		hmin = goalRowMinMobile
-	}
-	k := c.Key("goals/" + parent.String())
-	ui.Column(k).PaddingStart(18).Gap(1).Children(func() {
-		head := fmt.Sprintf("%d goals", len(goals))
-		if len(goals) == 1 {
-			head = "1 goal"
-		}
-		ic := icChevDown
-		if folded {
-			ic = icChevron
-		}
-		fb := ui.ButtonBase(k.Key("fold")).Label(head).Tooltip("Show or hide the goals this session set").
-			Gap(6).PaddingX(6).PaddingY(2).Radius(6).MinHeight(min(hmin, goalFoldMinMobile)).Justify(ui.Start).AlignItems(ui.Center).Children(func() {
-			// As the bucket headers: the label left, count and chevron right, muted.
-			ui.Text(k, "Goals").FontSize(11).TextColor(t.TextMuted).NoWrap()
-			if folded && cd.kids {
-				spinner(k, "gspin/"+parent.String(), 10, t.Success, true)
+	k := c.Key("goals/" + ref.String())
+	ui.Column(k).AlignItems(ui.Stretch).Children(func() {
+		for _, gl := range cd.s.s.Goals {
+			b := a.goalRow(k, ref.Group, gl, childIndent)
+			a.mark("child/"+ref.String()+"/"+gl.Name, b)
+			if mobile {
+				a.treeScroll.grab(c, b)
 			}
-			ui.Spacer(k)
-			ui.Text(k, fmt.Sprint(len(goals))).FontSize(11).Font(mono).TextColor(t.TextMuted).NoWrap()
-			ui.Icon(k, ic).Width(12).Height(12).TextColor(t.TextMuted)
-		})
-		if mobile {
-			a.treeScroll.grab(c, fb)
-		}
-		if fb.Hovered() {
-			fb.Background(hoverBg)
-		}
-		if fb.Clicked() && !(mobile && a.treeScroll.justDragged(c)) {
-			if a.goalFold == nil {
-				a.goalFold = map[Ref]bool{}
+			if b.Clicked() && !(mobile && a.treeScroll.justDragged(c)) {
+				a.Select(Ref{Group: ref.Group, Session: "goal-" + gl.Name})
+				if mobile {
+					a.OpenChat()
+				}
 			}
-			a.goalFold[parent] = !folded
 		}
-		if folded {
-			return
-		}
-		for _, gl := range goals {
-			a.goalRow(k, parent.Group, gl, mobile, hmin)
+		for _, j := range a.runningJobs(cd) {
+			a.mark("child/"+ref.String()+"/"+j.ID, a.jobRow(k, j, childIndent))
 		}
 	})
 }
 
-func (a *App) goalRow(c *ui.Context, group string, gl backend.Goal, mobile bool, hmin float32) {
+// goalRow is a goal: its name, iteration and status. The caller handles the
+// click, which opens the goal's own session (goal-<name>).
+func (a *App) goalRow(c *ui.Context, group string, gl backend.Goal, indent float32) ui.Element {
 	t := c.Theme()
+	m := a.metrics()
 	ref := Ref{Group: group, Session: "goal-" + gl.Name}
-	sel := a.hasSel && a.selected == ref
 	working := a.goalWorking(group, gl)
 	status := a.shownStatus(group, gl.Status)
 	col := goalStatusColor(t, status)
-	b := ui.ButtonBase(c.Key("goal/" + gl.Name)).Label("goal " + gl.Name).Tooltip("goal · " + status + " · opens " + ref.String()).
-		Gap(6).PaddingX(6).PaddingY(4).Radius(6).MinHeight(hmin).AlignItems(ui.Center).Children(func() {
+	txt := strings.ReplaceAll(status, "_", " ")
+	b := ui.ButtonBase(c.Key("goal/" + gl.Name)).Label("goal " + gl.Name).Tooltip("goal · " + txt + " · opens " + ref.String()).
+		Gap(sp2).PaddingStart(rowPad + indent).PaddingEnd(rowPad).Radius(radS).MinHeight(m.child).AlignItems(ui.Center).Children(func() {
 		if working {
 			spinner(c, "gs/"+ref.String(), 12, col, true)
 		} else {
 			ui.Icon(c, icGoal).Width(12).Height(12).TextColor(col)
 		}
-		ui.Text(c, gl.Name).FontSize(12).SingleLine().Shrink(1)
+		ui.Text(c, gl.Name).FontSize(m.sub).SingleLine().Shrink(1).MinWidth(0)
 		ui.Spacer(c)
 		if gl.Max > 0 {
-			ui.Text(c, fmt.Sprintf("%d/%d", gl.Iteration, gl.Max)).FontSize(11).Font(mono).TextColor(t.TextMuted).NoWrap()
+			ui.Text(c, fmt.Sprintf("%d/%d", gl.Iteration, gl.Max)).FontSize(txtS).TextColor(t.TextMuted).NoWrap()
 		}
-		ui.Text(c, status).FontSize(11).TextColor(col).NoWrap()
+		ui.Text(c, txt).FontSize(txtS).TextColor(col).NoWrap()
 	})
 	switch {
-	case sel:
+	case a.hasSel && a.selected == ref:
 		b.Background(selBg)
 	case b.Hovered():
 		b.Background(hoverBg)
 	}
-	if mobile {
-		a.treeScroll.grab(c, b)
+	return b
+}
+
+// jobRow is a background job, its command in the tooltip. j.Status is the
+// status as shown (shownStatus).
+func (a *App) jobRow(c *ui.Context, j backend.Job, indent float32) ui.Element {
+	t := c.Theme()
+	m := a.metrics()
+	col := t.TextMuted
+	if j.Status == "running" {
+		col = t.Success
 	}
-	if b.Clicked() && !(mobile && a.treeScroll.justDragged(c)) {
-		a.Select(ref)
-		if mobile {
-			a.OpenChat()
+	return ui.Row(c.Key("job/" + j.ID)).Gap(sp2).PaddingStart(rowPad + indent).PaddingEnd(rowPad).MinHeight(m.child).
+		AlignItems(ui.Center).Tooltip(j.Cmd).Children(func() {
+		if j.Status == "running" {
+			spinner(c, "js/"+j.ID, 12, col, true)
+		} else {
+			ui.Icon(c, icJob).Width(12).Height(12).TextColor(col)
 		}
-	}
+		ui.Text(c, "job "+j.ID).FontSize(m.sub).SingleLine().Shrink(1).MinWidth(0)
+		ui.Spacer(c)
+		ui.Text(c, j.Status).FontSize(txtS).TextColor(col).NoWrap()
+	})
 }

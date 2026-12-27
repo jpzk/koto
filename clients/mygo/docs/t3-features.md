@@ -25,43 +25,56 @@ read idle; a stale "running" goal/job status that raced the stop is drawn "VM st
 The mock follows the daemon: stopped builder has goal mygo-web "paused", job "orphaned".
 Bucket: Working iff VM running and (turn running or goal running or decision pending);
 everything else is Settled.
-One status text, same priority everywhere (desktop header, mobile thread header, row chip):
-decision N > running phase + clock > "turn idle · goal running" > "VM stopped" >
-"turn idle · <age>". The right panel's context card shows all three explicitly
-(header dot "VM running"/"VM stopped", rows "turn", "goal"). The row chip uses the short
-forms (Decision N / clock / goal running / age); a stopped VM shows "VM stopped" on line 1.
+One status, same priority everywhere (rows: rowStatus, headers: statusText):
+decision N > "VM stopped" or provider "retrying" > running turn with its clock > running
+goal > unread (rows only) > age. A header says "idle · 3m" where a row says "3m". The right
+panel shows the VM (card title), the turn (row "turn") and the goals ("Goals & jobs · N
+running") apart.
+
+## 0a. What left the session row (layout rework), and where it lives now
+
+The row is two lines with one status (docs/DESIGN.md). Nothing left the app
+(TestMovedItemsKept, TestCountTags, TestRowStatusPriority).
+
+- group, printed twice (line 1 and in the path) -> once, on line 2; panel card title
+- path `group/session` -> line 2; only the group when the session name is the title already; tooltip and panel row "session" always
+- model, effort -> line 2; panel row "model"
+- "VM stopped" beside the group -> the one status (coral); under a decision in the tooltip; panel card, right of the group
+- unread pill -> the one status (lavender dot and count) when nothing outranks it; always a bold title and a line in the tooltip
+- "goal running" pill -> the one status, green dot and "goal"; the goal's own row under the session; header "goal running"; panel "N running"
+- turn clock pill, second spinner -> the one status: one spinner and the clock
+- age under a higher status -> tooltip "last message 3m ago"; panel row "turn" ("idle, last message 3m ago")
+- provider retry (only a clock colour before) -> the one status "retrying" (coral); header; phase in the live line, tooltip and panel row "turn"
+- mode pill: plan, confirm -> coloured text at the end of line 2; panel row "mode"
+- mode pill: yolo (the default) -> tooltip of the row; panel row "mode"
+- agent icon -> panel row "model", before the name
+- goal count, job count -> tooltip ("3 goals, 2 jobs"); panel "Goals & jobs" lists them all
+- check icon (settled) -> the "Settled" bucket the row is in
+- "Goals N" heading and its fold -> the chevron at the end of the row's second line, same fold state
+
+Also moved: the header's group name (row, panel; in the header while the
+sidebar is hidden, always on the phone), the header's spinner and phase detail
+(live line in the chat, panel row "turn"), tok/s with its sparkline and the
+fleet's sum (panel row "speed"; phone also the Stats tab), the phone header's
+session name (panel row "session"), the panel's "vm" row (it repeated the card
+title) and "goal" row (the "Goals & jobs" list under it). New: running jobs show
+under their session in the list; finished ones stay in the panel.
 
 ## 1. Session list / navigation
 
-- Session list (cards; working first, then most recent; main/default leads)
-  D: left sidebar (300px) cards. M: "Sessions" list screen (chats tab), same cards.
-- Card line 1: group badge (initials, hashed color) + group name + status chip right.
-- Group running/stopped (Group.Running; old tree "(stopped)")
-  D/M: "VM stopped" in warning color after the group name on line 1 (TestStoppedGroupMarked); bucketed Settled (section 0).
-- Card title (latest prompt, else bridge title, else session name)  D/M: line 2, ellipsis.
-- Card sub line "group/session"  D/M: line 3 (T3 shows a branch there; the session ref is
-  the honest koto equivalent).
-- Unread count badge (Session.Unread)  D/M: accent pill on line 1 before the status chip.
-- Working state: turn clock + spinner in phase color
-  D/M: status chip right with the turn clock (phase color) + spinner on line 3.
-- Settled state  D/M: age text right (now/7m/2h/3d) + check icon on line 3. No "Done" chip:
-  no "just finished" signal distinct from idle.
-- Pending tool approvals (Session.Pending, old "!N")
-  D/M: amber "Decision N" chip (T3 Approval shape), tooltip "N tool call(s) wait for your
-  decision" (TestDecisionChip).
-- Permission mode chip (yolo/plan/confirm)  D/M: kept on line 3 (koto-only, safety relevant),
-  styled as a small T3 pill.
-- Agent icon per row (T3 claude/codex/pi glyph)  D/M: line 3, derived from Group.Model
-  (agentKind: claude* -> spark, gpt*/o1/o3/codex -> openai hexagon, else dot). A derivation of
-  real data, the contract has no provider field (TestAgentKind).
-- Goals/jobs count "N·"  D/M: kept on line 3 (koto-only); full list in "Goals & jobs".
-- Goal children under the card (fold "N goals", goal rows with spinner, i/max, status; a row
-  opens the goal-<name> session)  D/M: nested under the card, unchanged. Goal sessions stay
-  hidden as cards.
-- Search (title/ref; flat list while searching)  D: sidebar "Search" field. M: round search
+- Session list (rows; working first, then most recent; main/default leads)
+  D: left sidebar (300px). M: "Sessions" list screen (chats tab), same rows.
+- Row line 1: title (latest prompt, else bridge title, else session name; a default session
+  without messages goes by its group) and one status (section 0, TestRowStatusPriority).
+- Row line 2: group/session, model, effort, and the permission mode when it is plan or
+  confirm. What else the row had: section 0a.
+- Goal children under the row: spinner, i/max, status; a row opens the goal-<name> session;
+  then the jobs that run. The chevron on the row folds them (TestFoldOnRow). Goal sessions
+  stay hidden as rows of their own.
+- Search (title/ref; flat list while searching)  D: sidebar "Search" field. M: search
   button in the title row toggles the field; closing it clears the query.
-- Group filter (NEW, T3 "All projects" pill)  D: "All groups" pill under the sidebar search.
-  M: same pill under the title. Opens "Only <group>" options; one shared filter state so it is
+- Group filter (T3 "All projects")  D: "All groups" row under the sidebar search, same edges.
+  M: same row under the title. Opens "Only <group>" options; one shared filter state so it is
   never hidden when the window crosses 900 (TestMobileGroupFilter, TestDesktopGroupFilter).
 - Working / Settled counters  D/M: foldable bucket heads "Working N" / "Settled N"
   (TestBucketsFold).
@@ -72,8 +85,8 @@ forms (Decision N / clock / goal running / age); a stopped VM shows "VM stopped"
 
 ## 2. Thread (chat) view
 
-- Breadcrumb  D: top bar "[badge] group / title". M: thread header: title over
-  "group · session[ · phase]".
+- Header  D: title, then one status (group too while the sidebar is hidden). M: title over
+  "group · status".
 - Messages: user = right bubble, assistant = markdown text, system = muted text
   D/M: as T3; M shows the time under user bubbles (Msg.TS).
 - Markdown-lite (bold, inline code, fenced code box) -> unchanged.
@@ -82,8 +95,8 @@ forms (Decision N / clock / goal running / age); a stopped VM shows "VM stopped"
 - Tool calls folded per turn "Worked for 20s · N tool calls" -> unchanged (T3 shape already).
 - Streaming cursor on the running assistant message -> unchanged.
 - Live line "spinner phase · clocks (detail) Stop" while a turn runs -> unchanged.
-- Header status of the SELECTED session (phase + turn clock while its turn runs, else "decision N" or "settled · age"; tok/s sparkline, fleet tok/s)  D: top bar right, before
-  the action icons. M: phase in the thread sub line; tok/s on the Stats tab.
+- Header status of the SELECTED session (section 0)  D: beside the title. M: in the thread sub
+  line. tok/s, its sparkline and the fleet sum: panel row "speed", M also the Stats tab.
 - Images: thumbnails in user bubbles (click opens viewer) -> unchanged.
 - Auto-follow log end, keep position when scrolled up -> unchanged.
 - Error text (errText)  D: error line above the composer (was not shown on desktop before,
@@ -103,8 +116,8 @@ forms (Decision N / clock / goal running / age); a stopped VM shows "VM stopped"
 
 ## 4. Right panel (desktop, toggleable) / mobile equivalent
 
-- Context card (T3 machine card): group VM + running/stopped, session, model, mode, pending
-  decisions, ctx/tokens. No branch/commit/changes/open-in-editor (no git data in koto).
+- Context card (T3 machine card): group and its VM, session, turn, model, mode, pending
+  decisions, context, speed. No branch/commit/changes/open-in-editor (no git data in koto).
 - "Goals & jobs · N running" (T3 Lineage): the session's goals (status, i/max, opens the goal
   session) and jobs (id, status, cmd tooltip). No per-child elapsed time (pending operator).
 - Panel starts hidden (chat keeps the width). D: top bar icons [inbox] [terminal] [context
@@ -122,8 +135,8 @@ forms (Decision N / clock / goal running / age); a stopped VM shows "VM stopped"
 - Connection state + log out  D: sidebar footer [dot + state] [log out icon]. M: Settings tab
   (connection, Log out, zoom hint text); moved off the old list footer.
 - Stats (NEW tab, T3 stats)  M: Stats tab = fleet tok/s + per-session tok/s and gauges, only
-  from EvStats the bridge sent ("no stats yet" otherwise). D: same numbers in the top bar and
-  the usage strip.
+  from EvStats the bridge sent ("no stats yet" otherwise). D: tok/s and the fleet sum in the
+  panel row "speed", the gauges in the usage strip.
 - Mobile tab bar (T3 floating pill)  M: Chats / Stats / Settings (TestMobileTabs). No branches
   tab (no git in koto).
 - Zoom: ctrl/cmd + - 0, ctrl+wheel/pinch, persisted. No on-screen control (removed on purpose

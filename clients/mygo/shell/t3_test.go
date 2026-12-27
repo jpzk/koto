@@ -34,7 +34,7 @@ func TestRightPanelToggle(t *testing.T) {
 	h.wantNot("Goals & jobs")
 	h.click("Context panel")
 	h.tt.Frame()
-	for _, s := range []string{"Goals & jobs", "· 2 running", "job Kq2b9xLm", "claude-opus-5", "plan"} {
+	for _, s := range []string{"Goals & jobs", "2 running", "job Kq2b9xLm", "claude-opus-5", "plan"} {
 		h.want(s)
 	}
 	if !h.app.panelOpen {
@@ -201,8 +201,8 @@ func TestMobileGroupFilter(t *testing.T) {
 	}
 }
 
-// The thread screen: round back button, "group · session" under the
-// title, the action pill's context button opening the right panel's
+// The thread screen: back button, "group · status" under the
+// title, the context button opening the right panel's
 // content as a sheet, the pill composer, a time under user messages.
 func TestMobileThread(t *testing.T) {
 	h := newHarness(t, 0)
@@ -216,7 +216,9 @@ func TestMobileThread(t *testing.T) {
 		t.Fatalf("layout %q", h.app.Layout())
 	}
 	h.drainUntil("replay", func() bool { ch := h.app.current(); return ch != nil && len(ch.items) > 0 })
-	h.want(target.Group + " · " + sessionName(target.Session))
+	h.want(target.Group + " · ")
+	txt, _ := h.app.SessionStatus(target)
+	h.want(txt)
 	h.tapTarget("Back")
 	h.tapTarget("Context")
 	h.tapTarget("Message")

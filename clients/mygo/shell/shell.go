@@ -156,12 +156,14 @@ type App struct {
 	filterMenu bool
 	groupOnly  string // only this group's sessions; "" is all projects
 	mSheet     bool
+
+	rects map[string][4]float32 // layout marks of the last frame (MeasureLayout, layout.go)
 }
 
 // New returns the UI state for be. post must run fn on the UI thread and
 // then redraw.
 func New(be backend.Backend, post func(func())) *App {
-	return &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: 300, link: "mock backend", chatScroll: dragScroll{follow: true}, deskChat: dragScroll{follow: true}, zoom: NewZoom(nil), termSplit: 50, termSplitM: 45, activity: map[string]actInfo{}, gauges: map[string]*float32{}}
+	return &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: sidebarWidth, link: "mock backend", chatScroll: dragScroll{follow: true}, deskChat: dragScroll{follow: true}, zoom: NewZoom(nil), termSplit: 50, termSplitM: 45, activity: map[string]actInfo{}, gauges: map[string]*float32{}}
 }
 
 // SetZoom has the app use z, shared with the login screen and kept in its

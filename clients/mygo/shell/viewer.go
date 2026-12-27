@@ -108,7 +108,7 @@ func (a *App) viewerBody(c *ui.Context, v *fileView) {
 	case errors.Is(v.err, backend.ErrFileNotFound):
 		ui.Column(c).Padding(12).Gap(6).Children(func() {
 			ui.Text(c, "file not found").Bold()
-			ui.Text(c, v.path).TextColor(t.TextMuted).Font(mono).FontSize(12)
+			ui.Text(c, v.path).TextColor(t.TextMuted).Font(mono).FontSize(txtS)
 		})
 	case v.err != nil:
 		ui.Text(c, "error: "+v.err.Error()).TextColor(t.Danger).Padding(12)
@@ -124,7 +124,7 @@ func (a *App) viewerBody(c *ui.Context, v *fileView) {
 				a.markdown(c, v.text)
 				return
 			}
-			ui.Text(c, v.text).Font(mono).FontSize(12).Selectable()
+			ui.Text(c, v.text).Font(mono).FontSize(txtS).Selectable()
 		})
 	}
 }
@@ -180,7 +180,7 @@ func (a *App) confirmModal(c *ui.Context) {
 	ui.Modal(c.Key("confirm"), &a.confirmOpen, func() {
 		ui.Column(c).Gap(10).MaxWidth(520).Children(func() {
 			ui.Text(c, "Open an unencrypted http link?").Bold()
-			ui.Text(c, a.confirmURL).Font(mono).FontSize(12).Selectable()
+			ui.Text(c, a.confirmURL).Font(mono).FontSize(txtS).Selectable()
 			ui.Row(c).Gap(8).Children(func() {
 				ui.Spacer(c)
 				if ui.Button(c.Key("confirm/cancel"), "Cancel").Label("Cancel").MinHeight(hmin).Clicked() {

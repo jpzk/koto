@@ -690,6 +690,10 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 	flow("screenshots", err, fmt.Sprintf("desktop.png %d B %d colours, mobile.png %d B %d colours, distinct", desk.Bytes, desk.Colors, mob.Bytes, mob.Colors))
 	final, _ := c.state()
 	_ = os.WriteFile(filepath.Join(*outDir, "final-state.json"), []byte(final.raw+"\n"), 0o644)
+
+	// ---- layout with long titles, real fonts (mock data) ----------------------------
+	detail, err = c.layoutFlow()
+	flow("layout", err, detail)
 	return nil
 }
 

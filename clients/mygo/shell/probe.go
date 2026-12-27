@@ -32,6 +32,9 @@ type Snapshot struct {
 	Usage      map[string]any `json:"usage,omitempty"`
 	Status     string         `json:"status"` // the selected session's header status (state.go rule)
 	Cards      []SnapCard     `json:"cards"`  // the sidebar / mobile list rows as drawn
+	// Rects are the marked elements' boxes, x y w h in content DIPs, only
+	// after MeasureLayout (layout.go).
+	Rects map[string][4]float32 `json:"rects,omitempty"`
 }
 
 // SnapGroup is a tree group and its session names.
@@ -63,7 +66,7 @@ type SnapCard struct {
 
 // Snapshot returns the state the last frame showed. UI thread.
 func (a *App) Snapshot() Snapshot {
-	s := Snapshot{Layout: a.Layout(), Width: a.width, Zoom: a.zoom.Value(), Link: a.link, Loaded: a.loaded, Running: a.running(),
+	s := Snapshot{Rects: a.rects, Layout: a.Layout(), Width: a.width, Zoom: a.zoom.Value(), Link: a.link, Loaded: a.loaded, Running: a.running(),
 		Draft: a.draft, Thumbs: a.ThumbCount(), Viewer: a.ViewerState(), Attached: a.Attached(),
 		AttachErr: a.attachErr, Error: a.errText, Composer: [4]float32{a.composerBox.X, a.composerBox.Y, a.composerBox.W, a.composerBox.H}}
 	if a.inboxOpen {

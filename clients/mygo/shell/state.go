@@ -1,8 +1,12 @@
 package shell
 
-import "fmt"
+import (
+	"fmt"
 
-// Status rule (one rule, used by the sidebar buckets, row chips, the
+	"github.com/egoist/mygo/ui"
+)
+
+// Status rule (one rule, used by the sidebar buckets, the rows, the
 // header, the mobile thread header and the right panel):
 //
 // A session has three independent states, each labelled by name so they
@@ -26,9 +30,9 @@ import "fmt"
 // Bucket: Working ⇔ VM running ∧ (turn running ∨ goal running ∨ decision
 // pending). Everything else is Settled.
 //
-// Chip priority (one per row, also the header text):
-// decision > turn running (phase + clock) > goal running > VM stopped >
-// turn idle · age.
+// Priority (one status per row, also the header text):
+// decision > VM stopped or provider retry > turn running (clock) > goal
+// running > unread (rows only) > age.
 type SessState struct {
 	VM      bool // the group's VM runs
 	Turn    bool // this session's turn runs
@@ -73,21 +77,40 @@ func (a *App) State(ref Ref) SessState {
 	return st
 }
 
-// statusText applies the chip priority; kind names the branch.
+// statusText is the header's one short status, by the same priority as the
+// rows (rowStatus); kind names the branch. The live line in the chat has
+// the phase and its details.
 func (a *App) statusText(ref Ref, st SessState) (kind, txt string) {
 	switch {
 	case st.Pending > 0:
 		return "decision", fmt.Sprintf("decision %d", st.Pending)
-	case st.Turn:
-		return "running", a.ActivityText(ref.Group)
-	case st.Goal:
-		return "goal", "turn idle · goal running"
 	case !st.VM:
 		return "vm", "VM stopped"
+	case st.Turn && a.activity[ref.Group].phase == "retry":
+		return "retry", "retrying"
+	case st.Turn:
+		if clock := a.treeBusy(ref.Group); clock != "" {
+			return "running", "running " + clock
+		}
+		return "running", "running"
+	case st.Goal:
+		return "goal", "goal running"
 	case st.Last > 0:
-		return "age", "turn idle · " + ago(a.now(), st.Last)
+		return "age", "idle · " + ago(a.now(), st.Last)
 	}
-	return "new", "turn idle · new"
+	return "new", "idle"
+}
+
+// statusColor: a decision and trouble stand out in the header, the rest is
+// muted.
+func statusColor(t *ui.Theme, kind string) ui.Color {
+	switch kind {
+	case "decision":
+		return t.Warning
+	case "vm", "retry":
+		return t.Danger
+	}
+	return t.TextMuted
 }
 
 // vmUp: the group's VM runs (unknown groups count as up).

@@ -1,7 +1,6 @@
 package shell
 
 import (
-	"fmt"
 	"strings"
 	"testing"
 )
@@ -56,7 +55,7 @@ func TestLongTitleEllipsis(t *testing.T) {
 }
 
 // The header's status is the selected session's state: a settled session
-// says "settled" with its age even while another group works; a session
+// says "idle" with its age even while another group works; a session
 // with an open decision says so.
 func TestHeaderSessionStatus(t *testing.T) {
 	h := newHarness(t, 0)
@@ -68,8 +67,8 @@ func TestHeaderSessionStatus(t *testing.T) {
 		t.Errorf("working %v, sessionWorking %v", working, h.app.sessionWorking(sel))
 	}
 	if !working {
-		if !strings.HasPrefix(txt, "turn idle") && txt != "VM stopped" {
-			t.Errorf("status %q, want turn idle…", txt)
+		if !strings.HasPrefix(txt, "idle") && txt != "VM stopped" {
+			t.Errorf("status %q, want idle…", txt)
 		}
 		h.want(txt)
 	}
@@ -101,8 +100,8 @@ func TestRowRightColumn(t *testing.T) {
 	}
 }
 
-// Goal and job counts read as such (icon and number, labelled), never the
-// old "2·" glyph.
+// Goal and job counts read as words, in the row's tooltip and not on the
+// row (docs/DESIGN.md), never the old "2·" glyph.
 func TestCountTags(t *testing.T) {
 	h := newHarness(t, 0)
 	h.tt.SetSize(1440, 900)
@@ -112,20 +111,25 @@ func TestCountTags(t *testing.T) {
 			t.Errorf("ambiguous count %q", txt)
 		}
 	}
-	n := h.app.node(Ref{"researcher", "btc-signal"})
-	if g := len(n.s.Goals); g > 0 {
-		lbl := fmt.Sprintf("%d goal", g)
-		if g != 1 {
-			lbl += "s"
+	ref := Ref{"researcher", "btc-signal"}
+	n := h.app.node(ref)
+	if len(n.s.Goals) == 0 || len(n.s.Jobs) == 0 {
+		t.Fatal("the mock's session has no goals or jobs")
+	}
+	lbl := plural(len(n.s.Goals), "goal") + ", " + plural(len(n.s.Jobs), "job")
+	for _, cd := range h.app.cards() {
+		if cd.s.ref == ref && !strings.Contains(h.app.rowTip(cd), lbl) {
+			t.Errorf("tooltip %q lacks %q", h.app.rowTip(cd), lbl)
 		}
-		if _, ok := h.tt.Find(lbl); !ok {
-			t.Errorf("no %q count; texts %q", lbl, h.tt.Texts())
-		}
+	}
+	if h.tt.HasText(lbl) {
+		t.Errorf("the count %q is still on the row", lbl)
 	}
 }
 
-// Bucket heads are T3's: the label at the left, count and chevron at the
-// right; the goal fold row likewise.
+// Bucket heads have the label at the left, count and chevron at the right.
+// Goals have no head of their own: they start right under their row,
+// indented (TestRowsStackTight, TestListSharedEdges).
 func TestBucketHeadLeft(t *testing.T) {
 	h := newHarness(t, 0)
 	h.tt.SetSize(1440, 900)
@@ -134,14 +138,16 @@ func TestBucketHeadLeft(t *testing.T) {
 	if !ok {
 		t.Fatalf("no Working head; texts %q", h.tt.Texts())
 	}
-	if head.X > 40 {
-		t.Errorf("Working label at x=%v, want left-aligned", head.X)
+	if head.X != edge {
+		t.Errorf("Working label at x=%v, want %v", head.X, edge)
 	}
-	g, ok := h.tt.Find("Goals")
+	h.wantNoLabel("Goals")
+	h.wantNoLabel("1 goal")
+	g, ok := h.tt.Find("goal btc-signal")
 	if !ok {
-		t.Fatalf("no goal fold row")
+		t.Fatalf("no goal row; texts %q", h.tt.Texts())
 	}
-	if g.X > 60 {
-		t.Errorf("Goals label at x=%v, want left-aligned", g.X)
+	if g.X != listInset {
+		t.Errorf("goal row at x=%v, want %v", g.X, listInset)
 	}
 }

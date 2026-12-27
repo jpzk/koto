@@ -148,7 +148,7 @@ func (a *App) attachChip(c *ui.Context, touch bool) {
 	t := c.Theme()
 	if a.attachErr != "" {
 		ui.Row(c).PaddingX(12).PaddingY(4).Children(func() {
-			ui.Text(c, a.attachErr).TextColor(t.Danger).FontSize(12)
+			ui.Text(c, a.attachErr).TextColor(t.Danger).FontSize(txtS)
 		})
 	}
 	at := a.attach
@@ -167,7 +167,7 @@ func (a *App) attachChip(c *ui.Context, touch bool) {
 					at.bmp.ReleasePixels()
 				}
 			}
-			ui.Text(c, fmt.Sprintf("%s %dx%d %s", at.name, at.w, at.h, kBytes(len(at.img.Data)))).FontSize(12)
+			ui.Text(c, fmt.Sprintf("%s %dx%d %s", at.name, at.w, at.h, kBytes(len(at.img.Data)))).FontSize(txtS)
 			if ui.Button(c.Key("attach/remove"), "Remove").Label("Remove image").MinHeight(hmin).MinWidth(hmin).Clicked() {
 				a.attach = nil
 			}
@@ -190,7 +190,7 @@ func (a *App) thumbView(c *ui.Context, it *item) {
 	t := c.Theme()
 	th := it.thumb
 	if th == nil || th.bmp == nil {
-		ui.Text(c, "[image "+it.ImageMime+"]").FontSize(12).TextColor(t.TextMuted)
+		ui.Text(c, "[image "+it.ImageMime+"]").FontSize(txtS).TextColor(t.TextMuted)
 		return
 	}
 	el := ui.Image(c.Key("thumb"), th.bmp).Fit(ui.Contain).Width(160).Height(120).Label("image thumbnail")

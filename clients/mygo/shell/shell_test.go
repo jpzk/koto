@@ -97,7 +97,7 @@ func TestTreeRender(t *testing.T) {
 	h := newHarness(t, 0)
 	// A card per session, its title its latest prompt.
 	for _, s := range []string{
-		"main/default", "main/triage", "researcher/btc-signal", "builder/goal-mygo-web",
+		"main/default · claude-opus-5 · high", "main · claude-opus-5 · high", "researcher · claude-opus-5 · medium", "builder · claude-opus-5",
 		"sup, what is running right now?", "triage [1]",
 		"researcher", "builder",
 		"mock backend",
@@ -106,13 +106,13 @@ func TestTreeRender(t *testing.T) {
 	}
 	// A session whose goal moves sorts with the working cards, ahead of main.
 	texts := strings.Join(h.tt.Texts(), "\n")
-	if i, j := strings.Index(texts, "main/default"), strings.Index(texts, "researcher/btc-signal"); i < 0 || j < 0 || j > i {
+	if i, j := strings.Index(texts, "main/default"), strings.Index(texts, "researcher · claude"); i < 0 || j < 0 || j > i {
 		t.Errorf("the parent of a running goal does not lead:\n%s", texts)
 	}
 	// Once the goals settle, main's default session leads its peers.
 	h.settleGoals()
 	texts = strings.Join(h.tt.Texts(), "\n")
-	if i, j := strings.Index(texts, "main/default"), strings.Index(texts, "researcher/btc-signal"); i < 0 || j < 0 || i > j {
+	if i, j := strings.Index(texts, "main/default"), strings.Index(texts, "researcher · claude"); i < 0 || j < 0 || i > j {
 		t.Errorf("main does not lead:\n%s", texts)
 	}
 	// Picking a card selects its session.
@@ -125,15 +125,15 @@ func TestTreeRender(t *testing.T) {
 // The sidebar's search keeps the cards that match.
 func TestTreeFoldUnfold(t *testing.T) {
 	h := newHarness(t, 0)
-	h.want("researcher/btc-signal")
+	h.want("researcher · claude")
 	h.click("Search sessions")
 	h.tt.Type("btc")
 	h.tt.Frame()
-	h.want("researcher/btc-signal")
-	h.wantNot("builder/goal-mygo-web")
+	h.want("researcher · claude")
+	h.wantNot("builder · claude")
 	h.app.search = ""
 	h.tt.Frame()
-	h.want("builder/goal-mygo-web")
+	h.want("builder · claude")
 }
 
 func TestSelectSessionSwitchesChatAndCtx(t *testing.T) {
