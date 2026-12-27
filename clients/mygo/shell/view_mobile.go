@@ -197,12 +197,12 @@ func (a *App) mobileStats(c *ui.Context) {
 					ui.Text(c, fmt.Sprintf("%.0f tok/s", s.TokS)).FontSize(txtS).Font(mono).TextColor(t.Success).NoWrap()
 				})
 				ui.Row(c).Gap(sp3).Wrap().AlignItems(ui.Center).Children(func() {
-					a.meter(c, "cpu", s.CPU, false)
-					a.meter(c, "mem", s.Mem, false)
-					a.meter(c, "space", s.Space, false)
-					a.meter(c, "ctx", s.Ctx, false)
-					a.meter(c, "5h", s.RL5h, false)
-					a.meter(c, "7d", s.RL7d, false)
+					a.meter(c, txtS, r.String()+"/", "cpu", s.CPU, false)
+					a.meter(c, txtS, r.String()+"/", "mem", s.Mem, false)
+					a.meter(c, txtS, r.String()+"/", "space", s.Space, false)
+					a.meter(c, txtS, r.String()+"/", "ctx", s.Ctx, false)
+					a.meter(c, txtS, r.String()+"/", "5h", s.RL5h, false)
+					a.meter(c, txtS, r.String()+"/", "7d", s.RL7d, false)
 				})
 			})
 		}

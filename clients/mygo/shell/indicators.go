@@ -165,10 +165,12 @@ func tokRow(c *ui.Context, ch *chat) {
 	})
 }
 
-// meter is one chip: label, ring gauge, percentage; frac < 0 (unknown)
-// draws nothing. goodHigh flips the colors for the cache, where high is
-// good.
-func (a *App) meter(c *ui.Context, label string, frac float64, goodHigh bool) {
+// meter is one chip in text of size: label, ring gauge, percentage;
+// frac < 0 (unknown) draws nothing. goodHigh flips the colors for the
+// cache, where high is good. The ring eases from the value it showed last,
+// kept by owner and label: a screen that shows a label twice (the Stats
+// tab's cards) needs an owner for each.
+func (a *App) meter(c *ui.Context, size float32, owner, label string, frac float64, goodHigh bool) {
 	if frac < 0 {
 		return
 	}
@@ -185,15 +187,15 @@ func (a *App) meter(c *ui.Context, label string, frac float64, goodHigh bool) {
 	case bad >= 0.6:
 		col = t.Warning
 	}
-	shown := a.gauges[label]
+	shown := a.gauges[owner+label]
 	if shown == nil {
 		shown = new(float32)
-		a.gauges[label] = shown
+		a.gauges[owner+label] = shown
 	}
 	ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, label).FontSize(11).Font(mono).TextColor(t.TextMuted).NoWrap()
+		ui.Text(c, label).FontSize(size).Font(mono).TextColor(t.TextMuted).NoWrap()
 		gauge(c, "gauge/"+label, 16, frac, col, t.SurfacePressed, shown)
-		ui.Text(c, fmt.Sprintf("%d%%", int(frac*100))).FontSize(11).Font(mono).Bold().TextColor(col).NoWrap()
+		ui.Text(c, fmt.Sprintf("%d%%", int(frac*100))).FontSize(size).Font(mono).Bold().TextColor(col).NoWrap()
 	}).Tooltip(meterTip[label])
 }
 
@@ -225,9 +227,9 @@ func (a *App) usageStrip(c *ui.Context) {
 	t := c.Theme()
 	ui.Row(c.Key("usage")).MinHeight(usageLineH).Padding(6, 6, 0, 6).Gap(12).Wrap().AlignItems(ui.Center).Children(func() {
 		if ch.hasStats {
-			a.meter(c, "cpu", s.CPU, false)
-			a.meter(c, "mem", s.Mem, false)
-			a.meter(c, "space", s.Space, false)
+			a.meter(c, 11, "", "cpu", s.CPU, false)
+			a.meter(c, 11, "", "mem", s.Mem, false)
+			a.meter(c, 11, "", "space", s.Space, false)
 		}
 		ui.Box(c).Grow(1)
 		if ch.hasUse {
@@ -237,17 +239,17 @@ func (a *App) usageStrip(c *ui.Context) {
 			return
 		}
 		if !ch.hasUse {
-			a.meter(c, "ctx", s.Ctx, false)
+			a.meter(c, 11, "", "ctx", s.Ctx, false)
 		}
-		a.meter(c, "cache", s.Cache, true)
-		a.meter(c, "5h", s.RL5h, false)
+		a.meter(c, 11, "", "cache", s.Cache, true)
+		a.meter(c, 11, "", "5h", s.RL5h, false)
 		if s.RL5h >= 0 && s.RL5hEnds > 0 {
 			if left := time.Unix(s.RL5hEnds, 0).Sub(a.now()); left > 0 {
 				ui.Text(c, "↻ "+fmtElapsed(left)).FontSize(11).Font(mono).TextColor(t.TextMuted).NoWrap().
 					Tooltip("the 5h window resets in")
 			}
 		}
-		a.meter(c, "7d", s.RL7d, false)
+		a.meter(c, 11, "", "7d", s.RL7d, false)
 	})
 }
 
