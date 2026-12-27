@@ -106,11 +106,9 @@ func setHeaderEnv(t *testing.T, addr, proto string) {
 }
 
 func resetOtelGlobals(t *testing.T) {
-	prevEvery := otelErrEvery
-	otelErrEvery = 0
+	prevEvery := otelErrLim.setEvery(0)
 	t.Cleanup(func() {
-		otelErrEvery = prevEvery
-		otelErrReset()
+		otelErrLim.setEvery(prevEvery)
 		otelSecrets.Store(nil)
 		if s := otelCur.Load(); s != nil {
 			ctx, cancel := context.WithTimeout(context.Background(), time.Second)

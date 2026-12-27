@@ -184,22 +184,34 @@ func otelInstallLogging(getenv func(string) string) {
 }
 
 // Export errors repeat every batch while a receiver is down; per signal, log
-// the first, then at most one per otelErrEvery with a suppressed count.
+// the first, then at most one per window with a suppressed count.
 //
 // One limiter per signal (F6): with a single shared limiter, a burst of
 // metrics/logs failures used up the window and every trace-export failure
 // ended up as "(N similar suppressed)" on another signal's line, so an
 // operator could not tell that traces were failing at all.
-var (
-	otelErrMu    sync.Mutex
-	otelErrState = map[string]*otelErrLimit{}
-	otelErrEvery = 30 * time.Second
-)
+//
+// The process uses one instance (otelErrLim, installed as the SDK's global
+// error handler). Tests build their own instance with a fake clock: the
+// global handler is process-wide and also receives late export errors from
+// other tests' pipelines, so asserting exact counts on it is racy.
+type otelErrLimiter struct {
+	mu    sync.Mutex
+	every time.Duration
+	now   func() time.Time
+	state map[string]*otelErrLimit
+}
 
 type otelErrLimit struct {
 	last       time.Time
 	suppressed int
 }
+
+func newOtelErrLimiter(every time.Duration, now func() time.Time) *otelErrLimiter {
+	return &otelErrLimiter{every: every, now: now, state: map[string]*otelErrLimit{}}
+}
+
+var otelErrLim = newOtelErrLimiter(30*time.Second, time.Now)
 
 // Limiter keys. otelErrOther collects errors that name no signal (config,
 // TLS, instrument errors) so they cannot hide an export failure either.
@@ -235,26 +247,28 @@ func otelErrSignal(s string) string {
 	return otelErrOther
 }
 
-func otelHandleErr(err error) {
+func otelHandleErr(err error) { otelErrLim.handle(err) }
+
+func (l *otelErrLimiter) handle(err error) {
 	if err == nil {
 		return
 	}
 	sig := otelErrSignal(err.Error())
-	otelErrMu.Lock()
-	st := otelErrState[sig]
+	l.mu.Lock()
+	st := l.state[sig]
 	if st == nil {
 		st = &otelErrLimit{}
-		otelErrState[sig] = st
+		l.state[sig] = st
 	}
-	now := time.Now()
-	if !st.last.IsZero() && now.Sub(st.last) < otelErrEvery {
+	now := l.now()
+	if !st.last.IsZero() && now.Sub(st.last) < l.every {
 		st.suppressed++
-		otelErrMu.Unlock()
+		l.mu.Unlock()
 		return
 	}
 	n := st.suppressed
 	st.last, st.suppressed = now, 0
-	otelErrMu.Unlock()
+	l.mu.Unlock()
 	msg := otelRedactErr(err)
 	if n > 0 {
 		msg += fmt.Sprintf(" (%d similar %s errors suppressed)", n, sig)
@@ -264,11 +278,21 @@ func otelHandleErr(err error) {
 	emitLogfQuiet("otel", "warn", "export: %s", msg)
 }
 
-// otelErrReset clears every limiter (tests).
+// setEvery swaps the window and clears the state, returning the old window
+// (tests).
+func (l *otelErrLimiter) setEvery(d time.Duration) time.Duration {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	prev := l.every
+	l.every, l.state = d, map[string]*otelErrLimit{}
+	return prev
+}
+
+// otelErrReset clears every limiter of the global instance (tests).
 func otelErrReset() {
-	otelErrMu.Lock()
-	otelErrState = map[string]*otelErrLimit{}
-	otelErrMu.Unlock()
+	otelErrLim.mu.Lock()
+	otelErrLim.state = map[string]*otelErrLimit{}
+	otelErrLim.mu.Unlock()
 }
 
 // otelLogErrTag prefixes log-export errors with "logs export: ", as
