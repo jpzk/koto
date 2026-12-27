@@ -94,6 +94,12 @@ func (a *App) deskView(c *ui.Context) {
 		ui.Column(c).Grow(1).Shrink(1).Children(func() {
 			a.topBar(c)
 			ui.Row(c).Grow(1).Shrink(1).AlignItems(ui.Stretch).Children(func() {
+				if a.inboxOpen {
+					// In place of the chat, its terminal and its panel; an
+					// open terminal stays attached underneath.
+					a.inboxCenter(c)
+					return
+				}
 				ui.Column(c).Grow(1).Shrink(1).Children(func() {
 					if !a.termOpen {
 						a.centerPane(c)
@@ -142,6 +148,10 @@ func (a *App) topBar(c *ui.Context) {
 	ui.Row(c).Height(46).PaddingX(12).Gap(10).AlignItems(ui.Center).Children(func() {
 		if a.hideSide && iconButton(c, "top/side", "Show sidebar", "Show the sessions", icSidebar, false) {
 			a.hideSide = false
+		}
+		if a.inboxOpen {
+			a.inboxBar(c)
+			return
 		}
 		if a.hasSel {
 			ui.Text(c, a.selected.Group).FontSize(13).TextColor(t.TextMuted).NoWrap()
@@ -262,7 +272,7 @@ func (a *App) sidebar(c *ui.Context) {
 func (a *App) sessionCard(c *ui.Context, cd card, mobile bool) {
 	t := c.Theme()
 	s := cd.s
-	sel := a.hasSel && a.selected == s.ref
+	sel := a.hasSel && a.selected == s.ref && !a.inboxOpen
 	b := ui.ButtonBase(c.Key("card/" + s.ref.String())).Label(SessionLabel(s.s)).Column(). // the label tests click
 												PaddingX(10).PaddingY(7).Gap(2).Radius(8).AlignItems(ui.Stretch).Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {

@@ -99,7 +99,7 @@ func (a *App) goalChildren(c *ui.Context, cd card, mobile bool) {
 func (a *App) goalRow(c *ui.Context, group string, gl backend.Goal, mobile bool, hmin float32) {
 	t := c.Theme()
 	ref := Ref{Group: group, Session: "goal-" + gl.Name}
-	sel := a.hasSel && a.selected == ref
+	sel := a.hasSel && a.selected == ref && !a.inboxOpen
 	working := a.goalWorking(group, gl)
 	status := a.shownStatus(group, gl.Status)
 	col := goalStatusColor(t, status)

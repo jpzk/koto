@@ -24,8 +24,11 @@ func (a *App) View(c *ui.Context) {
 	c.Root().HandleInput(func(ev ui.InputEvent) bool { return a.zoom.Input(ev, a.zoomAnchor) })
 	// ctrl+o walks to the next session, as in koto-tui.
 	// Not while the terminal shows: Ctrl+O is the guest's there.
-	if !a.termOpen && c.Shortcut(ui.Ctrl, ui.KeyO) {
+	if (!a.termOpen || a.inboxOpen) && c.Shortcut(ui.Ctrl, ui.KeyO) {
 		a.NextSession()
+	}
+	if a.inboxOpen && c.Shortcut(0, ui.KeyEscape) {
+		a.CloseInbox()
 	}
 	w, _ := c.Size()
 	a.width = w
@@ -39,7 +42,6 @@ func (a *App) View(c *ui.Context) {
 	_ = t
 	a.deskView(c)
 	a.viewerModal(c)
-	a.inboxModal(c)
 	a.confirmModal(c)
 }
 

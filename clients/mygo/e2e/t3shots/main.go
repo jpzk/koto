@@ -281,18 +281,22 @@ func main() {
 	fmt.Printf("pinch fit: %v %v\n", fit, err)
 	_, _ = m.call("Emulation.setPageScaleFactor", map[string]any{"pageScaleFactor": 1})
 
-	// The inbox dialog with long notices (mock.LongInbox), both sizes:
-	// shot first, then check it stays inside the viewport.
+	// The inbox view with long notices (mock.LongInbox), both sizes:
+	// shot first, then check it fills its place: the center column next to
+	// the 300 wide sidebar under the 46 high top bar, the phone's screen.
 	bad := false
 	for _, v := range []struct {
 		name   string
 		w, h   int
 		mobile bool
-	}{{"desktop-inbox.png", 1440, 900, false}, {"mobile-inbox.png", 390, 844, true}} {
+		layout string
+		box    [4]float64
+	}{{"desktop-inbox.png", 1440, 900, false, "desktop-inbox", [4]float64{300, 46, 1140, 854}},
+		{"mobile-inbox.png", 390, 844, true, "mobile-inbox", [4]float64{0, 0, 390, 844}}} {
 		p := page(*base, url+"&inbox=long", v.w, v.h, v.mobile)
 		p.act(`inbox()`)
 		// The render loop idles: a pointer move draws the frames that lay
-		// the dialog out (its bounds are the last frame's).
+		// the view out (its bounds are the last frame's).
 		for i := 0; i < 3; i++ {
 			_, _ = p.call("Input.dispatchMouseEvent", map[string]any{"type": "mouseMoved", "x": 2 + i, "y": 2})
 			time.Sleep(200 * time.Millisecond)
@@ -300,20 +304,20 @@ func main() {
 		p.shot(v.name, v.w, v.h)
 		b := p.state().App.Inbox
 		if b[2] <= 0 || b[3] <= 0 {
-			fmt.Printf("INBOX FIT FAIL %s: no dialog rect %v (not open or not laid out)\n", v.name, b)
+			fmt.Printf("INBOX FIT FAIL %s: no view rect %v (not open or not laid out)\n", v.name, b)
 			bad = true
-		} else if b[0] < 0 || b[1] < 0 || b[0]+b[2] > float64(v.w) || b[1]+b[3] > float64(v.h) {
-			fmt.Printf("INBOX FIT FAIL %s: dialog %v outside %dx%d\n", v.name, b, v.w, v.h)
+		} else if l := p.state().App.Layout; b != v.box || l != v.layout {
+			fmt.Printf("INBOX FIT FAIL %s: layout %s view %v, want %s %v\n", v.name, l, b, v.layout, v.box)
 			bad = true
 		} else {
-			fmt.Printf("inbox fit ok %s: dialog %v inside %dx%d\n", v.name, b, v.w, v.h)
+			fmt.Printf("inbox fit ok %s: view %v in %dx%d\n", v.name, b, v.w, v.h)
 		}
 	}
 	if pinchBad {
 		fail("app outside the visual viewport after pinch-zoom + pan")
 	}
 	if bad {
-		fail("inbox dialog outside the viewport")
+		fail("inbox view not in its place")
 	}
 	fmt.Println("T3SHOTS PASS")
 }

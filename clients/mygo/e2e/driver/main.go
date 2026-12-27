@@ -159,11 +159,13 @@ type state struct {
 			Name     string   `json:"name"`
 			Sessions []string `json:"sessions"`
 		} `json:"groups"`
-		Selected string     `json:"selected"`
-		Running  bool       `json:"running"`
-		Draft    string     `json:"draft"`
-		Composer [4]float64 `json:"composer"`
-		Messages []struct {
+		Selected   string      `json:"selected"`
+		Running    bool        `json:"running"`
+		Draft      string      `json:"draft"`
+		Composer   [4]float64  `json:"composer"`
+		Inbox      [4]float64  `json:"inbox"`
+		InboxItems []inboxItem `json:"inbox_items"`
+		Messages   []struct {
 			T         string `json:"t"`
 			Role      string `json:"role"`
 			Text      string `json:"text"`
@@ -532,6 +534,12 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 	if err != nil {
 		return err
 	}
+	// ---- answer a decision in the inbox view, desktop -------------------------
+	detail, err = inboxFlow(c, "desktop", "desktop-inbox", "allow", 1280, 800, false)
+	flow("inbox-desktop", err, detail)
+	if err != nil {
+		return err
+	}
 	// Reload the page: the session cookie keeps the login, and the thread's
 	// history (hello + the reply) comes back from koto-web/the daemon.
 	if _, err = c.call("Page.reload", map[string]any{"ignoreCache": true}); err == nil {
@@ -671,6 +679,12 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 		_, err = c.until("the mobile turn to finish", 45*time.Second, func(s state) bool { return !s.App.Running })
 	}
 	flow("mobile-enter", err, "tap message box; "+mshift+"; typed \"hi from the phone\" + CDP Enter at 390x844 -> user msg, draft empty")
+	// ---- and on the phone, by tap, from the thread --------------------------
+	detail, err = inboxFlow(c, "mobile-chat", "mobile-inbox", "deny", 390, 844, true)
+	flow("inbox-mobile", err, detail)
+	if err != nil {
+		return err
+	}
 	if err := c.act(`window.__kotoE2E.back()`); err == nil {
 		if _, err := c.until("the mobile tree", 10*time.Second, func(s state) bool { return s.App.Layout == "mobile-tree" }); err == nil {
 			_, _ = c.shot("mobile-tree.png", 2*time.Second)
@@ -967,4 +981,123 @@ func (s state) card(ref string) *card {
 		}
 	}
 	return nil
+}
+
+// inboxItem returns the inbox entry of kind whose id has the prefix, or nil.
+func (s state) inboxItem(kind, prefix string) *inboxItem {
+	if s.App == nil {
+		return nil
+	}
+	for i := range s.App.InboxItems {
+		if it := &s.App.InboxItems[i]; it.Kind == kind && strings.HasPrefix(it.ID, prefix) {
+			return it
+		}
+	}
+	return nil
+}
+
+// inboxFlow answers a real decision in the inbox view. "ANSWER" makes the
+// daemon half's guest ask for a tool approval and wait; the item reaches the
+// view through WatchInbox, a click (mobile: a tap) on the card's button where
+// the last frame drew it goes back through Approve, and the guest says in its
+// reply which answer it got. The unsent draft must survive, and leaving must
+// return to from, the layout the inbox was opened from.
+func inboxFlow(c *cdp, from, view, button string, w, h float64, touch bool) (string, error) {
+	const draft = "unsent while deciding"
+	st, err := c.until("layout "+from+", idle", 20*time.Second, func(s state) bool { return s.App != nil && s.App.Layout == from && !s.App.Running })
+	if err != nil {
+		return "", err
+	}
+	if err := c.act(`window.__kotoE2E.send("ANSWER in the inbox, please")`); err != nil {
+		return "", err
+	}
+	st, err = c.until("the approval in the inbox", 30*time.Second, func(s state) bool { return s.inboxItem("approval", "e2e-answer-") != nil })
+	if err != nil {
+		return "", err
+	}
+	id := st.inboxItem("approval", "e2e-answer-").ID
+	if err := c.act(fmt.Sprintf("window.__kotoE2E.setDraft(%q)", draft)); err != nil {
+		return "", err
+	}
+	if err := c.act(`window.__kotoE2E.inbox()`); err != nil {
+		return "", err
+	}
+	st, err = c.until("the inbox view with its "+button+" button", 15*time.Second, func(s state) bool {
+		it := s.inboxItem("approval", id)
+		return s.App.Layout == view && s.App.Inbox[2] > 0 && s.App.Inbox[3] > 0 && it != nil && it.Buttons[button][2] > 0 && it.Buttons[button][3] > 0
+	})
+	if err != nil {
+		return "", err
+	}
+	box, b := st.App.Inbox, st.inboxItem("approval", id).Buttons[button]
+	if box[0] < 0 || box[1] < 0 || box[0]+box[2] > w || box[1]+box[3] > h {
+		return "", fmt.Errorf("inbox view %v outside %vx%v", box, w, h)
+	}
+	if b[0] < box[0] || b[1] < box[1] || b[0]+b[2] > box[0]+box[2] || b[1]+b[3] > box[1]+box[3] {
+		return "", fmt.Errorf("%s button %v outside the inbox view %v", button, b, box)
+	}
+	if st.App.Composer != ([4]float64{}) {
+		return "", fmt.Errorf("the message box still shows at %v", st.App.Composer)
+	}
+	if _, err := c.shot(view+".png", 1500*time.Millisecond); err != nil {
+		return "", err
+	}
+	if err := c.press(b[0]+b[2]/2, b[1]+b[3]/2, touch); err != nil {
+		return "", err
+	}
+	if _, err = c.until("the answered approval to leave the view", 20*time.Second, func(s state) bool {
+		return s.App.Layout == view && s.inboxItem("approval", id) == nil
+	}); err != nil {
+		return "", err
+	}
+	if err := c.act(`window.__kotoE2E.back()`); err != nil {
+		return "", err
+	}
+	want := fmt.Sprintf("operator answered %s allow=%v", id, button == "allow")
+	st, err = c.until("the chat with "+want, 30*time.Second, func(s state) bool {
+		for _, m := range s.App.Messages {
+			if m.Role == "assistant" && strings.Contains(m.Text, want) {
+				return s.App.Layout == from && !s.App.Running
+			}
+		}
+		return false
+	})
+	if err != nil {
+		return "", err
+	}
+	if st.App.Draft != draft {
+		return "", fmt.Errorf("draft %q after the inbox, want %q", st.App.Draft, draft)
+	}
+	if err := c.act(`window.__kotoE2E.setDraft("")`); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%s view %v, %s at %v -> guest: %q; back to %s, draft kept", view, box, button, b, want, from), nil
+}
+
+// press clicks (or, with touch, taps) at x, y.
+func (c *cdp) press(x, y float64, touch bool) error {
+	if touch {
+		for _, ev := range []map[string]any{
+			{"type": "touchStart", "touchPoints": []map[string]any{{"x": x, "y": y}}},
+			{"type": "touchEnd", "touchPoints": []map[string]any{}},
+		} {
+			if _, err := c.call("Input.dispatchTouchEvent", ev); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	for _, typ := range []string{"mouseMoved", "mousePressed", "mouseReleased"} {
+		if _, err := c.call("Input.dispatchMouseEvent", map[string]any{"type": typ, "x": x, "y": y, "button": "left", "buttons": 1, "clickCount": 1}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// inboxItem is one inbox entry with its buttons' places while the view shows.
+type inboxItem struct {
+	Kind    string                `json:"kind"`
+	ID      string                `json:"id"`
+	Buttons map[string][4]float64 `json:"buttons"`
 }
