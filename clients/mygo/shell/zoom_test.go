@@ -230,20 +230,20 @@ func TestZoomPersist(t *testing.T) {
 	}
 }
 
-// The layout breakpoint is the content's width: 800 wide is the desktop
-// layout, at 200% its content is 400 wide, the mobile one.
+// The layout breakpoint is the content's width: 1000 wide is the desktop
+// layout, at 200% its content is 500 wide, the mobile one.
 func TestZoomMobileBreakpoint(t *testing.T) {
 	h := zoomHarness(t, nil)
-	h.tt.SetSize(800, 720)
+	h.tt.SetSize(1000, 720)
 	h.tt.Frame()
 	if got := h.app.Layout(); got != "desktop" {
-		t.Fatalf("800 wide at 100%%: layout %q", got)
+		t.Fatalf("1000 wide at 100%%: layout %q", got)
 	}
 	h.app.Zoom().Set(2)
 	h.tt.Frame()
 	h.tt.Frame()
-	if got, w := h.app.Layout(), h.app.Snapshot().Width; got != "mobile-tree" || w != 400 {
-		t.Fatalf("800 wide at 200%%: layout %q width %v", got, w)
+	if got, w := h.app.Layout(), h.app.Snapshot().Width; got != "mobile-tree" || w != 500 {
+		t.Fatalf("1000 wide at 200%%: layout %q width %v", got, w)
 	}
 	// ctrl 0 (there is no on-screen control) brings the desktop back.
 	h.wantNoLabel("Reset zoom")

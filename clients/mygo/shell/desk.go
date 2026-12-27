@@ -71,6 +71,9 @@ func (a *App) deskView(c *ui.Context) {
 							ui.Column(c).Fill().Background(termBg).Children(func() { a.termView(c, false) })
 						}).Grow(1)
 				})
+				if a.panelOpen && a.hasSel {
+					a.rightPanel(c)
+				}
 			})
 		})
 	})
@@ -123,8 +126,8 @@ func (a *App) topBar(c *ui.Context) {
 			a.ToggleShell()
 			a.termFocus = a.termOpen
 		}
-		if !a.hideSide && iconButton(c, "top/hide", "Hide sidebar", "Hide the sessions", icSidebar, true) {
-			a.hideSide = true
+		if a.hasSel && iconButton(c, "top/panel", "Context panel", "Show or hide the context and lineage of this session", icPanel, a.panelOpen) {
+			a.panelOpen = !a.panelOpen
 		}
 	})
 }
@@ -208,9 +211,13 @@ func (a *App) sidebar(c *ui.Context) {
 	t := c.Theme()
 	cards := a.cards()
 	ui.Column(c).Width(a.sidebarW).Background(sideBg).Children(func() {
-		ui.Row(c).Height(46).PaddingX(14).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Height(46).PaddingStart(14).PaddingEnd(8).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "koto").FontSize(15).Bold()
 			ui.Text(c, "web").FontSize(15).TextColor(t.TextMuted)
+			ui.Spacer(c)
+			if iconButton(c, "side/hide", "Hide sidebar", "Hide the sessions", icSidebar, false) {
+				a.hideSide = true
+			}
 		})
 		ui.Row(c).PaddingX(10).PaddingY(4).Children(func() {
 			ui.SearchField(c.Key("search"), &a.search).Placeholder("Search").Label("Search sessions").Grow(1)
@@ -219,30 +226,7 @@ func (a *App) sidebar(c *ui.Context) {
 			if !a.loaded {
 				ui.Text(c, "connecting…").FontSize(12).TextColor(t.TextMuted).Padding(8)
 			}
-			for _, cd := range cards {
-				a.sessionCard(c, cd, false)
-				a.goalChildren(c, cd, false)
-			}
-		})
-		working, settled := 0, 0
-		for _, cd := range cards {
-			if cd.working {
-				working++
-			} else {
-				settled++
-			}
-		}
-		ui.Column(c).PaddingX(14).PaddingY(8).Gap(6).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "Working").FontSize(12).TextColor(t.TextMuted)
-				ui.Spacer(c)
-				ui.Text(c, fmt.Sprint(working)).FontSize(12).Font(mono).TextColor(t.Warning)
-			})
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "Settled").FontSize(12).TextColor(t.TextMuted)
-				ui.Spacer(c)
-				ui.Text(c, fmt.Sprint(settled)).FontSize(12).Font(mono).TextColor(t.TextMuted)
-			})
+			a.buckets(c, cards, false)
 		})
 		ui.Row(c).PaddingX(10).PaddingY(8).Gap(6).AlignItems(ui.Center).Children(func() {
 			dot := t.Success
@@ -273,20 +257,12 @@ func (a *App) sessionCard(c *ui.Context, cd card, mobile bool) {
 				ui.Text(c, fmt.Sprint(s.s.Unread)).FontSize(10).Bold().TextColor(t.AccentText).
 					Background(t.Accent).PaddingX(5).Radius(8)
 			}
-			if cd.working {
-				ui.Text(c, a.treeBusy(s.ref.Group)).FontSize(11).Font(mono).TextColor(t.Warning)
-			} else if cd.last > 0 {
-				ui.Text(c, ago(a.now(), cd.last)).FontSize(11).TextColor(t.TextMuted)
-			}
+			a.statusChip(c, cd)
 		})
 		ui.Text(c, cd.title).FontSize(13).NoWrap().Ellipsis("…")
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, s.ref.String()).FontSize(11).TextColor(t.TextMuted).NoWrap().Ellipsis("…").Shrink(1)
 			ui.Spacer(c)
-			if s.s.Pending > 0 {
-				ui.Text(c, fmt.Sprintf("!%d", s.s.Pending)).FontSize(10).Bold().Font(mono).TextColor(ui.Hex("#000000")).
-					Background(t.Warning).PaddingX(5).Radius(8).Tooltip(fmt.Sprintf("%d tool call(s) wait for approval", s.s.Pending))
-			}
 			modeChip(c, s.s.Mode)
 			n := len(s.s.Goals) + len(s.s.Jobs)
 			if n > 0 {
@@ -314,6 +290,82 @@ func (a *App) sessionCard(c *ui.Context, cd card, mobile bool) {
 		if mobile {
 			a.OpenChat()
 		}
+	}
+}
+
+// statusChip is a card's state on the right, as T3's thread rows have it:
+// open approvals first ("Approval 2", amber), then a running turn (its
+// clock, in the phase color), else the age of the last message.
+func (a *App) statusChip(c *ui.Context, cd card) {
+	t := c.Theme()
+	s := cd.s
+	switch {
+	case s.s.Pending > 0:
+		amber := ui.Hex("#e0a23a")
+		ui.Text(c, fmt.Sprintf("Approval %d", s.s.Pending)).FontSize(10).Bold().TextColor(amber).
+			Background(fade(amber, 40)).PaddingX(6).PaddingY(1).Radius(6).NoWrap().
+			Tooltip(fmt.Sprintf("%d tool call(s) wait for approval", s.s.Pending))
+	case cd.working:
+		col := a.phaseColor(t, s.ref.Group)
+		ui.Text(c, a.treeBusy(s.ref.Group)).FontSize(10).Font(mono).TextColor(col).
+			Background(fade(col, 36)).PaddingX(6).PaddingY(1).Radius(6).NoWrap()
+	case cd.last > 0:
+		ui.Text(c, ago(a.now(), cd.last)).FontSize(11).TextColor(t.TextMuted)
+	}
+}
+
+// buckets lays the cards out in T3's two folding groups, "Working N" and
+// "Settled N"; a session whose goal moves counts as working. Each card
+// keeps its goals nested under it.
+func (a *App) buckets(c *ui.Context, cards []card, mobile bool) {
+	var work, done []card
+	for _, cd := range cards {
+		if cd.working || cd.kids {
+			work = append(work, cd)
+		} else {
+			done = append(done, cd)
+		}
+	}
+	a.bucket(c, "Working", work, &a.foldWork, mobile)
+	a.bucket(c, "Settled", done, &a.foldDone, mobile)
+}
+
+func (a *App) bucket(c *ui.Context, name string, cards []card, folded *bool, mobile bool) {
+	if len(cards) == 0 {
+		return
+	}
+	t := c.Theme()
+	k := c.Key("bucket/" + name)
+	head := fmt.Sprintf("%s %d", name, len(cards))
+	ic := icChevDown
+	if *folded {
+		ic = icChevron
+	}
+	b := ui.ButtonBase(k).Label(head).Tooltip("Fold or unfold the " + strings.ToLower(name) + " sessions").
+		Gap(6).PaddingX(8).PaddingY(6).Radius(6).MinHeight(a.touchMin()).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, name).FontSize(12).Bold().TextColor(t.TextMuted)
+		col := t.TextMuted
+		if name == "Working" {
+			col = t.Warning
+		}
+		ui.Text(c, fmt.Sprint(len(cards))).FontSize(12).Font(mono).TextColor(col)
+		ui.Icon(c, ic).Width(12).Height(12).TextColor(t.TextMuted)
+	})
+	if mobile {
+		a.treeScroll.grab(c, b)
+	}
+	if b.Hovered() {
+		b.Background(ui.Hex("#111111"))
+	}
+	if b.Clicked() && !(mobile && a.treeScroll.justDragged(c)) {
+		*folded = !*folded
+	}
+	if *folded {
+		return
+	}
+	for _, cd := range cards {
+		a.sessionCard(c, cd, mobile)
+		a.goalChildren(c, cd, mobile)
 	}
 }
 
@@ -398,9 +450,17 @@ func (a *App) centerPane(c *ui.Context) {
 				Children(func() { a.turnLog(c, ch) })
 		}))
 		ui.Column(c).MaxWidth(colW).FillWidth().AlignSelf(ui.Center).PaddingX(24).PaddingY(14).
-			Children(func() { a.composerCard(c); a.usageStrip(c) })
+			Children(func() { a.errLine(c); a.composerCard(c); a.usageStrip(c) })
 	})
 	a.takeDrops(col)
+}
+
+// errLine is the last backend error, above the composer.
+func (a *App) errLine(c *ui.Context) {
+	if a.errText == "" {
+		return
+	}
+	ui.Text(c, "error: "+a.errText).FontSize(12).TextColor(c.Theme().Danger).PaddingX(4).PaddingY(4)
 }
 
 // turnLog is the chat: the user's messages as bubbles on the right, the

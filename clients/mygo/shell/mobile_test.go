@@ -8,7 +8,7 @@ import (
 	"koto/clients/mygo/backend"
 )
 
-// Below 700 DIPs the client shows one panel: the tree, then a session's
+// Below 900 DIPs the client shows one panel: the tree, then a session's
 // chat with a back button, the message bar at the bottom with the usage
 // strip (ctx chip) under it, every tap target at least 44 DIPs tall.
 func TestMobileLayout(t *testing.T) {

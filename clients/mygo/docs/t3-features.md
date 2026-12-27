@@ -87,8 +87,8 @@ session's goals + jobs; Approval = open tool approvals (Session.Pending) or inbo
 - Send / Steer round button  -> right end (T3). Interrupt (stop icon) while running -> next to send.
 - Mic button (M, T3)  -> CONFLICT: no speech input in the client/backend; omit.
 - Usage strip under the composer (cpu/mem/space gauges, ctx chip, cache, 5h with reset clock, 7d)
-  D: moves into the right panel "Usage" card (T3 has nothing under the composer); kept
-  under the composer only when the right panel is hidden, so it never disappears.
+  D: stays under the composer (commit c78cda2 moved it there on purpose and removed the old
+  right panel). The new right panel starts HIDDEN for the same reason: chat keeps the width.
   M: kept under the composer pill (compact, wraps).
 
 ## 4. Right panel (desktop, toggleable) / mobile equivalents
@@ -115,12 +115,12 @@ session's goals + jobs; Approval = open tool approvals (Session.Pending) or inbo
   terminal button, chat above / terminal below. T3 ref has the same terminal icon.
 - Sidebar hide/show  D: collapse icon next to the title (T3), show icon in the top bar.
 - Logout + connection state (dot + "bridge connected"/"reconnecting")
-  D: sidebar footer icon row (T3 settings/branches/stats): [settings menu: zoom, log out]
-  [connection dot]. M: bottom tab bar "settings" tab -> settings screen (connection, zoom,
+  D: sidebar footer row: [connection dot + state] [log out icon]. No settings menu: the
+  only setting would be zoom, see below. M: bottom tab bar "settings" tab -> settings screen (connection,
   log out). T3 "branches"/"stats" tabs: branches -> CONFLICT (no git data, omitted);
   stats -> fleet tok/s + usage of the selected session (real EvStats data).
-- Zoom: ctrl/cmd + - 0, ctrl+wheel/pinch, persisted. The "- 100% +" control is currently
-  unreachable (dead statusLine). New: in the settings menu/screen.
+- Zoom: ctrl/cmd + - 0, ctrl+wheel/pinch, persisted. NO on-screen control: it was removed on
+  purpose (commit 342f875, TestZoomNoControl guards it), so the relayout does not bring it back.
 - New thread / compose (T3 round compose button, desktop new-thread icon)
   CONFLICT: the backend contract has no "create session" call; sending to a new session name
   would need Send to an unknown session. Proposal: omit the button (do not fake it), or a

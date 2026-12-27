@@ -8,7 +8,7 @@ import (
 
 // MobileWidth is the window width, in DIPs, below which the client shows
 // the single-panel mobile layout.
-const MobileWidth = 700
+const MobileWidth = 900
 
 // TouchTarget is the minimum height of anything tappable on mobile, in
 // DIPs (Apple HIG 44 pt).
@@ -76,10 +76,7 @@ func (a *App) mobileList(c *ui.Context) {
 			ui.Text(c, "loading groups").TextColor(t.TextMuted).Padding(12)
 			return
 		}
-		for _, cd := range a.cards() {
-			a.sessionCard(c, cd, true)
-			a.goalChildren(c, cd, true)
-		}
+		a.buckets(c, a.cards(), true)
 	})
 	a.treeScroll.attach(c, sc)
 	ui.Row(c).PaddingX(14).PaddingY(8).Gap(6).AlignItems(ui.Center).Children(func() {
