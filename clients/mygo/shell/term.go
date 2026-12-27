@@ -231,7 +231,7 @@ func (a *App) termView(c *ui.Context, touch bool) {
 		hmin = TouchTarget
 	}
 	ui.Row(c).PaddingX(12).PaddingY(4).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, status).FontSize(11).Font(mono).TextColor(th.TextMuted).NoWrap().Grow(1).Shrink(1)
+		ui.Text(c, status).FontSize(txtS).Font(mono).TextColor(th.TextMuted).NoWrap().Grow(1).Shrink(1)
 		if t != nil && t.ended && ui.Button(c.Key("term/reattach"), "Reattach").Label("Reattach").MinHeight(hmin).MinWidth(hmin).Clicked() {
 			a.ReattachShell()
 		}

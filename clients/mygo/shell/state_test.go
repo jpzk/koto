@@ -32,16 +32,16 @@ func TestStatusRule(t *testing.T) {
 				t.Errorf("%s: turn runs but header %q", cd.s.ref, txt)
 			}
 		case st.Goal:
-			if txt != "turn idle · goal running" {
-				t.Errorf("%s: header %q, want turn idle · goal running", cd.s.ref, txt)
+			if txt != "goal running" {
+				t.Errorf("%s: header %q, want goal running", cd.s.ref, txt)
 			}
 		case !st.VM:
 			if txt != "VM stopped" {
 				t.Errorf("%s: header %q, want VM stopped", cd.s.ref, txt)
 			}
 		default:
-			if !strings.HasPrefix(txt, "turn idle") {
-				t.Errorf("%s: header %q, want turn idle…", cd.s.ref, txt)
+			if !strings.HasPrefix(txt, "idle") {
+				t.Errorf("%s: header %q, want idle…", cd.s.ref, txt)
 			}
 		}
 	}
@@ -61,6 +61,7 @@ func TestStatusRule(t *testing.T) {
 	h.want(txt)
 	h.want("VM running")
 	h.want("goal running")
+	h.want("2 running") // the panel counts the goal and the job
 }
 
 // On builder's stopped VM the mock's stale "running" goal and job read
@@ -77,6 +78,6 @@ func TestStoppedVMRunsNothing(t *testing.T) {
 	ref := Ref{"builder", "goal-mygo-web"}
 	h.app.selected, h.app.hasSel, h.app.panelOpen = ref, true, true
 	h.tt.Frame()
-	h.want("· 0 running")
+	h.want("0 running")
 	h.want("VM stopped")
 }

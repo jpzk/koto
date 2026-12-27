@@ -17,65 +17,72 @@ import (
 
 const panelW = 300
 
-// rightPanel is the selected session's context and lineage.
+// rightPanel is the selected session's context and lineage. Its card and
+// rows share one box and padding, as the session list's do.
 func (a *App) rightPanel(c *ui.Context) {
-	ui.Scroll(c.Key("panel")).Width(panelW).Background(panelBg).
-		PaddingX(14).PaddingY(14).Gap(14).Children(func() {
+	ui.Scroll(c.Key("panel")).Width(panelW).Shrink(0).Background(panelBg).
+		PaddingX(listInset).PaddingY(sp2).Gap(sp4).AlignItems(ui.Stretch).Children(func() {
 		a.contextCard(c)
 		a.lineage(c)
 	})
 }
 
-// contextCard: the group VM and its state, the session, the model, the
-// permission mode, open approvals and the context window.
+// contextCard: the group with its VM's state, then the session, its turn,
+// model, permission mode, open approvals and context window. Goals are in
+// the list under it.
 func (a *App) contextCard(c *ui.Context) {
 	t := c.Theme()
 	ref := a.selected
 	g := a.group(ref.Group)
 	sn := a.node(ref)
-	ui.Column(c.Key("ctxcard")).Gap(8).Padding(12).Radius(10).Background(t.Surface).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, ref.Group).FontSize(13).Bold().SingleLine().Shrink(1)
+	st := a.State(ref)
+	a.mark("panel/card", ui.Column(c.Key("ctxcard")).Gap(sp1).Padding(rowPad).Radius(radM).Background(t.Surface).Children(func() {
+		ui.Row(c).Gap(sp2).AlignItems(ui.Center).PaddingBottom(sp1).Children(func() {
+			ui.Text(c, ref.Group).FontSize(txtM).Bold().SingleLine().Shrink(1).MinWidth(0)
 			ui.Spacer(c)
-			st := a.State(ref)
-			state, col := st.VMLabel(), t.TextMuted
+			col := t.Danger
 			if st.VM {
 				col = t.Success
 			}
-			ui.Box(c).Width(7).Height(7).Radius(4).Background(col)
-			ui.Text(c, state).FontSize(11).TextColor(col).NoWrap()
+			dot(c, col)
+			ui.Text(c, st.VMLabel()).FontSize(txtS).TextColor(col).NoWrap()
 		})
-		panelRow(c, "vm", ref.Group)
 		panelRow(c, "session", sessionName(ref.Session))
-		// the three states of the status rule (state.go), each by name
-		ps := a.State(ref)
-		turn := "turn idle"
-		if ps.Turn {
-			turn = "turn running"
+		turn := "idle"
+		if st.Turn {
+			turn = a.ActivityText(ref.Group)
+			if !a.Working(ref.Group) {
+				turn = "running"
+			}
+		} else if st.Last > 0 {
+			turn += ", last message " + ago(a.now(), st.Last)
 		}
 		panelRow(c, "turn", turn)
-		goal := "no goal running"
-		if ps.Goal {
-			goal = "goal running"
-		}
-		panelRow(c, "goal", goal)
-		if g != nil && g.Model != "" {
-			panelRow(c, "model", g.Model)
+		if me := ModelEffort(g); me != "" {
+			panelRowEl(c, "model", func() {
+				ui.Icon(c, agentIcon(g.Model)).Width(12).Height(12).TextColor(t.TextMuted)
+				panelVal(c, me)
+			})
 		}
 		if sn != nil {
 			mode := sn.s.Mode
 			if mode == "" {
 				mode = "yolo"
 			}
-			panelRow(c, "mode", mode)
+			panelRowEl(c, "mode", func() { panelVal(c, mode).Tooltip(modeTip(mode)) })
 			if sn.s.Pending > 0 {
-				panelRow(c, "approve", fmt.Sprintf("%d tool call(s) waiting", sn.s.Pending))
+				panelRowEl(c, "approve", func() { panelVal(c, plural(sn.s.Pending, "tool call")+" waiting").TextColor(t.Warning) })
 			}
 		}
-		if ch := a.current(); ch != nil && ch.hasUse {
-			panelRow(c, "ctx", CtxChip(ch.usage))
+		if ch := a.current(); ch != nil {
+			if ch.hasUse {
+				panelRow(c, "context", fmt.Sprintf("%.0f%%, in %s, out %s", ch.usage.CtxPct, kTokens(ch.usage.TokensIn), kTokens(ch.usage.TokensOut)))
+			}
+			if ch.hasStats {
+				tokRow(c, ch)
+			}
 		}
-	})
+	}))
 }
 
 // lineage is "Goals & jobs · N running" and a row per goal (it opens the
@@ -83,6 +90,7 @@ func (a *App) contextCard(c *ui.Context) {
 func (a *App) lineage(c *ui.Context) {
 	t := c.Theme()
 	sn := a.node(a.selected)
+	group := a.selected.Group
 	var goals []backend.Goal
 	var jobs []backend.Job
 	if sn != nil {
@@ -90,43 +98,35 @@ func (a *App) lineage(c *ui.Context) {
 	}
 	running := 0
 	for _, gl := range goals {
-		if a.goalWorking(a.selected.Group, gl) {
+		if a.goalWorking(group, gl) {
 			running++
 		}
 	}
 	for i := range jobs {
-		jobs[i].Status = a.shownStatus(a.selected.Group, jobs[i].Status)
+		jobs[i].Status = a.shownStatus(group, jobs[i].Status)
 		if jobs[i].Status == "running" {
 			running++
 		}
 	}
-	ui.Column(c.Key("lineage")).Gap(4).Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).PaddingBottom(4).Children(func() {
-			ui.Text(c, "Goals & jobs").FontSize(12).Bold()
-			ui.Text(c, fmt.Sprintf("· %d running", running)).FontSize(12).TextColor(t.TextMuted)
+	ui.Column(c.Key("lineage")).AlignItems(ui.Stretch).Children(func() {
+		ui.Row(c).Height(28).Gap(sp2).PaddingX(rowPad).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "Goals & jobs").FontSize(txtS).FontWeight(wtMedium).TextColor(t.TextMuted)
+			ui.Spacer(c)
+			ui.Text(c, fmt.Sprintf("%d running", running)).FontSize(txtS).TextColor(t.TextMuted)
 		})
 		if len(goals)+len(jobs) == 0 {
-			ui.Text(c, "no goals or jobs").FontSize(12).TextColor(t.TextMuted)
+			ui.Text(c, "none").FontSize(txtS).TextColor(t.TextMuted).PaddingX(rowPad)
 			return
 		}
 		for _, gl := range goals {
-			a.goalRow(c.Key("lin"), a.selected.Group, gl, false, 0)
+			b := a.goalRow(c.Key("lin"), group, gl, 0)
+			a.mark("panel/child/"+gl.Name, b)
+			if b.Clicked() {
+				a.Select(Ref{Group: group, Session: "goal-" + gl.Name})
+			}
 		}
 		for _, j := range jobs {
-			col := t.TextMuted
-			if j.Status == "running" {
-				col = t.Success
-			}
-			ui.Row(c.Key("job/" + j.ID)).Gap(6).PaddingX(6).PaddingY(4).AlignItems(ui.Center).Tooltip(j.Cmd).Children(func() {
-				if j.Status == "running" {
-					spinner(c, "js/"+j.ID, 12, col, true)
-				} else {
-					ui.Icon(c, icJob).Width(12).Height(12).TextColor(col)
-				}
-				ui.Text(c, "job "+j.ID).FontSize(12).SingleLine().Shrink(1)
-				ui.Spacer(c)
-				ui.Text(c, j.Status).FontSize(11).TextColor(col).NoWrap()
-			})
+			a.mark("panel/child/"+j.ID, a.jobRow(c, j, 0))
 		}
 	})
 }

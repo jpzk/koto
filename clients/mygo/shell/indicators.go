@@ -1,13 +1,12 @@
 package shell
 
-// indicators.go: koto-tui's live status in the GUI. The chat header's right
-// side has the group's phase with its clocks (or idle) and tok/s · Σ tok/s;
+// indicators.go: koto-tui's live status in the GUI. The chat header has the
+// session's status, the info card the tok/s · Σ tok/s;
 // the bottom row has the VM's cpu/mem/space and ctx, cache and the 5h/7d
 // rate-limit windows; the tree marks the groups that are working.
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -138,46 +137,31 @@ func (a *App) phaseColor(t *ui.Theme, group string) ui.Color {
 
 // SessionStatus is the selected session's own state for the header, not
 // its group's or the fleet's, by the status rule in state.go: "decision N",
-// the running phase with its clocks, "turn idle · goal running",
-// "VM stopped", else "turn idle · <age>".
+// "VM stopped", "running <clock>", "goal running", else "idle · <age>".
 func (a *App) SessionStatus(ref Ref) (txt string, working bool) {
 	st := a.State(ref)
 	_, txt = a.statusText(ref, st)
 	return txt, st.Turn
 }
 
-// headerStatus is the chat header's right side: a spinner and the phase
-// with its clocks, then the group's tok/s as a sparkline, and the fleet's.
-func (a *App) headerStatus(c *ui.Context, ch *chat, compact bool) {
-	t := c.Theme()
+// headerStatus is the desktop header's one short status beside the title.
+func (a *App) headerStatus(c *ui.Context) {
 	if !a.hasSel {
 		return
 	}
-	g := a.selected.Group
-	txt, working := a.SessionStatus(a.selected)
-	col := t.TextMuted
-	switch {
-	case working:
-		col = a.phaseColor(t, g)
-	case strings.HasPrefix(txt, "decision"):
-		col = t.Warning
-	}
-	if compact && working {
-		txt = activityLabel(a.activity[g].phase)
-	}
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(1).MinWidth(0).Children(func() {
-		spinner(c, "act/spin", 14, col, working)
-		ui.Text(c, txt).FontSize(12).TextColor(col).SingleLine().Shrink(1).
-			Tooltip("state of " + a.selected.String())
-	})
-	if compact || ch == nil || !ch.hasStats {
-		return
-	}
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-		sparkline(c, "act/tok", 56, 16, ch.tokHist, 10, t.Success).Tooltip("this group's output tokens/s, last 2 minutes")
-		ui.Text(c, fmt.Sprintf("%.0f tok/s", ch.stats.TokS)).FontSize(12).Font(mono).TextColor(t.Success).NoWrap()
-		ui.Text(c, fmt.Sprintf("Σ %.0f", ch.stats.TokSAll)).FontSize(12).Font(mono).TextColor(t.TextMuted).NoWrap().
-			Tooltip("all groups' output tokens/s")
+	kind, txt := a.statusText(a.selected, a.State(a.selected))
+	ui.Text(c, txt).FontSize(txtS).TextColor(statusColor(c.Theme(), kind)).NoWrap().
+		Tooltip("state of " + a.selected.String())
+}
+
+// tokRow is the info card's output speed: the group's tok/s over the last
+// two minutes, and the fleet's.
+func tokRow(c *ui.Context, ch *chat) {
+	t := c.Theme()
+	panelRowEl(c, "speed", func() {
+		panelVal(c, fmt.Sprintf("%.0f tok/s", ch.stats.TokS)).TextColor(t.Success)
+		sparkline(c, "act/tok", 48, 16, ch.tokHist, 10, t.Success).Tooltip("this group's output tokens/s, last 2 minutes")
+		panelVal(c, fmt.Sprintf("Σ %.0f", ch.stats.TokSAll)).TextColor(t.TextMuted).Tooltip("all groups' output tokens/s")
 	})
 }
 

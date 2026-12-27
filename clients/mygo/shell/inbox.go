@@ -33,27 +33,33 @@ func (a *App) CanInbox() bool {
 	return ok
 }
 
-// inboxButton is the inbox toggle with its count: yellow while something
-// waits for a decision, muted when only notes are there.
+// inboxButton is the inbox toggle with its count on the icon's corner:
+// amber while something waits for a decision, quiet when only notes are
+// there.
 func (a *App) inboxButton(c *ui.Context, key string, min float32) {
 	if !a.CanInbox() {
 		return
 	}
 	t := c.Theme()
 	dec, notes := a.inboxCounts()
-	ui.Row(c).AlignItems(ui.Center).Gap(0).Children(func() {
+	sz := max(btnH, min)
+	ui.Box(c.Key(key + "/box")).Shrink(0).Children(func() {
 		tip := fmt.Sprintf("Inbox: %d to decide, %d notes", dec, notes)
 		if iconButtonMin(c, key, "Inbox", tip, icInbox, a.inboxOpen, min) {
 			a.inboxOpen = !a.inboxOpen
 		}
-		switch {
-		case dec > 0:
-			ui.Text(c, fmt.Sprint(dec)).FontSize(10).Bold().Font(mono).TextColor(ink).
-				Background(t.Warning).PaddingX(5).Radius(8)
-		case notes > 0:
-			ui.Text(c, fmt.Sprint(notes)).FontSize(10).Font(mono).TextColor(t.TextMuted).
-				PaddingX(5).Radius(8)
+		n, fill, col := dec, t.Warning, ink
+		if dec == 0 {
+			n, fill, col = notes, t.SurfacePressed, t.Text
 		}
+		if n == 0 {
+			return
+		}
+		// Its lower left corner just off the icon's centre.
+		a.mark("inbox/badge", ui.Row(c).Absolute().Left(sz/2+2).Top(sz/2-17).Height(16).MinWidth(16).PaddingX(sp1).Radius(8).
+			Background(fill).Justify(ui.Center).AlignItems(ui.Center).PassThrough().Children(func() {
+			ui.Text(c, fmt.Sprint(n)).FontSize(txtS).FontWeight(wtMedium).TextColor(col).NoWrap()
+		}))
 	})
 }
 
