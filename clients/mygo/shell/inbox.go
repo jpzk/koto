@@ -7,6 +7,7 @@ package shell
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -46,7 +47,7 @@ func (a *App) inboxButton(c *ui.Context, key string, min float32) {
 	ui.Box(c.Key(key + "/box")).Shrink(0).Children(func() {
 		tip := fmt.Sprintf("Inbox: %d to decide, %d notes", dec, notes)
 		if iconButtonMin(c, key, "Inbox", tip, icInbox, a.inboxOpen, min) {
-			a.inboxOpen = !a.inboxOpen
+			a.ToggleInbox()
 		}
 		n, fill, col := dec, t.Warning, ink
 		if dec == 0 {
@@ -78,86 +79,204 @@ func (a *App) inboxAct(act backend.InboxAct) {
 	}()
 }
 
-// Inbox dialog geometry: 560 wide at most, inside the window less a
-// margin on each side; on a phone the margin and the padding are smaller,
-// so the cards keep room. The list scrolls inside the dialog, under a
-// header that always shows.
-const (
-	inboxW      = 560
-	inboxListH  = 560
-	inboxHeadH  = 64 // the header row (a touch target) and the gap under it
-	inboxMargin = 20
-	inboxPad    = 20
-	phoneMargin = 8
-	phonePad    = 12
-)
+// The inbox is a view, not a dialog: on the desktop it takes the center
+// column in place of the chat (the sidebar stays live, the top bar says
+// Inbox), on the phone it is a screen of its own over the list or the
+// thread it was opened from. inboxOpen only says which view shows: what is
+// under it (the selected session, the draft, the phone's screen, an open
+// terminal) is left alone, so closing it returns there.
 
-// inboxFit returns the dialog's margin, padding, content width and the
-// list's height at most for a w x h window.
-func inboxFit(w, h float32) (margin, pad, cw, listH float32) {
-	margin, pad = float32(inboxMargin), float32(inboxPad)
-	if w < inboxW+2*(inboxMargin+inboxPad) {
-		margin, pad = phoneMargin, phonePad
+// OpenInbox shows the inbox view.
+func (a *App) OpenInbox() {
+	if a.CanInbox() {
+		a.inboxOpen = true
 	}
-	cw = min(inboxW, max(w-2*(margin+pad), 0))
-	listH = min(inboxListH, max(h-2*(margin+pad)-inboxHeadH, 0))
-	return
 }
-func (a *App) inboxModal(c *ui.Context) {
-	if !a.inboxOpen {
+
+// CloseInbox leaves the inbox for what was shown before it.
+func (a *App) CloseInbox() { a.inboxOpen = false }
+
+// ToggleInbox opens or closes the inbox view, as the inbox button does.
+func (a *App) ToggleInbox() {
+	if a.inboxOpen {
+		a.CloseInbox()
 		return
 	}
+	a.OpenInbox()
+}
+
+// inboxSummary is the line next to the title.
+func (a *App) inboxSummary() string {
+	dec, notes := a.inboxCounts()
+	return fmt.Sprintf("%d to decide · %d notes", dec, notes)
+}
+
+// inboxClear is the header's "Dismiss notes", all of them at once.
+func (a *App) inboxClear(c *ui.Context) {
+	if _, notes := a.inboxCounts(); notes == 0 {
+		return
+	}
+	if ui.Button(c.Key("inbox/clear"), "Dismiss notes").Label("Dismiss notes").MinHeight(a.touchMin()).Clicked() {
+		var ids []string
+		for _, it := range a.inbox {
+			if it.Kind == "note" {
+				ids = append(ids, it.ID)
+			}
+		}
+		a.inboxAct(backend.InboxAct{Kind: "note", IDs: ids})
+	}
+}
+
+// inboxBar is the desktop top bar's content while the inbox shows.
+func (a *App) inboxBar(c *ui.Context) {
+	if iconButton(c, "top/inboxback", "Back", "Back to the chat (Esc)", icBack, false) {
+		a.CloseInbox()
+	}
+	ui.Text(c, "Inbox").FontSize(13).Bold().NoWrap()
+	ui.Text(c, a.inboxSummary()).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine().Shrink(1)
+	ui.Spacer(c)
+	a.inboxClear(c)
+	a.inboxButton(c, "top/inbox", 0)
+}
+
+// inboxCenter is the desktop's center column.
+func (a *App) inboxCenter(c *ui.Context) {
+	a.inboxView(c, func() { a.inboxList(c, 24, 20) })
+}
+
+// mobileInbox is the phone's inbox screen: the round back button and the
+// title as on the thread screen, then the list.
+func (a *App) mobileInbox(c *ui.Context) {
+	t := c.Theme()
+	a.inboxView(c, func() {
+		// The bar of the thread screen (threadHeader).
+		ui.Row(c).Height(56).PaddingX(phoneIconEnd).Gap(sp2).AlignItems(ui.Center).Children(func() {
+			if iconButtonMin(c, "m/inboxback", "Back", "Back to where you were", icBack, false, TouchTarget) {
+				a.CloseInbox()
+			}
+			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Children(func() {
+				ui.Text(c, "Inbox").FontSize(txtL).Bold().NoWrap()
+				ui.Text(c, a.inboxSummary()).FontSize(txtS).TextColor(t.TextMuted).SingleLine().Shrink(1)
+			})
+			a.inboxClear(c)
+		})
+		a.inboxList(c, 12, 8)
+	})
+}
+
+// inboxView is the view's box, whose place Snapshot reports.
+func (a *App) inboxView(c *ui.Context, fn func()) {
+	a.composerBox = ui.Rect{} // no message box in this view
+	a.inboxHits = map[string]map[string]ui.Rect{}
+	box := ui.Column(c.Key("inbox/view")).Grow(1).Shrink(1).MinWidth(0).AlignItems(ui.Stretch).Children(fn)
+	if a.inboxBox = box.Bounds(); a.inboxBox.W == 0 {
+		c.AnimationFrame() // just opened: lay out once more for the bounds
+	}
+}
+
+// inboxList is the error line, if any, and the cards in a scroll of their
+// own, decisions first, then notes, each oldest first (as they arrived).
+func (a *App) inboxList(c *ui.Context, padX, padY float32) {
 	t := c.Theme()
 	hmin := a.touchMin()
-	dec, notes := a.inboxCounts()
-	w, h := c.Size()
-	margin, pad, cw, listH := inboxFit(w, h)
-	ui.Modal(c.Key("inbox"), &a.inboxOpen, func() {
-		box := ui.Column(c).Gap(10).Width(cw).MaxWidth(cw).MaxHeight(max(h-2*(margin+pad), 0))
-		defer func() {
-			if a.inboxBox = box.Bounds(); a.inboxBox.W == 0 {
-				c.AnimationFrame() // just opened: lay out once more for the bounds
-			}
-		}()
-		box.Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, icInbox).Width(17).Height(17).TextColor(t.Text)
-				ui.Text(c, "Inbox").Bold().NoWrap()
-				ui.Text(c, fmt.Sprintf("%d to decide · %d notes", dec, notes)).FontSize(12).TextColor(t.TextMuted).
-					SingleLine().Shrink(1)
-				ui.Spacer(c)
-				if notes > 0 && ui.Button(c.Key("inbox/clear"), "Dismiss notes").Label("Dismiss notes").MinHeight(hmin).Clicked() {
-					var ids []string
-					for _, it := range a.inbox {
-						if it.Kind == "note" {
-							ids = append(ids, it.ID)
-						}
-					}
-					a.inboxAct(backend.InboxAct{Kind: "note", IDs: ids})
-				}
-				if iconButtonMin(c, "inbox/close", "Close", "Close the inbox", icChevDown, false, hmin) {
-					a.inboxOpen = false
-				}
-			})
+	if a.errText != "" {
+		ui.Column(c).MaxWidth(colW).FillWidth().AlignSelf(ui.Center).PaddingX(padX).Children(func() { a.errLine(c) })
+	}
+	pos := map[string]cardPos{}
+	var order []string
+	sc := ui.Scroll(c.Key("inbox/list")).Grow(1).Shrink(1).AlignItems(ui.Stretch).Children(func() {
+		body := ui.Column(c).MaxWidth(colW).FillWidth().AlignSelf(ui.Center).PaddingX(padX).PaddingY(padY).Gap(8).AlignItems(ui.Stretch)
+		top := body.Bounds().Y
+		body.Children(func() {
 			if len(a.inbox) == 0 {
 				ui.Text(c, "Nothing waits for you.").TextColor(t.TextMuted).PaddingY(16)
 				return
 			}
-			ui.Scroll(c.Key("inbox/list")).MaxHeight(listH).Shrink(1).Gap(8).AlignItems(ui.Stretch).Children(func() {
-				// decisions first, then notes, each oldest first (as they arrived)
-				for _, notes := range []bool{false, true} {
-					for i, it := range a.inbox {
-						if (it.Kind == "note") == notes {
-							a.inboxCard(c.Key(fmt.Sprintf("in/%d/%s/%s", i, it.Kind, it.ID)), it, hmin)
-						}
+			seen := map[string]int{}
+			for _, notes := range []bool{false, true} {
+				for _, it := range a.inbox {
+					if (it.Kind == "note") != notes {
+						continue
+					}
+					// Keyed by what the item is, not by its place: an item
+					// that comes or goes above must not reset this card,
+					// where an answer may be half typed.
+					k := inboxKey(it)
+					if seen[k]++; seen[k] > 1 {
+						k = fmt.Sprintf("%s#%d", k, seen[k])
+					}
+					order = append(order, k)
+					if r := a.inboxCard(c.Key("in/"+k), it, hmin).Bounds(); r.H > 0 {
+						pos[k] = cardPos{r.Y - top, r.H}
 					}
 				}
-			})
+			}
 		})
-	}).Padding(pad).MaxWidth(max(w-2*margin, 0)).MaxHeight(max(h-2*margin, 0)).NoShadow().Background(panelBg)
+	})
+	a.inboxHold(c, order, pos)
+	if a.mobile {
+		a.inboxScroll.attach(c, sc)
+	} else {
+		a.inboxScroll.track(sc)
+	}
 }
 
-func (a *App) inboxCard(c *ui.Context, it backend.InboxItem, hmin float32) {
+// inboxKey names an item across snapshots.
+func inboxKey(it backend.InboxItem) string {
+	return it.Kind + "\x00" + it.Group + "\x00" + it.Session + "\x00" + it.ID
+}
+
+// cardPos is a card's place in the list's content.
+type cardPos struct{ y, h float32 }
+
+// inboxHold keeps the cards the operator looks at in place when a snapshot
+// adds or drops items above them. pos is last frame's layout: in the frame
+// where the items change it still tells where the first visible card that
+// stays was; one frame later, where it went, and the scroll follows by the
+// difference. At the top nothing is held.
+func (a *App) inboxHold(c *ui.Context, order []string, pos map[string]cardPos) {
+	st := &a.inboxScroll.st
+	if a.inboxAnchor != "" {
+		if p, ok := pos[a.inboxAnchor]; ok {
+			if d := p.y - a.inboxAnchorY; d != 0 {
+				st.Y = max(min(st.Y, st.MaxY)+d, 0)
+			}
+		}
+		a.inboxAnchor = ""
+	}
+	if slices.Equal(order, a.inboxOrder) {
+		return
+	}
+	a.inboxOrder = order
+	if st.Y <= 0 {
+		return
+	}
+	for _, k := range order {
+		if p, ok := pos[k]; ok && p.y+p.h > st.Y {
+			a.inboxAnchor, a.inboxAnchorY = k, p.y
+			c.AnimationFrame()
+			return
+		}
+	}
+}
+
+// inboxTap reports a tap on one of a card's buttons and notes where the
+// button is (Snapshot). On the phone a drag that starts on it scrolls the
+// list, and its release is not a tap: a swipe must never answer.
+func (a *App) inboxTap(c *ui.Context, it backend.InboxItem, name string, b ui.Element) bool {
+	k := inboxKey(it)
+	if a.inboxHits[k] == nil {
+		a.inboxHits[k] = map[string]ui.Rect{}
+	}
+	a.inboxHits[k][name] = b.Bounds()
+	if !a.mobile {
+		return b.Clicked()
+	}
+	a.inboxScroll.grab(c, b)
+	return b.Clicked() && !a.inboxScroll.justDragged(c)
+}
+
+func (a *App) inboxCard(c *ui.Context, it backend.InboxItem, hmin float32) ui.Element {
 	t := c.Theme()
 	ref := Ref{Group: it.Group, Session: it.Session}
 	kind, col := it.Kind, t.Warning
@@ -174,7 +293,7 @@ func (a *App) inboxCard(c *ui.Context, it backend.InboxItem, hmin float32) {
 			kind, col = "alert", t.Danger
 		}
 	}
-	ui.Column(c).Gap(6).Padding(10).Radius(10).Background(fade(col, 40)).Background(panelBg).Children(func() {
+	return ui.Column(c).Gap(6).Padding(10).Radius(10).Background(fade(col, 40)).Background(panelBg).Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, kind).FontSize(10).Font(mono).TextColor(ink).Background(col).PaddingX(5).Radius(8).NoWrap()
 			where := ref.String()
@@ -183,9 +302,8 @@ func (a *App) inboxCard(c *ui.Context, it backend.InboxItem, hmin float32) {
 			}
 			l := ui.Text(c, where).FontSize(11).TextColor(info).SingleLine().Shrink(1).Cursor(ui.CursorPointer).
 				Tooltip("open this session")
-			if l.Clicked() {
-				a.Select(ref)
-				a.inboxOpen = false
+			if a.inboxTap(c, it, "session", l) {
+				a.Select(ref) // leaves the inbox
 				if a.mobile {
 					a.OpenChat()
 				}
@@ -202,7 +320,7 @@ func (a *App) inboxCard(c *ui.Context, it backend.InboxItem, hmin float32) {
 		ui.Text(c, it.Title).FontSize(13).Bold()
 		if it.Body != "" {
 			isTool := it.Kind == "approval"
-			b := a.sel(ui.Text(c, it.Body).FontSize(12).TextColor(t.TextMuted).MaxLines(8))
+			b := a.sel(ui.Text(c, it.Body).FontSize(12).TextColor(t.TextMuted))
 			if isTool {
 				b.Font(mono).Padding(8).Radius(6).Background(termBg)
 			}
@@ -211,25 +329,25 @@ func (a *App) inboxCard(c *ui.Context, it backend.InboxItem, hmin float32) {
 		ui.Row(c).Gap(8).Wrap().Children(func() {
 			switch it.Kind {
 			case "approval":
-				if ui.PrimaryButton(c.Key("allow"), "Allow").Label("Allow").MinHeight(hmin).Clicked() {
+				if a.inboxTap(c, it, "allow", ui.PrimaryButton(c.Key("allow"), "Allow").Label("Allow").MinHeight(hmin)) {
 					act.Allow = true
 					a.inboxAct(act)
 				}
-				if ui.Button(c.Key("deny"), "Deny").Label("Deny").MinHeight(hmin).Clicked() {
+				if a.inboxTap(c, it, "deny", ui.Button(c.Key("deny"), "Deny").Label("Deny").MinHeight(hmin)) {
 					a.inboxAct(act)
 				}
 			case "ask":
 				for i, o := range it.Options {
-					// A long option wraps inside the dialog instead of
+					// A long option wraps inside the card instead of
 					// running past its edge (the stock label is one line).
-					opt := ui.Button(c.Key(fmt.Sprintf("opt/%d", i)), "").Label(o).MinHeight(hmin).Shrink(1).
-						Children(func() { ui.Text(c, o).Shrink(1) })
-					if opt.Clicked() {
+					opt := ui.Button(c.Key(fmt.Sprintf("opt/%d", i)), "").Label(o).MinHeight(hmin).MinWidth(0).Shrink(1).
+						Children(func() { ui.Text(c, o).MinWidth(0).Shrink(1) })
+					if a.inboxTap(c, it, fmt.Sprintf("opt/%d", i+1), opt) {
 						act.Allow, act.Option = true, i+1
 						a.inboxAct(act)
 					}
 				}
-				if ui.Button(c.Key("decline"), "Decline").Label("Decline").MinHeight(hmin).Clicked() {
+				if a.inboxTap(c, it, "decline", ui.Button(c.Key("decline"), "Decline").Label("Decline").MinHeight(hmin)) {
 					a.inboxAct(act)
 				}
 			}
@@ -239,9 +357,9 @@ func (a *App) inboxCard(c *ui.Context, it backend.InboxItem, hmin float32) {
 			// options, and "other" for one with options.
 			txt := a.askDraft(it)
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				in := ui.TextInput(c.Key("answer"), txt).Placeholder("type an answer").Label("Answer").Grow(1)
-				send := ui.PrimaryButton(c.Key("send"), "Answer").Label("Answer").MinHeight(hmin).
-					Disabled(strings.TrimSpace(*txt) == "").Clicked()
+				in := ui.TextInput(c.Key("answer"), txt).Placeholder("type an answer").Label("Answer").Grow(1).MinHeight(hmin)
+				send := a.inboxTap(c, it, "answer", ui.PrimaryButton(c.Key("send"), "Answer").Label("Answer").MinHeight(hmin).
+					Disabled(strings.TrimSpace(*txt) == ""))
 				if send || in.Submitted() {
 					if ta, ok := askTextAct(act, *txt); ok {
 						a.inboxAct(ta)
@@ -253,16 +371,16 @@ func (a *App) inboxCard(c *ui.Context, it backend.InboxItem, hmin float32) {
 		ui.Row(c).Gap(8).Wrap().Children(func() {
 			switch it.Kind {
 			case "plan":
-				if ui.PrimaryButton(c.Key("approve"), "Approve plan").Label("Approve plan").MinHeight(hmin).Clicked() {
+				if a.inboxTap(c, it, "approve", ui.PrimaryButton(c.Key("approve"), "Approve plan").Label("Approve plan").MinHeight(hmin)) {
 					act.Allow = true
 					a.inboxAct(act)
 				}
-				if ui.Button(c.Key("replan"), "Re-plan").Label("Re-plan").MinHeight(hmin).Clicked() {
+				if a.inboxTap(c, it, "replan", ui.Button(c.Key("replan"), "Re-plan").Label("Re-plan").MinHeight(hmin)) {
 					act.Text = "re-plan requested from koto web"
 					a.inboxAct(act)
 				}
 			case "note":
-				if ui.Button(c.Key("dismiss"), "Dismiss").Label("Dismiss").MinHeight(hmin).Clicked() {
+				if a.inboxTap(c, it, "dismiss", ui.Button(c.Key("dismiss"), "Dismiss").Label("Dismiss").MinHeight(hmin)) {
 					a.inboxAct(act)
 				}
 			}
@@ -295,7 +413,3 @@ func askTextAct(act backend.InboxAct, text string) (backend.InboxAct, bool) {
 	act.Allow, act.Option, act.Text = true, 0, t
 	return act, true
 }
-
-// ToggleInbox opens or closes the inbox dialog, as the inbox button does
-// (e2e driver).
-func (a *App) ToggleInbox() { a.inboxOpen = !a.inboxOpen }

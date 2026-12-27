@@ -112,6 +112,39 @@ func TestMyGoE2E(t *testing.T) {
 				{&pb.TurnFrame{Kind: &pb.TurnFrame_TurnEnd{TurnEnd: true}}, 0},
 			}
 		}
+		if strings.Contains(msg, "ANSWER") {
+			// A confirm turn the operator answers in the inbox view: the guest
+			// asks, holds the turn until the daemon hands it the ApprovalReply
+			// the client's click produced, and says in the reply what it got.
+			id := fmt.Sprintf("e2e-answer-%d", turns)
+			for _, f := range []*pb.TurnFrame{
+				{Kind: &pb.TurnFrame_Open{Open: &pb.TurnOpen{Slot: int32(hold.slot)}}},
+				{Kind: &pb.TurnFrame_ApprovalRequest{ApprovalRequest: &pb.ApprovalRequest{
+					Id: id, Tool: "Bash", InputJson: `{"command":"make deploy"}`, Summary: "make deploy"}}},
+			} {
+				if err := w(f); err != nil {
+					guest.Close()
+					return err
+				}
+			}
+			_ = guest.SetReadDeadline(time.Now().Add(60 * time.Second))
+			tr := &pb.TurnReply{}
+			if err := fcReadFrame(guest, fcFrameMaxGuest, tr); err != nil {
+				guest.Close()
+				return fmt.Errorf("no answer to %s: %w", id, err)
+			}
+			said := fmt.Sprintf("operator answered %s allow=%v\n", tr.GetApproval().GetId(), tr.GetApproval().GetAllow())
+			logf("guest got ApprovalReply: %s", strings.TrimSpace(said))
+			go func() { _, _ = io.Copy(io.Discard, guest) }()
+			steps = steps[:0]
+			steps = append(steps, struct {
+				f     *pb.TurnFrame
+				pause time.Duration
+			}{&pb.TurnFrame{Kind: &pb.TurnFrame_Text{Text: []byte(said)}}, 300 * time.Millisecond}, struct {
+				f     *pb.TurnFrame
+				pause time.Duration
+			}{&pb.TurnFrame{Kind: &pb.TurnFrame_TurnEnd{TurnEnd: true}}, 0})
+		}
 		for _, s := range steps {
 			if err := w(s.f); err != nil {
 				guest.Close()

@@ -18,8 +18,9 @@ type Snapshot struct {
 	Selected   string         `json:"selected"`
 	Running    bool           `json:"running"`
 	Draft      string         `json:"draft"`
-	Composer   [4]float32     `json:"composer"` // the message box, x y w h in window DIPs (last frame)
-	Inbox      [4]float32     `json:"inbox"`    // the open inbox dialog, x y w h in window DIPs (last frame); zero when closed
+	Composer   [4]float32     `json:"composer"`    // the message box, x y w h in window DIPs (last frame)
+	Inbox      [4]float32     `json:"inbox"`       // the inbox view, x y w h in window DIPs (last frame); zero when closed
+	InboxItems []SnapInbox    `json:"inbox_items"` // what the inbox holds, open or not
 	Messages   []SnapMessage  `json:"messages"`
 	Thumbs     int            `json:"thumbs"`
 	Viewer     string         `json:"viewer"`
@@ -35,6 +36,18 @@ type Snapshot struct {
 	// Rects are the marked elements' boxes, x y w h in content DIPs, only
 	// after MeasureLayout (layout.go).
 	Rects map[string][4]float32 `json:"rects,omitempty"`
+}
+
+// SnapInbox is an inbox item; Buttons is where its card's buttons were last
+// frame, by action (allow, deny, opt/1, answer, dismiss, session, ...), while
+// the view shows.
+type SnapInbox struct {
+	Kind    string                `json:"kind"`
+	ID      string                `json:"id"`
+	Group   string                `json:"group"`
+	Session string                `json:"session"`
+	Title   string                `json:"title"`
+	Buttons map[string][4]float32 `json:"buttons,omitempty"`
 }
 
 // SnapGroup is a tree group and its session names.
@@ -71,6 +84,16 @@ func (a *App) Snapshot() Snapshot {
 		AttachErr: a.attachErr, Error: a.errText, Composer: [4]float32{a.composerBox.X, a.composerBox.Y, a.composerBox.W, a.composerBox.H}}
 	if a.inboxOpen {
 		s.Inbox = [4]float32{a.inboxBox.X, a.inboxBox.Y, a.inboxBox.W, a.inboxBox.H}
+	}
+	for _, it := range a.inbox {
+		si := SnapInbox{Kind: it.Kind, ID: it.ID, Group: it.Group, Session: it.Session, Title: it.Title}
+		if a.inboxOpen {
+			si.Buttons = map[string][4]float32{}
+			for name, r := range a.inboxHits[inboxKey(it)] {
+				si.Buttons[name] = [4]float32{r.X, r.Y, r.W, r.H}
+			}
+		}
+		s.InboxItems = append(s.InboxItems, si)
 	}
 	if a.confirmOpen {
 		s.Confirm = a.confirmURL

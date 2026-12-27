@@ -82,6 +82,7 @@ func (a *App) goalRow(c *ui.Context, group string, gl backend.Goal, indent float
 	t := c.Theme()
 	m := a.metrics()
 	ref := Ref{Group: group, Session: "goal-" + gl.Name}
+	sel := a.hasSel && a.selected == ref && !a.inboxOpen
 	working := a.goalWorking(group, gl)
 	status := a.shownStatus(group, gl.Status)
 	col := goalStatusColor(t, status)
@@ -101,7 +102,7 @@ func (a *App) goalRow(c *ui.Context, group string, gl backend.Goal, indent float
 		ui.Text(c, txt).FontSize(txtS).TextColor(col).NoWrap()
 	})
 	switch {
-	case a.hasSel && a.selected == ref:
+	case sel:
 		b.Background(selBg)
 	case b.Hovered():
 		b.Background(hoverBg)

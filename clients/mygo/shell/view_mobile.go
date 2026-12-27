@@ -21,14 +21,19 @@ const MobileWidth = 900
 // DIPs (Apple HIG 44 pt).
 const TouchTarget = 44
 
-// Layout names the layout the last frame showed: "desktop", or on mobile
-// "mobile-tree", "mobile-chat" or "mobile-viewer" (a file).
+// Layout names the layout the last frame showed: "desktop" or
+// "desktop-inbox", or on mobile "mobile-tree", "mobile-chat",
+// "mobile-viewer" (a file) or "mobile-inbox".
 func (a *App) Layout() string {
 	switch {
+	case !a.mobile && a.inboxOpen:
+		return "desktop-inbox"
 	case !a.mobile:
 		return "desktop"
 	case a.view != nil:
 		return "mobile-viewer"
+	case a.inboxOpen:
+		return "mobile-inbox"
 	case a.mobileChat && a.hasSel:
 		return "mobile-chat"
 	}
@@ -51,17 +56,26 @@ func (a *App) OpenChat() {
 	}
 }
 
-// Back returns the mobile layout from the chat to the list.
-func (a *App) Back() { a.mobileChat, a.mSheet = false, false }
+// Back leaves the inbox for the screen it was opened from, else the chat
+// for the list.
+func (a *App) Back() {
+	if a.inboxOpen {
+		a.CloseInbox()
+		return
+	}
+	a.mobileChat, a.mSheet = false, false
+}
 
-// mobileView is one screen at a time: a file, a session's thread, or the
-// list screen with its tabs.
+// mobileView is one screen at a time: a file, the inbox, a session's thread,
+// or the list screen with its tabs.
 func (a *App) mobileView(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Fill().Background(t.Background).Children(func() {
 		switch {
 		case a.view != nil:
 			a.mobileViewer(c)
+		case a.inboxOpen:
+			a.mobileInbox(c)
 		case a.mobileChat && a.hasSel && a.mSheet:
 			a.mobileSheet(c)
 		case a.mobileChat && a.hasSel:
@@ -78,7 +92,6 @@ func (a *App) mobileView(c *ui.Context) {
 			a.tabBar(c)
 		}
 	})
-	a.inboxModal(c)
 	a.confirmModal(c)
 }
 

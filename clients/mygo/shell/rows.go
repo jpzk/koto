@@ -21,7 +21,7 @@ func (a *App) sessionCard(c *ui.Context, cd card, mobile bool) {
 	m := a.metrics()
 	s := cd.s
 	ref := s.ref.String()
-	sel := a.hasSel && a.selected == s.ref
+	sel := a.hasSel && a.selected == s.ref && !a.inboxOpen
 	kids := a.hasChildren(cd)
 	ui.Column(c.Key("row/" + ref)).AlignItems(ui.Stretch).Children(func() {
 		b := ui.ButtonBase(c.Key("card/" + ref)).Label(SessionLabel(s.s)).Tooltip(a.rowTip(cd)).Column(). // the label tests click

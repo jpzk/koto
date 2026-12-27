@@ -94,6 +94,12 @@ func (a *App) deskView(c *ui.Context) {
 		ui.Column(c).Grow(1).Shrink(1).Children(func() {
 			a.topBar(c)
 			ui.Row(c).Grow(1).Shrink(1).AlignItems(ui.Stretch).Children(func() {
+				if a.inboxOpen {
+					// In place of the chat, its terminal and its panel; an
+					// open terminal stays attached underneath.
+					a.inboxCenter(c)
+					return
+				}
 				ui.Column(c).Grow(1).Shrink(1).Children(func() {
 					if !a.termOpen {
 						a.centerPane(c)
@@ -145,6 +151,10 @@ func (a *App) topBar(c *ui.Context) {
 	ui.Row(c).Height(headerH).PaddingStart(edge).PaddingEnd(edge - (btnH-iconM)/2).Gap(sp1).AlignItems(ui.Center).Children(func() {
 		if a.hideSide && iconButton(c, "top/side", "Show sidebar", "Show the sessions", icSidebar, false) {
 			a.hideSide = false
+		}
+		if a.inboxOpen {
+			a.inboxBar(c)
+			return
 		}
 		if a.hasSel {
 			ui.Row(c).Gap(sp3).AlignItems(ui.Center).Grow(1).Shrink(1).MinWidth(0).Children(func() {
