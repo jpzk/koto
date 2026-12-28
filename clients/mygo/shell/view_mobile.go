@@ -283,9 +283,10 @@ func (a *App) mobileChatPane(c *ui.Context) {
 		a.settleImages(c, ch, &a.chatScroll)
 		a.chatScroll.beforeLog(logSig(ch))
 		sc := ui.Scroll(c.Key("m/chat")).Grow(1).Children(func() {
-			// The column has the gaps between the messages. The scroll takes
-			// presses, so a finger beside a link there would miss it.
-			ui.Column(c).FillWidth().PaddingX(sp4).PaddingY(sp3).Gap(sp4).Children(func() { a.turnLog(c, ch) })
+			// The column has the gaps between the messages, and more under the
+			// last than a finger reaches (14, looked for from up to 14 away): the
+			// scroll takes presses, and a finger near it would miss the link.
+			ui.Column(c).FillWidth().Padding(sp3, sp4, 28, sp4).Gap(sp4).Children(func() { a.turnLog(c, ch) })
 		})
 		a.chatScroll.attach(c, sc)
 		a.takeDrops(sc)
