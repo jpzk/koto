@@ -223,6 +223,28 @@ address only ever shows something. Anything else is the list with a quiet line.
 A pairing link's code (`#pair=`) is taken off with replaceState before the app
 writes its first entry (`TestPairingCodeNeverInHistory`).
 
+## Pairing
+
+The login screen opens on the scanner: the camera's picture and the way to the
+fields, address and pairing code. Where there is no camera the fields show with
+the reason (`shell/login.go`, `camera_js.go`).
+
+- A code of this page's origin logs in at once. One of another koto shows its
+  host and asks, then the browser goes there with the code in the fragment, as
+  from that koto's own link. There is never a request to another origin.
+- A QR code is hostile input, a typed address nearly so. `ParsePairLink` takes
+  `https://host[:port]/#pair=<6 hex>` and nothing else: no name or password, path,
+  query or http, but for this device. Hosts show in punycode. Table tests:
+  `TestParsePairLink`, `TestParseTypedAddress`.
+- A refused code is never sent twice by the scanner: 5 wrong tries kill the code
+  the bridge has. One that could not be checked rests 3 seconds.
+- The camera is off after the login, on the fields, on leaving and while the page
+  is hidden. A picture goes into Go's memory, where the next one overwrites it;
+  none is kept or sent.
+- `qrscan` decodes the middle square, at most 480 px, and rests three times as
+  long as that took, at least 200 ms: the page has one thread. Its tests read
+  codes made by `bridge/qr.go` (`qrscan/qrtest/codes.txt`).
+
 ## Links
 
 A web address, a workspace path and `[text](either)` are links in every text

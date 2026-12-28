@@ -19,9 +19,10 @@ In the browser it talks to the koto-web bridge that served the page
 - `shell/`          the UI: group > session > goals/jobs tree (fold/unfold),
                     chat pane (messages, streaming text, collapsed tool output),
                     message bar, usage line and card (`usage.go`), status line; `login.go` the
-                    code screen. One subscription at a time: switching sessions
+                    login screen (QR scanner, or address and code). One subscription at a time: switching sessions
                     re-subscribes, entries merge by id.
                     `zoom.go` the app zoom (below).
+- `qrscan/`         the QR decoder of the login screen (github.com/makiuchi-d/gozxing)
 - `web/index.html`  page template: loads the hashed `wasm_exec.<hash>.js` +
                     `app.<hash>.wasm`, links the manifest, registers `sw.js`
                     (secure contexts only: https or 127.0.0.1/localhost)

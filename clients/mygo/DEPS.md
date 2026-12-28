@@ -31,6 +31,7 @@ Closure (path, version, release date, age in days, direct/indirect):
 - github.com/jfreymuth/oggvorbis v1.0.6, 2026-11-22, 27d, indirect
 - github.com/klauspost/compress v1.18.6, 2026-04-30, 233d, indirect
 - github.com/lucasb-eyer/go-colorful v1.4.1, 2026-08-02, 139d, indirect
+- github.com/makiuchi-d/gozxing v0.1.1, 2021-10-05, 1910d, direct (added 2026-12-28, see "mygo-scan" below)
 - github.com/mattn/go-runewidth v0.0.33, 2026-12-11, 8d, indirect
 - github.com/mewkiz/flac v1.0.14, 2026-08-19, 122d, indirect
 - github.com/mewkiz/pkg v0.0.0-20250417130911-3f050ff8c56d, 2025-04-17, 611d, indirect
@@ -52,6 +53,7 @@ Closure (path, version, release date, age in days, direct/indirect):
 - golang.org/x/term v0.49.0, 2026-12-09, 10d, indirect
 - golang.org/x/text v0.45.0, 2026-12-09, 10d, indirect
 - golang.org/x/tools v0.53.0, 2026-11-17, 32d, indirect
+- golang.org/x/xerrors v0.0.0-20200804184101-5ec99f83aff1, 2020-08-04, 2337d, indirect (gozxing, added 2026-12-28)
 
 ## deps-latest update (2026-12-19)
 
@@ -82,3 +84,24 @@ Closure (path, version, release date, age in days, direct/indirect):
   `go run`, not a module dependency of either closure.
 - Headless browser for e2e: chromedp/headless-shell pinned by digest
   (sha256:3eedf3fa...), local only, not in CI.
+
+## mygo-scan (2026-12-28): github.com/makiuchi-d/gozxing v0.1.1
+
+The QR decoder of the login screen's scanner (`qrscan/`), a Go port of ZXing.
+Safari has no BarcodeDetector.
+
+- Pin: v0.1.1 exactly, released 2021-10-05, 1910 days old, the newest version.
+  `h1:xxqijhoedi+/lZlhINteGbywIrewVdVv2wl9r5O9S1I=`, checked against
+  sum.golang.org by `go get`.
+- Licence: MIT, the ZXing part Apache 2.0.
+- Pulls in golang.org/x/xerrors v0.0.0-20200804184101-5ec99f83aff1 (new here)
+  and golang.org/x/text, which stays at our v0.45.0 (it asks for v0.3.7).
+- OSV: nothing for gozxing or xerrors; the x/text entries are fixed before
+  v0.45.0.
+- Source: no cgo, unsafe, network, file or process access in what is used
+  (`qrcode/decoder`, `qrcode/detector`, `common`).
+- Not maintained since 2021, so `qrscan` does not trust it: the size of a
+  picture, the number of finder patterns and the length of the text are
+  limited, and a panic is a picture without a code.
+- Size: x/text's tables for Chinese, Japanese and Korean text come along,
+  about 0.45 MB of the gzipped wasm.
