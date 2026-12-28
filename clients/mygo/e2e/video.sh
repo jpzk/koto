@@ -74,7 +74,12 @@ newcode() { # a fresh one-time login code
   sed -n 's/^koto-web login code.*: \([0-9a-f]*\)$/\1/p' "$W/web.log" | tail -n 1
 }
 U=http://127.0.0.1:$WEB
-video() { local p=$1; shift; curl -sS -H "Cookie: $COOKIE" "$@" "$U/video?group=$G&path=$p"; }
+api() { curl -sS -H "Cookie: $COOKIE" -H "X-Koto-Secret: $SECRET" "$@"; } # as the page: both halves of the login
+video() { # as a video element: the cookie and a ticket
+  local p=$1 t; shift
+  t=$(api -f -H "Origin: $U" -d "{\"group\":\"$G\",\"path\":\"$p\"}" "$U/video/ticket" | jq -er .ticket) || return 1
+  curl -sS -H "Cookie: $COOKIE" "$@" "$U/video?group=$G&path=$p&ticket=$t"
+}
 hwm() { awk '/^VmHWM/ {print $2}' "/proc/$1/status"; }
 agent_hwm() { guest 'for p in /proc/[0-9]*; do [ "$(cat $p/comm 2>/dev/null)" = fc-agent ] && sed -n "s/^VmHWM:[^0-9]*\([0-9]*\).*/\1/p" $p/status; done' | sort -n | tail -n 1; }
 
@@ -126,8 +131,10 @@ start_daemon
   KOTO_TOKEN=$(cat "$S/creds/token-web") exec "$B/koto-web" -addr "127.0.0.1:$WEB" -static "$W/static") >"$W/web.log" 2>&1 &
 BPID=$!
 CODE=$(newcode); [ -n "$CODE" ] || die "no login code"
-COOKIE=$(curl -sS -D - -o /dev/null -H "Origin: $U" -d "{\"code\":\"$CODE\"}" "$U/auth" | sed -n 's/^[Ss]et-[Cc]ookie: \([^;]*\);.*/\1/p')
-[ -n "$COOKIE" ] || die "login refused"
+(umask 077; curl -sS -D "$W/auth.head" -o "$W/auth.json" -H "Origin: $U" -d "{\"code\":\"$CODE\"}" "$U/auth")
+COOKIE=$(sed -n 's/^[Ss]et-[Cc]ookie: \([^;]*\);.*/\1/p' "$W/auth.head"); SECRET=$(jq -r '.secret // empty' "$W/auth.json") || true
+rm -f "$W/auth.head" "$W/auth.json"
+[ -n "$COOKIE" ] && [ -n "$SECRET" ] || die "login refused"
 
 if [ "${E2E_ONLY:-}" != player ]; then
 say "1. old guest image"
@@ -175,7 +182,7 @@ grep -qx 'PLAY PASS' "$W/play.log" || die "play"
 
 say "5. other traffic while two videos stream"
 ms() { local t; t=$(date +%s%N); "$@" >/dev/null || die "$*"; echo $((($(date +%s%N) - t) / 1000000)); }
-png() { [ "$(curl -sS -H "Cookie: $COOKIE" -o /dev/null -w '%{http_code}' "$U/file?group=$G&path=dot.png")" = 200 ]; }
+png() { [ "$(api -o /dev/null -w '%{http_code}' "$U/file?group=$G&path=dot.png")" = 200 ]; }
 probe() { local r=''; for _ in 1 2 3 4 5; do r="$r $(ms png)/$(ms guest true)/$(ms kctl history "$G")"; done; echo "$r"; }
 say "   idle:      image/guest command/history ms:$(probe)"
 : >"$W/load"; load() { while [ -e "$W/load" ]; do video big.webm -o /dev/null || return 1; done; }; load & s1=$!; load & s2=$!
