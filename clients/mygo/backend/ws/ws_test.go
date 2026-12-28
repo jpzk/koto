@@ -17,6 +17,7 @@ import (
 	"golang.org/x/net/websocket"
 
 	"koto/clients/mygo/backend"
+	"koto/clients/mygo/backend/dirtyimg"
 )
 
 // fakeBridge is a /ws endpoint that hands each accepted socket to the test.
@@ -298,12 +299,16 @@ func TestSendSteerInterruptFrames(t *testing.T) {
 	p := fb.accept(t)
 	p.expect(t, "list")
 	ctx := context.Background()
-	png := []byte{0x89, 'P', 'N', 'G'}
-	if err := c.Send(ctx, "demo", "default", "look", &backend.Image{Data: png, Mime: "image/png"}); err != nil {
+	photo := dirtyimg.JPEG(6)
+	img, err := backend.NewImage(photo.Data, photo.Mime)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Send(ctx, "demo", "default", "look", &img); err != nil {
 		t.Fatal(err)
 	}
 	m := p.expect(t, "send")
-	if m["text"] != "look" || m["image_mime"] != "image/png" || m["image"] != base64.StdEncoding.EncodeToString(png) {
+	if m["text"] != "look" || m["image_mime"] != "image/jpeg" || m["image"] != base64.StdEncoding.EncodeToString(img.Data()) {
 		t.Fatalf("send frame %v", m)
 	}
 	if err := c.Send(ctx, "demo", "default", "plain", nil); err != nil {

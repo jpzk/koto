@@ -114,3 +114,12 @@ none.
   address is http, has a name or password, letters that can look like others,
   or hidden characters (`linkReasons`).
 - Nothing is fetched for a link.
+
+## Privacy
+
+Private by default: photos never carry location. It is possible to share a
+location, but only explicitly: the user writes it in the message, or a later
+feature sends it as its own action, visible before it goes. It is never read
+from a photo and never added to one. `backend.NewImage` removes it with all
+other metadata (README, "Images are sent without metadata");
+`TestPrivateByDefault` holds the rule.

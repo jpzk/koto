@@ -617,6 +617,13 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 		return serr
 	}
 
+	// ---- images with metadata -> stored without it (metadata.go) ------------------
+	detail, err = metadataFlow(c, *wsDir)
+	flow("metadata", err, detail)
+	if err != nil {
+		return err
+	}
+
 	// ---- URL -> OpenExternal ------------------------------------------------------
 	err = nil
 	if !strings.Contains(st.raw, *link) {

@@ -19,6 +19,8 @@
 #            then with a new code typed into the field + Enter; tree has
 #            tg, select, click the message box, Shift+Enter keeps a newline,
 #            type hello + a real CDP Enter -> assistant reply, png -> thumbnail,
+#            a photo, png, webp and gif full of metadata -> the files the
+#            daemon stored have none of it,
 #            URL -> OpenExternal recorded, workspace png -> viewer image,
 #            ctrl+= twice -> app zoom 1.25 (screenshot differs), ctrl+0 -> 1,
 #            390x844 -> mobile layout, tap the message box, Shift+Enter
@@ -171,7 +173,7 @@ cat "$WORK/chrome.log" >>"$LOG"
 [ "$xrc" -eq 0 ] || die "daemon half rc=$xrc"
 [ "$drc" -eq 0 ] || die "driver rc=$drc"
 grep -q '^DRIVER PASS$' "$WORK/driver.log" || die "driver did not print DRIVER PASS"
-for f in login-qr login tree select shift-enter hello list decision inbox-desktop history png url viewer zoom-in zoom-reset image-live image-open image-reload image-gone image-retry mobile mobile-enter inbox-mobile image-mobile screenshots layout links-desktop links-mobile links-fit; do
+for f in login-qr login tree select shift-enter hello list decision inbox-desktop history png metadata url viewer zoom-in zoom-reset image-live image-open image-reload image-gone image-retry mobile mobile-enter inbox-mobile image-mobile screenshots layout links-desktop links-mobile links-fit; do
   grep -q "^FLOW $f: PASS" "$WORK/driver.log" || die "flow $f did not pass"
 done
 for s in desktop.png desktop-inbox.png mobile-inbox.png zoom-100.png zoom-125.png mobile.png desktop-image.png desktop-image-reload.png desktop-image-gone.png mobile-image.png; do
