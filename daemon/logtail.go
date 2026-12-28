@@ -556,7 +556,20 @@ func tailFrom(g, p string, isGroup bool, f *os.File, ino uint64) {
 // ensureSlotTail when a turn actually claims that slot — a group that never
 // runs concurrent turns only ever uses slot 0, and the other nine cost nothing
 // rather than nine polling goroutines each.
-func ensureTail(g string) { startTail(g, groupLogPath(g), true) }
+func ensureTail(g string) {
+	if noGroupTail != nil && noGroupTail(g) {
+		return
+	}
+	startTail(g, groupLogPath(g), true)
+}
+
+// noGroupTail is a test seam, nil in the daemon: TestMain uses it to keep a real
+// tailer for main from ever starting. A tailer takes queued markers by GROUP and
+// writes them under the current ROOT. The daemon sets ROOT only at startup,
+// always to the same path, and runs one tailer per path, so there it is always
+// the right one. A test binary moves ROOT, and a tailer left over from an
+// earlier test then takes the banners of whichever test is running.
+var noGroupTail func(g string) bool
 
 // ensureSlotTail starts the tailer for one slot's stream. Idempotent. When it
 // returns, the tailer is positioned: anything written to the slot from then on

@@ -93,12 +93,13 @@ func TestAllocPortNoDupesOverChurn(t *testing.T) {
 // dirs after each test. Real daemon code re-runs initPaths(), so this only
 // matters if another test in this package depends on the package-level vars.
 //
-// markTailed(main) up front because ANY test that emits a warn/error log
-// line now queues an operator notification against main (logalert.go), and
-// ensureTail would spawn a real tailLog goroutine that outlives its test,
-// chases ROOT into later tests' tempdirs, and races their cleanup (see
-// markTailed). Tests that assert on delivery play the tailer themselves via
-// deliverNotify.
+// noGroupTail: ANY test that emits an error log line queues an operator
+// notification against main (logalert.go), and ensureTail would start a real
+// tailer that outlives its test, takes the banners later tests queue and writes
+// them into their tempdirs, racing the read and the cleanup. Claiming main once
+// with markTailed did not hold: claims are per PATH, so every test that moves
+// ROOT made a fresh, unclaimed one. Tests that assert on delivery play the
+// tailer themselves via deliverNotify.
 func TestMain(m *testing.M) {
 	// Stand-in "koto daemon" process for TestUninstallSeesADaemonWithNoUnitFile:
 	// the test re-execs this binary with argv {"koto","daemon"}.
@@ -106,7 +107,7 @@ func TestMain(m *testing.M) {
 		time.Sleep(30 * time.Second)
 		os.Exit(0)
 	}
-	markTailed(ctlMainGroup)
+	noGroupTail = func(g string) bool { return g == ctlMainGroup }
 	defer func() {
 		HERE = ""
 		GROUPS_FILE = ""

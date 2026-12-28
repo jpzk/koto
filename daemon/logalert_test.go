@@ -8,8 +8,12 @@ package main
 // process-global, keyed by (subsystem, group).
 
 import (
+	"fmt"
+	"os"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 func notificationEvents(t *testing.T, g string) []Event {
@@ -129,5 +133,70 @@ func TestLogAlertNoDoubleBannerFromResources(t *testing.T) {
 	}
 	if notes[0].Severity != "normal" || notes[0].Title != "Group x disk 82% full" {
 		t.Errorf("alert = %+v, want the resource path's own normal-severity banner", notes[0])
+	}
+}
+
+// No test may start a real tailer for main, wherever ROOT points. One that
+// outlives its test takes the banners a later test queues
+// (TestForwardedAlertsHaveAFleetWideBudget read 0 of them in CI). startTail
+// creates the stream file before it returns, so the file is the evidence.
+func TestErrorLineStartsNoRealTailerForMain(t *testing.T) {
+	prev := ROOT
+	ROOT = t.TempDir() // a path nobody claimed
+	t.Cleanup(func() {
+		dropGroupTailState(ctlMainGroup)
+		ROOT = prev
+	})
+	logAlertMu.Lock()
+	logAlertGlobal.tokens, logAlertGlobal.last = logAlertGlobalBurst, time.Now()
+	logAlertMu.Unlock()
+
+	emitLogfG("la-notail", "dev", "error", "boom")
+
+	if !queuedOn(ctlMainGroup, "ERROR la-notail [dev]") {
+		t.Fatal("the banner is not in main's queue")
+	}
+	if _, err := os.Stat(groupLogPath(ctlMainGroup)); !os.IsNotExist(err) {
+		t.Fatalf("a real tailer for main was started (stat err=%v)", err)
+	}
+}
+
+// The fleet-wide budget is one bucket shared by every goroutine that logs an
+// error. Concurrent lines must get exactly the burst: more floods main's queue,
+// fewer drops alerts there was room for.
+func TestLogAlertGlobalBudgetIsExactUnderConcurrency(t *testing.T) {
+	setupNotifyRoot(t, ctlMainGroup)
+	const g, senders = "la-race", logAlertGlobalBurst + 8 // below notifyQueueMax
+	t.Cleanup(func() {
+		logAlertForgetGroup(g)
+		dropQueuedNotifies(ctlMainGroup, "", true)
+	})
+	for round := 0; round < 200; round++ {
+		dropQueuedNotifies(ctlMainGroup, "", true)
+		logAlertForgetGroup(g)
+		logAlertMu.Lock() // spent long ago, so the first take refills it whole
+		logAlertGlobal.tokens, logAlertGlobal.last = 0, time.Now().Add(-time.Hour)
+		logAlertMu.Unlock()
+
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		for i := 0; i < senders; i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-start
+				forwardLogAlert(fmt.Sprintf("la-race%02d", i), g, "error", "boom")
+			}()
+		}
+		close(start)
+		wg.Wait()
+
+		notifyQueueMu.Lock()
+		n := len(notifyQueue[ctlMainGroup])
+		notifyQueueMu.Unlock()
+		if n != logAlertGlobalBurst {
+			t.Fatalf("round %d: %d of %d concurrent alerts forwarded, want exactly the burst %d",
+				round, n, senders, logAlertGlobalBurst)
+		}
 	}
 }
