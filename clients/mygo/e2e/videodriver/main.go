@@ -96,7 +96,7 @@ func makeFrames(cdpURL, out string) error {
 			const cv = document.createElement('canvas'); cv.width = %d; cv.height = %d;
 			const x = cv.getContext('2d', {alpha: false}), im = x.createImageData(cv.width, cv.height);
 			let r = %d * 7919 + 1;
-			for (let i = 0; i < im.data.length; i += 4) { r = (r * 48271) %% 2147483647; im.data[i] = r; im.data[i+1] = r >> 8; im.data[i+2] = r >> 16; im.data[i+3] = 255; }
+			for (let i = 0; i < im.data.length; i += 4) { r = (r * 48271) %% 2147483647; im.data[i] = r & 255; im.data[i+1] = r >> 8 & 255; im.data[i+2] = r >> 16 & 255; im.data[i+3] = 255; }
 			x.putImageData(im, 0, 0); x.fillStyle = 'rgb(' + colour(%d) + ')'; x.fillRect(200, 100, 240, 160);
 			return cv.toDataURL('image/webp', 0.8).split(',')[1]; })()`, colourJS, clipW, clipH, s, s), &b64); err != nil {
 			return err
