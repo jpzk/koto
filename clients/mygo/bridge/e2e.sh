@@ -35,7 +35,7 @@ DPID= BPID=
 cleanup() {
   [ -z "$BPID" ] || kill "$BPID" 2>/dev/null || true
   [ -z "$DPID" ] || kill "$DPID" 2>/dev/null || true
-  rm -f "$WORK/x/daemon.env"
+  rm -f "$WORK/x/daemon.env" "$WORK/bridge.out"
   rm -rf "$WORK/bin" "$WORK/tree"
 }
 trap cleanup EXIT
@@ -85,17 +85,18 @@ rc=0; "$WORK/bin/koto-web" -addr "0.0.0.0:$PORT" >"$WORK/refuse.log" 2>&1 || rc=
 say "  ok   -addr 0.0.0.0:$PORT refused (rc=$rc)"
 echo '<!doctype html><title>koto-web e2e</title>' >"$WORK/static/index.html"
 ( . "$X/daemon.env" && exec "$WORK/bin/koto-web" -addr "127.0.0.1:$PORT" -static "$WORK/static" -creds "$WORK/none" \
-) >"$WORK/bridge.log" 2>&1 &
+) >"$WORK/bridge.out" 2>"$WORK/bridge.log" & # stdout has the code, stderr is the log
 BPID=$!
 CODE=
 for _ in $(seq 1 100); do
-  CODE=$(sed -n 's/^koto-web login code.*: \([0-9a-f]*\)$/\1/p' "$WORK/bridge.log" | head -n 1)
+  CODE=$(sed -n 's/^koto-web login code.*: \([0-9a-f]*\)$/\1/p' "$WORK/bridge.out" | head -n 1)
   [ -z "$CODE" ] || break
   kill -0 "$BPID" 2>/dev/null || { cat "$WORK/bridge.log" >>"$LOG"; die "koto-web exited early"; }
   sleep 0.1
 done
 [ -n "$CODE" ] || die "no login code on koto-web stdout"
-say "  ok   login code printed on stdout (${#CODE} hex chars)"
+[ "${#CODE}" -eq 6 ] || die "the login code has ${#CODE} characters, want 6"
+say "  ok   6 character login code printed on stdout"
 for _ in $(seq 1 50); do curl -fsS -o /dev/null "http://127.0.0.1:$PORT/" 2>/dev/null && break; sleep 0.1; done
 
 say "client: auth gate, list, sub + send, history"
@@ -109,7 +110,8 @@ kill "$BPID" 2>/dev/null || true; wait "$BPID" 2>/dev/null || true; BPID=
 say "---- daemon half log"
 grep -v 'KOTO_TOKEN' "$WORK/daemon.log" >>"$LOG" || true
 say "---- koto-web log"
-sed "s/$CODE/<code>/g" "$WORK/bridge.log" >>"$LOG"
+! grep -qF "$CODE" "$WORK/bridge.log" || die "the login code is in the koto-web log"
+cat "$WORK/bridge.log" >>"$LOG"
 [ "$drc" -eq 0 ] || die "daemon half rc=$drc"
 [ "$crc" -eq 0 ] || die "client rc=$crc"
 grep -q '^CLIENT PASS$' "$WORK/client.log" || die "client did not print CLIENT PASS"

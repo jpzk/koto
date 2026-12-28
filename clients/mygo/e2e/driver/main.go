@@ -147,9 +147,10 @@ func (c *cdp) eval(expr string) (any, error) {
 
 // state is window.__kotoState() decoded.
 type state struct {
-	Screen     string  `json:"screen"`
-	LoginError string  `json:"login_error"`
-	Zoom       float64 `json:"zoom"`
+	Screen     string     `json:"screen"`
+	LoginError string     `json:"login_error"`
+	LoginField [4]float64 `json:"login_field"`
+	Zoom       float64    `json:"zoom"`
 	App        *struct {
 		Layout string  `json:"layout"`
 		Width  float32 `json:"width"`
@@ -202,7 +203,8 @@ func (c *cdp) state() (state, error) {
 var (
 	cdpBase = flag.String("cdp", "http://127.0.0.1:9333", "DevTools HTTP base")
 	appURL  = flag.String("url", "", "koto-web URL serving the e2e build")
-	code    = flag.String("code", "", "koto-web one-time login code")
+	codes   = flag.String("codes", "", "file with koto-web stdout, where it prints its codes")
+	pid     = flag.Int("pid", 0, "koto-web process, sent SIGHUP for a new code")
 	group   = flag.String("group", "tg", "test group")
 	outDir  = flag.String("out", ".", "screenshots + state dumps")
 	reply1  = flag.String("want", "PONG from the e2e guest", "assistant reply the daemon half plays")
@@ -395,29 +397,36 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 	if err := c.viewport(1280, 800, 1, false); err != nil {
 		return err
 	}
-	logf("navigate %s (1280x800)", *appURL)
-	if _, err := c.call("Page.navigate", map[string]any{"url": *appURL}); err != nil {
+	cs, err := bridgeCodes()
+	if err != nil || len(cs) == 0 {
+		return fmt.Errorf("no code from koto-web (%v)", err)
+	}
+	logf("navigate %s#pair=<code> (1280x800)", *appURL)
+	if _, err := c.call("Page.navigate", map[string]any{"url": *appURL + "#pair=" + cs[0]}); err != nil {
 		return err
 	}
 
 	// ---- login ---------------------------------------------------------------
+	// First by the QR code's link, whose fragment carries the code; then, with
+	// the cookies gone and a new code, by typing it.
+	inApp := func(s state) bool {
+		return s.Screen == "app" && s.App != nil && s.App.Loaded && len(s.App.Groups) > 0
+	}
 	t0 := time.Now()
-	if _, err := c.until("the login screen", 120*time.Second, func(s state) bool { return s.Screen == "login" }); err != nil {
+	_, err = c.until("the app after the QR link", 120*time.Second, inApp)
+	if err == nil {
+		var href any
+		if href, err = c.eval("location.href"); err == nil && href != *appURL {
+			err = fmt.Errorf("the address bar is not the plain URL after the link was used")
+		}
+	}
+	flow("login-qr", err, fmt.Sprintf("the pairing link logged in after %v, code gone from the address", time.Since(t0).Round(time.Millisecond)))
+	if err != nil {
 		_, _ = c.shot("fail-boot.png", 0)
 		return err
 	}
-	logf("login screen after %v", time.Since(t0).Round(time.Millisecond))
-	if _, err := c.shot("desktop-login.png", 1500*time.Millisecond); err != nil {
-		return err
-	}
-	err = c.act(fmt.Sprintf("window.__kotoE2E.login(%q)", *code))
-	var st state
-	if err == nil {
-		st, err = c.until("the app after login", 30*time.Second, func(s state) bool {
-			return s.Screen == "app" && s.App != nil && s.App.Loaded && len(s.App.Groups) > 0
-		})
-	}
-	flow("login", err, "one-time code accepted (POST /auth), app shell loaded")
+	st, err := c.typedLogin(inApp)
+	flow("login", err, "code typed as shown (a3f 9c1) + Enter accepted, field fits 320 px")
 	if err != nil {
 		return err
 	}
