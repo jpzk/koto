@@ -184,9 +184,9 @@ func openApproval(g, session string, slot int, req *pb.ApprovalRequest, w *turnR
 	}
 	p := &pendingApproval{
 		key:      k,
-		tool:     truncateBytes(flattenInline(req.GetTool()), fcMarkerMaxName),
-		input:    truncateBytes(req.GetInputJson(), approvalInputMax),
-		summary:  truncateBytes(flattenInline(req.GetSummary()), approvalSummaryMax),
+		tool:     truncateBytes(approvalLine(req.GetTool()), fcMarkerMaxName),
+		input:    truncateBytes(approvalText(req.GetInputJson()), approvalInputMax),
+		summary:  truncateBytes(approvalLine(req.GetSummary()), approvalSummaryMax),
 		created:  now,
 		deadline: deadline,
 		w:        w,

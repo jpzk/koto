@@ -127,6 +127,10 @@ the Usage card. The inbox count overlaps its icon.
   its group and session, how long it waits and its deadline, the whole question
   and every option: long ones wrap, nothing is cut. A tool call opens its full
   input on request.
+- A tool call spells out what does not show (`\u202e`), and marks line breaks in
+  its summary (`↵`). A plan card says how the goal would run and leads to its
+  session: the plan is there, the card has the goal only. A note says whether
+  the agent or koto sent it.
 - An answer is sent once. The card locks and says "Sending", then what was
   decided; a failure says why, unlocks and keeps the typed text. If the TUI or
   another browser was first, it says what was decided there. Nothing is resent
@@ -185,7 +189,8 @@ Web addresses are never fetched, they stay links.
   size while it loads, plays or fails, so the text never moves.
 - The picture is a browser's video element over the canvas (`video_js.go`). It
   takes no input. Each frame places it where the canvas paints the tile, cut to
-  the log. It hides and stops when it is scrolled away or under a dialog, and is
+  the log. It hides and stops when it is scrolled away or under a dialog, a menu
+  or the viewer (a context menu is the page's, over it), and is
   removed when its message, session or screen goes.
 - The seek bar seeks when it is let go: every step would be a read in the guest.
 - A failure is one line in the tile: the reason and Retry.

@@ -18,7 +18,7 @@ func (m *Mock) inboxFixtures() []backend.InboxItem {
 		{Kind: "ask", ID: "ask1", Group: "researcher", Session: "btc-signal", Title: "which environment?",
 			Options: []string{"staging", "production"}, TS: now - 90},
 		{Kind: "note", ID: "n1", Group: "builder", Title: "build broken", Body: "main red since 14:02",
-			Severity: "high", TS: now - 600},
+			Severity: "high", TS: now - 600, Source: "guest"},
 	}
 }
 

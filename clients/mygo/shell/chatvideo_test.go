@@ -373,22 +373,92 @@ func TestVideoGoneWithItsPlace(t *testing.T) {
 	}
 }
 
-// A dialog is drawn on the canvas, below the element: the element gives way.
+// A dialog or a menu is drawn on the canvas, below the element: the element
+// gives way, for each of them, and is back when it closes.
 func TestVideoUnderDialog(t *testing.T) {
+	for name, over := range map[string]struct {
+		desktop bool // only there
+		open    func(h *harness)
+		shut    func(a *App)
+	}{
+		"link":    {open: func(h *harness) { h.app.ClickLink("http://example.com/x") }, shut: func(a *App) { a.ConfirmLink(false) }},
+		"viewer":  {open: func(h *harness) { h.app.ClickLink("notes/y.md") }, shut: (*App).closeViewer, desktop: true},
+		"new":     {open: func(h *harness) { h.app.NewSession("main") }, shut: func(a *App) { a.newSess.open = false }},
+		"delete":  {open: func(h *harness) { h.app.AskDelete(Ref{"researcher", "btc-signal"}) }, shut: func(a *App) { a.delSess.open = false }},
+		"conf":    {open: func(h *harness) { h.app.EditGroup("researcher") }, shut: func(a *App) { a.conf = nil }},
+		"session": {open: func(h *harness) { h.click("Session menu") }, shut: func(a *App) { a.sessMenu = false }, desktop: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			videoLayouts(t, func(t *testing.T, h *harness, p *fakePlayer, f *files, d *dragScroll, mobile bool) {
+				if mobile && over.desktop {
+					return // a screen of its own there, or not there at all
+				}
+				h.agent("v1", "out/a.webm")
+				h.click("Play video a.webm")
+				h.ready(p)
+				if !p.shown || !p.st.Playing {
+					t.Fatal("does not play")
+				}
+				was := len(h.app.layers())
+				over.open(h)
+				h.tt.Frame()
+				h.tt.Frame()
+				if len(h.app.layers()) <= was {
+					t.Fatalf("nothing opened: %v", h.app.layers())
+				}
+				if p.shown || p.st.Playing || p.open == "" {
+					t.Fatalf("under it: shown %v playing %v open %q", p.shown, p.st.Playing, p.open)
+				}
+				over.shut(h.app)
+				h.tt.Frame()
+				h.tt.Frame()
+				if !p.shown {
+					t.Error("hidden after it closed")
+				}
+			})
+		})
+	}
+}
+
+// A context menu is the page's own element above everything (the library's
+// SystemMenus). Were the window to draw it, it would lie under the video.
+func TestVideoContextMenu(t *testing.T) {
 	videoLayouts(t, func(t *testing.T, h *harness, p *fakePlayer, f *files, d *dragScroll, mobile bool) {
-		h.agent("v1", "out/a.webm")
+		if mobile {
+			return // no right button
+		}
+		h.agent("v1", "see [the docs](https://md.example/a)\n\nout/a.webm")
 		h.click("Play video a.webm")
 		h.ready(p)
-		h.app.ClickLink("http://example.com/x")
-		h.tt.Frame()
-		h.tt.Frame()
-		if !h.app.confirmOpen || p.shown || p.st.Playing || p.open == "" {
-			t.Fatalf("dialog %v: shown %v playing %v open %q", h.app.confirmOpen, p.shown, p.st.Playing, p.open)
+		x, y := h.link("the docs")
+		h.tt.RightClickAt(x, y)
+		if len(h.tt.Menu()) == 0 {
+			t.Fatal("no context menu")
 		}
-		h.app.ConfirmLink(false)
+		if h.tt.HasText("Copy link address") {
+			t.Error("context menus are drawn on the canvas, under the video: videoCovered has to know them")
+		}
+	})
+}
+
+// The attach menu is a row of the message box: the log makes room for it, the
+// picture is cut to the log.
+func TestVideoBesideAttachMenu(t *testing.T) {
+	videoLayouts(t, func(t *testing.T, h *harness, p *fakePlayer, f *files, d *dragScroll, mobile bool) {
+		h.app.SetLocator(func(func(Position, error)) {})
+		h.agent("v1", filler(30)+"out/a.webm")
 		h.tt.Frame()
-		if !p.shown {
-			t.Error("hidden after the dialog")
+		h.click("Play video a.webm")
+		h.ready(p)
+		h.click("Attach")
+		h.tt.Frame()
+		h.tt.Frame()
+		r, ok := h.tt.Find("Location")
+		if !ok {
+			t.Fatal("no attach menu")
+		}
+		if p.shown && p.clip.Y+p.clip.H > r.Y {
+			t.Errorf("picture to %v, over the menu at %v", p.clip.Y+p.clip.H, r.Y)
 		}
 	})
 }

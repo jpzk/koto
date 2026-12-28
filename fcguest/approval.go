@@ -34,6 +34,7 @@ import (
 	"sync"
 	"time"
 	"unicode"
+	"unicode/utf16"
 	"unicode/utf8"
 
 	"koto-protocol/pb"
@@ -531,7 +532,28 @@ func approvalSummary(tool string, input json.RawMessage) string {
 	if arg == "" {
 		arg = string(input)
 	}
-	return oneLine(tool+": "+arg, approvalSummaryMax)
+	return oneLine(spellOut(tool+": "+arg), approvalSummaryMax)
+}
+
+// spellOut keeps in the summary what oneLine drops or turns into a space: a line
+// break as ↵, and what does not show or reorders the text as \u202e. The host
+// does the same (daemon/approvaltext.go), but only for what still arrives.
+func spellOut(s string) string {
+	var b strings.Builder
+	for _, r := range strings.ReplaceAll(s, "\r\n", "\n") {
+		switch {
+		case r == '\n' || r == '\r':
+			b.WriteString("↵")
+		case r == ' ' || r == '\t' || unicode.IsPrint(r) && !unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r):
+			b.WriteRune(r)
+		case r > 0xffff:
+			r1, r2 := utf16.EncodeRune(r)
+			fmt.Fprintf(&b, "\\u%04x\\u%04x", r1, r2)
+		default:
+			fmt.Fprintf(&b, "\\u%04x", r)
+		}
+	}
+	return b.String()
 }
 
 func oneLine(s string, max int) string {

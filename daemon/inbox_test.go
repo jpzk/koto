@@ -414,6 +414,46 @@ func TestInboxNotificationCapsAndRestart(t *testing.T) {
 	}
 }
 
+// A guest's flood pushes out its own notes, never the daemon's: not of its
+// group, and not past the total cap either.
+func TestInboxGuestNeverEvictsDaemon(t *testing.T) {
+	inboxRig(t)
+	count := func() (guest, daemon int) {
+		for _, n := range inboxNotesSnapshot() {
+			if n.Source == inboxSourceGuest {
+				guest++
+			} else {
+				daemon++
+			}
+		}
+		return
+	}
+	inboxAddNotification("tg", "high", "", "alert", "", inboxSourceDaemon)
+	inboxAddNotification("tg", "high", "", "old alert", "", "") // from before sources
+	for i := 0; i < 3*inboxNotifyPerGroup; i++ {
+		inboxAddNotification("tg", "high", "", fmt.Sprintf("spam %d", i), "", inboxSourceGuest)
+	}
+	if g, d := count(); g != inboxNotifyPerGroup || d != 2 {
+		t.Fatalf("one group: %d guest, %d daemon", g, d)
+	}
+	for g := 0; g < 12; g++ {
+		for i := 0; i < inboxNotifyPerGroup; i++ {
+			inboxAddNotification(fmt.Sprintf("g%02d", g), "high", "", "spam", "", inboxSourceGuest)
+		}
+	}
+	if g, d := count(); g != inboxNotifyTotal-2 || d != 2 {
+		t.Fatalf("all groups: %d guest, %d daemon", g, d)
+	}
+	for g := 0; g < 11; g++ {
+		for i := 0; i < inboxNotifyPerGroup+1; i++ {
+			inboxAddNotification(fmt.Sprintf("g%02d", g), "normal", "", "log", "", inboxSourceDaemon)
+		}
+	}
+	if g, d := count(); g != 0 || d != inboxNotifyTotal {
+		t.Fatalf("the daemon alone past the cap: %d guest, %d daemon", g, d)
+	}
+}
+
 // InboxDismiss removes a notification for EVERY watcher and on disk.
 func TestInboxDismissForAllWatchers(t *testing.T) {
 	inboxRig(t)
