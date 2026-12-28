@@ -56,6 +56,9 @@
   flags of the source mount (EPERM inside the user namespace otherwise).
 
 ### Fixed
+- Jobs that a VM restart killed show as orphaned again, not as running. The sweep
+  at boot failed on every job without a word (since the no-symlink file helpers).
+  Needs the new guest.img.
 - `koto update` and install.sh update an installed web client too (#264). Before,
   koto web kept showing the old UI after an update.
   - Both web assets are checked against the signed SHA256SUMS. Binary and static

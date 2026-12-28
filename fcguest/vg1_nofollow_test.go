@@ -97,7 +97,7 @@ func TestSetupCSDoesNotFollowWorkspaceSymlinks(t *testing.T) {
 	if err := os.Symlink(victimJobs, filepath.Join(csDir, "jobs")); err != nil {
 		t.Fatal(err)
 	}
-	reconcileOrphanJobs()
+	reconcileOrphanJobs(filepath.Join(csDir, "jobs"))
 	if b, _ := os.ReadFile(status); string(b) != "running\n" {
 		t.Errorf("job status behind a symlinked jobs/ rewritten to %q", b)
 	}
