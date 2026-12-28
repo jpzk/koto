@@ -189,7 +189,7 @@
 (`daemon/update.go`)
 
 ```
-usage: koto update [--check] [--version X] [-y]
+usage: koto update [--check] [--version X] [--reinstall] [-y]
 ```
 
 Флаги (`updateMain`):
@@ -198,6 +198,8 @@ usage: koto update [--check] [--version X] [-y]
   когда обновление существует (`updateExitAvailable`).
 - `--version X`: установить релиз X вместо последнего. Даунгрейд разрешён
   только когда вы называете версию явно таким способом.
+- `--reinstall`: установить релиз, даже если он уже установлен
+  (`updateReinstall`).
 - `-y`: принять подтверждения, включая остановку демона. Передаётся
   установщику как `--yes`.
 

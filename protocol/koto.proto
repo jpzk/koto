@@ -91,6 +91,30 @@ service Koto {
   // ScriptEvent frame vocabulary (data/end/error); data chunks are whole
   // sanitized lines. Ordinary grantable verb (job_tail), group-scoped.
   rpc JobTail     (JobTailReq)     returns (stream ScriptEvent);
+  // ReadFile returns one file from a group's guest /workspace so clients can
+  // show images and text the agent wrote (daemon/readfile.go, guest side
+  // fcguest/readfile.go). Read-only: never creates, never boots a stopped VM
+  // (codes.Unavailable). path is relative to /workspace or absolute inside
+  // it; no ".." escape, no hidden (dot) component, no symlink in any
+  // component (openat2 RESOLVE_BENEATH|NO_SYMLINKS|NO_XDEV), regular files
+  // only, <= 10 MiB, mime by content sniff limited to image/png, image/jpeg,
+  // image/gif, image/webp, text/plain, text/markdown (".md" refines a
+  // sniffed text/plain), images <= 16384x16384 by header. The daemon
+  // re-checks size, mime and dimensions on what the guest returns. Ordinary
+  // grantable verb (read_file), group-scoped like history / job_logs.
+  rpc ReadFile    (ReadFileReq)    returns (ReadFileResp);
+  // ReadFileChunk reads part of one VIDEO from a group's guest /workspace
+  // (daemon/readchunk.go, guest side fcguest/readchunk.go), so a client can
+  // play a file far over the ReadFile cap without anyone holding all of it
+  // in memory. Stateless: every call opens the file again under ALL ReadFile
+  // path rules, and answers at most 2 MiB plus the total size, mtime and an
+  // opaque identity. Send the identity of the first answer with every later
+  // call: if the file was replaced, resized or written since, the call fails
+  // with codes.Aborted, so two versions are never mixed. Types: video/mp4
+  // and video/webm by content sniff, <= 512 MiB. An older guest image
+  // answers codes.FailedPrecondition ("needs a newer guest image"). Never
+  // boots a stopped VM. Authorized as read_file, not as a verb of its own.
+  rpc ReadFileChunk (ReadFileChunkReq) returns (ReadFileChunkResp);
   rpc SchedAdd    (SchedAddReq)    returns (SchedAddResp);
   rpc SchedList   (SchedListReq)   returns (SchedListResp);
   rpc SchedDel    (SchedIDReq)     returns (BaseResp);
@@ -606,6 +630,35 @@ message JobLogsReq {
   string group = 1;
   string id    = 2;
   int64  tail  = 3; // output bytes from the end; 0 => 4096, capped at 65536
+}
+// ReadFile (see the ReadFile rpc comment and daemon/readfile.go).
+message ReadFileReq {
+  string group   = 1;
+  string session = 2; // optional; validated, informational (the workspace is per group)
+  string path    = 3; // relative to /workspace, or absolute inside it
+}
+message ReadFileResp {
+  string mime  = 1; // image/png | image/jpeg | image/gif | image/webp | text/plain | text/markdown
+  bytes  data  = 2;
+  int64  size  = 3; // == len(data); files over the cap are refused, never truncated
+  int64  mtime = 4; // unix seconds
+}
+// ReadFileChunk (see the rpc comment and daemon/readchunk.go).
+message ReadFileChunkReq {
+  string group    = 1;
+  string session  = 2; // optional; validated, informational
+  string path     = 3; // same rules as ReadFileReq.path
+  int64  offset   = 4; // first byte wanted; at or past the end answers no data
+  int64  length   = 5; // bytes wanted; more than 2 MiB is cut to 2 MiB, 0 = metadata only
+  string identity = 6; // "" = any version, else the identity of an earlier answer
+}
+message ReadFileChunkResp {
+  string mime     = 1; // video/mp4 | video/webm
+  bytes  data     = 2; // exactly min(length, 2 MiB, total - offset) bytes
+  int64  offset   = 3; // == the offset asked for
+  int64  total    = 4; // size of the whole file
+  int64  mtime    = 5; // unix seconds
+  string identity = 6; // opaque, 32 hex digits: changes when the file does
 }
 message JobTailReq {
   string group = 1;

@@ -20,7 +20,7 @@ toolchain go1.27.5
 //   google.golang.org/protobuf v1.36.12 — 2026-08-10 (verified >=6 weeks old
 //     2026-10-09; cutoff 2026-08-28). Moved in all four modules together.
 require (
-	google.golang.org/grpc v1.85.1
+	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
 )
 
@@ -28,5 +28,5 @@ require (
 	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
-	google.golang.org/genproto/googleapis/rpc v0.0.0-20261208174415-ec42e8b014cb // indirect
+	google.golang.org/genproto/googleapis/rpc v0.0.0-20261221170044-6871568f69e5 // indirect
 )

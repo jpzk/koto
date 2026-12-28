@@ -69,7 +69,7 @@ func nerdSites(t *testing.T) map[string]string {
 		}},
 	}
 	tm.cur = "work"
-	tm.jobsOpen[sessKey("work", "")] = true
+	tm.openFoldKey(sessKey("work", ""))
 	for _, id := range []string{"jok", "jbad", "jorph"} {
 		tm.jobDoneAt[jobKey("work", id)] = time.Now()
 	}

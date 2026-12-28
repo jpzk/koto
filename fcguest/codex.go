@@ -157,7 +157,7 @@ func codexConfigArgs(baseURL, model, effort, systemPrompt string) []string {
 		"-c", "check_for_update_on_startup=false",
 		"-c", "analytics.enabled=false",
 		// No OTel export and no /feedback upload (both knobs exist in pinned
-		// 0.177.4; see the no-telemetry PR evidence).
+		// 0.179.0; see the no-telemetry PR evidence).
 		"-c", "otel.exporter=\"none\"",
 		"-c", "otel.trace_exporter=\"none\"",
 		"-c", "otel.metrics_exporter=\"none\"",

@@ -197,6 +197,7 @@ func (m *Model) finishSessionDestroy(g, s string) {
 	}
 	m.clearUnread(g, s)
 	delete(m.jobsOpen, sessKey(g, s))
+	delete(m.goalsOpen, sessKey(g, s))
 	if m.activeSession(g) == s {
 		if m.cur == g {
 			m.selectTreeRow(treeRow{group: g})

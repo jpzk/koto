@@ -168,7 +168,7 @@ Day-2 参考：日志去向、资源监控与告警的工作方式、用 `koto u
 （`daemon/update.go`）
 
 ```
-usage: koto update [--check] [--version X] [-y]
+usage: koto update [--check] [--version X] [--reinstall] [-y]
 ```
 
 标志（`updateMain`）：
@@ -177,6 +177,7 @@ usage: koto update [--check] [--version X] [-y]
   （`updateExitAvailable`）。
 - `--version X`：安装版本 X 而非最新版。只有这样显式点名版本时才允许
   降级。
+- `--reinstall`：即使与已安装的版本相同也重新安装（`updateReinstall`）。
 - `-y`：接受各项提示，包括停止守护进程的那个提示。它以 `--yes` 传给
   安装器。
 

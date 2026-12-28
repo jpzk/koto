@@ -106,11 +106,9 @@ func setHeaderEnv(t *testing.T, addr, proto string) {
 }
 
 func resetOtelGlobals(t *testing.T) {
-	prevEvery := otelErrEvery
-	otelErrEvery = 0
+	prevEvery := otelErrLim.setEvery(0)
 	t.Cleanup(func() {
-		otelErrEvery = prevEvery
-		otelErrReset()
+		otelErrLim.setEvery(prevEvery)
 		otelSecrets.Store(nil)
 		if s := otelCur.Load(); s != nil {
 			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -161,8 +159,9 @@ var redactProtos = []struct {
 }
 
 // otelHTTPTracesTimeout (ms) bounds the http traces export in the export-fail
-// test so it ends well inside that test's 1.5s shutdown window.
-const otelHTTPTracesTimeout = "300"
+// test: long enough for one loopback dial on a descheduled runner (worst seen
+// stall 139ms), well inside that test's 5s http shutdown window.
+const otelHTTPTracesTimeout = "1000"
 
 // Export path: init succeeds against a refused port, lines/spans/metrics are
 // produced, the exports fail, shutdown fails. Nothing printed holds the secret.
@@ -179,11 +178,13 @@ func headersNeverLoggedExportFail(t *testing.T, proto, echo string, want []strin
 	HERE, ROOT, METRICS = home, filepath.Join(home, "groups"), filepath.Join(home, "metrics.jsonl")
 	_ = os.MkdirAll(filepath.Join(ROOT, "hdr", ".cs"), 0o700)
 	setHeaderEnv(t, refusedEndpoint(t), proto)
+	window := 1500 * time.Millisecond // grpc: no export has to finish inside it
 	if proto == otelProtoHTTP {
 		// otlptracehttp >= v1.48.0 retries a refused dial until the export
 		// timeout (default 10s), which would outlast the shutdown below and
 		// swallow the real exporter error into "context deadline exceeded".
 		t.Setenv("OTEL_EXPORTER_OTLP_TRACES_TIMEOUT", otelHTTPTracesTimeout)
+		window = 5 * time.Second
 	}
 	resetOtelGlobals(t)
 
@@ -201,7 +202,7 @@ func headersNeverLoggedExportFail(t *testing.T, proto, echo string, want []strin
 	// misconfigured collector can put anything in a gRPC status message or
 	// an HTTP error body).
 	otel.Handle(errors.New(echo))
-	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), window)
 	serr := shutdown(ctx)
 	cancel()
 	out := stop()

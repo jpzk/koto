@@ -164,7 +164,7 @@ func TestGoalPendingRolledIntoFoldedParent(t *testing.T) {
 	if v := ansi.Strip(m.View()); !strings.Contains(v, "!2") {
 		t.Fatalf("tree lacks the rolled-up !2:\n%s", v)
 	}
-	m.jobsOpen[sessKey("alpha", "")] = true
+	m.openFoldKey(sessKey("alpha", ""))
 	if n := m.pendingShown("alpha", ""); n != 0 {
 		t.Fatalf("unfolded parent shows !%d, want 0", n)
 	}

@@ -41,8 +41,8 @@ import (
 
 const (
 	// inboxNotifyPerGroup / inboxNotifyTotal bound the notification store:
-	// the oldest undismissed entry of a group is evicted past the per-group
-	// cap, the oldest overall past the total cap.
+	// the first is per group and source (guest, daemon), the second overall.
+	// inboxEvictLocked says which note goes.
 	inboxNotifyPerGroup = 50
 	inboxNotifyTotal    = 500
 	// inboxWatchTick is how often watchers are re-checked without a kick.
@@ -127,24 +127,53 @@ func inboxLoadLocked() {
 	inboxEvictLocked()
 }
 
-// inboxEvictLocked enforces both caps, dropping the oldest first.
+// inboxEvictLocked enforces the caps. A group's own notes and the daemon's
+// about it have a quota each, and past the total the guests' go first: a guest
+// that floods the inbox pushes out its own notes, never an alert about it.
+// A note without a source (stored before the field existed) may be the
+// daemon's and counts as one.
 func inboxEvictLocked() {
-	per := map[string]int{}
+	guest := func(n inboxNote) bool { return n.Source == inboxSourceGuest }
+	type quota struct {
+		group string
+		guest bool
+	}
+	per, guests := map[quota]int{}, 0
 	for _, n := range inboxNotes {
-		per[n.Group]++
+		per[quota{n.Group, guest(n)}]++
 	}
 	kept := inboxNotes[:0]
 	for _, n := range inboxNotes {
-		if per[n.Group] > inboxNotifyPerGroup {
-			per[n.Group]--
+		q := quota{n.Group, guest(n)}
+		if per[q] > inboxNotifyPerGroup {
+			per[q]--
+			continue
+		}
+		if q.guest {
+			guests++
+		}
+		kept = append(kept, n)
+	}
+	inboxNotes = kept
+	over := len(inboxNotes) - inboxNotifyTotal
+	if over <= 0 {
+		return
+	}
+	dropGuests := min(over, guests)
+	dropRest := over - dropGuests
+	kept = make([]inboxNote, 0, inboxNotifyTotal)
+	for _, n := range inboxNotes {
+		left := &dropRest
+		if guest(n) {
+			left = &dropGuests
+		}
+		if *left > 0 {
+			*left--
 			continue
 		}
 		kept = append(kept, n)
 	}
 	inboxNotes = kept
-	if over := len(inboxNotes) - inboxNotifyTotal; over > 0 {
-		inboxNotes = append([]inboxNote(nil), inboxNotes[over:]...)
-	}
 }
 
 // inboxSaveLocked writes the store atomically (temp + rename).

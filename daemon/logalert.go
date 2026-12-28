@@ -63,6 +63,15 @@ const (
 
 var logAlertGlobal = &notifyBucket{tokens: logAlertGlobalBurst, last: time.Now()}
 
+// logAlertGlobalAllow spends one token of the fleet-wide budget. Under
+// logAlertMu: error lines come from many goroutines, and unlocked takes can
+// spend the same token twice, which lets more than the burst through.
+func logAlertGlobalAllow() bool {
+	logAlertMu.Lock()
+	defer logAlertMu.Unlock()
+	return logAlertGlobal.take(logAlertGlobalBurst, logAlertGlobalRefill)
+}
+
 func logAlertAllow(subsystem, group string) bool {
 	logAlertMu.Lock()
 	defer logAlertMu.Unlock()
@@ -123,7 +132,7 @@ func forwardLogAlert(subsystem, group, level, msg string) {
 	// So forwarded log lines — which are a convenience mirror of something
 	// already in the daemon log — yield to it. The line is still logged; only
 	// the banner is elided, which is the same trade the per-pair bucket makes.
-	if !logAlertGlobal.take(logAlertGlobalBurst, logAlertGlobalRefill) {
+	if !logAlertGlobalAllow() {
 		return
 	}
 	// A full backlog drops the banner silently — logging it would re-enter

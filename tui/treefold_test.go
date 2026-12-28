@@ -61,7 +61,7 @@ func TestFoldedCountRendersNextToName(t *testing.T) {
 	if !strings.Contains(row, "ghost (*1j)") {
 		t.Errorf("hover row missing \"ghost (*1j)\":\n%q", row)
 	}
-	m.jobsOpen[sessKey("ghost", "")] = true
+	m.openFoldKey(sessKey("ghost", ""))
 	row = m.renderTreeRow(treeRow{group: "ghost"}, false, true, false, pad)
 	if strings.Contains(row, "(*1j)") {
 		t.Errorf("unfolded row still shows the count:\n%q", row)
@@ -185,9 +185,9 @@ func TestEmptyEnterKeepsTreeAndFold(t *testing.T) {
 // resurrect an unfolded view on a same-named respawn).
 func TestFoldStatePrunedWithGroup(t *testing.T) {
 	m := newModel("", 200000)
-	m.jobsOpen[sessKey("ghost", "")] = true
+	m.openFoldKey(sessKey("ghost", ""))
 	m.processJobTransitions(map[string]GroupInfo{})
-	if len(m.jobsOpen) != 0 {
-		t.Fatalf("fold state not pruned after group vanished: %v", m.jobsOpen)
+	if len(m.jobsOpen) != 0 || len(m.goalsOpen) != 0 {
+		t.Fatalf("fold state not pruned after group vanished: jobs %v goals %v", m.jobsOpen, m.goalsOpen)
 	}
 }

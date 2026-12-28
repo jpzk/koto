@@ -105,6 +105,60 @@ Unary, jobs and schedules:
 - `JobLogs(JobLogsReq{group, id, tail}) → JobLogsResp{job, output,
   truncated}`. `tail` 0 ⇒ `jobLogsDefaultTail = int64(4096)`, capped at
   `jobLogsMaxTail = int64(65536)` (`daemon/jobs.go`).
+- `ReadFile(ReadFileReq{group, session, path}) → ReadFileResp{mime, data,
+  size, mtime}` (`daemon/readfile.go`, guest side `fcguest/readfile.go`).
+  Read-only fetch of one file from the group's guest `/workspace`, so a
+  client can show an image or text the agent wrote. Verb `read_file`,
+  group-scoped like `history` and `job_logs` (a role needs `read_file`
+  itself; `history` does not imply it). `session` is optional, validated,
+  and informational (the workspace is per group). Rules, each refused with a
+  gRPC status, never truncated:
+  - `path` is relative to `/workspace` or absolute inside it; it is cleaned,
+    any `..` component and any hidden (dot) component (`.cs`, `.secrets`,
+    `.ssh`, ...) is refused (`InvalidArgument`).
+  - The guest opens it from a pinned `/workspace` descriptor with openat2
+    `RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS|RESOLVE_NO_MAGICLINKS|RESOLVE_NO_XDEV`
+    and `O_NOFOLLOW|O_NONBLOCK`: a symlink in any component, a mount
+    crossing, a FIFO or any non-regular file is refused.
+  - Size ≤ `readFileMaxSize` (10 MiB), checked on fstat before reading and
+    again on the bytes read.
+  - The mime comes from the content: `image/png`, `image/jpeg`, `image/gif`,
+    `image/webp`, or UTF-8 text without control characters (ESC included)
+    as `text/plain`, `text/markdown` for `.md` / `.markdown`. Anything else
+    is refused.
+  - Images: the header only is decoded (DecodeConfig, WebP chunk header);
+    more than `readFileMaxDim` (16384) pixels per side is refused.
+  - The daemon re-applies size, mime and dimension rules to the bytes the
+    (untrusted) guest returns (`readfile_check.go`, one file kept identical
+    in both modules).
+  - A stopped or unknown group answers `Unavailable` and is never booted.
+    At most `readFileMaxGlobal` (4) reads run at once
+    (`ResourceExhausted` past that).
+- `ReadFileChunk(ReadFileChunkReq{group, session, path, offset, length,
+  identity}) → ReadFileChunkResp{mime, data, offset, total, mtime,
+  identity}` (`daemon/readchunk.go`, guest side `fcguest/readchunk.go`).
+  Part of one video, for files far over the ReadFile cap. Verb `read_file`,
+  not one of its own (`fileVerb`, `daemon/auth.go`). Nothing is kept between
+  calls: the path, open and hidden-component rules of `ReadFile` apply to
+  every call. Differences:
+  - At most `readChunkMaxBytes` (2 MiB) per answer, so it fits gRPC's
+    default 4 MiB receive limit; `length` 0 answers metadata only, an
+    `offset` at or past the end answers no data.
+  - `identity` is opaque and changes when the file is replaced, resized or
+    written. Send the first answer's `identity` with every later call: a
+    changed file answers `Aborted`, so two versions are never mixed.
+  - `video/mp4` and `video/webm` only, from the content; the whole file ≤
+    `readVideoMaxSize` (512 MiB).
+  - The daemon checks offset, length, total, identity and type of every
+    guest answer (`readChunkVerify`) and refuses a response frame larger than
+    one chunk before reading it.
+  - Own limits: `readChunkMaxGlobal` (8) calls at once, `readChunkMaxGroup`
+    (2) per group; `ResourceExhausted` after 5 s in the queue. `ReadFile` does
+    not share them.
+  - A guest image from before this op answers `FailedPrecondition` ("video
+    reads need a newer guest image"), a daemon from before it `Unimplemented`.
+  - Only the first call of a video (no `identity`) logs an `acl` allowed line;
+    denials are always logged.
 - `SchedAdd(SchedAddReq{group, cron, msg}) → SchedAddResp{item}`,
   `SchedList(SchedListReq{group}) → SchedListResp`,
   `SchedDel(SchedIDReq{id})`, `SchedToggle(SchedToggleReq{id, enabled})`,

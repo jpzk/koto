@@ -92,7 +92,18 @@ func (m Model) handleAskCardKey(a approvalItem, msg tea.KeyMsg) (Model, tea.Cmd)
 		}
 	case "esc", "ctrl+c":
 		if c.inline {
+			// Later: the ask stays open (inbox, alt+a) but leaves the
+			// prompt, which it does not lock.
+			if m.approvalDeferred == nil {
+				m.approvalDeferred = map[string]bool{}
+			}
+			m.approvalDeferred[a.key()] = true
 			m.approvalCard = approvalCardState{}
+			if !m.approvalInputLocked() {
+				m.resizeViewport()
+				m.refreshLog()
+				return m, nil
+			}
 			m.enterTree()
 			m.resizeViewport()
 			m.refreshLog()

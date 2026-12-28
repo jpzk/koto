@@ -42,6 +42,10 @@ func ctxWindowFor(model string, override int) int {
 	switch {
 	case m == "":
 		return defaultCtxWindow
+	case m == "claude-opus-5-6" || m == "claude-sonnet-5-6":
+		// 1M native, no "[1m]" suffix (platform.claude.com/docs/en/models/overview;
+		// claude-code CHANGELOG 2.1.354). Exact ids only: unknown never guesses bigger.
+		return 1_000_000
 	case strings.HasPrefix(m, "claude") || strings.HasPrefix(m, "opus") ||
 		strings.HasPrefix(m, "sonnet") || strings.HasPrefix(m, "haiku"):
 		// Claude Code's 1M-context variants are spelled "<model>[1m]".

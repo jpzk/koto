@@ -458,6 +458,8 @@ func stopGroupPrepare(g string) {
 	// Pending tool approvals die with the stop: denied (fail closed) while
 	// the guest can still be told, before the cancel and the power-off.
 	denyApprovals(g, "*", nil, decDeny, "vm-stop", true)
+	// Decision requests are the group's pending work too: stop discards them.
+	cancelAsks(g, "*", "vm-stop")
 	for _, sess := range inFlightSessions(g) {
 		if requestTurnCancel(g, sess) {
 			emitLogfG("group", g, "info", "stop group=%s session=%s: canceling in-flight turn",

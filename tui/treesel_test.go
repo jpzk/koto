@@ -17,11 +17,11 @@ func treeModel(t *testing.T, groups map[string]GroupInfo, g, sess, job string) M
 	m.focus = focusTree
 	if job != "" {
 		// Job rows are folded by default; unfold the target conversation.
-		m.jobsOpen[sessKey(g, sess)] = true
+		m.openFoldKey(sessKey(g, sess))
 	}
 	if p, ok := m.foldParent(g, sess); ok {
 		// Goal rows fold with their parent's child list (folded by default).
-		m.jobsOpen[sessKey(g, p)] = true
+		m.openFoldKey(sessKey(g, p))
 	}
 	rows := m.treeRows()
 	idx := -1
@@ -63,7 +63,7 @@ func TestCursorSurvivesLingerExpiry(t *testing.T) {
 	}
 	m := treeModel(t, groups, "beta", "", "")
 	// Open alpha's linger window so its job row is in the tree, above beta.
-	m.jobsOpen[sessKey("alpha", "")] = true
+	m.openFoldKey(sessKey("alpha", ""))
 	m.jobDoneAt[jobKey("alpha", done.ID)] = time.Now()
 	m.normalizeTreeCursor()
 	if r := m.treeRows()[m.treeIdx]; r.group != "beta" {
@@ -157,7 +157,7 @@ func TestDestroyedGroupIsForgottenCompletely(t *testing.T) {
 	m.pageOldestTs[g] = 1
 	m.session[g] = "work"
 	m.jobStatusSeen[jobKey(g, "j1")] = "running"
-	m.jobsOpen[sessKey(g, "")] = true
+	m.openFoldKey(sessKey(g, ""))
 	m.vpCache[g] = vpCacheEntry{}
 	m.groupVer[g] = 3
 

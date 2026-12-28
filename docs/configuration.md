@@ -222,6 +222,14 @@ These appear in `daemon/` code but are set by koto itself; do not set them.
   chars (`configIdentRE`, `configMaxIdent`). Default when unset:
   `claude-sonnet-5` under claudesdk, `kimi-k2.5` under venice
   (`daemon/groups.go` `defaultClaudeModel`, `defaultVeniceModel`).
+  Claude Opus 5.6 is `claude-opus-5-6` (needs claude-code >= 2.1.354; the
+  guest ships 2.1.355), Sonnet 5.6 is `claude-sonnet-5-6`; both are in the
+  picker's offline list (`daemon/models.go` `modelsFallback`). koto has no
+  built-in price table: USD spend needs `prices` in `budget.json`, e.g.
+  Opus 5.6 `{"in":4,"out":20,"cache_read":0.2,"cache_write":5}` per
+  platform.claude.com/docs/en/about-claude/pricing (`cache_write` prices all
+  `cache_creation_input_tokens` at one rate: $5 is the 5m TTL, 1h is $8;
+  Sonnet 5.6 is $2 in / $10 out / $0.10 read / $2.50 write).
 - `effort` — same charset/length rule as `model`. Shown as `(default)`
   when unset (`effectiveConfig`).
 - `network` — `none` | `wan` | `lan` | `full` (`daemon/fcnet.go` consts

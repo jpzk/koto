@@ -1,0 +1,501 @@
+package main
+
+// mygo_e2e_test.go: the DAEMON half of clients/mygo/e2e/run.sh (the MyGo
+// client in headless Chromium, through koto-web). Same daemon half as
+// clients/mygo/bridge/e2e/daemon_half_test.go.txt, plus: the reply names an
+// https URL and a workspace path, and the ReadFile seams serve the test
+// group's /workspace from $KOTO_MYGO_DIR/ws (the stand-in for the guest's
+// fc-agent; daemon/readfile.go's sniffing, mime check and codes are real).
+//
+// Not part of the daemon tree: run.sh copies this file (from
+// clients/mygo/e2e/daemon_half_test.go.txt) into a SCRATCH copy of the repo
+// and builds the daemon test binary there. Nothing under daemon/ is edited.
+//
+// It runs an ISOLATED daemon (fresh HERE/creds under t.TempDir, the
+// production mTLS gRPC stack on 127.0.0.1:<ephemeral>; never :8443 or
+// /var/lib/koto, no VM). Group "tg" (registered by fcHarness, real tailers).
+// The VM is replaced by the queue's turnFn seam: every Send runs the same
+// steps sendNowTurn takes on the host (slot, slot tailer, turn header with
+// the prompt) and then plays one guest turn through the daemon's REAL turn
+// sink (fcTurnSink): TurnOpen, a partial text line (-> stream), the rest of
+// the line (-> done), one provider call's usage (-> per-session usage that
+// Metrics answers) and TurnEnd (-> turn_end). The guest's agent is faked at its
+// vsock (fakeGuest); it runs the daemon's scripts on dir/ws.
+//
+// Skipped unless KOTO_MYGO_E2E=1. Files in $KOTO_MYGO_DIR: writes daemon.env
+// and daemon.ready, serves ws/ as tg's /workspace, waits for client.done.
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
+
+	"koto-protocol/pb"
+)
+
+func TestMyGoE2E(t *testing.T) {
+	if os.Getenv("KOTO_MYGO_E2E") != "1" {
+		t.Skip("KOTO_MYGO_E2E=1 not set (clients/mygo/e2e/run.sh)")
+	}
+	dir := os.Getenv("KOTO_MYGO_DIR")
+	if dir == "" {
+		t.Fatal("KOTO_MYGO_DIR not set")
+	}
+	logf := func(f string, a ...any) { t.Logf("E2E "+f, a...) }
+
+	fcHarness(t)
+	quietLogAlerts(t)
+	goalTestSetup(t)
+	// tg's chat session for the client (the tree lists registered sessions).
+	registerSession("tg", "web")
+	// tg's model and effort, through the same config path as koto ctl
+	// config: the list row shows them (GroupInfo.Effort through koto-web).
+	if r := configCmd(configReq{Group: "tg", Model: json.RawMessage(`"claude-opus-5"`), Effort: json.RawMessage(`"high"`)}); !r.OK {
+		t.Fatalf("config tg model/effort: %+v", r)
+	}
+	if err := os.MkdirAll(filepath.Join(HERE, "creds"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	ws := filepath.Join(dir, "ws")
+	fakeGuest(t, ws, logf)
+	var played atomic.Int32 // groups and sessions play their turns side by side
+	goalEnd := make(chan struct{})
+	prev := setTurnFn(func(g, sess, msg string) error {
+		turns := played.Add(1)
+		logf("turn %d: group=%s session=%q mode=%s msg=%q", turns, g, sess, sessionMode(g, sess), truncateBytes(msg, 200))
+		// A place the user shared: the prompt as the guest reads it, for the
+		// driver to compare with what it tapped.
+		if name, _, ok := strings.Cut(msg, "\n[location: "); ok {
+			inboxReceive(t, dir, inboxReceived{What: "location", Name: name, Group: g, Session: sess, OK: true, Got: msg})
+		}
+		// What the daemon stored for this Send, for the driver to look at:
+		// the prompt names the file as "[image: .cs/uploads/..]".
+		if _, rel, ok := strings.Cut(msg, "[image: "); ok {
+			rel, _, _ = strings.Cut(rel, "]")
+			data, err := os.ReadFile(filepath.Join(vol(g), rel))
+			if err != nil {
+				return fmt.Errorf("stored image: %w", err)
+			}
+			if err := os.MkdirAll(filepath.Join(ws, "stored"), 0o755); err != nil {
+				return err
+			}
+			if err := os.WriteFile(filepath.Join(ws, "stored", filepath.Base(rel)), data, 0o644); err != nil {
+				return err
+			}
+			logf("stored image %s: %d bytes", rel, len(data))
+		}
+		// ws is tg's guest. peer has none: its turns are all of the inbox
+		// flows' goals (inboxGuest), which read the goal loop's prompts.
+		worker := g == "tg" && isReservedSession(sess)
+		if g == "tg" {
+			if err := guestTurn(ws, sess, msg); err != nil {
+				return err
+			}
+			switch {
+			case worker:
+				msg = "" // the goal loop's prompt has none of the words below
+			case strings.HasPrefix(msg, "SETGOAL"): // "GOAL <name>" is inboxGuest's, a goal on peer
+				// This session's agent sets a goal, as goal_set does.
+				it, err := goalSetFrom(g, g, sess, "ship the e2e", "1. it is shipped", "ship", 1, false)
+				if err != nil {
+					return err
+				}
+				logf("goal %s set from session %q", it.Name, it.OriginSession)
+			case strings.HasPrefix(msg, "RELEASE"):
+				close(goalEnd)
+			}
+		}
+		hold, ok := acquireSlot(g, sess, nil)
+		if !ok {
+			return fmt.Errorf("no slot")
+		}
+		defer releaseSlot(hold)
+		ensureSlotTail(g, hold.slot)
+		ensureTail(g)
+		writeTurnHeader(slotLogPath(g, hold.slot), sess, msg)
+		fcExpectTurn(g, hold.slot, sess)
+		host, guest := net.Pipe()
+		done := make(chan struct{})
+		go func() { defer close(done); fcTurnSink(g, host) }()
+		w := func(f *pb.TurnFrame) error { return fcWriteFrame(guest, f) }
+		steps := []struct {
+			f     *pb.TurnFrame
+			pause time.Duration
+		}{
+			{&pb.TurnFrame{Kind: &pb.TurnFrame_Open{Open: &pb.TurnOpen{Slot: int32(hold.slot)}}}, 300 * time.Millisecond},
+			{&pb.TurnFrame{Kind: &pb.TurnFrame_Text{Text: []byte("PONG from ")}}, 1500 * time.Millisecond},
+			{&pb.TurnFrame{Kind: &pb.TurnFrame_Text{Text: []byte("the e2e guest, mode=" + sessionMode(g, sess) + ": docs https://example.com/koto-e2e chart e2e/chart.png")}}, 1500 * time.Millisecond},
+			{&pb.TurnFrame{Kind: &pb.TurnFrame_Text{Text: []byte("\n")}}, 300 * time.Millisecond},
+			{&pb.TurnFrame{Kind: &pb.TurnFrame_Usage{Usage: &pb.TurnUsage{InputTokens: 20_000, OutputTokens: 42}}}, 100 * time.Millisecond},
+			{&pb.TurnFrame{Kind: &pb.TurnFrame_TurnEnd{TurnEnd: true}}, 0},
+		}
+		if strings.Contains(msg, "PICTURE") {
+			// The agent shows a file of its workspace (the driver writes it to
+			// ws/) and names an image on the web, which nothing may fetch.
+			steps[1].f = &pb.TurnFrame{Kind: &pb.TurnFrame_Text{Text: []byte("the chart:\n\n![the chart](e2e/pic")}}
+			steps[2].f = &pb.TurnFrame{Kind: &pb.TurnFrame_Text{Text: []byte("ture.png)\n\nfrom the web: ![logo](https://example.com/koto-e2e.png)")}}
+		}
+		if worker {
+			// The goal's worker starts a job, as cs-job does in the guest, and
+			// its turn stays open until the client is done with it.
+			if err := guestJob(ws, "e2ejob1", sess, "make ship"); err != nil {
+				return err
+			}
+			for _, f := range []*pb.TurnFrame{
+				{Kind: &pb.TurnFrame_Open{Open: &pb.TurnOpen{Slot: int32(hold.slot)}}},
+				{Kind: &pb.TurnFrame_Text{Text: []byte("shipping in job e2ejob1\n")}},
+			} {
+				if err := w(f); err != nil {
+					guest.Close()
+					return err
+				}
+			}
+			select {
+			case <-goalEnd:
+			case <-time.After(10 * time.Minute):
+				logf("nobody released the goal's turn")
+			}
+			steps = steps[len(steps)-1:] // TurnEnd
+		}
+		if strings.Contains(msg, "VIDEO") {
+			// Files of the workspace (run.sh and the driver put them in ws/)
+			// and a video on the web, which nothing may fetch.
+			steps[1].f = &pb.TurnFrame{Kind: &pb.TurnFrame_Text{Text: []byte("the recording:\n\n![the recording](e2e/cl")}}
+			steps[2].f = &pb.TurnFrame{Kind: &pb.TurnFrame_Text{Text: []byte("ip.webm)\n\nonce more:\n\ne2e/second.webm\n\ndeleted: ![](e2e/gone.mp4)\n\n" +
+				"another codec: ![](e2e/nocodec.webm)\n\nfrom the web: ![clip](https://example.com/koto-e2e.webm)")}}
+		}
+		if strings.Contains(msg, "DECIDE") {
+			// A confirm turn: the guest asks for a tool approval and holds
+			// the turn open, so the client shows a pending decision built
+			// from the daemon's real PendingApprovals. Answers coming back
+			// down the stream are drained; the turn ends after the hold and
+			// the daemon denies what is still open (stream-end).
+			go func() { _, _ = io.Copy(io.Discard, guest) }()
+			steps = []struct {
+				f     *pb.TurnFrame
+				pause time.Duration
+			}{
+				{&pb.TurnFrame{Kind: &pb.TurnFrame_Open{Open: &pb.TurnOpen{Slot: int32(hold.slot)}}}, 300 * time.Millisecond},
+				{&pb.TurnFrame{Kind: &pb.TurnFrame_Text{Text: []byte("need a decision\n")}}, 300 * time.Millisecond},
+				{&pb.TurnFrame{Kind: &pb.TurnFrame_ApprovalRequest{ApprovalRequest: &pb.ApprovalRequest{
+					Id: "e2e-approval-1", Tool: "Bash", InputJson: `{"command":"rm -rf build"}`, Summary: "rm -rf build"}}}, 15 * time.Second},
+				{&pb.TurnFrame{Kind: &pb.TurnFrame_TurnEnd{TurnEnd: true}}, 0},
+			}
+		}
+		if strings.Contains(msg, "ANSWER") {
+			// A confirm turn the operator answers in the inbox view: the guest
+			// asks, holds the turn until the daemon hands it the ApprovalReply
+			// the client's click produced, and says in the reply what it got.
+			id := fmt.Sprintf("e2e-answer-%d", turns)
+			for _, f := range []*pb.TurnFrame{
+				{Kind: &pb.TurnFrame_Open{Open: &pb.TurnOpen{Slot: int32(hold.slot)}}},
+				{Kind: &pb.TurnFrame_ApprovalRequest{ApprovalRequest: &pb.ApprovalRequest{
+					Id: id, Tool: "Bash", InputJson: `{"command":"make deploy"}`, Summary: "make deploy"}}},
+			} {
+				if err := w(f); err != nil {
+					guest.Close()
+					return err
+				}
+			}
+			_ = guest.SetReadDeadline(time.Now().Add(60 * time.Second))
+			tr := &pb.TurnReply{}
+			if err := fcReadFrame(guest, fcFrameMaxGuest, tr); err != nil {
+				guest.Close()
+				return fmt.Errorf("no answer to %s: %w", id, err)
+			}
+			said := fmt.Sprintf("operator answered %s allow=%v\n", tr.GetApproval().GetId(), tr.GetApproval().GetAllow())
+			logf("guest got ApprovalReply: %s", strings.TrimSpace(said))
+			go func() { _, _ = io.Copy(io.Discard, guest) }()
+			steps = steps[:0]
+			steps = append(steps, struct {
+				f     *pb.TurnFrame
+				pause time.Duration
+			}{&pb.TurnFrame{Kind: &pb.TurnFrame_Text{Text: []byte(said)}}, 300 * time.Millisecond}, struct {
+				f     *pb.TurnFrame
+				pause time.Duration
+			}{&pb.TurnFrame{Kind: &pb.TurnFrame_TurnEnd{TurnEnd: true}}, 0})
+		}
+		if play := inboxGuest(t, dir, g, sess, msg); play != nil {
+			// An inbox flow (daemon_inbox_test.go.txt): the turn stays open
+			// while its guest waits for the operator.
+			go func() { _, _ = io.Copy(io.Discard, guest) }()
+			if err := w(steps[0].f); err != nil {
+				guest.Close()
+				return err
+			}
+			said, end := steps[1], steps[len(steps)-1]
+			said.f = &pb.TurnFrame{Kind: &pb.TurnFrame_Text{Text: []byte(play() + "\n")}}
+			said.pause = 300 * time.Millisecond
+			steps = append(steps[:0:0], said, end)
+		}
+		for _, s := range steps {
+			if err := w(s.f); err != nil {
+				guest.Close()
+				return err
+			}
+			time.Sleep(s.pause)
+		}
+		guest.Close()
+		select {
+		case <-done:
+		case <-time.After(10 * time.Second):
+			return fmt.Errorf("turn sink did not finish")
+		}
+		logf("turn %d played (slot %d)", turns, hold.slot)
+		return nil
+	})
+	t.Cleanup(func() { setTurnFn(prev) })
+
+	// The guest's fc-agent for ReadFile: tg's /workspace is dir/ws.
+	prevRun, prevCall := readFileRunning, readFileCall
+	readFileRunning = func(g string) bool { return g == "tg" }
+	readFileCall = func(g string, req *pb.AgentRequest, _ time.Duration) (*pb.AgentResponse, error) {
+		rel := req.GetReadFile().GetPath()
+		root, err := os.OpenRoot(ws)
+		if err != nil {
+			return nil, err
+		}
+		defer root.Close()
+		data, err := root.ReadFile(rel)
+		if err != nil {
+			msg := "read " + rel + ": no such file or directory"
+			logf("ReadFile %s %s -> refused (%v)", g, rel, err)
+			return &pb.AgentResponse{Ok: false, Error: msg}, errors.New(msg)
+		}
+		mime, err := readFileSniff(rel, data)
+		if err != nil {
+			return &pb.AgentResponse{Ok: false, Error: err.Error()}, err
+		}
+		logf("ReadFile %s %s -> %s, %d bytes", g, rel, mime, len(data))
+		return &pb.AgentResponse{Ok: true, File: &pb.GuestFile{Mime: mime, Data: data, Mtime: time.Now().Unix()}}, nil
+	}
+	t.Cleanup(func() { readFileRunning, readFileCall = prevRun, prevCall })
+
+	// And for ReadFileChunk, a video in pieces; the checks, slots and codes
+	// of daemon/readchunk.go are real.
+	prevChunk := readChunkCall
+	readChunkCall = func(_ context.Context, g string, req *pb.AgentRequest) (*pb.AgentResponse, error) {
+		q := req.GetReadChunk()
+		chunk, err := guestChunk(ws, q)
+		if err != nil {
+			logf("ReadFileChunk %s %s -> refused (%v)", g, q.GetPath(), err)
+			return &pb.AgentResponse{Ok: false, Error: err.Error()}, err
+		}
+		logf("ReadFileChunk %s %s %d+%d", g, q.GetPath(), q.GetOffset(), len(chunk.GetData()))
+		return &pb.AgentResponse{Ok: true, Chunk: chunk}, nil
+	}
+	t.Cleanup(func() { readChunkCall = prevChunk })
+
+	// ---- production gRPC stack, mTLS, ephemeral port ------------------------
+	creds := filepath.Join(HERE, "creds")
+	if err := pkiInit(creds, []string{"DNS:koto-daemon"}); err != nil {
+		t.Fatal(err)
+	}
+	opTok, err := pkiClient(creds, "e2e-mygo", []string{"admin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tlsCfg, err := serverTLSConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := grpc.NewServer(grpc.Creds(credentials.NewTLS(tlsCfg)),
+		grpc.ChainUnaryInterceptor(authUnary), grpc.ChainStreamInterceptor(authStream))
+	pb.RegisterKotoServer(srv, &kotoServer{})
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go srv.Serve(l)
+	t.Cleanup(srv.Stop)
+	go stateWatchLoop()
+
+	env := fmt.Sprintf("export KOTO_ENDPOINT='%s'\nexport KOTO_SERVER_NAME='koto-daemon'\n"+
+		"export KOTO_CA='%s'\nexport KOTO_CERT='%s'\nexport KOTO_KEY='%s'\nexport KOTO_TOKEN='%s'\n",
+		l.Addr(), filepath.Join(creds, "ca.crt"), filepath.Join(creds, "client-e2e-mygo.crt"),
+		filepath.Join(creds, "client-e2e-mygo.key"), opTok)
+	if err := os.WriteFile(filepath.Join(dir, "daemon.env"), []byte(env), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "daemon.ready"), []byte(time.Now().UTC().Format(time.RFC3339)+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	logf("daemon: HERE=%s listen=%s (isolated, mTLS)", HERE, l.Addr())
+
+	dl := time.Now().Add(85 * time.Minute)
+	for time.Now().Before(dl) {
+		if _, err := os.Stat(filepath.Join(dir, "client.done")); err == nil {
+			logf("client.done seen after %d turn(s), shutting down", played.Load())
+			checkDeleted(t, ws)
+			if got := loadGroupConfig("tg")["effort"]; got != "max" { // the driver's last config flow
+				t.Errorf("tg's effort is %v, want max", got)
+			}
+			return
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	t.Fatal("the script never wrote client.done")
+}
+
+// fakeGuest stands in for tg's VM: the daemon sees it run (a child process
+// holds the pid) and reaches its agent over the real vsock transport. The
+// agent runs the daemon's own scripts with ws as /workspace, so the job list
+// and the deletion of a session's files are the real ones.
+func fakeGuest(t *testing.T, ws string, logf func(string, ...any)) {
+	vm := exec.Command("sleep", "1800")
+	if err := vm.Start(); err != nil {
+		t.Fatal(err)
+	}
+	ln := fakeFC(t, "tg", func(port int, c net.Conn) {
+		defer c.Close()
+		req := &pb.AgentRequest{}
+		if port != fcPortAgent || fcReadFrame(c, fcFrameMaxHost, req) != nil {
+			return
+		}
+		ex := req.GetExec()
+		if ex == nil {
+			_ = fcWriteFrame(c, &pb.AgentResponse{Error: "not in the e2e guest"})
+			return
+		}
+		out, err := exec.Command("bash", "-c", strings.ReplaceAll(ex.Script, "/workspace", ws)).CombinedOutput()
+		rc := 0
+		if ee, ok := err.(*exec.ExitError); ok {
+			rc = ee.ExitCode()
+		}
+		if ex.Script != jobsListScript {
+			logf("guest exec rc=%d: %s", rc, truncateBytes(strings.ReplaceAll(ex.Script, "\n", "; "), 120))
+		}
+		_ = fcWriteFrame(c, &pb.AgentResponse{Ok: true, Out: out, Rc: int32(rc)})
+	})
+	fcMu.Lock()
+	fcVMs["tg"] = &fcVM{pid: vm.Process.Pid}
+	fcMu.Unlock()
+	t.Cleanup(func() {
+		fcMu.Lock()
+		delete(fcVMs, "tg")
+		fcMu.Unlock()
+		ln.Close()
+		_ = vm.Process.Kill()
+		_ = vm.Wait()
+	})
+}
+
+func guestWrite(path, text string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(text), 0o600)
+}
+
+// guestTranscript is where the guest keeps a session's conversation.
+func guestTranscript(ws, sess string) string {
+	return filepath.Join(ws, ".claude/projects/ws/id-"+sessionMarkerName(sess)+".jsonl")
+}
+
+// guestTurn leaves what a turn leaves in the guest: the session's id file and
+// the conversation it names.
+func guestTurn(ws, sess, msg string) error {
+	name := sessionMarkerName(sess)
+	if err := guestWrite(filepath.Join(ws, ".cs/sessions", name+".id"), "id-"+name+"\n"); err != nil {
+		return err
+	}
+	return guestWrite(guestTranscript(ws, sess), msg+"\n")
+}
+
+// guestJob is a job directory as cs-job makes it; the session is the one the
+// turn runs in ($KOTO_SESSION).
+func guestJob(ws, id, sess, cmd string) error {
+	for f, text := range map[string]string{"session": sess, "cmd": cmd, "started": fmt.Sprint(time.Now().Unix()), "status": "running"} {
+		if err := guestWrite(filepath.Join(ws, ".cs/jobs", id, f), text); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// checkDeleted: the sessions the driver made and deleted (rev1 on the
+// desktop, rev2 on the phone) left nothing behind, on the host or in the
+// guest, and web, their sibling, lost nothing.
+func checkDeleted(t *testing.T, ws string) {
+	host := ""
+	for _, p := range logPaths("tg") {
+		b, _ := os.ReadFile(p)
+		host += string(b)
+	}
+	left := listSessions("tg")
+	for _, s := range []string{"rev1", "rev2"} {
+		if slices.Contains(left, s) {
+			t.Errorf("%s is still registered: %q", s, left)
+		}
+		if strings.Contains(host, "note from "+s) {
+			t.Errorf("the host's transcript still has %s's message", s)
+		}
+		for _, p := range []string{guestTranscript(ws, s), filepath.Join(ws, ".cs/sessions", s+".id")} {
+			if _, err := os.Stat(p); !os.IsNotExist(err) {
+				t.Errorf("%s is still in the guest: %v", p, err)
+			}
+		}
+	}
+	if !slices.Contains(left, "web") || !strings.Contains(host, "hi from the phone") {
+		t.Errorf("web lost its registration or transcript; sessions %q", left)
+	}
+	if _, err := os.Stat(guestTranscript(ws, "web")); err != nil {
+		t.Errorf("web's conversation in the guest: %v", err)
+	}
+	if _, known := readGroups()["tg"]; !known {
+		t.Error("the group is gone")
+	}
+}
+
+// guestChunk is the stand-in for the guest's answer to ReadFileChunk.
+func guestChunk(ws string, q *pb.GuestReadChunkReq) (*pb.GuestChunk, error) {
+	root, err := os.OpenRoot(ws)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	f, err := root.Open(q.GetPath())
+	if err != nil {
+		return nil, errors.New("read " + q.GetPath() + ": no such file or directory")
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	id := fmt.Sprintf("%x", sha256.Sum256(fmt.Appendf(nil, "%s %d %d", q.GetPath(), st.Size(), st.ModTime().UnixNano())))[:readChunkIDLen]
+	if q.GetIdentity() != "" && q.GetIdentity() != id {
+		return nil, errors.New("file changed while it was being read")
+	}
+	head := make([]byte, min(st.Size(), readChunkHeadSize))
+	data := make([]byte, max(0, readChunkSpan(q.GetOffset(), q.GetLength(), st.Size())))
+	if _, err := f.ReadAt(head, 0); err != nil {
+		return nil, err
+	}
+	if len(data) > 0 {
+		if _, err := f.ReadAt(data, q.GetOffset()); err != nil {
+			return nil, err
+		}
+	}
+	mime, err := readChunkSniff(head)
+	if err != nil {
+		return nil, err
+	}
+	return &pb.GuestChunk{Mime: mime, Data: data, Offset: q.GetOffset(), Total: st.Size(), Mtime: st.ModTime().Unix(), Identity: id, Head: head}, nil
+}

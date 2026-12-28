@@ -18,7 +18,7 @@ func TestRenderUnitIsValid(t *testing.T) {
 	if err != nil {
 		t.Skip("no current user")
 	}
-	unit := renderUnit(me, stateDirOf(), "")
+	unit := renderUnitNoWeb(t, me, stateDirOf(), "")
 
 	for _, want := range []string{
 		"Type=exec",
@@ -208,7 +208,7 @@ func TestUnitPointsHomeAtKotoCreds(t *testing.T) {
 	if err != nil {
 		t.Skip("no current user")
 	}
-	unit := renderUnit(me, stateDirOf(), "")
+	unit := renderUnitNoWeb(t, me, stateDirOf(), "")
 	want := "Environment=HOME=" + stateDirOf()
 	if !strings.Contains(unit, want) {
 		t.Errorf("unit must set %q so $HOME/.claude resolves to koto's creds\n---\n%s", want, unit)
@@ -305,7 +305,7 @@ func TestUnitBindsHomeClaude(t *testing.T) {
 	}
 
 	// The unit itself, rendered against a path ProtectHome really hides.
-	unit := renderUnit(me, stateDirOf(), "/home/op/.local/bin/claude")
+	unit := renderUnitNoWeb(t, me, stateDirOf(), "/home/op/.local/bin/claude")
 	for _, want := range []string{"ProtectHome=tmpfs", "BindReadOnlyPaths=/home/op/.local/bin"} {
 		if !strings.Contains(unit, want) {
 			t.Errorf("unit missing %q\n---\n%s", want, unit)
@@ -315,7 +315,7 @@ func TestUnitBindsHomeClaude(t *testing.T) {
 		t.Error("unit keeps ProtectHome=yes, which hides the bound claude")
 	}
 	for _, bin := range []string{"", "/usr/local/bin/claude"} {
-		u := renderUnit(me, stateDirOf(), bin)
+		u := renderUnitNoWeb(t, me, stateDirOf(), bin)
 		if !strings.Contains(u, "ProtectHome=yes") || strings.Contains(u, "BindReadOnlyPaths=") {
 			t.Errorf("claude=%q: unit should keep plain ProtectHome=yes\n---\n%s", bin, u)
 		}
@@ -369,13 +369,13 @@ func TestCapBoundingFollowsNewuidmapPrivilege(t *testing.T) {
 	defer func() { newuidmapIsSetuid = orig }()
 
 	newuidmapIsSetuid = func() bool { return false }
-	fileCaps := renderUnit(me, stateDirOf(), "")
+	fileCaps := renderUnitNoWeb(t, me, stateDirOf(), "")
 	if !strings.Contains(fileCaps, "CapabilityBoundingSet=CAP_SETUID CAP_SETGID\n") {
 		t.Errorf("file-capability host should get the tight set\n---\n%s", fileCaps)
 	}
 
 	newuidmapIsSetuid = func() bool { return true }
-	setuid := renderUnit(me, stateDirOf(), "")
+	setuid := renderUnitNoWeb(t, me, stateDirOf(), "")
 	if !strings.Contains(setuid, "CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_DAC_OVERRIDE CAP_SYS_ADMIN") {
 		t.Errorf("setuid-root host needs DAC_OVERRIDE (open uid_map) and SYS_ADMIN (write it)\n---\n%s", setuid)
 	}

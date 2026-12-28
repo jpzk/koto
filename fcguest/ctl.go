@@ -95,8 +95,9 @@ func ctlErrorJSON(err error) []byte {
 // While it waits, every live turn clock is paused — an operator thinking is
 // not a turn running (the host's stall clock pauses on the same pending entry).
 
-// ctlAskMax bounds concurrent asks (the host allows one per goal session).
-const ctlAskMax = 4
+// ctlAskMax bounds concurrent asks in the guest (the host allows
+// askMaxPerSession per session).
+const ctlAskMax = 8
 
 var (
 	ctlAskSem = make(chan struct{}, ctlAskMax)
@@ -121,16 +122,36 @@ var (
 )
 
 func startCtlAsk(req *pb.CtlRequest) {
+	nonce := req.GetAsk().GetNonce()
 	select {
 	case ctlAskSem <- struct{}{}:
 	default:
-		ctlAskOut(ctlErrorJSON(fmt.Errorf("ctl: ask: %d decision requests already waiting", ctlAskMax)))
+		ctlAskOut(withAskNonce(ctlErrorJSON(fmt.Errorf("ctl: ask: %d decision requests already waiting", ctlAskMax)), nonce))
 		return
 	}
 	go func() {
 		defer func() { <-ctlAskSem }()
-		ctlAskOut(runCtlAsk(req))
+		ctlAskOut(withAskNonce(runCtlAsk(req), nonce))
 	}()
+}
+
+// withAskNonce tags an ask's ctl.out line with the asker's nonce (every
+// line, errors included) so cs-ask reads only the answer to ITS ask even
+// when several asks of the group share ctl.out.
+func withAskNonce(line []byte, nonce string) []byte {
+	if nonce == "" {
+		return line
+	}
+	var m map[string]json.RawMessage
+	if json.Unmarshal(line, &m) != nil {
+		return line
+	}
+	m["nonce"], _ = json.Marshal(nonce)
+	b, err := json.Marshal(m)
+	if err != nil {
+		return line
+	}
+	return append(b, '\n')
 }
 
 // runCtlAsk is one ask round trip with the live turn clocks paused.
@@ -179,4 +200,23 @@ func pauseLiveClocks() func() {
 			c.resume()
 		}
 	}
+}
+
+// rawAskNonce digs the nonce out of an ask line that failed to parse as a
+// CtlRequest, so its error line still reaches the right cs-ask. Only a
+// token-shaped nonce is echoed.
+func rawAskNonce(line []byte) string {
+	var m struct {
+		Cmd   string `json:"cmd"`
+		Nonce string `json:"nonce"`
+	}
+	if json.Unmarshal(line, &m) != nil || m.Cmd != "ask" || len(m.Nonce) > 64 {
+		return ""
+	}
+	for _, c := range m.Nonce {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
+			return ""
+		}
+	}
+	return m.Nonce
 }

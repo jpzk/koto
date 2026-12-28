@@ -248,7 +248,7 @@ func TestModelsTimeoutFallsBack(t *testing.T) {
 	if l.Source != modelsSourceFallback || l.Error == "" {
 		t.Fatalf("want fallback with reason, got %+v", l)
 	}
-	if strings.Join(modelIDs(l), ",") != "claude-haiku-4-5,claude-opus-5,claude-sonnet-5" {
+	if strings.Join(modelIDs(l), ",") != "claude-haiku-4-5,claude-opus-5,claude-opus-5-6,claude-sonnet-5,claude-sonnet-5-6" {
 		t.Fatalf("fallback ids = %v", modelIDs(l))
 	}
 }

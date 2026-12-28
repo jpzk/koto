@@ -31,7 +31,7 @@ func TestEntrypointEnvironEnforcesPiRuntimePolicy(t *testing.T) {
 	}
 }
 
-// The claude-code kill switches (verified present in the pinned 2.1.346)
+// The claude-code kill switches (verified present in the pinned 2.1.355)
 // must reach every agent launch path: the turn env (inherited by cs-subagent
 // and cs-job) and the worker execs that inherit fc-agent's env (exec,
 // run_script, the shared shell harness).

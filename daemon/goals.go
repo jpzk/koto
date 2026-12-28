@@ -1470,8 +1470,9 @@ func goalWorkerTurn(g string, snap goalItem) (claimed bool, note string, ok bool
 		goalLock.Lock()
 		delete(goalDoneOpen, snap.ID)
 		goalLock.Unlock()
-		// A decision request belongs to this turn: it ends with it.
-		cancelGoalAsks(g, work)
+		// A decision request outlives the turn that raised it: detached, it
+		// stays in the inbox and its answer becomes a steer (goal_ask.go).
+		detachAsks(g, work)
 		goalLock.Lock()
 		if n, has := goalDoneMail[snap.ID]; has {
 			claimed, note = true, n
@@ -1663,6 +1664,7 @@ func goalMarkMet(g string, snap goalItem, note string) {
 	}
 	emit(g, Event{Event: "goal_verdict", ID: snap.ID, Name: "met", Session: goalWorkSessionFor(goalSessionSlug(snap))})
 	emit(g, Event{Event: "goal_met", ID: snap.ID, Text: note, Session: goalWorkSessionFor(goalSessionSlug(snap))})
+	cancelAsks(g, goalWorkSessionFor(goalSessionSlug(snap)), "goal-end") // its goal is over
 	emitLogfG("goal", g, "info", "MET id=%s after %d iteration(s)", snap.ID, snap.Iteration)
 	goalNotify(g, "normal", "goal met",
 		fmt.Sprintf("goal %s accepted by the reviewer after %d iteration(s)", snap.ID, snap.Iteration))
@@ -1732,6 +1734,7 @@ func goalMarkExhausted(g, id, detail string) {
 		return
 	}
 	emit(g, Event{Event: "goal_exhausted", ID: it.ID, Text: detail, Session: goalWorkSessionFor(goalSessionSlug(it))})
+	cancelAsks(g, goalWorkSessionFor(goalSessionSlug(it)), "goal-end") // its goal is over
 	emitLogfG("goal", g, "warn", "EXHAUSTED id=%s after %d iteration(s): %s", it.ID, it.Iteration, detail)
 	goalNotify(g, "high", "goal exhausted",
 		fmt.Sprintf("goal %s (%s) hit its %d-iteration cap without completing (%s) — terminated and handed back to %s's coordinator",
@@ -1956,7 +1959,9 @@ Blocked by a decision only the operator can make (not a question you can
 answer yourself)? Ask, and the answer comes back to this turn — it waits for
 the operator with no timeout and your turn budget paused:
   cs-ask -g %s "<question>" "<option 1>" "<option 2>"
-  (prints the answer; exit 3 = declined, stop and wait; if the tool call
+  (prints the answer; exit 3 = declined, stop and wait; exit 4 = pending:
+  your turn ended first, the decision stays in the operator inbox and the
+  answer reaches the next iteration as an operator steer; if the tool call
   times out, run: cs-ask --wait)
 Otherwise just end your turn; you will be re-invoked.`,
 		it.ID, it.Iteration, it.MaxIterations, goalRedirectBlock(it), dir, dir, dir, feedback, handoff, goalSteerBlock(it), goalSpecLabel(it), it.Text, it.Criteria, it.ID, it.ID)

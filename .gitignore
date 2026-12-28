@@ -14,6 +14,7 @@ run/
 /koto
 /koto-static
 /koto-tui
+/koto-web
 /tui/koto-tui
 schedules.json
 inbox.json
@@ -35,6 +36,7 @@ fcguest/koto-fcagent
 # installed koto. Guest assets in it are hardlinks to fcassets/.
 /.dev
 .koto-fetch.*/
+/web-assets/
 
 # personal todo list, never part of the project
 todo.txt
@@ -45,3 +47,6 @@ todo.txt
 /.e2e-otel-bin/
 /.e2e-openai/
 /sbom-out/
+
+# notes/e2e/fixes-1171.sh caches and output
+.e2e/

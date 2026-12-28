@@ -50,6 +50,7 @@ var ctlCallerSessionField = map[string]string{
 	"send":       "from_session",
 	"steer":      "from_session",
 	"goal_steer": "from_session",
+	"ask":        "session",
 }
 
 // ctlBindEndpoint applies the endpoint rule above to req in place. nil error

@@ -45,7 +45,8 @@ an install without changing anything.
 To upgrade an installed koto: `koto update --check` says whether a newer release
 exists, and `koto update` installs it. It verifies the release the same way the
 installer does, stops the daemon (and every running agent VM) with your OK,
-replaces the binaries and guest images, and starts it again.
+replaces the binaries, the guest images and an installed web client
+([docs/web.md](docs/web.md)), and starts it again.
 
 To install or roll back to a specific release, pass `--version`, for example
 `curl -fsSL https://kotovm.com/install.sh | sh -s -- --version 1.17.0` or
@@ -56,10 +57,10 @@ the release tag once:
 ### What 1.17.0 ships
 
 - koto and koto-tui built with Go go1.27.5 (pinned `golang:1.27.5-alpine` image digest)
-- Firecracker v1.18.0, built `--locked` from a committed `Cargo.lock`
-- guest kernel: vanilla kernel.org 7.3.8
-- `guest.img` on a digest-pinned Fedora 45 base: claude-code 2.1.346,
-  codex 0.177.4, pi 1.10.0, node 22.24.0, tmux 3.8a
+- Firecracker v1.19.0, built `--locked` from a committed `Cargo.lock`
+- guest kernel: vanilla kernel.org 7.3.10
+- `guest.img` on a digest-pinned Fedora 45 base: claude-code 2.1.355,
+  codex 0.179.0, pi 1.11.0, node 24.24.0, tmux 3.8a
 
 ## Architecture
 
@@ -113,8 +114,8 @@ personality, plus a capability bounding set that leaves only what
 
 Every group boots the same `fcassets/vmlinux`, built by `fcguest/build-kernel.sh`
 (containerized, no host toolchain). **No patches**: the source is the vanilla
-kernel.org stable release, currently **7.3.8**, pinned by the sha256 of
-`linux-7.3.8.tar.xz` and verified against the detached signature of a stable
+kernel.org stable release, currently **7.3.10**, pinned by the sha256 of
+`linux-7.3.10.tar.xz` and verified against the detached signature of a stable
 maintainer key checked in under `fcguest/kernel-keys/`; everything koto adds
 is `.config`.
 
@@ -151,7 +152,7 @@ What is in it:
 | | |
 |---|---|
 | base | `fedora` 45, pinned by digest, 27 dnf packages with weak deps off |
-| agent runtime | `nodejs` + `npm` + `@anthropic-ai/claude-code` 2.1.346, `codex` 0.177.4, `pi` 1.10.0 (all pinned), `python3`, `git`, `ripgrep`, `jq`, `curl`, `tmux` |
+| agent runtime | `nodejs` + `npm` + `@anthropic-ai/claude-code` 2.1.355, `codex` 0.179.0, `pi` 1.11.0 (all pinned), `python3`, `git`, `ripgrep`, `jq`, `curl`, `tmux` |
 | PID 1 | `/usr/local/bin/fc-agent`, the static Go guest agent selected by `init=` on the kernel command line; it runs every turn, bridges vsock, and mounts `/workspace` |
 | worker scripts | `/sidecar/` — `cs-job`, `cs-notify`, `cs-subagent`, `venice_stream.js` (baked in: a microVM has no bind mounts) |
 | user | `node`, uid 1000 — everything runs as it, because `claude --dangerously-skip-permissions` refuses root |

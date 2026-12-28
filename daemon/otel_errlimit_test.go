@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -17,21 +18,37 @@ import (
 const errLimitSecret = "errlimit-PLANTED-F6-feedbeef"
 
 // errLimitSetup plants header/userinfo secrets, loads them into the redactor,
-// and sets a long window so nothing ages out mid-test.
-func errLimitSetup(t *testing.T) {
+// and returns a private limiter with a one-hour window on a fake clock. Using
+// a private instance matters: the process-global handler (otelErrLim) also
+// receives late export errors from other tests' still-retrying pipelines
+// (see the blackhole test), which used to change the counts asserted here.
+func errLimitSetup(t *testing.T) (*otelErrLimiter, *fakeClock) {
 	t.Helper()
 	t.Setenv("OTEL_EXPORTER_OTLP_HEADERS", "authorization=Bearer%20"+errLimitSecret)
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://koto:"+errLimitSecret+"@127.0.0.1:1")
 	sec := otelSecretsFrom(os.Getenv)
 	otelSecrets.Store(&sec)
-	prevEvery := otelErrEvery
-	otelErrEvery = time.Hour
-	otelErrReset()
-	t.Cleanup(func() {
-		otelErrEvery = prevEvery
-		otelErrReset()
-		otelSecrets.Store(nil)
-	})
+	t.Cleanup(func() { otelSecrets.Store(nil) })
+	clk := &fakeClock{t: time.Unix(1_700_000_000, 0)}
+	return newOtelErrLimiter(time.Hour, clk.Now), clk
+}
+
+// fakeClock is a manually advanced clock for otelErrLimiter.
+type fakeClock struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+func (c *fakeClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.t
+}
+
+func (c *fakeClock) Advance(d time.Duration) {
+	c.mu.Lock()
+	c.t = c.t.Add(d)
+	c.mu.Unlock()
 }
 
 // Shaped like the real SDK errors (see otelErrSignal), each quoting the
@@ -72,14 +89,14 @@ func errLimitCheck(t *testing.T, out string, want, notWant []string) {
 }
 
 func TestOtelErrLimitTraceNotHiddenByMetricsLogs(t *testing.T) {
-	errLimitSetup(t)
+	lim, _ := errLimitSetup(t)
 	stop := captureDaemonOutput(t)
 	for i := 0; i < 20; i++ {
-		otelHandleErr(errMetrics(fmt.Sprintf("m%d", i)))
-		otelHandleErr(errLogs(fmt.Sprintf("l%d", i)))
+		lim.handle(errMetrics(fmt.Sprintf("m%d", i)))
+		lim.handle(errLogs(fmt.Sprintf("l%d", i)))
 	}
-	otelHandleErr(errTrace("t0"))
-	otelHandleErr(errTrace("t1"))
+	lim.handle(errTrace("t0"))
+	lim.handle(errTrace("t1"))
 	out := stop()
 	errLimitCheck(t, out,
 		[]string{"[m0]", "[l0]", "traces export: failed to send to", "[t0]"},
@@ -87,14 +104,14 @@ func TestOtelErrLimitTraceNotHiddenByMetricsLogs(t *testing.T) {
 }
 
 func TestOtelErrLimitMetricsLogsNotHiddenByTraces(t *testing.T) {
-	errLimitSetup(t)
+	lim, _ := errLimitSetup(t)
 	stop := captureDaemonOutput(t)
 	for i := 0; i < 20; i++ {
-		otelHandleErr(errTrace(fmt.Sprintf("t%d", i)))
+		lim.handle(errTrace(fmt.Sprintf("t%d", i)))
 	}
-	otelHandleErr(errMetrics("m0"))
-	otelHandleErr(errLogs("l0"))
-	otelHandleErr(errors.New("rpc error: code = Unauthenticated desc = Bearer " + errLimitSecret + " [o0]"))
+	lim.handle(errMetrics("m0"))
+	lim.handle(errLogs("l0"))
+	lim.handle(errors.New("rpc error: code = Unauthenticated desc = Bearer " + errLimitSecret + " [o0]"))
 	out := stop()
 	errLimitCheck(t, out,
 		[]string{"[t0]", "failed to upload metrics", "[m0]", "failed to send logs", "[l0]", "[o0]"},

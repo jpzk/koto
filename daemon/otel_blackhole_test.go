@@ -86,6 +86,13 @@ func p99(d []time.Duration) time.Duration {
 	return s[(len(s)*99)/100]
 }
 
+func sum(d []time.Duration) (s time.Duration) {
+	for _, v := range d {
+		s += v
+	}
+	return
+}
+
 func heapNow() uint64 {
 	runtime.GC()
 	var m runtime.MemStats
@@ -194,10 +201,11 @@ func TestOtelUnreachableReceiverNeverBlocks(t *testing.T) {
 			t.Setenv("OTEL_METRIC_EXPORT_INTERVAL", "50")
 			resetOtelGlobals(t)
 
-			// Fail fast on a gross stall: init and 50 iterations take
-			// milliseconds when export never blocks; the precise bounds
-			// follow below.
-			const stall = 10 * time.Second
+			// Fail fast on a gross stall instead of hanging until go test
+			// -timeout; the precise bounds follow below. The guarded calls
+			// also write to disk, so this sits 10x over the worst single
+			// disk stall seen on CI (2.9s): a backstop, not a measurement.
+			const stall = 30 * time.Second
 			var shutdown func(context.Context) error
 			within(t, stall, tc.name+" otelInit", func() { shutdown = otelInit(context.Background()) })
 			if !otelOn() {
@@ -210,95 +218,75 @@ func TestOtelUnreachableReceiverNeverBlocks(t *testing.T) {
 			// 3000 turns x (1 group line + 2 slot lines + 1 span) overflow
 			// both 2048-entry queues several times: drops, not blocks.
 			//
-			// Export-off baseline of the same calls: logMetric and logAppend
-			// write to disk, a cost koto pays with or without export. The
-			// baseline runs INTERLEAVED with the measured calls (hooks see
-			// otelCur == nil for an off chunk, exactly the export-off path), so
-			// disk jitter on a busy host hits both sides alike instead of
-			// failing the comparison. The exporters keep running meanwhile.
+			// Export-off runs of the same calls are INTERLEAVED with the
+			// measured ones (hooks see otelCur == nil for an off chunk,
+			// exactly the export-off path): they give the log line its
+			// reference and the total its host-speed term. The exporters keep
+			// running meanwhile. total and totalOff sum the memory-only calls.
 			const n, chunk = 3000, 50
 			s := otelCur.Load()
 			var dMetric, dAppend, dSpan, dHook, bMetric, bAppend, bSpan, bHook []time.Duration
 			var total, totalOff time.Duration
 			for i := 0; i < n/chunk; i++ {
-				start := time.Now()
 				m, a, sp, hk := hookLoopWithin(t, g, chunk, stall, fmt.Sprintf("%s chunk %d", tc.name, i))
-				total += time.Since(start)
+				total += sum(sp) + sum(hk)
 				dMetric, dAppend, dSpan, dHook = append(dMetric, m...), append(dAppend, a...), append(dSpan, sp...), append(dHook, hk...)
 				otelCur.Store(nil)
-				start = time.Now()
 				m, a, sp, hk = hookLoop(g, chunk)
-				totalOff += time.Since(start)
+				totalOff += sum(sp) + sum(hk)
 				otelCur.Store(s)
 				bMetric, bAppend, bSpan, bHook = append(bMetric, m...), append(bAppend, a...), append(bSpan, sp...), append(bHook, hk...)
 			}
 			heapGrowth := int64(heapNow()) - int64(heap0)
-			t.Logf("%s: total=%v (off %v) p99 metric=%v (off %v) append=%v (off %v) span=%v otel-hooks=%v heap growth=%d KiB",
-				tc.name, total, totalOff, p99(dMetric), p99(bMetric), p99(dAppend), p99(bAppend), p99(dSpan), p99(dHook), heapGrowth>>10)
+			t.Logf("%s: total=%v (off %v) p99 metric=%v (off %v) append=%v (off %v) span=%v otel-hooks=%v max metric=%v append=%v span=%v otel-hooks=%v heap growth=%d KiB",
+				tc.name, total, totalOff, p99(dMetric), p99(bMetric), p99(dAppend), p99(bAppend), p99(dSpan), p99(dHook),
+				slices.Max(dMetric), slices.Max(dAppend), slices.Max(dSpan), slices.Max(dHook), heapGrowth>>10)
 
-			// The direct proof: what export ADDS to a call is the OTel hook
-			// work (span, metric record, log bridge), which touches no disk.
-			// A fixed p99 bound flakes on a loaded host (scheduler/GC jitter
-			// alone pushed it past 5ms with export OFF), so bound it against
-			// this run's own interleaved export-off measurement: the off p99
-			// of the same hooks plus the host jitter seen by the off-path
-			// disk calls, x1.5, + 5ms. A blocked export stalls for seconds.
-			jitter := max(p99(bMetric), p99(bAppend))
+			// What export ADDS to a call is the OTel hook work (span, metric
+			// record, log bridge), which touches no disk. A call that waits
+			// on export waits for that export to end: blackholed and stalled
+			// receivers hold it for the 10s OTLP default timeout; a refused
+			// receiver is retried and the first backoff is 5s x (1 +/- 0.5),
+			// except by the HTTP metric exporter, which gives up in under 1ms:
+			// http/refused alone cannot show a synchronous metric export.
+			// Otherwise a blocked call costs >= 2.5s. A non-blocked one is in-memory
+			// work whose worst seen CI time was 139ms of pure descheduling
+			// (one 100ms CFS quota period plus GC assist). 1s sits 2.5x under
+			// the blocking floor and 7x over the scheduler noise.
+			//
+			// No per-call bound is relative to the export-off run or in the
+			// millisecond range: that measures the disk and the scheduler of
+			// a shared runner (seen: logMetric p99 37ms vs 12ms off, with the
+			// OTel hooks it calls at 25us).
+			const stallLim = time.Second
 			for _, c := range []struct {
-				name     string
-				on, base []time.Duration
+				name string
+				on   []time.Duration
+				// memOnly: no disk write in the call, so not even ONE call
+				// may stall (a blocking queue stalls one call for a whole
+				// export and can leave p99 untouched). The disk-backed calls
+				// get p99 only: a single write can stall for seconds with no
+				// export involved (seen: 2.9s), and every export-side call
+				// they make is also timed in "otel hooks".
+				memOnly bool
 			}{
-				{"turn span", dSpan, bSpan},
-				{"otel hooks (metric+log bridge)", dHook, bHook},
+				{"logMetric", dMetric, false},
+				{"logAppend+streamLogAppend", dAppend, false},
+				{"turn span", dSpan, true},
+				{"otel hooks (metric+log bridge)", dHook, true},
 			} {
-				if lim := (p99(c.base)+jitter)*3/2 + 5*time.Millisecond; p99(c.on) > lim {
-					t.Errorf("%s p99 = %v, want < %v (export-off p99 %v + host jitter %v, x1.5 + 5ms): receiver %s blocks the caller",
-						c.name, p99(c.on), lim, p99(c.base), jitter, tc.name)
+				if p := p99(c.on); p > stallLim {
+					t.Errorf("%s p99 = %v, want < %v: receiver %s blocks the caller", c.name, p, stallLim, tc.name)
+				}
+				if m := slices.Max(c.on); c.memOnly && m > stallLim {
+					t.Errorf("%s max = %v, want < %v: receiver %s stalled a call", c.name, m, stallLim, tc.name)
 				}
 			}
-			// The real call sites also pay their disk write, export or not.
-			// Bound vs the interleaved export-off p99 of the very same call:
-			// +5 ms, with 50% slack for disk jitter on a shared host (a
-			// blocked export stalls for seconds, far outside either margin).
-			for _, c := range []struct {
-				name     string
-				on, base []time.Duration
-			}{
-				{"logMetric", dMetric, bMetric},
-				{"logAppend+streamLogAppend", dAppend, bAppend},
-			} {
-				base := p99(c.base)
-				if lim := base*3/2 + 5*time.Millisecond; p99(c.on) > lim {
-					t.Errorf("%s p99 = %v, want < %v (export-off p99 %v x1.5 + 5ms): receiver %s blocks the caller",
-						c.name, p99(c.on), lim, base, tc.name)
-				}
-			}
-			// Hard bound that captures blocking: no single call may stall
-			// (a blocking queue stalls one call for a whole export timeout,
-			// seconds, and can leave p99 untouched). Every export-on call
-			// returns within 100ms while the receiver is blackholed /
-			// refused / stalled; disk-backed calls additionally get the
-			// worst export-off time of the same call (a disk hiccup is not
-			// export blocking).
-			for _, c := range []struct {
-				name     string
-				on, base []time.Duration
-			}{
-				{"logMetric", dMetric, bMetric},
-				{"logAppend", dAppend, bAppend},
-				{"turn span", dSpan, nil},
-				{"otel hooks", dHook, nil},
-			} {
-				lim := 100 * time.Millisecond
-				if c.base != nil {
-					lim += slices.Max(c.base)
-				}
-				if m := slices.Max(c.on); m > lim {
-					t.Errorf("%s max = %v, want < %v: receiver %s stalled a call", c.name, m, lim, tc.name)
-				}
-			}
+			// Many small delays, each under stallLim: the sum over the
+			// memory-only buckets (well under 1s when nothing waits; 20ms per
+			// call would be 60s). Disk time is left out on purpose.
 			if lim := 2*totalOff + 10*time.Second; total > lim {
-				t.Errorf("%d iterations took %v, want < %v (2x export-off %v + 10s)", n, total, lim, totalOff)
+				t.Errorf("OTel hooks of %d iterations took %v, want < %v (2x export-off %v + 10s)", n, total, lim, totalOff)
 			}
 			// Bounded queues: buffered telemetry cannot grow with the number
 			// of calls. 32 MiB is far above 2x2048 small records.
@@ -319,12 +307,15 @@ func TestOtelUnreachableReceiverNeverBlocks(t *testing.T) {
 			if otelOn() {
 				t.Error("otel still on after shutdown")
 			}
-			// Hooks after shutdown are no-ops, still non-blocking.
-			t0 := time.Now()
+			// Hooks after shutdown are no-ops, still non-blocking. Only the
+			// memory-only hooks are timed: logMetric also writes to disk.
 			logMetric(g, "/v1/messages", 200, nil, nil, time.Millisecond)
+			t0 := time.Now()
+			otelRecordLLM(g, "/v1/messages", 200, "", nil, time.Millisecond)
+			otelLogStream(groupLogPath(g), []byte("after shutdown\n"))
 			otelTurnBegin(g, "").end(nil)
-			if d := time.Since(t0); d > 50*time.Millisecond {
-				t.Errorf("hooks after shutdown took %v", d)
+			if d := time.Since(t0); d > stallLim {
+				t.Errorf("hooks after shutdown took %v, want < %v", d, stallLim)
 			}
 		})
 	}

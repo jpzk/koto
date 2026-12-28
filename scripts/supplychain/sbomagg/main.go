@@ -3,6 +3,8 @@
 //
 //	koto (root)
 //	├─ koto, koto-tui                    Go, from cyclonedx-gomod (-std)
+//	├─ koto-web, app.wasm (optional)     Go, the web bridge and the js/wasm
+//	│                                    web client, cyclonedx-gomod (-std)
 //	├─ firecracker                       Rust, crates from fcguest/firecracker/Cargo.lock
 //	├─ vmlinux (linux)                   kernel.org linux-KERNEL_VERSION.tar.xz
 //	└─ guest.img
@@ -45,7 +47,7 @@ type obj = map[string]any
 
 var (
 	root     = flag.String("root", ".", "koto repo root")
-	parts    = flag.String("parts", "", "dir with koto.cdx.json, koto-tui.cdx.json, fc-agent.cdx.json")
+	parts    = flag.String("parts", "", "dir with koto.cdx.json, koto-tui.cdx.json, fc-agent.cdx.json, koto-web.cdx.json, koto-web-static.cdx.json")
 	out      = flag.String("out", "", "output file")
 	version  = flag.String("version", "", "koto version (no leading v)")
 	arch     = flag.String("arch", "x86_64", "arch")
@@ -698,6 +700,9 @@ func main() {
 	kotoRef := goPart(filepath.Join(*parts, "koto.cdx.json"), "koto", d)
 	tuiRef := goPart(filepath.Join(*parts, "koto-tui.cdx.json"), "koto-tui", d)
 	agentRef := goPart(filepath.Join(*parts, "fc-agent.cdx.json"), "fc-agent", d)
+	// the optional web assets: the koto-web bridge and the web client wasm
+	webRef := goPart(filepath.Join(*parts, "koto-web.cdx.json"), "koto-web", d)
+	wasmRef := goPart(filepath.Join(*parts, "koto-web-static.cdx.json"), "koto-web-static", d)
 
 	fcf := filepath.Join(*root, "fcguest/build-firecracker.sh")
 	fp := readPins(fcf, shPin)
@@ -722,7 +727,7 @@ func main() {
 	vmRef := kernel(d, *root, *commit)
 
 	gRef := guest(d, *root, agentRef)
-	d.dep(rootRef, kotoRef, tuiRef, fcRef, vmRef, gRef)
+	d.dep(rootRef, kotoRef, tuiRef, fcRef, vmRef, gRef, webRef, wasmRef)
 
 	// assemble, sorted
 	refs := make([]string, 0, len(d.comps))

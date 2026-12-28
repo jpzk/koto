@@ -101,7 +101,10 @@ endif
 # give identical binaries, except for the version string stamped below.
 # Update deliberately: podman/docker pull golang:1.27-alpine, then
 #   podman inspect --format '{{index .RepoDigests 0}}' golang:1.27-alpine
-# golang:1.27.5-alpine (index digest 116c17d8, re-pushed upstream 2026-12-11,
+# golang:1.27.5-alpine (index digest 8a75a689, re-pushed upstream again after
+# 2026-12-16, linux/amd64 child bb0124fd…; re-pinned 2026-12-19 in
+# chore/deps-latest, operator override of the 6-week lag). Before that
+# index digest 116c17d8, re-pushed upstream 2026-12-11,
 # linux/amd64 child 8880bf9b…; re-pinned 2026-12-13 in chore/bump-1172; first bumped
 # 2026-12-10 in chore/bump-latest, operator override: go1.27.5, released
 # 2026-12-08, newest stable). Previously
@@ -126,7 +129,7 @@ endif
 # reachable govulncheck finding is taken at once, soak or no soak. Keep in
 # step with the `toolchain` lines in every go.mod / go.work and the
 # go-version in .github/workflows/supplychain.yml.
-GO_IMAGE ?= docker.io/library/golang@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1
+GO_IMAGE ?= docker.io/library/golang@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa
 # Cache paths are passed as env rather than mounted over /root, so the same
 # invocation works whether we are root in the container (podman) or not.
 GO_BUILD_RUN = $(CONTAINER) run --rm --security-opt label=disable \
@@ -217,7 +220,7 @@ MANIFEST      := artifacts.sha256
 #   koto_1.0.0_x86_64.zst            koto's own release version
 #   koto-tui_1.0.0_x86_64.zst        ditto
 #   firecracker_1.17.0_x86_64.zst    from `firecracker --version`
-#   vmlinux_7.3.8_x86_64.zst         from the "Linux version" string in the image
+#   vmlinux_7.3.10_x86_64.zst        from the "Linux version" string in the image
 #   guest.img_1.9.0_x86_64.zst       koto's version, from share/koto/MANIFEST
 #                                    inside the image (stamped by build-guest.sh)
 #
@@ -324,7 +327,7 @@ dist: $(ARTIFACTS)
 	@# Clear THIS arch's assets from earlier runs first: SHA256SUMS hashes every
 	@# *_<arch>.zst in the directory, so a leftover would be listed and signed.
 	@# Assets are <name>_<version>_<arch>.zst — the separator is '_', not '-'.
-	@rm -f $(DIST_DIR)/*_$(DIST_ARCH).zst $(DIST_DIR)/*_$(DIST_ARCH).cdx.json $(DIST_DIR)/SHA256SUMS $(DIST_DIR)/SHA256SUMS.asc
+	@rm -f $(DIST_DIR)/*_$(DIST_ARCH).zst $(DIST_DIR)/*_$(DIST_ARCH).cdx.json $(DIST_DIR)/koto-web-static_*.tar $(DIST_DIR)/koto-web-static_*.tar.zst $(DIST_DIR)/SHA256SUMS $(DIST_DIR)/SHA256SUMS.asc
 	@echo "==> packaging koto $(DIST_VERSION) for $(DIST_ARCH)"
 	@for a in $(ARTIFACTS); do \
 	  v=$(call assetver,$$a); \
@@ -345,6 +348,22 @@ dist: $(ARTIFACTS)
 	  printf '    %-26s %6s MiB -> %s\n' "$$a" \
 	    "$$(( $$(stat -c %s "$$out") / 1048576 ))" "$$out"; \
 	done
+	@# The two optional web assets (koto-web below), built fresh from this
+	@# tree: koto-web_<ver>_<arch>.zst, the bridge binary, and the static
+	@# bundle as a REPRODUCIBLE tar (name-sorted, gnu format, mtime = the
+	@# commit time, owner 0:0, fixed modes), so one commit gives one tarball.
+	@$(MAKE) --no-print-directory koto-web web-static
+	@out="$(DIST_DIR)/$(DIST_WEB_BIN)"; \
+	  zstd -$(DIST_ZSTD_LVL) -T0 -q -f -o "$$out" koto-web || exit 1; \
+	  printf '    %-26s %6s MiB -> %s\n' koto-web \
+	    "$$(( $$(stat -c %s "$$out") / 1048576 ))" "$$out"; \
+	  t="$(DIST_DIR)/$(DIST_WEB_TAR)"; \
+	  LC_ALL=C tar --sort=name --format=gnu --mtime=@$$(git log -1 --format=%ct HEAD) \
+	    --owner=0 --group=0 --numeric-owner --mode=u=rwX,go=rX \
+	    -cf "$$t" -C $(dir $(WEB_DIR)) $(notdir $(WEB_DIR)) || exit 1; \
+	  zstd -$(DIST_ZSTD_LVL) -T0 -q -f -o "$$t.zst" "$$t" || exit 1; \
+	  printf '    %-26s %6s KiB -> %s\n' $(WEB_DIR) \
+	    "$$(( $$(stat -c %s "$$t.zst") / 1024 ))" "$$t.zst"
 	@# SHA256SUMS over the ASSETS AS UPLOADED, so a download can be checked
 	@# before it is decompressed: `sha256sum -c SHA256SUMS` in the download
 	@# directory. Be clear about what this is and is not. It travels with the
@@ -366,12 +385,22 @@ dist: $(ARTIFACTS)
 	@# updating from every existing release. Comment lines are skipped by that
 	@# installer and by `sha256sum -c`, and are still covered by SHA256SUMS.asc.
 	@# Check the SBOM:  sed -n 's/^# sbom: //p' SHA256SUMS | sha256sum -c -
+	@# The two web assets are signed "# web: <sha256>  <file>" lines for the
+	@# same reason: that installer would refuse koto-web_* as an unexpected
+	@# asset. The current one fetches them when a web client is installed.
+	@# Check them:  sed -n 's/^# web: //p' SHA256SUMS | sha256sum -c -
 	@( cd $(DIST_DIR) && { echo "# koto-version: $$(echo '$(DIST_VERSION)' | sed 's/^v//')"; \
-	    sha256sum *_$(DIST_ARCH).zst; \
-	    sha256sum *_$(DIST_ARCH).cdx.json | sed 's/^/# sbom: /'; } > SHA256SUMS )
+	    for z in *_$(DIST_ARCH).zst; do [ "$$z" = $(DIST_WEB_BIN) ] || sha256sum "$$z" || exit 1; done; \
+	    sha256sum *_$(DIST_ARCH).cdx.json | sed 's/^/# sbom: /'; \
+	    sha256sum $(DIST_WEB_BIN) $(DIST_WEB_TAR).zst | sed 's/^/# web: /'; } > SHA256SUMS )
 	@test "$$(sed -n 's/^# sbom: [0-9a-f]\{64\}  //p' $(DIST_DIR)/SHA256SUMS)" = "$(DIST_SBOM)" || { \
 	  echo "SHA256SUMS should list exactly one SBOM, $(DIST_SBOM)"; exit 1; }
-	@echo "    SHA256SUMS over the uploaded assets (+ $(DIST_SBOM) as a signed '# sbom:' line)"
+	@test "$$(sed -n 's/^# web: [0-9a-f]\{64\}  //p' $(DIST_DIR)/SHA256SUMS | tr '\n' ' ')" = "$(DIST_WEB_BIN) $(DIST_WEB_TAR).zst " || { \
+	  echo "SHA256SUMS should list exactly the two web assets as '# web:' lines"; exit 1; }
+	@! grep -v '^#' $(DIST_DIR)/SHA256SUMS | grep -q 'koto-web' || { \
+	  echo "a koto-web asset is a plain SHA256SUMS entry: install.sh would refuse the release"; exit 1; }
+	@echo "    SHA256SUMS over the uploaded assets (+ $(DIST_SBOM) as a signed '# sbom:' line,"
+	@echo "    + $(DIST_WEB_BIN) and $(DIST_WEB_TAR).zst as signed '# web:' lines)"
 	@# Signing is SEPARATE and may happen elsewhere. The release key should not
 	@# have to live on a build host, so dist signs only if the secret key
 	@# happens to be here and otherwise tells you what to sign and where to put
@@ -391,10 +420,19 @@ dist: $(ARTIFACTS)
 	fi
 	@# Preserve the manifest's comment header — it is the documentation for
 	@# what this file is and why it is committed — and replace only the entries.
-	@{ grep '^#' $(MANIFEST) 2>/dev/null || true; sha256sum $(ARTIFACTS); } > $(MANIFEST).new \
+	@# The web assets go in as "# web:" comment lines (koto-web as built, the
+	@# static bundle as its uncompressed tar): install.sh runs `sha256sum -c`
+	@# on this file after unpacking ONLY the five artifacts, and a plain entry
+	@# for a file it does not always unpack would fail installs. Earlier "# web:"
+	@# lines are dropped with the old entries; the rest of the header stays.
+	@{ grep '^#' $(MANIFEST) 2>/dev/null | grep -v '^# web: ' || true; sha256sum $(ARTIFACTS) || exit 1; \
+	  sha256sum koto-web | sed 's/^/# web: /'; \
+	  echo "# web: $$(sha256sum < $(DIST_DIR)/$(DIST_WEB_TAR) | cut -d' ' -f1)  $(DIST_WEB_TAR)"; } > $(MANIFEST).new \
 	  && mv $(MANIFEST).new $(MANIFEST)
+	@rm -f $(DIST_DIR)/$(DIST_WEB_TAR)
 	@echo "==> $(MANIFEST) regenerated from this build:"
 	@grep -v '^#' $(MANIFEST) | sed 's/^/    /'
+	@grep '^# web: ' $(MANIFEST) | sed 's/^/    /'
 	@{ printf '%s\n' "koto $(DIST_VERSION) for linux/$(DIST_ARCH)." "" "| component | version |" "|---|---|"; \
 	  for a in $(ARTIFACTS); do printf '| %s | %s |\n' "$$(basename $$a)" "$(call assetver,$$a)"; done; \
 	  printf '%s\n' "" \
@@ -402,7 +440,10 @@ dist: $(ARTIFACTS)
 	  "or from a clone of this tag: \`make fetch && make install && make wizard\`." "" \
 	  "SHA256SUMS is signed by $(RELEASE_KEY_FPR) (SHA256SUMS.asc); both routes" \
 	  "verify that signature, and the unpacked bytes against the artifacts.sha256" \
-	  "committed at this tag, before anything is installed."; } > $(DIST_DIR)/NOTES.md
+	  "committed at this tag, before anything is installed." "" \
+	  "Optional, installed only where a web client already is: $(DIST_WEB_BIN) (the koto-web" \
+	  "bridge) and $(DIST_WEB_TAR).zst (the web client it serves), listed in the" \
+	  "signed SHA256SUMS as '# web:' lines: \`sed -n 's/^# web: //p' SHA256SUMS | sha256sum -c -\`."; } > $(DIST_DIR)/NOTES.md
 	@echo "next:  make release-draft   (uploads the assets + SHA256SUMS to a draft release)"
 
 # ONE CycloneDX 1.6 SBOM for the release, koto_<version>_<arch>.cdx.json,
@@ -416,6 +457,10 @@ dist: $(ARTIFACTS)
 # (the container has no git) and make the document deterministic. Per-binary
 # intermediates land in $(DIST_DIR)/parts/ and are not release assets.
 DIST_SBOM = koto_$(patsubst v%,%,$(DIST_VERSION))_$(DIST_ARCH).cdx.json
+# The optional web assets (see koto-web): the bridge binary and the web client
+# bundle. Not *_<arch>.zst for the bundle: it is wasm, the same on every arch.
+DIST_WEB_BIN = koto-web_$(patsubst v%,%,$(DIST_VERSION))_$(DIST_ARCH).zst
+DIST_WEB_TAR = koto-web-static_$(patsubst v%,%,$(DIST_VERSION)).tar
 sbom:
 	$(need-container)
 	@mkdir -p $(DIST_DIR)
@@ -447,9 +492,10 @@ sbom:
 GH_REPO        ?= jpzk/koto
 RELEASE_TARGET ?= release/$(DIST_VERSION)
 # SBOMs ride along: uploaded while the release is a DRAFT, because a published
-# release is immutable and there is no later upload.
+# release is immutable and there is no later upload. The web assets too: the
+# koto-web binary matches *_<arch>.zst, the static bundle is added by name.
 DIST_SBOMS      = $(wildcard $(DIST_DIR)/*_$(DIST_ARCH).cdx.json)
-DIST_ASSETS     = $(wildcard $(DIST_DIR)/*_$(DIST_ARCH).zst) $(DIST_SBOMS)
+DIST_ASSETS     = $(wildcard $(DIST_DIR)/*_$(DIST_ARCH).zst) $(wildcard $(DIST_DIR)/$(DIST_WEB_TAR).zst) $(DIST_SBOMS)
 GH_RELEASE      = gh release --repo $(GH_REPO)
 
 release-draft:
@@ -612,6 +658,28 @@ koto-tui: $(TUI_GO_SRC) $(PROTO_SRC)
 	  sh -c 'cd tui && go build -trimpath -ldflags "-s -w" -o /src/koto-tui .'
 
 tui-build: koto-tui
+
+# --- koto-web: the browser client (preview) --------------------------------
+# Two OPTIONAL release assets, NOT part of ARTIFACTS: install.sh and `koto
+# update` fetch them only for a host that has a web client (docs/web.md), and
+# a release without them still installs. koto-web is the bridge
+# (clients/mygo/bridge, its own module, GOWORK=off) run next to the daemon; the static
+# bundle is the web client it serves (clients/mygo/build-web.sh: index.html,
+# sw.js, manifest, icons, content-hashed wasm_exec.js and app.wasm).
+# Both are .PHONY and rebuilt by every `make dist`, so the published bytes
+# always come from the tree being released. The web client is GOOS=js
+# GOARCH=wasm and not arch specific, so its tarball name has no arch.
+.PHONY: koto-web web-static
+koto-web:
+	$(need-container)
+	$(GO_BUILD_RUN) \
+	  sh -c 'cd clients/mygo/bridge && GOWORK=off go build -trimpath -ldflags "-s -w" -o /src/koto-web .'
+
+WEB_DIR := clients/mygo/dist/web
+web-static:
+	$(need-container)
+	$(GO_BUILD_RUN) sh -c 'cd clients/mygo && sh build-web.sh'
+	@test -s $(WEB_DIR)/index.html && test -s $(WEB_DIR)/sw.js && test -s $(WEB_DIR)/manifest.webmanifest
 
 # --- run / interactive targets ---------------------------------------------
 # OAuth into ./creds. A thin alias for `koto claude-login` now: that command

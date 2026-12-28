@@ -108,9 +108,9 @@ func TestTreeNestsGoalUnderOriginSession(t *testing.T) {
 			SessionOrigins: map[string]string{goalSess: "lab", judge: "lab"}},
 	}
 	m.processJobTransitions(m.groups)
-	m.jobsOpen[sessKey("work", "")] = true // goal-other folds under the group row
+	m.openFoldKey(sessKey("work", "")) // goal-other folds under the group row
 	for _, s := range []string{"lab", goalSess, judge} {
-		m.jobsOpen[sessKey("work", s)] = true
+		m.openFoldKey(sessKey("work", s))
 	}
 	rows := m.treeRows()
 	ids := strings.Join(rowIDs(rows), "\n")
@@ -176,7 +176,7 @@ func TestTreeGoalFallsBackWhenOriginMissing(t *testing.T) {
 		"main": {Running: true},
 		"work": {Running: true, Sessions: []string{"alpha", goalSess}, SessionOrigins: map[string]string{goalSess: "gone"}},
 	}
-	m.jobsOpen[sessKey("work", "")] = true
+	m.openFoldKey(sessKey("work", ""))
 	rows := m.treeRows()
 	a := rowIndex(rows, "work", "alpha", "")
 	g := rowIndex(rows, "work", goalSess, "")
@@ -185,7 +185,7 @@ func TestTreeGoalFallsBackWhenOriginMissing(t *testing.T) {
 		t.Fatalf("goal with missing origin not under the default row:\n%s", strings.Join(rowIDs(rows), "\n"))
 	}
 	// Folded default conversation: neither the default row nor its goals.
-	delete(m.jobsOpen, sessKey("work", ""))
+	delete(m.goalsOpen, sessKey("work", ""))
 	for _, r := range m.treeRows() {
 		if r.def || r.session == goalSess {
 			t.Fatalf("folded default still shows %+v", r)
@@ -219,7 +219,7 @@ func TestOrphanJobsStayVisibleUnderGroup(t *testing.T) {
 	if n := m.foldedJobs("work", "alive"); n != 1 {
 		t.Fatalf("folded alive count = %d", n)
 	}
-	m.jobsOpen[sessKey("work", "")] = true
+	m.openFoldKey(sessKey("work", ""))
 	rows := m.treeRows()
 	for _, id := range []string{"orphan01", "orphan02", "defjob01"} {
 		i := rowIndex(rows, "work", "", id)

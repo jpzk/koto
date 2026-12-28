@@ -2516,7 +2516,7 @@ func TestInstallerValuesRejectControlCharacters(t *testing.T) {
 	if err != nil {
 		t.Skip("no current user")
 	}
-	unit := renderUnit(me, "/var/lib/koto", "/usr/local/bin/claude")
+	unit := renderUnitNoWeb(t, me, "/var/lib/koto", "/usr/local/bin/claude")
 	for _, line := range strings.Split(unit, "\n") {
 		if strings.HasPrefix(strings.TrimSpace(line), "ExecStartPost=") {
 			t.Fatalf("unexpected directive in a clean render: %q", line)

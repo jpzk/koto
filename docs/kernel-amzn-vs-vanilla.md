@@ -2,7 +2,9 @@
 
 **Decision argument for the Firecracker microVM guest kernel.**
 
-> **Status 2026-12-06: the guest is kernel.org STABLE 7.3.8** (operator
+> **Status 2026-12-19: the guest is kernel.org STABLE 7.3.10** (point
+> release bump from 7.3.8 with the same config: the built IKCONFIG is
+> identical to 7.3.8). The series was chosen 2026-12-06 as STABLE 7.3.8 (operator
 > decision 2026-12-06: mainline stable instead of the 6.18 LTS, because
 > 7.3.8 already carries every fix the 6.18 LTS line was still missing).
 > `fcguest/build-kernel.sh` (`KERNEL_VERSION`, `KERNEL_TARBALL_SHA256`) builds
@@ -31,6 +33,12 @@
 > `/proc/kcore` denied. Idle firecracker (kvm=yes, 120s window): **6.11%**
 > of one host CPU vs **5.94%** for 6.18.58 in the same run (+0.17pp);
 > kernel→init **5.93s** vs 5.37s (+0.56s).
+>
+> Smoke evidence for 7.3.10 (isolated daemon, n=1, 2026-12-19): the VM
+> boots and one agent turn each passes for claude (claudesdk), pi (minimax)
+> and codex (openai provider against a local fake OpenAI endpoint, MOCKED,
+> no real OpenAI call); in every guest `uname -r` = 7.3.10, lockdown
+> `[confidentiality]`, `ptrace_scope` = 3.
 >
 > **Status 2026-12-03 (koto 1.16), history: the guest became VANILLA
 > kernel.org 6.18.58.** The founding claim below ("vanilla cannot

@@ -108,7 +108,7 @@ func main() {
 	go mcpBridge()
 	go ctlForward()
 	ensureCtlEndpoint("default") // ctl_endpoint.go; named sessions on their first turn
-	agentServer() // blocks
+	agentServer()                // blocks
 }
 
 // ---- early boot -------------------------------------------------------------
@@ -647,7 +647,8 @@ func ctlPump(fifo *os.File, endpoint string) {
 		// well-formed CtlRequests off this port.
 		req, err := ctlRequestFromJSON(line)
 		if err != nil {
-			appendCtlOut(ctlErrorJSON(err))
+			// An ask's error still carries its nonce: cs-ask matches on it.
+			appendCtlOut(withAskNonce(ctlErrorJSON(err), rawAskNonce(line)))
 			continue
 		}
 		req.EndpointSession = endpoint
@@ -760,41 +761,48 @@ func replyErr(c *vconn, err error) {
 	reply(c, &pb.AgentResponse{Ok: false, Error: err.Error()})
 }
 
-func agentServer() {
-	vsockAcceptLoop(portAgent, func(c *vconn) {
-		defer c.Close()
-		r := bufio.NewReader(c)
-		req := &pb.AgentRequest{}
-		if err := readFrame(r, frameMaxHost, req); err != nil {
-			return
-		}
-		switch op := req.Op.(type) {
-		case *pb.AgentRequest_Init:
-			handleInit(c, op.Init)
-		case *pb.AgentRequest_Msg:
-			handleMsg(c, op.Msg)
-		case *pb.AgentRequest_Exec:
-			handleExec(c, op.Exec.Script)
-		case *pb.AgentRequest_ExecStream:
-			handleExecStream(c, op.ExecStream.Script)
-		case *pb.AgentRequest_RunScript:
-			handleRunScript(c, op.RunScript.Script)
-		case *pb.AgentRequest_ShellAttach:
-			// Unlike every other op, the host keeps writing to this
-			// connection after the request frame (stdin/resize frames for as
-			// long as the session stays attached) — so reads must continue
-			// on the SAME bufio.Reader `r` used to read the request, not a
-			// fresh read on `c`: `r` may already have buffered bytes past the
-			// request frame, and reading `c` directly would drop them.
-			handleShellAttach(c, r, op.ShellAttach)
-		case *pb.AgentRequest_Shutdown:
-			replyOK(c)
-			c.Close()
-			shutdown()
-		default:
-			replyErr(c, fmt.Errorf("unknown op %T", req.Op))
-		}
-	})
+func agentServer() { vsockAcceptLoop(portAgent, agentHandle) }
+
+// agentHandle serves one agent connection: one request frame, then its op.
+// Split out of agentServer so the ReadFile e2e (readfile_e2e_test.go) drives
+// the real dispatch over a unix socket instead of vsock.
+func agentHandle(c *vconn) {
+	defer c.Close()
+	r := bufio.NewReader(c)
+	req := &pb.AgentRequest{}
+	if err := readFrame(r, frameMaxHost, req); err != nil {
+		return
+	}
+	switch op := req.Op.(type) {
+	case *pb.AgentRequest_Init:
+		handleInit(c, op.Init)
+	case *pb.AgentRequest_Msg:
+		handleMsg(c, op.Msg)
+	case *pb.AgentRequest_Exec:
+		handleExec(c, op.Exec.Script)
+	case *pb.AgentRequest_ExecStream:
+		handleExecStream(c, op.ExecStream.Script)
+	case *pb.AgentRequest_RunScript:
+		handleRunScript(c, op.RunScript.Script)
+	case *pb.AgentRequest_ShellAttach:
+		// Unlike every other op, the host keeps writing to this
+		// connection after the request frame (stdin/resize frames for as
+		// long as the session stays attached), so reads must continue
+		// on the SAME bufio.Reader `r` used to read the request, not a
+		// fresh read on `c`: `r` may already have buffered bytes past the
+		// request frame, and reading `c` directly would drop them.
+		handleShellAttach(c, r, op.ShellAttach)
+	case *pb.AgentRequest_ReadFile:
+		handleReadFile(c, op.ReadFile)
+	case *pb.AgentRequest_ReadChunk:
+		handleReadChunk(c, op.ReadChunk)
+	case *pb.AgentRequest_Shutdown:
+		replyOK(c)
+		c.Close()
+		shutdown()
+	default:
+		replyErr(c, fmt.Errorf("unknown op %T", req.Op))
+	}
 }
 
 // ---- init: ports + entrypoint -----------------------------------------------
@@ -1123,7 +1131,7 @@ func portBridge(port uint32) {
 // noTelemetryEnv disables telemetry, error reporting, feedback surveys and
 // update checks in every agent harness the guest runs (claude code, pi,
 // codex, npm-installed tools). Every name was verified to exist in the
-// pinned claude-code 2.1.346 binary (see the PR body). It is applied to the
+// pinned claude-code 2.1.355 binary (see the PR body). It is applied to the
 // agent turn environment (entrypointEnviron, inherited by cs-subagent and
 // cs-job) and to every other worker exec (exec, run_script, the shared shell
 // harness). The image carries the same set system-wide in

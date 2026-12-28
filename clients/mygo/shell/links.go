@@ -1,0 +1,199 @@
+package shell
+
+import (
+	"strings"
+	"unicode/utf8"
+)
+
+// LinkKind tells what a LinkSpan is.
+type LinkKind int
+
+// Kinds of a LinkSpan.
+const (
+	LinkPlain LinkKind = iota // ordinary text
+	LinkURL                   // an http or https URL
+	LinkPath                  // a path in the guest's /workspace
+)
+
+// LinkSpan is a run of text and, for a link, its target: the URL, or the
+// path relative to the guest's /workspace.
+type LinkSpan struct {
+	Kind   LinkKind
+	Text   string
+	Target string
+}
+
+// DetectLinks splits text into plain runs, http(s) URLs, www. addresses
+// and workspace paths such as notes/x.md, goal/y/shot.png or
+// /workspace/notes/x.md. Punctuation that ends a sentence or closes a
+// bracket around a link stays plain text. Joining the Texts gives back s.
+func DetectLinks(s string) []LinkSpan { return detect(s, classify) }
+
+// DetectURLs is DetectLinks for code and tool output: only addresses
+// written with http:// or https://, never a path or a name by guess.
+func DetectURLs(s string) []LinkSpan {
+	return detect(s, func(t string) (LinkKind, string) {
+		if CanOpen(t) {
+			return LinkURL, t
+		}
+		return LinkPlain, ""
+	})
+}
+
+func detect(s string, classify func(string) (LinkKind, string)) []LinkSpan {
+	var out []LinkSpan
+	plain := func(t string) {
+		if t == "" {
+			return
+		}
+		if n := len(out); n > 0 && out[n-1].Kind == LinkPlain {
+			out[n-1].Text += t
+			return
+		}
+		out = append(out, LinkSpan{Kind: LinkPlain, Text: t})
+	}
+	// link appends before and the token t if t holds a link.
+	link := func(before, t string) bool {
+		lead, core, trail := splitToken(t)
+		kind, target := classify(core)
+		if kind == LinkPlain {
+			return false
+		}
+		plain(before + lead)
+		out = append(out, LinkSpan{Kind: kind, Text: core, Target: target})
+		plain(trail)
+		return true
+	}
+	image := strings.Index(s, "![")
+	for i := 0; i < len(s); {
+		if isBreak(s[i]) {
+			j := i
+			for j < len(s) && isBreak(s[j]) {
+				j++
+			}
+			plain(s[i:j])
+			i = j
+			continue
+		}
+		j := i
+		for j < len(s) && !isBreak(s[j]) {
+			j++
+		}
+		// ![alt](target): the target is a link, whatever the alt is.
+		if k := strings.LastIndex(s[i:j], "]("); k >= 0 && image >= 0 && image < i+k {
+			plain(s[i : i+k+2])
+			i += k + 2
+		}
+		t := s[i:j]
+		k := strings.IndexByte(t, '=') + 1 // NAME=https://.. in a command or a setting
+		if !link("", t) && (k == 0 || !strings.Contains(t[k:], "://") || !link(t[:k], t[k:])) {
+			plain(t)
+		}
+		i = j
+	}
+	return out
+}
+
+func isSpace(b byte) bool { return b == ' ' || b == '\t' || b == '\n' || b == '\r' }
+
+// isBreak: what no bare link goes across, a space or a table's bar.
+func isBreak(b byte) bool { return isSpace(b) || b == '|' }
+
+// Quotes and stops beyond ASCII around a bare link.
+const (
+	leadRunes  = "([{<\"'`*“‘„«（「『【"
+	trailRunes = ".,;:!?\"'`*>“”’»…。，、；：！？）」』】"
+)
+
+// splitToken peels opening brackets and quotes off the front of a token
+// and sentence punctuation and unbalanced closers off its end.
+func splitToken(tok string) (lead, core, trail string) {
+	core = strings.TrimLeft(tok, leadRunes)
+	lead = tok[:len(tok)-len(core)]
+	for len(core) > 0 {
+		r, n := utf8.DecodeLastRuneInString(core)
+		switch {
+		case strings.ContainsRune(trailRunes, r) && r != utf8.RuneError:
+		case r == ')' && strings.Count(core, "(") < strings.Count(core, ")"):
+		case r == ']' && strings.Count(core, "[") < strings.Count(core, "]"):
+		case r == '}' && strings.Count(core, "{") < strings.Count(core, "}"):
+		default:
+			return lead, core, tok[len(lead)+len(core):]
+		}
+		core = core[:len(core)-n]
+	}
+	return lead, core, tok[len(lead):]
+}
+
+// classify tells whether a whole token is a URL or a workspace path. A
+// name that starts with www. is an https address.
+func classify(t string) (LinkKind, string) {
+	if CanOpen(t) {
+		return LinkURL, t
+	}
+	if len(t) > 4 && strings.EqualFold(t[:4], "www.") {
+		if u := "https://" + t; CanOpen(u) {
+			if w, _ := parseWebURL(u); strings.Count(w.host, ".") >= 2 && hostLike(w.host) {
+				return LinkURL, u
+			}
+		}
+	}
+	if p, ok := WorkspacePath(t); ok {
+		return LinkPath, p
+	}
+	return LinkPlain, ""
+}
+
+// WorkspacePath reports whether t names a file under the guest's
+// /workspace, and returns it relative to /workspace. It wants at least one
+// directory and a file extension (notes/x.md, goal/y/shot.png), so prose
+// like "and/or" or "1/2" stays text, and refuses "..", "." and empty
+// segments, absolute paths outside /workspace, and anything with a scheme.
+func WorkspacePath(t string) (string, bool) {
+	if strings.HasPrefix(t, "/workspace/") {
+		t = strings.TrimPrefix(t, "/workspace/")
+	} else if strings.HasPrefix(t, "./") {
+		t = t[2:]
+	}
+	if t == "" || len(t) > 1024 {
+		return "", false
+	}
+	for i := 0; i < len(t); i++ {
+		c := t[i]
+		ok := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' ||
+			c == '.' || c == '_' || c == '-' || c == '/' || c == '+' || c == '@'
+		if !ok {
+			return "", false
+		}
+	}
+	segs := strings.Split(t, "/")
+	if len(segs) < 2 {
+		return "", false
+	}
+	for _, s := range segs {
+		if s == "" || s == "." || s == ".." {
+			return "", false
+		}
+	}
+	name := segs[len(segs)-1]
+	dot := strings.LastIndexByte(name, '.')
+	if dot <= 0 || dot == len(name)-1 {
+		return "", false
+	}
+	ext := name[dot+1:]
+	if len(ext) > 8 {
+		return "", false
+	}
+	letter := false
+	for i := 0; i < len(ext); i++ {
+		c := ext[i]
+		switch {
+		case c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z':
+			letter = true
+		case c >= '0' && c <= '9':
+		default:
+			return "", false
+		}
+	}
+	return t, letter
+}

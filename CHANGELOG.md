@@ -3,6 +3,26 @@
 ## Unreleased
 
 ### Added
+- koto web hardening. `koto web logout-all` drops every browser session. The end
+  of a login (logout, expiry, eviction, logout-all) closes its open sockets,
+  videos and files. `/file`, `/video` and `/ws` refuse requests from other
+  origins, a guest port on the same hostname included. Notes say whether the
+  agent or koto sent them, and a guest cannot push out a daemon notice.
+  Approval text spells out hidden characters and marks line breaks.
+- Decisions from any session. `cs-ask` (ctl `ask`) works in the default
+  chat, named sessions and goal turns, not only goal work turns.
+  - The decision stays in the operator inbox when the asking turn ends. A
+    chat session then gets the answer as a new turn
+    (`[koto] decision answered: <q> -> <a>`); a goal gets it as a
+    `decision` steer for the next iteration. Goal asks are no longer
+    cancelled at turn end.
+  - Answers are routed by ask: every ask line in `ctl.out` carries the
+    asker's nonce, so concurrent `cs-ask` calls in one group never read each
+    other's answer. `cs-ask` exit 4 = still pending (turn ended first).
+  - Up to 4 open decisions per session; asking the same question again
+    re-attaches to the open one.
+  - TUI: an ask no longer locks the prompt; esc puts it aside (alt+a or
+    the inbox answers it). koto web: ask cards take a typed answer.
 - Confirm-mode goals. `goal_set` takes `mode` (`yolo` default, or `confirm`).
   The same option is `koto ctl goal set -mode` and `/goals set mode=confirm`.
   - A goal set from a confirm or plan session is always confirm.
@@ -34,6 +54,25 @@
   [docs/images.md](docs/images.md).
 - fcjail: the read-only bind remount keeps the locked nosuid/nodev/noexec/atime
   flags of the source mount (EPERM inside the user namespace otherwise).
+
+### Fixed
+- `koto update` and install.sh update an installed web client too (#264). Before,
+  koto web kept showing the old UI after an update.
+  - Both web assets are checked against the signed SHA256SUMS. Binary and static
+    files are replaced together, and a failure puts the old pair back.
+  - Hosts without a web client download nothing extra. Files set with
+    `--web-bin` / `--web-static` are not touched.
+  - **One-time step** when updating from 1.19.0 or older with a web client
+    installed: `koto update` still runs the old installer, which leaves the web
+    client out. Run the command `koto install` prints at the end, once:
+    `koto update --version <new version> --reinstall`. `--reinstall` is new.
+  - docs/web.md: the static archive unpacks into `/usr/local/lib/koto`, not
+    `/usr/local/lib/koto/web`.
+- Stop/interrupt ends a running turn in a small, busy guest too. The script that
+  signals the worker started `sed` and `cut` for every process in the guest and
+  never got done inside the 15 s limit; it now starts nothing per process,
+  recovers a worker that a cut-off attempt left stopped, and never runs twice at
+  once for one session.
 
 ### Follow-up
 - Build `tools.img` in the release pipeline instead of deriving it on each host.
