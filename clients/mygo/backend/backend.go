@@ -91,12 +91,6 @@ type Msg struct {
 	ImageMime string  `json:"image_mime,omitempty"`
 }
 
-// Image is an optional attachment of Send.
-type Image struct {
-	Data []byte
-	Mime string
-}
-
 // Event is one bridge->client frame. T selects which fields are set:
 //
 //	groups: Groups

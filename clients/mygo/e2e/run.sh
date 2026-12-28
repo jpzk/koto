@@ -18,6 +18,8 @@
 #   driver:  e2e/driver, a Go DevTools client: login with the code, tree has
 #            tg, select, click the message box, Shift+Enter keeps a newline,
 #            type hello + a real CDP Enter -> assistant reply, png -> thumbnail,
+#            a photo, png, webp and gif full of metadata -> the files the
+#            daemon stored have none of it,
 #            URL -> OpenExternal recorded, workspace png -> viewer image,
 #            ctrl+= twice -> app zoom 1.25 (screenshot differs), ctrl+0 -> 1,
 #            390x844 -> mobile layout, tap the message box, Shift+Enter
@@ -138,7 +140,7 @@ say "start headless Chromium (DevTools 127.0.0.1:$CDP)"
 
 say "driver: flows"
 drc=0
-"$WORK/bin/driver" -cdp "http://127.0.0.1:$CDP" -url "http://127.0.0.1:$PORT/" -code "$CODE" -group tg \
+"$WORK/bin/driver" -cdp "http://127.0.0.1:$CDP" -url "http://127.0.0.1:$PORT/" -code "$CODE" -group tg -ws "$X/ws" \
   -out "$OUT" >"$WORK/driver.log" 2>&1 || drc=$?
 sed "s/$CODE/<code>/g" "$WORK/driver.log" | tee -a "$LOG"
 "$C" logs --tail 40 "$CNAME" >"$WORK/chrome.log" 2>&1 || true
@@ -155,7 +157,7 @@ cat "$WORK/chrome.log" >>"$LOG"
 [ "$xrc" -eq 0 ] || die "daemon half rc=$xrc"
 [ "$drc" -eq 0 ] || die "driver rc=$drc"
 grep -q '^DRIVER PASS$' "$WORK/driver.log" || die "driver did not print DRIVER PASS"
-for f in login tree select shift-enter hello list decision inbox-desktop history png url viewer zoom-in zoom-reset mobile mobile-enter inbox-mobile screenshots layout; do
+for f in login tree select shift-enter hello list decision inbox-desktop history png metadata url viewer zoom-in zoom-reset mobile mobile-enter inbox-mobile screenshots layout; do
   grep -q "^FLOW $f: PASS" "$WORK/driver.log" || die "flow $f did not pass"
 done
 for s in desktop.png desktop-inbox.png mobile-inbox.png zoom-100.png zoom-125.png mobile.png; do

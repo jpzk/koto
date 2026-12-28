@@ -208,6 +208,7 @@ var (
 	reply1  = flag.String("want", "PONG from the e2e guest", "assistant reply the daemon half plays")
 	link    = flag.String("link", "https://example.com/koto-e2e", "https URL in the reply")
 	path    = flag.String("path", "e2e/chart.png", "workspace png path in the reply")
+	wsDir   = flag.String("ws", "", "directory served as the group's /workspace")
 )
 
 var failed bool
@@ -601,6 +602,13 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 	desk, serr := c.shot("desktop.png", 2*time.Second)
 	if serr != nil {
 		return serr
+	}
+
+	// ---- images with metadata -> stored without it (metadata.go) ------------------
+	detail, err = metadataFlow(c, *wsDir)
+	flow("metadata", err, detail)
+	if err != nil {
+		return err
 	}
 
 	// ---- URL -> OpenExternal ------------------------------------------------------

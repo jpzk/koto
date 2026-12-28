@@ -1,0 +1,195 @@
+package shell
+
+import (
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"image"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"golang.org/x/net/websocket"
+
+	"koto/clients/mygo/backend"
+	"koto/clients/mygo/backend/dirtyimg"
+	"koto/clients/mygo/backend/mock"
+	"koto/clients/mygo/backend/ws"
+)
+
+func cleanImage(t *testing.T, data []byte, mime string) backend.Image {
+	t.Helper()
+	im, err := backend.NewImage(data, mime)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return im
+}
+
+// wireHarness is the app whose Send goes through the real ws client; the
+// channel has every text frame that reached the bridge's end of the socket.
+func wireHarness(t *testing.T) (*harness, chan string) {
+	t.Helper()
+	frames := make(chan string, 64)
+	srv := httptest.NewServer(websocket.Server{
+		Handshake: func(*websocket.Config, *http.Request) error { return nil },
+		Handler: func(c *websocket.Conn) {
+			for {
+				var s string
+				if websocket.Message.Receive(c, &s) != nil {
+					return
+				}
+				frames <- s
+			}
+		},
+	})
+	t.Cleanup(srv.Close)
+	c := ws.New(ws.NativeDialer(ws.WSURL(srv.URL), srv.URL, nil), ws.Options{})
+	t.Cleanup(func() { _ = c.Close() })
+	select {
+	case <-frames: // connected: the client asks for the list
+	case <-time.After(5 * time.Second):
+		t.Fatal("the client did not connect")
+	}
+	h := newHarnessWith(t, mock.Options{OnSend: func(g, s, text string, img *backend.Image) {
+		if err := c.Send(t.Context(), g, s, text, img); err != nil {
+			t.Error(err)
+		}
+	}})
+	return h, frames
+}
+
+// Every way to attach an image, for every type: the frame the bridge gets
+// has none of the metadata, the same picture and its orientation, and what
+// the client keeps for the chat is that same file.
+func TestSentImageHasNoMetadata(t *testing.T) {
+	picker := func(f dirtyimg.File) Picker {
+		return func(done func(string, []byte, error)) { go done(f.Name, f.Data, nil) }
+	}
+	ways := []struct {
+		name   string
+		attach func(h *harness, f dirtyimg.File)
+	}{
+		{"drop", func(h *harness, f dirtyimg.File) {
+			if !h.tt.DropFiles(600, 300, writeFile(t, f.Name, f.Data)) {
+				t.Fatal("the chat did not take the drop")
+			}
+		}},
+		{"paperclip", func(h *harness, f dirtyimg.File) {
+			h.app.SetPicker(picker(f))
+			h.tt.Frame()
+			h.click("Attach")
+		}},
+		{"camera", func(h *harness, f dirtyimg.File) {
+			h.app.SetPicker(func(func(string, []byte, error)) { t.Error("the file picker opened") })
+			h.app.SetCamera(picker(f))
+			h.phone()
+			h.app.OpenChat()
+			h.tt.Frame()
+			h.click("Attach")
+			h.tt.Frame()
+			h.click("Camera")
+		}},
+		{"AttachFile", func(h *harness, f dirtyimg.File) { _ = h.app.AttachFile(writeFile(t, f.Name, f.Data)) }},
+		{"Attach", func(h *harness, f dirtyimg.File) { _ = h.app.Attach(f.Name, f.Data) }},
+	}
+	for _, way := range ways {
+		for _, f := range dirtyimg.All(6) {
+			t.Run(way.name+"/"+f.Name, func(t *testing.T) {
+				h, frames := wireHarness(t)
+				way.attach(h, f)
+				h.drainUntil("attached", func() bool { return h.app.Attached() == f.Name && h.app.attach.bmp != nil })
+				kept := h.app.attach.img.Data()
+				h.want("location and camera data removed")
+				h.want(kBytes(len(kept)))
+				h.app.Submit()
+				if h.app.Attached() != "" {
+					t.Fatal("not sent")
+				}
+				var raw string
+				for !strings.Contains(raw, `"t":"send"`) {
+					select {
+					case raw = <-frames:
+					case <-time.After(5 * time.Second):
+						t.Fatal("no send frame")
+					}
+				}
+				var m struct {
+					Image []byte `json:"image"` // base64
+					Mime  string `json:"image_mime"`
+				}
+				if err := json.Unmarshal([]byte(raw), &m); err != nil {
+					t.Fatal(err)
+				}
+				if len(m.Image) == 0 || m.Mime != f.Mime {
+					t.Fatalf("sent %d bytes of %q", len(m.Image), m.Mime)
+				}
+				if left := f.Left(m.Image); left != nil {
+					t.Errorf("the bridge got %q", left)
+				}
+				if strings.Contains(raw, base64.StdEncoding.EncodeToString(f.Data)[:400]) {
+					t.Error("the bridge got the picked file")
+				}
+				if !bytes.Equal(m.Image, kept) {
+					t.Error("the client keeps another file than it sent")
+				}
+				was, _, err1 := image.Decode(bytes.NewReader(f.Data))
+				is, _, err2 := image.Decode(bytes.NewReader(m.Image))
+				if err1 != nil || err2 != nil || fmt.Sprint(was) != fmt.Sprint(is) {
+					t.Errorf("the picture changed (%v, %v)", err1, err2)
+				}
+				if f.Mime != "image/gif" && !bytes.Contains(m.Image, []byte("II*\x00\x08\x00\x00\x00\x01\x00\x12\x01\x03\x00\x01\x00\x00\x00\x06")) {
+					t.Error("the orientation is gone")
+				}
+			})
+		}
+	}
+}
+
+// A file whose metadata cannot be found safely is not attached, and says
+// so; a clean image makes no remark.
+func TestAttachUnparsable(t *testing.T) {
+	h, _ := imgHarness(t)
+	f := dirtyimg.JPEG(6)
+	h.tt.DropFiles(600, 300, writeFile(t, "cut.jpg", f.Data[:len(f.Data)*2/3]))
+	h.tt.Frame()
+	if h.app.Attached() != "" {
+		t.Fatal("a file cut short was attached")
+	}
+	h.want("image cut.jpg: not sent: its metadata cannot be removed safely (the file is cut short)")
+	if err := h.app.Attach("ok.png", pngBytes(t, 8, 8)); err != nil {
+		t.Fatal(err)
+	}
+	h.tt.Frame()
+	h.wantNot("location and camera data removed")
+}
+
+// The preview shows a cleaned photo turned as the original, for all eight
+// orientations, each of which looks different.
+func TestPreviewOrientation(t *testing.T) {
+	draw := func(data []byte) []byte {
+		bmp, err := ui.DecodeBitmap(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tt := ui.NewTester(func(c *ui.Context) { ui.Image(c, bmp).Fit(ui.Contain).Width(64).Height(64) }, 64, 64)
+		tt.Frame()
+		return tt.Image().Pix
+	}
+	seen := map[string]int{}
+	for o := 1; o <= 8; o++ {
+		f := dirtyimg.JPEG(o)
+		got := draw(cleanImage(t, f.Data, f.Mime).Data())
+		if !bytes.Equal(got, draw(f.Data)) {
+			t.Errorf("orientation %d: the preview turned", o)
+		}
+		if p := seen[string(got)]; p != 0 {
+			t.Errorf("orientations %d and %d look the same", p, o)
+		}
+		seen[string(got)] = o
+	}
+}

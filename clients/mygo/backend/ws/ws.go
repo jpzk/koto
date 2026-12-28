@@ -411,7 +411,7 @@ func (c *Client) History(_ context.Context, group, session string, before float6
 func (c *Client) Send(_ context.Context, group, session, text string, img *backend.Image) error {
 	f := frame{T: "send", Group: group, Session: session, Text: text}
 	if img != nil {
-		f.Image, f.ImageMime = base64.StdEncoding.EncodeToString(img.Data), img.Mime
+		f.Image, f.ImageMime = base64.StdEncoding.EncodeToString(img.Data()), img.Mime()
 	}
 	return c.write(f)
 }

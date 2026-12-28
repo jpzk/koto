@@ -70,6 +70,22 @@ func TestMyGoE2E(t *testing.T) {
 	prev := setTurnFn(func(g, sess, msg string) error {
 		turns++
 		logf("turn %d: group=%s session=%q msg=%q", turns, g, sess, msg)
+		// What the daemon stored for this Send, for the driver to look at:
+		// the prompt names the file as "[image: .cs/uploads/..]".
+		if _, rel, ok := strings.Cut(msg, "[image: "); ok {
+			rel, _, _ = strings.Cut(rel, "]")
+			data, err := os.ReadFile(filepath.Join(vol(g), rel))
+			if err != nil {
+				return fmt.Errorf("stored image: %w", err)
+			}
+			if err := os.MkdirAll(filepath.Join(dir, "ws", "stored"), 0o755); err != nil {
+				return err
+			}
+			if err := os.WriteFile(filepath.Join(dir, "ws", "stored", filepath.Base(rel)), data, 0o644); err != nil {
+				return err
+			}
+			logf("stored image %s: %d bytes", rel, len(data))
+		}
 		hold, ok := acquireSlot(g, sess, nil)
 		if !ok {
 			return fmt.Errorf("no slot")

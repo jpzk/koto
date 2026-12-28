@@ -52,7 +52,7 @@ func TestImageDropSend(t *testing.T) {
 	h.tt.Frame() // chip pixels released after it shows; still draws
 	h.click("Send")
 	s := <-got
-	if s.img == nil || s.img.Mime != "image/png" || len(s.img.Data) != len(data) {
+	if s.img == nil || s.img.Mime() != "image/png" || len(s.img.Data()) != len(data) {
 		t.Fatalf("send carried %+v", s.img)
 	}
 	if h.app.Attached() != "" {
@@ -134,7 +134,7 @@ func TestImagePicker(t *testing.T) {
 func TestImageEchoOnUpdate(t *testing.T) {
 	h := newHarness(t, 0)
 	ch := h.app.current()
-	ch.sentImgs = append(ch.sentImgs, backend.Image{Data: pngBytes(t, 12, 8), Mime: "image/png"})
+	ch.sentImgs = append(ch.sentImgs, cleanImage(t, pngBytes(t, 12, 8), "image/png"))
 	u := backend.Event{T: backend.EvMsg, ID: "u-9", Role: backend.RoleUser, Text: "look"}
 	h.app.apply(ch, u)
 	if ch.byID["u-9"].thumb != nil {

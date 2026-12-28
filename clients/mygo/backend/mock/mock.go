@@ -300,7 +300,7 @@ func (m *Mock) Send(ctx context.Context, group, session, text string, img *backe
 	}
 	echo := backend.Event{T: backend.EvMsg, Group: group, Session: session, ID: m.id(), Role: backend.RoleUser, Text: text, TS: m.ts(0)}
 	if img != nil {
-		echo.ImageMime = img.Mime
+		echo.ImageMime = img.Mime()
 	}
 	m.publish(sd, echo)
 	m.publish(sd, backend.Event{T: backend.EvTurn, Group: group, Session: session, State: backend.TurnRunning})
