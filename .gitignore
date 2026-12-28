@@ -37,6 +37,8 @@ fcguest/koto-fcagent
 /.dev
 .koto-fetch.*/
 /web-assets/
+# the operator's own system prompt, when a daemon runs from the clone
+/prompts/operator.md
 
 # personal todo list, never part of the project
 todo.txt

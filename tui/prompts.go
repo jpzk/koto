@@ -19,9 +19,9 @@ func promptsDir() string {
 
 // loadPrompt resolves a /prompt argument to (displayName, content)
 // via the shared library loader (see loadLibraryFile for the bare-filename
-// rule). "global" is reserved — it's the harness-controlled system prompt
-// injected into every group, not a fireable template, and living in the
-// same directory makes it an easy typo to protect against.
+// rule). "global" and "operator" are reserved: they are the system prompt of
+// every group (koto's half and the operator's), not fireable templates, and
+// living in the same directory makes them an easy typo to protect against.
 func loadPrompt(arg string) (name, content string, err error) {
 	arg = strings.TrimSpace(arg)
 	// The reserved name is matched on the STEM, not on "the name minus a
@@ -33,7 +33,7 @@ func loadPrompt(arg string) (name, content string, err error) {
 	// conversation as a user message, which both discloses it and weakens the
 	// system-versus-user boundary it exists to draw.
 	if reservedPromptName(arg) {
-		return "", "", fmt.Errorf("%q is the harness system prompt, not a fireable template", arg)
+		return "", "", fmt.Errorf("%q is part of the system prompt, not a fireable template", arg)
 	}
 	// .dist copies are the installer's bookkeeping, not templates: they are a
 	// second name for a file the library already offers under its real one.
@@ -43,10 +43,11 @@ func loadPrompt(arg string) (name, content string, err error) {
 	return loadLibraryFile("prompt", "prompts/", promptsDir(), ".md", arg)
 }
 
-// reservedPromptName reports whether arg names the harness system prompt under
-// any spelling the loader would resolve: global, global.md, global.md.dist,
-// and case variants (the filesystem may be case-insensitive).
+// reservedPromptName reports whether arg names a system prompt file under any
+// spelling the loader would resolve: global, global.md, global.md.dist, the
+// installer's global.md.backup-<time>, the same for operator, and case variants
+// (the filesystem may be case-insensitive).
 func reservedPromptName(arg string) bool {
 	stem, _, _ := strings.Cut(arg, ".")
-	return strings.EqualFold(stem, "global")
+	return strings.EqualFold(stem, "global") || strings.EqualFold(stem, "operator")
 }

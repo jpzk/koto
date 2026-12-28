@@ -2,13 +2,16 @@ package main
 
 import (
 	"bytes"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 )
 
-// composeSystemPrompt layers the harness-controlled global prompt with the
-// group's own prompt.md (workspace-writable) and the memory instructions.
+// composeSystemPrompt layers koto's global.md, the operator's operator.md (both
+// under <state>/prompts, for every group), the group's own prompt.md and the
+// memory instructions.
 func composeSystemPrompt(g string) string {
 	var parts []string
 	// The global prompt is the HARNESS POLICY every group runs under, and its
@@ -21,7 +24,7 @@ func composeSystemPrompt(g string) string {
 	// callers treat it as one — so it says so at ERROR, which reaches the
 	// operator as a banner through logalert, and names the path. sendNow's
 	// caller sees the same condition on every turn until it is fixed.
-	gp := filepath.Join(HERE, "prompts", "global.md")
+	gp := filepath.Join(HERE, "prompts", globalPromptName)
 	if b, err := os.ReadFile(gp); err == nil {
 		if len(bytes.TrimSpace(b)) == 0 {
 			emitLogfG("prompt", g, "error", "[%s] %s is empty — this turn runs with NO harness policy", g, gp)
@@ -30,6 +33,14 @@ func composeSystemPrompt(g string) string {
 	} else {
 		emitLogfG("prompt", g, "error", "[%s] cannot read %s (%v) — this turn runs with NO harness policy; "+
 			"restore it from the repo or re-run `koto install`", g, gp, err)
+	}
+	// Optional, so absent or empty is normal. Any other failure drops text the
+	// operator wrote and expects to apply.
+	op := filepath.Join(HERE, "prompts", operatorPromptName)
+	if b, err := os.ReadFile(op); err == nil {
+		parts = append(parts, strings.TrimSpace(string(b)))
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		emitLogfG("prompt", g, "error", "[%s] cannot read %s (%v) — this turn runs WITHOUT the operator's prompt", g, op, err)
 	}
 	if b, err := os.ReadFile(filepath.Join(vol(g), "prompt.md")); err == nil {
 		parts = append(parts, strings.TrimRight(string(b), "\n"))
