@@ -64,8 +64,7 @@ func main() {
 		}
 		tab, pair := newHistory(post, func(code string) {
 			if r.login != nil { // logged in already: the link is used up
-				r.login.SetCode(code)
-				r.login.Submit()
+				r.login.Pair(code)
 			}
 		})
 		start := func() {
@@ -118,9 +117,9 @@ func main() {
 					return
 				}
 				r.login = shell.NewLogin(l.Login, post, start)
+				r.login.SetScanner(newCamera(), pageOrigin(), visit, r.zoom)
 				if pair != "" { // opened from the pairing QR code: log in with it
-					r.login.SetCode(pair)
-					r.login.Submit()
+					r.login.Pair(pair)
 				}
 			})
 		}()
