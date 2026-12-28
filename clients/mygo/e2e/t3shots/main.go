@@ -129,10 +129,12 @@ func (c *cdp) act(expr string) {
 type snap struct {
 	Screen string `json:"screen"`
 	App    *struct {
-		Layout    string     `json:"layout"`
-		Loaded    bool       `json:"loaded"`
-		Inbox     [4]float64 `json:"inbox"`
-		UsageLine []struct {
+		Layout     string                `json:"layout"`
+		Loaded     bool                  `json:"loaded"`
+		Inbox      [4]float64            `json:"inbox"`
+		InboxOnly  string                `json:"inbox_only"`
+		InboxChips map[string][4]float64 `json:"inbox_chips"`
+		UsageLine  []struct {
 			Text string     `json:"text"`
 			Box  [4]float64 `json:"box"`
 			Need float64    `json:"need"`
@@ -374,6 +376,14 @@ func main() {
 		} else {
 			fmt.Printf("inbox fit ok %s: view %v in %dx%d\n", v.name, b, v.w, v.h)
 		}
+		// The same filtered to one group, by its chip.
+		if r := p.state().App.InboxChips["group/builder"]; r[2] > 0 {
+			for _, typ := range []string{"mouseMoved", "mousePressed", "mouseReleased"} {
+				_, _ = p.call("Input.dispatchMouseEvent", map[string]any{"type": typ, "x": r[0] + r[2]/2, "y": r[1] + r[3]/2, "button": "left", "buttons": 1, "clickCount": 1})
+			}
+		}
+		p.until("the inbox of builder", func(s snap) bool { return s.App.InboxOnly == "builder" })
+		p.shot(strings.TrimSuffix(v.name, ".png")+"-group.png", v.w, v.h)
 	}
 	if pinchBad {
 		fail("app outside the visual viewport after pinch-zoom + pan")
