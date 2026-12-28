@@ -6,10 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"koto/clients/mygo/backend"
 )
 
 // ErrBadCode is returned by Login when the bridge rejects the code.
-var ErrBadCode = errors.New("code rejected (wrong, used or expired); restart koto-web or send it SIGHUP for a new one")
+var ErrBadCode = backend.ErrBadCode
 
 // LoggedIn reports whether the browser holds a valid koto_web cookie. The
 // cookie is HttpOnly, so it probes an authenticated endpoint: 401 means
