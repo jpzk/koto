@@ -123,3 +123,7 @@ feature sends it as its own action, visible before it goes. It is never read
 from a photo and never added to one. `backend.NewImage` removes it with all
 other metadata (README, "Images are sent without metadata");
 `TestPrivateByDefault` holds the rule.
+
+The message box's buttons (send, steer, interrupt, attach, remove) leave the
+focus in the draft while the keyboard is open, so it stays open
+(`keepKeyboard`). A closed keyboard stays closed.

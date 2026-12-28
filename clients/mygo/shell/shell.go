@@ -10,6 +10,7 @@ package shell
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -81,6 +82,10 @@ type App struct {
 	draft    string
 	// composerBox is where the message box was last frame (Snapshot).
 	composerBox ui.Rect
+	// caretEnd puts the caret behind the draft once (unsend).
+	caretEnd bool
+	// keyboard follows the phone's on-screen keyboard (keepKeyboard).
+	keyboard touchKeyboard
 	// usageLine is the usage line as last drawn, usageW the window width it
 	// was laid out for.
 	usageLine []SnapText
@@ -401,6 +406,7 @@ func (a *App) submitText(text string) bool {
 	a.deskChat.toEnd()
 	running := a.running()
 	var img *backend.Image
+	at := a.attach
 	if a.attach != nil {
 		if running {
 			a.attachErr = "an image cannot steer a running turn: wait for it or interrupt"
@@ -423,10 +429,24 @@ func (a *App) submitText(text string) bool {
 			err = a.be.Send(a.ctx, ref.Group, ref.Session, text, img)
 		}
 		if err != nil {
-			a.post(func() { a.errText = err.Error() })
+			a.post(func() {
+				a.errText = err.Error()
+				a.unsend(ref, text, at)
+			})
 		}
 	}()
 	return true
+}
+
+// unsend puts what failed to go to ref back in the message box, unless
+// something new is begun there. UI thread.
+func (a *App) unsend(ref Ref, text string, at *attachment) {
+	if ch := a.chats[ref]; ch != nil && at != nil {
+		ch.sentImgs = slices.DeleteFunc(ch.sentImgs, func(im backend.Image) bool { return &im.Data()[0] == &at.img.Data()[0] })
+	}
+	if a.selected == ref && a.draft == "" && a.attach == nil {
+		a.draft, a.attach, a.caretEnd = text, at, true
+	}
 }
 
 func (a *App) interrupt() {

@@ -160,12 +160,13 @@ type state struct {
 			Name     string   `json:"name"`
 			Sessions []string `json:"sessions"`
 		} `json:"groups"`
-		Selected   string      `json:"selected"`
-		Running    bool        `json:"running"`
-		Draft      string      `json:"draft"`
-		Composer   [4]float64  `json:"composer"`
-		Inbox      [4]float64  `json:"inbox"`
-		InboxItems []inboxItem `json:"inbox_items"`
+		Selected   string                `json:"selected"`
+		Running    bool                  `json:"running"`
+		Draft      string                `json:"draft"`
+		Composer   [4]float64            `json:"composer"`
+		Rects      map[string][4]float64 `json:"rects"`
+		Inbox      [4]float64            `json:"inbox"`
+		InboxItems []inboxItem           `json:"inbox_items"`
 		Messages   []struct {
 			T         string      `json:"t"`
 			Role      string      `json:"role"`
@@ -215,6 +216,8 @@ var (
 	link    = flag.String("link", "https://example.com/koto-e2e", "https URL in the reply")
 	path    = flag.String("path", "e2e/chart.png", "workspace png path in the reply")
 	wsDir   = flag.String("ws", "", "the directory the daemon half serves as the group's /workspace")
+
+	kbDist = flag.String("keyboard", "", "run only the keyboard flow, on the e2e build in this directory (no daemon)")
 )
 
 var failed bool
@@ -377,6 +380,9 @@ func run() error {
 			return fmt.Errorf("no DevTools at %s: %v", *cdpBase, err)
 		}
 		time.Sleep(500 * time.Millisecond)
+	}
+	if *kbDist != "" {
+		return keyboardOnly(*kbDist)
 	}
 	c, err := newPage(*cdpBase)
 	if err != nil {
@@ -746,6 +752,10 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 	_, _ = c.call("Page.bringToFront", nil)
 	detail, err = c.linkFitFlow()
 	flow("links-fit", err, detail)
+
+	// ---- the phone's keyboard stays while its user sends (mock data) ----------------
+	detail, err = c.keyboardFlow()
+	flow("keyboard", err, detail)
 	return nil
 }
 

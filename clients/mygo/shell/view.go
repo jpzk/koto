@@ -32,8 +32,9 @@ func (a *App) View(c *ui.Context) {
 	if a.inboxOpen && c.Shortcut(0, ui.KeyEscape) {
 		a.CloseInbox()
 	}
-	w, _ := c.Size()
+	w, h := c.Size()
 	a.width = w
+	a.keyboard.frame(w, h, c.FocusTakesText())
 	a.runPending(c)
 	a.tick(c)
 	a.mobile = w < MobileWidth
