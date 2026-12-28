@@ -23,12 +23,13 @@ type bridgeLink struct {
 	long bool // ?inbox=long: the mock starts with mock.LongInbox (layout checks)
 	list bool // ?list=long: the mock starts with its layout sessions (layout checks)
 	high bool // ?usage=high: mock.Options.HighUsage
+	pics bool // ?images=1: mock.Options.Pictures
 }
 
 func newLink() link {
 	loc := js.Global().Get("location")
 	q, _ := url.ParseQuery(strings.TrimPrefix(loc.Get("search").String(), "?"))
-	return bridgeLink{base: loc.Get("origin").String(), mock: q.Get("mock") == "1", long: q.Get("inbox") == "long", list: q.Get("list") == "long", high: q.Get("usage") == "high"}
+	return bridgeLink{base: loc.Get("origin").String(), mock: q.Get("mock") == "1", long: q.Get("inbox") == "long", list: q.Get("list") == "long", high: q.Get("usage") == "high", pics: q.Get("images") == "1"}
 }
 
 func (b bridgeLink) LoggedIn(ctx context.Context) (bool, error) {
@@ -58,7 +59,7 @@ func (b bridgeLink) Logout(ctx context.Context) error {
 func (b bridgeLink) Backend(state func(string)) backend.Backend {
 	if b.mock {
 		state("mock backend")
-		return mock.New(mock.Options{Delay: 60 * time.Millisecond, LongInbox: b.long, Layout: b.list, HighUsage: b.high})
+		return mock.New(mock.Options{Delay: 60 * time.Millisecond, LongInbox: b.long, Layout: b.list, HighUsage: b.high, Pictures: b.pics})
 	}
 	state("connecting")
 	return fileBackend{base: b.base, Backend: ws.New(ws.BrowserDialer(ws.WSURL(b.base)), ws.Options{OnState: func(up bool) {

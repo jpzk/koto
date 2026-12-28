@@ -40,6 +40,9 @@ type Options struct {
 	// HighUsage puts the memory and both rate limits past the warning mark
 	// (?mock=1&usage=high).
 	HighUsage bool
+	// Pictures adds sessions whose messages show images, with their files
+	// (?mock=1&images=1).
+	Pictures bool
 }
 
 type key struct{ group, session string }
@@ -84,6 +87,9 @@ func New(opt Options) *Mock {
 		m.seedLayout()
 	} else {
 		m.seed()
+	}
+	if opt.Pictures {
+		m.seedPictures()
 	}
 	m.inbox = m.inboxFixtures()
 	if opt.LongInbox {

@@ -137,6 +137,9 @@ type snap struct {
 			Box  [4]float64 `json:"box"`
 			Need float64    `json:"need"`
 		} `json:"usage_line"`
+		Messages []struct {
+			Images []picture `json:"images"`
+		} `json:"messages"`
 	} `json:"app"`
 }
 
@@ -228,6 +231,7 @@ func main() {
 	base := flag.String("cdp", "http://127.0.0.1:9333", "DevTools HTTP base")
 	dist := flag.String("dist", "dist/e2e", "-tags e2e web build to serve")
 	only := flag.Bool("layout", false, "only the layout scenes (?list=long)")
+	images := flag.Bool("images", false, "only the chat image scenes (?images=1)")
 	flag.Parse()
 	if err := os.MkdirAll(*outDir, 0o755); err != nil {
 		fail("%v", err)
@@ -240,6 +244,11 @@ func main() {
 	url := "http://" + ln.Addr().String() + "/?mock=1"
 	fmt.Println("serving", *dist, "at", url)
 
+	if *images {
+		pictureScenes(*base, url+"&images=1")
+		fmt.Println("T3SHOTS PASS")
+		return
+	}
 	if *only {
 		layoutScenes(*base, url+"&list=long")
 		fmt.Println("T3SHOTS PASS")
@@ -385,5 +394,6 @@ func main() {
 	// The layout scenes over mock.Options.Layout (17 sessions, every row
 	// status, long titles): list, thread and panel on both sizes.
 	layoutScenes(*base, url+"&list=long")
+	pictureScenes(*base, url+"&images=1")
 	fmt.Println("T3SHOTS PASS")
 }
