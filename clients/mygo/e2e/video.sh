@@ -10,11 +10,16 @@
 # sha256; HEAD, bytes=0-1, 416; peak memory of guest agent, daemon and bridge
 # while a 500 MiB (sparse) video streams; image reads and guest commands while
 # two of those stream; a file replaced mid-read cuts the answer; Chromium plays
-# and seeks.
+# and seeks. Last, the agent of the group, a sandbox with default settings
+# (network none, no root), makes a clip with its Bash tool and shows it: claude in
+# the VM talks through the daemon to a scripted model (videodriver model), and a
+# tap in the mygo client plays its video, 1440x900 and 390x844 (e2e/driver).
 #
 # Usage: E2E_FCASSETS=DIR clients/mygo/e2e/video.sh
 #   E2E_FCASSETS  dir with firecracker, vmlinux and a guest.img (copied) whose
 #                 fc-agent predates read_chunk
+#   E2E_ONLY=player  only the last part, the agent and the client
+#   E2E_OUT       screenshots of the last part (default: not kept)
 #   CONTAINER, GO_IMAGE, CHROME_IMAGE, GOMODCACHE_HOST, GOCACHE_HOST as in run.sh
 # Needs podman, curl, jq, debugfs. Exit 0 = pass (last line "E2E PASS").
 set -euo pipefail
@@ -30,15 +35,16 @@ umask 022 # the jailed VM uid must read its staged files; $W itself is 0700 (mkt
 W=$(mktemp -d /workspace/.tmp/e2evideo.XXXXXX)
 S=$W/state; B=$W/bin; G=clip; CNAME=video-e2e-chrome-$$
 P=$((20000 + RANDOM % 4000 * 5)); WEB=$((P + 1)); CDP=$((P + 2)); PROXY=$((P + 100))
-DPID='' BPID=''
+DPID='' BPID='' MPID=''; MODEL=$((P + 3)); OUT=${E2E_OUT:-$W/out}
 say() { echo "[$(date +%H:%M:%S)] $*"; }
 die() { say "FAIL: $*"; exit 1; }
 stop_daemon() { [ -z "$DPID" ] || { kill "$DPID" 2>/dev/null || true; wait "$DPID" 2>/dev/null || true; DPID=''; }; }
 cleanup() {
   rc=$?
-  if [ $rc -ne 0 ]; then tail -n 40 "$W/daemon.log" "$W/web.log" "$S"/run/fc/*.console.log 2>/dev/null | sed 's/\(code.*: \)[0-9a-f]*/\1<code>/' || true; fi
+  if [ $rc -ne 0 ]; then tail -n 40 "$W/daemon.log" "$W/web.log" "$W/model.log" "$S"/run/fc/*.console.log 2>/dev/null | sed 's/\(code.*: \)[0-9a-f]*/\1<code>/' || true; fi
   "$C" rm -f "$CNAME" >/dev/null 2>&1 || true
   [ -z "$BPID" ] || kill "$BPID" 2>/dev/null || true
+  [ -z "$MPID" ] || kill "$MPID" 2>/dev/null || true
   [ -z "$DPID" ] || { kctl stop "$G"; kctl stop main; } >/dev/null 2>&1 || true
   stop_daemon
   for f in "$S"/run/fc/*.pid; do [ ! -e "$f" ] || kill -9 "$(cat "$f")" 2>/dev/null || true; done
@@ -56,6 +62,7 @@ gorun() { local wd=$1 gw=$2; shift 2
 start_daemon() { # the first start also pulls and converts the group image
   (cd "$S" && exec env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin USER="$(id -un)" LANG=C.UTF-8 HOME="$S" \
     KOTO_HOME="$S" KOTO_BIND=127.0.0.1 KOTO_PORT=$P PROXY_PORT=$PROXY BIND=127.0.0.1 KOTO_HOST_MEM_MIB=3200 KOTO_AGENT_BOOT_TIMEOUT=10m \
+    KOTO_UPSTREAM=http://127.0.0.1:$MODEL ANTHROPIC_API_KEY=e2e-no-key \
     "$B/koto" daemon) >>"$W/daemon.log" 2>&1 &
   DPID=$!
   for _ in $(seq 1 900); do kctl list >/dev/null 2>&1 && return; kill -0 $DPID || die "daemon exited"; sleep 1; done
@@ -72,18 +79,21 @@ hwm() { awk '/^VmHWM/ {print $2}' "/proc/$1/status"; }
 agent_hwm() { guest 'for p in /proc/[0-9]*; do [ "$(cat $p/comm 2>/dev/null)" = fc-agent ] && sed -n "s/^VmHWM:[^0-9]*\([0-9]*\).*/\1/p" $p/status; done' | sort -n | tail -n 1; }
 
 say "repo $(git -C "$REPO" rev-parse --short HEAD), work $W, ports $P $WEB $CDP $PROXY"
-mkdir -p "$S/fcassets" "$S/prompts" "$B" "$W/static"
+mkdir -p "$S/fcassets" "$S/prompts" "$B" "$W/static" "$OUT"
 cp "$REPO/prompts/global.md" "$S/prompts/"
 say "build"
 gorun . /src/go.work go build -trimpath -o /out/koto ./daemon
 gorun clients/mygo/bridge off go build -trimpath -o /out/koto-web .
 gorun fcguest off go build -trimpath -buildvcs=false -ldflags='-s -w -buildid=' -o /out/fc-agent .
 gorun clients/mygo off go build -trimpath -ldflags='-s -w' -o /out/videodriver ./e2e/videodriver
+gorun clients/mygo off go build -trimpath -o /out/driver ./e2e/driver
+gorun clients/mygo off env KOTO_TAGS=e2e KOTO_OUT=/out/web sh ./build-web.sh
 
 say "Chromium draws the clip's pictures"
 "$C" run -d --rm --name "$CNAME" --network host --shm-size 1g --userns=keep-id --user "$(id -u):$(id -g)" -e HOME=/tmp \
   --entrypoint /headless-shell/headless-shell "$CHROME" --no-sandbox --headless --remote-debugging-address=127.0.0.1 \
   --remote-debugging-port="$CDP" --remote-allow-origins=http://127.0.0.1 --autoplay-policy=no-user-gesture-required \
+  --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist \
   --disable-dev-shm-usage --no-first-run about:blank >/dev/null
 for _ in $(seq 1 60); do curl -fsS "http://127.0.0.1:$CDP/json/version" >"$W/chrome.json" 2>/dev/null && break; sleep 0.5; done
 say "$(jq -r .Browser "$W/chrome.json")"
@@ -106,7 +116,10 @@ inject "$W/frames.bin" frames.bin 0100644
 "$B/koto" pki init -creds "$S/creds" >/dev/null
 "$B/koto" pki client -creds "$S/creds" e2e >/dev/null
 "$B/koto" pki client -creds "$S/creds" web >/dev/null
-echo '<!doctype html><title>video e2e</title>' >"$W/static/index.html"
+cp -r "$B/web/." "$W/static/"
+"$B/videodriver" model -addr "127.0.0.1:$MODEL" >"$W/model.log" 2>&1 &
+MPID=$!
+[ "${E2E_ONLY:-}" != player ] || inject "$B/fc-agent" fc-agent 0100755
 say "daemon, bridge"
 start_daemon
 (cd "$W" && KOTO_ENDPOINT=127.0.0.1:$P KOTO_CA=$S/creds/ca.crt KOTO_CERT=$S/creds/client-web.crt KOTO_KEY=$S/creds/client-web.key \
@@ -116,6 +129,7 @@ CODE=$(newcode); [ -n "$CODE" ] || die "no login code"
 COOKIE=$(curl -sS -D - -o /dev/null -H "Origin: $U" -d "{\"code\":\"$CODE\"}" "$U/auth" | sed -n 's/^[Ss]et-[Cc]ookie: \([^;]*\);.*/\1/p')
 [ -n "$COOKIE" ] || die "login refused"
 
+if [ "${E2E_ONLY:-}" != player ]; then
 say "1. old guest image"
 kctl spawn "$G" >/dev/null || true # may outlive the CLI's deadline while the VM boots
 guest 'uname -r; cp /opt/koto/bin/frames.bin x.bin; /opt/koto/bin/videodriver mkclip -frames x.bin -out clip.webm; rm x.bin'
@@ -180,4 +194,20 @@ say "   curl rc=$rc after $(stat -c %s "$W/cut") bytes: $(cat "$W/curl.err")"
 [ "$rc" = 18 ] || die "want a cut transfer (18)"
 rm -f "$W/cut"
 
+fi
+
+say "7. the agent of a sandbox group shows a video in the client"
+[ "${E2E_ONLY:-}" != player ] || kctl spawn "$G" >/dev/null || true
+guest 'rm -rf e2e'
+# What a group gets when nobody sets anything. A netless guest has lo only.
+box=$(guest 'echo "uid=$(id -u) net=$(ls /sys/class/net | tr "\n" " ")"; sudo -n true 2>/dev/null && echo root=yes || echo root=no' | tr -d '\r')
+say "   group config: $(jq -c 'del(.token)' "$S/groups/$G/config.json"); guest: $(echo "$box" | tr '\n' ' ')"
+grep -q '^uid=1000 net=lo *$' <<<"$box" && grep -qx 'root=no' <<<"$box" || die "not the default sandbox"
+jq -e '(.network // "none") == "none" and ((.root // "no") | tostring | test("^(no|false)$"))' "$S/groups/$G/config.json" >/dev/null || die "the group's network or root was set"
+drc=0
+"$B/driver" -only real-video -cdp "http://127.0.0.1:$CDP" -url "$U/" -codes "$W/web.log" -pid "$BPID" -group "$G" -out "$OUT" >"$W/driver.log" 2>&1 || drc=$?
+sed 's/^/   /' "$W/driver.log"; cat "$W/model.log"
+[ "$drc" = 0 ] && grep -qx 'DRIVER PASS' "$W/driver.log" || die "the client (rc=$drc)"
+grep -q 'tool call true' "$W/model.log" || die "the agent never called its tool"
+say "   guest: $(guest 'ls -l e2e/clip.webm' | tr -d '\r')"
 say "E2E PASS"

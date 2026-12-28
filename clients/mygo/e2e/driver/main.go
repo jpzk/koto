@@ -246,7 +246,7 @@ var (
 	link    = flag.String("link", "https://example.com/koto-e2e", "https URL in the reply")
 	path    = flag.String("path", "e2e/chart.png", "workspace png path in the reply")
 	wsDir   = flag.String("ws", "", "the directory the daemon half serves as the group's /workspace")
-	only    = flag.String("only", "", "after login run only these flows: video")
+	only    = flag.String("only", "", "after login run only these flows: video, or real-video (e2e/video.sh)")
 
 	kbDist  = flag.String("keyboard", "", "run only the keyboard flow, on the e2e build in this directory (no daemon)")
 	locDist = flag.String("location", "", "run only the location flows, on the e2e build in this directory (no daemon)")
@@ -462,7 +462,7 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 		return fmt.Errorf("no code from koto-web (%v)", err)
 	}
 	logf("navigate %s#pair=<code> (1280x800)", *appURL)
-	if _, err := c.call("Page.navigate", map[string]any{"url": *appURL + "#pair=" + cs[0]}); err != nil {
+	if _, err := c.call("Page.navigate", map[string]any{"url": *appURL + "#pair=" + cs[len(cs)-1]}); err != nil {
 		return err
 	}
 
@@ -523,6 +523,9 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 		return err
 	}
 
+	if *only == "real-video" {
+		return realVideoFlows(c, sess)
+	}
 	if *only == "video" {
 		return videoFlows(c, sess, "peer")
 	}

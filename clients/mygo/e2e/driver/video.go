@@ -726,3 +726,53 @@ func videoFlows(c *cdp, sess, other string) error {
 	}
 	return nil
 }
+
+// realVideoFlows is the player over the whole real path (e2e/video.sh): the
+// agent of a sandbox group makes e2e/clip.webm in its VM and shows it.
+func realVideoFlows(c *cdp, sess string) error {
+	for i, r := range []*videoRun{
+		{c: c, tag: "real-desktop", w: 1440, h: 900, dpr: 1},
+		{c: c, tag: "real-mobile", w: 390, h: 844, dpr: 2, touch: true},
+	} {
+		err := c.viewport(r.w, r.h, r.dpr, r.touch)
+		if err == nil && i > 0 {
+			// The same history again on the phone, nothing open.
+			err = c.reload(*group+"/default", sess)
+		}
+		mark := c.netMark()
+		if err == nil && i == 0 {
+			err = c.act(`window.__kotoE2E.send("SHOWVIDEO please")`)
+		}
+		if err == nil {
+			_, err = c.until("the agent's video", 10*time.Minute, func(s state) bool {
+				return !s.App.Running && int(s.App.Width) == r.w && s.video(clipPath).State == "idle"
+			})
+		}
+		if err == nil {
+			_, err = c.shot("video-"+r.tag+"-idle.png", 3*time.Second)
+		}
+		var got []string
+		if err == nil {
+			got, err = c.asked(mark)
+		}
+		if err == nil && len(got) > 0 {
+			err = fmt.Errorf("asked for before the tap: %v", got)
+		}
+		flow("video-shown-"+r.tag, err, "the agent's answer has a tile, no /video request yet")
+		if err != nil {
+			return err
+		}
+		for _, f := range []struct {
+			name string
+			run  func() (string, error)
+		}{{"video-play", r.play}, {"video-pause", r.pause}, {"video-seek", r.seek}} {
+			detail, err := f.run()
+			flow(f.name+"-"+r.tag, err, detail)
+			if err != nil {
+				_, _ = c.shot("fail-"+f.name+"-"+r.tag+".png", 0)
+				return err
+			}
+		}
+	}
+	return nil
+}

@@ -7,6 +7,7 @@
 //	                                           VP8 key frame)
 //	videodriver mkclip -frames F -out clip.webm   mux them into a seekable WebM
 //	                                           (runs inside the guest VM)
+//	videodriver model -addr A                  the scripted model of the agent (model.go)
 //	videodriver play -cdp URL -url U -code C -group G -path P
 //	                                           log in to koto-web, play and seek
 //
@@ -44,13 +45,14 @@ const (
 func main() {
 	log.SetFlags(0)
 	if len(os.Args) < 2 {
-		log.Fatal("usage: videodriver frames|mkclip|play [flags]")
+		log.Fatal("usage: videodriver frames|mkclip|play|model [flags]")
 	}
 	fs := flag.NewFlagSet(os.Args[1], flag.ExitOnError)
 	cdpURL := fs.String("cdp", "", "DevTools http base URL")
 	frames := fs.String("frames", "", "frames file")
 	out := fs.String("out", "", "output file")
 	base := fs.String("url", "", "koto-web base URL")
+	addr := fs.String("addr", "", "listen address of the model")
 	code := fs.String("code", "", "koto-web login code")
 	group := fs.String("group", "", "group")
 	path := fs.String("path", "", "video path in the group's workspace")
@@ -61,6 +63,8 @@ func main() {
 		err = makeFrames(*cdpURL, *out)
 	case "mkclip":
 		err = makeClip(*frames, *out)
+	case "model":
+		err = serveModel(*addr)
 	case "play":
 		err = play(*cdpURL, *base, *code, *group, *path)
 	default:

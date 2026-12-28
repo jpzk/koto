@@ -32,6 +32,9 @@ var (
 	// player stops reading; past this the connection is dropped and the
 	// player asks for the rest with a new Range request.
 	videoStall = 10 * time.Minute
+	// A chunk that fails for the moment is asked for again, this often.
+	videoRetries   = 3
+	videoRetryWait = 2 * time.Second
 )
 
 // videoReader is the daemon's ReadFileChunk RPC (pb.KotoClient satisfies it).
@@ -65,6 +68,23 @@ type videoFile struct {
 	next   int64  // length of the next chunk
 	before func() // called ahead of every chunk
 	err    error  // first failure, sticky
+}
+
+// retried is chunk, asked again when a file already being read hits a busy or
+// slow guest for a moment: one late answer must not end a whole video. The
+// identity ties the repeat to the same version of the file.
+func (v *videoFile) retried(off, n int64) (*pb.ReadFileChunkResp, error) {
+	for try := 0; ; try++ {
+		c, err := v.chunk(off, n)
+		if code := status.Code(err); err == nil || try == videoRetries || v.ctx.Err() != nil || code != codes.Unavailable && code != codes.ResourceExhausted {
+			return c, err
+		}
+		select {
+		case <-v.ctx.Done():
+			return nil, err
+		case <-time.After(videoRetryWait):
+		}
+	}
 }
 
 // chunk does one RPC and checks the answer against what was asked.
@@ -117,7 +137,7 @@ func (v *videoFile) Read(p []byte) (int, error) {
 			return 0, io.EOF
 		}
 		v.before()
-		c, err := v.chunk(v.pos, v.next)
+		c, err := v.retried(v.pos, v.next)
 		if err != nil {
 			v.err = err
 			return 0, err
