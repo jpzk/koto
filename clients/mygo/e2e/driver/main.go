@@ -212,6 +212,7 @@ type state struct {
 		Place      string                `json:"place"`
 		AttachErr  string                `json:"attach_error"`
 		Error      string                `json:"error"`
+		NavNote    string                `json:"nav_note"`
 		Status     string                `json:"status"`
 		Cards      []card                `json:"cards"`
 		Links      []snapLink            `json:"links"`
@@ -250,6 +251,7 @@ var (
 
 	kbDist  = flag.String("keyboard", "", "run only the keyboard flow, on the e2e build in this directory (no daemon)")
 	locDist = flag.String("location", "", "run only the location flows, on the e2e build in this directory (no daemon)")
+	hisDist = flag.String("history", "", "run only the history flows, on the e2e build in this directory (no daemon)")
 )
 
 var failed bool
@@ -432,6 +434,9 @@ func run() error {
 	}
 	if *locDist != "" {
 		return locationOnly(*locDist)
+	}
+	if *hisDist != "" {
+		return historyOnly(*hisDist)
 	}
 	c, err := newPage(*cdpBase)
 	if err != nil {
@@ -840,6 +845,9 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 
 	// ---- location by real mouse and touch, emulated position (mock data) ------------
 	locationFlows()
+
+	// ---- the browser's back and forward (history.go, mock data) ---------------------
+	historyFlows()
 	_, _ = c.call("Page.bringToFront", nil)
 
 	// ---- the phone's keyboard stays while its user sends (mock data) ----------------

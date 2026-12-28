@@ -52,6 +52,10 @@
 #            guest's prompt has the line; and over the mock with an emulated
 #            position at 1440x900 and 390x844: no read before the tap, denied,
 #            no position, timeout, a late answer.
+#            The browser's back and forward (e2e/driver/history.go) over the mock
+#            at 1440x900 and 390x844: file, session, first screen, out of koto;
+#            Escape and Back the same step, back on a question is No, a reload,
+#            strange addresses, no pairing code in the history.
 #
 # Usage: clients/mygo/e2e/run.sh [log file]
 # Env:   CONTAINER (default podman), GO_IMAGE (default: the Makefile's pin),
@@ -221,7 +225,7 @@ if [ "${E2E_ONLY:-}" = video ]; then
   say "E2E PASS (videos only)"
   exit 0
 fi
-for f in login-qr login tree select shift-enter hello list decision $(decide desktop) history png metadata url viewer zoom-in zoom-reset image-live image-open image-reload image-gone image-retry mobile mobile-enter $(decide mobile) image-mobile screenshots goal-job $(treeflows desktop) $(treeflows mobile) goal-over layout keyboard links-desktop links-mobile links-fit location location-desktop location-mobile $VIDEOS; do
+for f in login-qr login tree select shift-enter hello list decision $(decide desktop) history png metadata url viewer zoom-in zoom-reset image-live image-open image-reload image-gone image-retry mobile mobile-enter $(decide mobile) image-mobile screenshots goal-job $(treeflows desktop) $(treeflows mobile) goal-over layout keyboard links-desktop links-mobile links-fit location location-desktop location-mobile history-desktop history-mobile $VIDEOS; do
   grep -q "^FLOW $f: PASS" "$WORK/driver.log" || die "flow $f did not pass"
 done
 for s in desktop.png desktop-inbox.png mobile-inbox.png zoom-100.png zoom-125.png mobile.png desktop-image.png desktop-image-reload.png desktop-image-gone.png mobile-image.png; do

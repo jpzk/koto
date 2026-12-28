@@ -192,6 +192,37 @@ Web addresses are never fetched, they stay links.
 - `ui/video` of the library is not used: it starts a frame after the tap, where
   an iPhone has no sound, and draws the whole chat for every video frame.
 
+## Back
+
+The browser's back button, Android's back, the iPhone's swipe, the Back buttons
+in the app and Escape are one step in one history (`shell/nav.go`). After every
+frame the history follows the screen, so what opens or closes something does not
+have to know of it.
+
+- An entry is a place: the list or a session, then one for each thing open over
+  it (file, inbox, terminal, panel, sheet, tab, menu, dialog). Back closes the
+  last one first. File, session, list, out of koto.
+- Phone: back from a session is the list, however many were opened one from the
+  other. Out of the inbox it is the inbox. Desktop: each session is a step.
+- ctrl+o again within 2 seconds is the same step: back returns to where the walk
+  began.
+- Only what the user does makes an entry. The same session again, updates, a
+  reconnect, a resize and a reload make none.
+- No dead steps: a deleted session, a destroyed group and a closed dialog are
+  passed over. From the first screen the browser's back leaves koto; Escape and
+  the app's Back stay there.
+- Back on a dialog is its Cancel. Forward does not open a dialog or a menu again.
+  Drafts and typed answers stay.
+- In a terminal Escape is the guest's; back closes the terminal.
+
+The address is `#/g/<group>`, `#/g/<group>/s/<session>`, `#/inbox` or nothing: no
+text, no file path. A reload, a bookmark or a link shows that place, after the
+login too; what was open over it is gone. The fragment is hostile input:
+`parseAddress` bounds it, a name counts only if the daemon lists it, and an
+address only ever shows something. Anything else is the list with a quiet line.
+A pairing link's code (`#pair=`) is taken off with replaceState before the app
+writes its first entry (`TestPairingCodeNeverInHistory`).
+
 ## Links
 
 A web address, a workspace path and `[text](either)` are links in every text
