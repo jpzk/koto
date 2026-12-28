@@ -163,12 +163,15 @@ func TestMovedItemsKept(t *testing.T) {
 	}
 	a.Select(Ref{"researcher", "btc-signal"})
 	ch := a.current()
-	ch.stats, ch.hasStats = backend.Stats{TokS: 12, TokSAll: 40}, true
+	a.apply(ch, backend.Event{T: backend.EvStats, Stats: &backend.Stats{TokS: 12, TokSAll: 40}}) // the way the bridge's come
 	a.panelOpen = true
 	h.measure()
 	for _, w := range []string{"VM running", "session", "idle, last message 6m", "claude-opus-5 · medium", "mode", "plan",
 		"1 running", "12 tok/s", "40 tok/s"} {
 		h.want(w)
+	}
+	if n := h.olds(); n != 0 {
+		t.Errorf("%d old marks on a value that just came", n)
 	}
 }
 
@@ -319,7 +322,7 @@ func TestHeaderHasNoSpeed(t *testing.T) {
 	a := h.app
 	a.Select(Ref{"researcher", "btc-signal"})
 	ch := a.current()
-	ch.stats, ch.hasStats = backend.Stats{TokS: 12, TokSAll: 40}, true
+	a.apply(ch, backend.Event{T: backend.EvStats, Stats: &backend.Stats{TokS: 12, TokSAll: 40}}) // the way the bridge's come
 	a.panelOpen = false
 	h.measure()
 	h.wantNot("tok/s")
