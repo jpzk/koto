@@ -145,7 +145,8 @@ under their session in the list; finished ones stay in the panel.
 
 ## 6. Login / PWA / platform (unchanged)
 
-- One-time code login (POST /auth), connecting screen -> theme only.
+- One-time code login (POST /auth): one field for 6 hex digits, fits 320 px (TestLoginTypePasteNarrow);
+  connecting screen -> theme only.
 - PWA manifest, service worker, icons, standalone -> unchanged.
 - e2e hooks (window.__kotoState / __kotoE2E, Snapshot incl. Layout()) -> kept; Layout names
   stay "desktop" / "mobile-tree" / "mobile-chat" / "mobile-viewer".
