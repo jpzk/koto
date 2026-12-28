@@ -520,8 +520,12 @@ func (a *App) liveLine(c *ui.Context) {
 	g := a.selected.Group
 	ui.Row(c).Gap(sp2).AlignItems(ui.Center).Children(func() {
 		col := a.phaseColor(t, g)
+		doing := a.ActivityText(g)
+		if doing == "idle" { // the turn runs, the daemon has no word on what it does
+			doing = "working"
+		}
 		spinner(c, "live/spin", 14, col, true)
-		ui.Text(c, a.ActivityText(g)).FontSize(txtM).TextColor(t.TextMuted).SingleLine().Shrink(1)
+		ui.Text(c, doing).FontSize(txtM).TextColor(t.TextMuted).SingleLine().Shrink(1)
 		b := ui.ButtonBase(c.Key("live/stop")).Label("Interrupt").PaddingX(sp2).MinHeight(a.touchMin()).AlignItems(ui.Center).PaddingY(2).Radius(radS).Children(func() {
 			ui.Text(c, "Stop").FontSize(txtS).Bold()
 		})
@@ -579,6 +583,9 @@ func (a *App) draftBox(c *ui.Context, running bool) ui.Element {
 	ph := "Ask anything"
 	if running {
 		ph = "Steer the running turn"
+		if a.mobile {
+			ph = "Steer" // the narrow box cuts more
+		}
 	}
 	ta := ui.TextAreaBase(c.Key("draft"), &a.draft).Placeholder(ph).Label("Message").Lines(1, 10).FontSize(a.metrics().body).LineHeight(bodyLine).
 		Disabled(!a.hasSel)
