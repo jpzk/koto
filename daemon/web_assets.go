@@ -132,8 +132,11 @@ func untarWeb(r io.Reader, dir string) error {
 		if h.Typeflag == tar.TypeDir {
 			name = strings.TrimSuffix(name, "/")
 		}
-		// A clean path has ".." only in front, so one that is or starts with
-		// "web" cannot leave it.
+		// No ".." anywhere, not even inside a name: simple to check, for people
+		// and for CodeQL's zip slip rule.
+		if strings.Contains(name, "..") {
+			return fmt.Errorf("refusing entry %q: it contains \"..\"", h.Name)
+		}
 		if path.Clean(name) != name || (name != "web" && !strings.HasPrefix(name, "web/")) {
 			return fmt.Errorf("refusing entry %q: not a plain path under web/", h.Name)
 		}
