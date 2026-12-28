@@ -18,6 +18,8 @@ func (a *App) View(c *ui.Context) {
 	c.SetTheme(theme)
 	clear(a.rects)
 	a.links = a.links[:0]
+	a.videoStart()
+	defer a.videoEnd(c)
 	a.watchTaps(c.Root())
 
 	clear(a.inboxChips)
@@ -67,9 +69,14 @@ func (a *App) markdown(c *ui.Context, s string) { a.blocks(c, ParseMarkdown(s), 
 // blocks renders bs; its images load into it, the message they are from.
 func (a *App) blocks(c *ui.Context, bs []Block, it *item) {
 	t := c.Theme()
-	n := 0
+	n, videos := 0, 0
 	for i, b := range bs {
 		k := c.Key(i)
+		if b.Image != nil && b.Image.Video() {
+			ui.Column(k).Children(func() { a.chatVideo(k, it, videos, *b.Image) })
+			videos++
+			continue
+		}
 		if b.Image != nil {
 			ui.Column(k).Children(func() { a.chatImage(k, it, n, *b.Image) })
 			n++

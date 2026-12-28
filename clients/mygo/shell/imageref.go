@@ -6,17 +6,17 @@ import (
 	"unicode"
 )
 
-// Which images an agent message shows: ![alt](workspace path), or a
-// workspace path to an image file alone on its line. The text is written
+// Which images and videos an agent message shows: ![alt](workspace path), or a
+// workspace path to such a file alone on its line. The text is written
 // by an agent and is treated as hostile: only what InlinePath accepts ever
 // becomes an ImageRef, and only an ImageRef is fetched. A web address, a
 // data: or file: URL and a path outside the rules stay text or links.
 
-// ImagesPerMessage is how many images of one message show; the rest stay
+// ImagesPerMessage is how many images and videos of one message show; the rest stay
 // text, with the path as a link.
 const ImagesPerMessage = 12
 
-// ImageRef is an image named by a message.
+// ImageRef is an image, or a video (Video), named by a message.
 type ImageRef struct {
 	Alt  string // one line, "" when the message gives none
 	Path string // relative to the guest's /workspace
@@ -164,7 +164,7 @@ func afterMarker(l string) string {
 // image. What the file is, its content decides (decodeInline).
 var imageExts = []string{".png", ".jpg", ".jpeg", ".gif", ".webp"}
 
-// lonePath reports the image path a line consists of, optionally as a list
+// lonePath reports the image or video path a line consists of, optionally as a list
 // item or in backticks.
 func lonePath(l string) (string, bool) {
 	t := strings.TrimSpace(afterMarker(l))
@@ -178,11 +178,8 @@ func lonePath(l string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	ext := strings.ToLower(path.Ext(p))
-	for _, e := range imageExts {
-		if ext == e {
-			return p, true
-		}
+	if hasExt(p, imageExts) || hasExt(p, videoExts) {
+		return p, true
 	}
 	return "", false
 }

@@ -51,8 +51,9 @@ type groupNode struct {
 type item struct {
 	backend.Event
 	toolOpen bool
-	thumb    *thumb     // a sent image, for a user msg with image_mime
-	slots    []*picSlot // an agent message's images, in order (chatimage.go)
+	thumb    *thumb       // a sent image, for a user msg with image_mime
+	slots    []*picSlot   // an agent message's images, in order (chatimage.go)
+	videos   []*videoSlot // and its videos (chatvideo.go)
 }
 
 type chat struct {
@@ -157,6 +158,10 @@ type App struct {
 	imgFrame  uint64
 	logOpened time.Time
 	logStep   [2]int
+
+	// The platform's video player and what it has open (chatvideo.go).
+	player VideoPlayer
+	video  *video
 
 	// Hooks for the e2e driver and tests: a link click for the next frame
 	// (ClickLink), a confirmed http URL to open, the last frame's width.
