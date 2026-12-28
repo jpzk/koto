@@ -187,7 +187,15 @@ Web addresses are never fetched, they stay links.
   takes no input. Each frame places it where the canvas paints the tile, cut to
   the log. It hides and stops when it is scrolled away or under a dialog, and is
   removed when its message, session or screen goes.
-- The seek bar seeks when it is let go: every step would be a read in the guest.
+- The picture follows the seek bar while it is dragged (`shell/scrub.go`). Every
+  seek is a read in the guest: one is under way at a time, at most five a second
+  start, and each goes to where the bar is by then, so nothing queues up. Letting
+  go seeks to the exact end.
+- A playing video pauses for the drag and plays on after it. Until the last seek
+  is done the bar stays where the user put it, whatever the player reports. A
+  drag ends when its video closes, scrolls away or is covered.
+- On the phone the bar is 44 px high and a drag on it does not scroll the chat.
+  The left and right arrow keys move it by 5 seconds.
 - A failure is one line in the tile: the reason and Retry.
 - `ui/video` of the library is not used: it starts a frame after the tap, where
   an iPhone has no sound, and draws the whole chat for every video frame.

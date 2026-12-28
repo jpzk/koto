@@ -23,6 +23,11 @@ type fakePlayer struct {
 	box, clip ui.Rect
 	zoom      float32
 	shown     bool
+	// slow: a seek is under way until arrive. seeks are the seconds asked for,
+	// over how often one was asked for while another was under way.
+	slow  bool
+	seeks []float64
+	over  int
 }
 
 func (p *fakePlayer) say(f string, a ...any) { p.calls = append(p.calls, fmt.Sprintf(f, a...)) }
@@ -33,12 +38,24 @@ func (p *fakePlayer) Open(group, path string, changed func(VideoState)) {
 	p.open, p.changed, p.shown = group+"/"+path, changed, false
 	p.st = VideoState{Playing: true}
 }
-func (p *fakePlayer) Play()                 { p.say("play"); p.st.Playing = true; p.tell() }
-func (p *fakePlayer) Pause()                { p.say("pause"); p.st.Playing = false; p.tell() }
-func (p *fakePlayer) Seek(to time.Duration) { p.say("seek"); p.st.Pos = to; p.tell() }
-func (p *fakePlayer) Mute(on bool)          { p.say("mute %v", on); p.st.Muted = on; p.tell() }
-func (p *fakePlayer) Hide()                 { p.shown = false }
-func (p *fakePlayer) Close()                { p.say("close"); p.open, p.shown = "", false }
+func (p *fakePlayer) Play()        { p.say("play"); p.st.Playing = true; p.tell() }
+func (p *fakePlayer) Pause()       { p.say("pause"); p.st.Playing = false; p.tell() }
+func (p *fakePlayer) Mute(on bool) { p.say("mute %v", on); p.st.Muted = on; p.tell() }
+func (p *fakePlayer) Hide()        { p.shown = false }
+func (p *fakePlayer) Close()       { p.say("close"); p.open, p.shown = "", false }
+func (p *fakePlayer) Seek(to time.Duration) {
+	p.say("seek")
+	if p.st.Seeking {
+		p.over++
+	}
+	p.seeks = append(p.seeks, to.Seconds())
+	p.st.Pos, p.st.Seeking = to, p.slow
+	p.tell()
+}
+
+// arrive ends the seek under way.
+func (p *fakePlayer) arrive() { p.st.Seeking = false; p.tell() }
+
 func (p *fakePlayer) Place(box, clip ui.Rect, zoom float32) {
 	p.box, p.clip, p.zoom, p.shown = box, clip, zoom, true
 }
@@ -408,27 +425,6 @@ func TestVideoControls(t *testing.T) {
 			t.Fatalf("calls %q", p.calls)
 		}
 		h.click("Unmute a.webm")
-		// The seek bar: one seek, when it is let go; the time it plays
-		// meanwhile does not move the bar.
-		p.calls = nil
-		s := h.video(it, 0).Seek
-		x, y := s[0]+s[2]/4, s[1]+s[3]/2
-		h.tt.Press(x, y)
-		h.tt.Move(x+s[2]/4, y)
-		p.st.Pos = 3 * time.Second
-		p.tell()
-		h.tt.Frame()
-		if len(p.calls) != 0 {
-			t.Errorf("while it moves: %q", p.calls)
-		}
-		if v := h.app.video.pos; math.Abs(v-30) > 2 {
-			t.Errorf("the bar jumped to %v", v)
-		}
-		h.tt.Release(x+s[2]/4, y)
-		h.tt.Frame()
-		if !slices.Equal(p.calls, []string{"seek"}) || math.Abs(p.st.Pos.Seconds()-30) > 2 {
-			t.Errorf("seek: %q to %v", p.calls, p.st.Pos)
-		}
 		p.st.Ended, p.st.Playing = true, false
 		p.tell()
 		h.tt.Frame()
@@ -485,7 +481,7 @@ func TestVideoFits(t *testing.T) {
 				if !ok || r.X < log.X || r.X+r.W > log.X+log.W+0.5 {
 					t.Errorf("%v %s: %.20s %v %v outside the log %v", size, what, l, ok, r, log)
 				}
-				if h.app.mobile && r.H < TouchTarget-4 && !strings.HasPrefix(l, "Position") {
+				if h.app.mobile && r.H < TouchTarget {
 					t.Errorf("%v %s: %.20s only %v high", size, what, l, r.H)
 				}
 			}
