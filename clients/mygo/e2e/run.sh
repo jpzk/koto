@@ -24,6 +24,9 @@
 #            newline, type + CDP Enter sends; a real tool approval answered in
 #            the inbox view, by click (desktop, allow) and by tap (390x844,
 #            deny), the draft kept; screenshots after fixed delays.
+#            An agent message with ![..](e2e/picture.png) shows the image,
+#            read through the daemon, live and after a reload; a click or a
+#            tap opens it; the deleted file is a line, Retry loads it again.
 #            Last, the layout mock (?mock=1&list=long) at 390, 900 and 1440
 #            wide: no box off its edges, no title reaching its status.
 #
@@ -138,7 +141,7 @@ say "start headless Chromium (DevTools 127.0.0.1:$CDP)"
 
 say "driver: flows"
 drc=0
-"$WORK/bin/driver" -cdp "http://127.0.0.1:$CDP" -url "http://127.0.0.1:$PORT/" -code "$CODE" -group tg \
+"$WORK/bin/driver" -cdp "http://127.0.0.1:$CDP" -url "http://127.0.0.1:$PORT/" -code "$CODE" -group tg -ws "$X/ws" \
   -out "$OUT" >"$WORK/driver.log" 2>&1 || drc=$?
 sed "s/$CODE/<code>/g" "$WORK/driver.log" | tee -a "$LOG"
 "$C" logs --tail 40 "$CNAME" >"$WORK/chrome.log" 2>&1 || true
@@ -155,10 +158,10 @@ cat "$WORK/chrome.log" >>"$LOG"
 [ "$xrc" -eq 0 ] || die "daemon half rc=$xrc"
 [ "$drc" -eq 0 ] || die "driver rc=$drc"
 grep -q '^DRIVER PASS$' "$WORK/driver.log" || die "driver did not print DRIVER PASS"
-for f in login tree select shift-enter hello list decision inbox-desktop history png url viewer zoom-in zoom-reset mobile mobile-enter inbox-mobile screenshots layout; do
+for f in login tree select shift-enter hello list decision inbox-desktop history png url viewer zoom-in zoom-reset image-live image-open image-reload image-gone image-retry mobile mobile-enter inbox-mobile image-mobile screenshots layout; do
   grep -q "^FLOW $f: PASS" "$WORK/driver.log" || die "flow $f did not pass"
 done
-for s in desktop.png desktop-inbox.png mobile-inbox.png zoom-100.png zoom-125.png mobile.png; do
+for s in desktop.png desktop-inbox.png mobile-inbox.png zoom-100.png zoom-125.png mobile.png desktop-image.png desktop-image-reload.png desktop-image-gone.png mobile-image.png; do
   [ "$(wc -c <"$OUT/$s")" -gt 10000 ] || die "$s missing or trivial"
 done
 say "screenshots: $(cd "$OUT" && ls *.png | tr '\n' ' ')"

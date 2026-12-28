@@ -166,11 +166,12 @@ type state struct {
 		Inbox      [4]float64  `json:"inbox"`
 		InboxItems []inboxItem `json:"inbox_items"`
 		Messages   []struct {
-			T         string `json:"t"`
-			Role      string `json:"role"`
-			Text      string `json:"text"`
-			ImageMime string `json:"image_mime"`
-			Thumb     bool   `json:"thumb"`
+			T         string      `json:"t"`
+			Role      string      `json:"role"`
+			Text      string      `json:"text"`
+			ImageMime string      `json:"image_mime"`
+			Thumb     bool        `json:"thumb"`
+			Images    []chatImage `json:"images"`
 		} `json:"messages"`
 		Thumbs     int    `json:"thumbs"`
 		Viewer     string `json:"viewer"`
@@ -208,6 +209,7 @@ var (
 	reply1  = flag.String("want", "PONG from the e2e guest", "assistant reply the daemon half plays")
 	link    = flag.String("link", "https://example.com/koto-e2e", "https URL in the reply")
 	path    = flag.String("path", "e2e/chart.png", "workspace png path in the reply")
+	wsDir   = flag.String("ws", "", "the directory the daemon half serves as the group's /workspace")
 )
 
 var failed bool
@@ -647,6 +649,11 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 		return err
 	}
 
+	// ---- an image of the agent in the chat (images.go) --------------------------
+	if err := imageFlows(c, ref, sess); err != nil {
+		return err
+	}
+
 	// ---- 390x844 -> mobile layout -----------------------------------------------
 	if err := c.viewport(390, 844, 2, true); err != nil {
 		return err
@@ -683,6 +690,9 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 	detail, err = inboxFlow(c, "mobile-chat", "mobile-inbox", "deny", 390, 844, true)
 	flow("inbox-mobile", err, detail)
 	if err != nil {
+		return err
+	}
+	if err := imageMobileFlow(c); err != nil {
 		return err
 	}
 	if err := c.act(`window.__kotoE2E.back()`); err == nil {

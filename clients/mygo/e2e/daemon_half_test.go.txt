@@ -94,6 +94,12 @@ func TestMyGoE2E(t *testing.T) {
 			{&pb.TurnFrame{Kind: &pb.TurnFrame_Usage{Usage: &pb.TurnUsage{InputTokens: 20_000, OutputTokens: 42}}}, 100 * time.Millisecond},
 			{&pb.TurnFrame{Kind: &pb.TurnFrame_TurnEnd{TurnEnd: true}}, 0},
 		}
+		if strings.Contains(msg, "PICTURE") {
+			// The agent shows a file of its workspace (the driver writes it to
+			// ws/) and names an image on the web, which nothing may fetch.
+			steps[1].f = &pb.TurnFrame{Kind: &pb.TurnFrame_Text{Text: []byte("the chart:\n\n![the chart](e2e/pic")}}
+			steps[2].f = &pb.TurnFrame{Kind: &pb.TurnFrame_Text{Text: []byte("ture.png)\n\nfrom the web: ![logo](https://example.com/koto-e2e.png)")}}
+		}
 		if strings.Contains(msg, "DECIDE") {
 			// A confirm turn: the guest asks for a tool approval and holds
 			// the turn open, so the client shows a pending decision built

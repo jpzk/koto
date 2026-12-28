@@ -90,6 +90,7 @@ type picSlot struct {
 	lay   picLayout
 	rect  ui.Rect // last frame, in content DIPs
 	drawn bool    // asked for the frame that knows rect
+	again ui.Rect // the Retry button, last frame
 }
 
 // slot is the item's n-th image, which names path.
@@ -233,7 +234,7 @@ func (a *App) chatImage(c *ui.Context, it *item, n int, ref ImageRef) {
 			a.imageLine(c, "Loading image", ref.Path, nil)
 			return
 		case p.state == picFailed:
-			a.imageLine(c, "No image, "+imageReason(p.err)+":", ref.Path, func() { a.retryImage(p) })
+			s.again = a.imageLine(c, "No image, "+imageReason(p.err)+":", ref.Path, func() { a.retryImage(p) })
 			return
 		case p.state == picShown && !s.lay.failed:
 			w, h := fitImage(p.w, p.h, maxW, maxH)
@@ -287,7 +288,7 @@ func (a *App) tapped(c *ui.Context, e ui.Element) bool {
 // imageLine stands for an image that does not show: what is wrong, the
 // path as a link, and a retry if there is one. One line at any width: the
 // path gives way.
-func (a *App) imageLine(c *ui.Context, what, path string, retry func()) {
+func (a *App) imageLine(c *ui.Context, what, path string, retry func()) (again ui.Rect) {
 	t := c.Theme()
 	w, _ := a.imageBox()
 	ui.Row(c.Key("line")).Height(max(20, a.touchMin())).MaxWidth(w).Gap(sp1).AlignItems(ui.Center).Children(func() {
@@ -304,10 +305,12 @@ func (a *App) imageLine(c *ui.Context, what, path string, retry func()) {
 		r := ui.ButtonBase(c.Key("retry")).Label("Retry " + path).MinHeight(a.touchMin()).MinWidth(a.touchMin()).Shrink(0).Cursor(ui.CursorPointer).Children(func() {
 			ui.Text(c, "Retry").FontSize(txtS).TextColor(info).NoWrap()
 		})
+		again = r.Bounds()
 		if a.tapped(c, r) {
 			retry()
 		}
 	})
+	return again
 }
 
 // imageReason is why an image does not show, in two or three words.
@@ -500,6 +503,7 @@ func snapImages(it *item) []SnapImage {
 			si.State = "shown"
 		case picFailed:
 			si.State, si.Reason = "failed", imageReason(s.pic.err)
+			si.Retry = [4]float32{s.again.X, s.again.Y, s.again.W, s.again.H}
 		}
 		out = append(out, si)
 	}

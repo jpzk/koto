@@ -84,6 +84,7 @@ type SnapImage struct {
 	State  string     `json:"state"`
 	Reason string     `json:"reason,omitempty"`
 	Box    [4]float32 `json:"box"`
+	Retry  [4]float32 `json:"retry"` // the Retry button of a failed one
 }
 
 // SnapCard is one list row: its bucket, right-column chip and open
