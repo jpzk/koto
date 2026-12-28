@@ -1,6 +1,8 @@
 package shell
 
 import (
+	"maps"
+
 	"github.com/egoist/mygo/ui"
 
 	"koto/clients/mygo/backend"
@@ -30,6 +32,7 @@ type Snapshot struct {
 	Confirm    string         `json:"confirm"`
 	New        *SnapNew       `json:"new,omitempty"`    // the open new-session form
 	Delete     *SnapDelete    `json:"delete,omitempty"` // the open delete dialog
+	Conf       *SnapConf      `json:"conf,omitempty"`   // the open configuration form
 	Attached   string         `json:"attached"`
 	AttachErr  string         `json:"attach_error"`
 	Error      string         `json:"error"`
@@ -49,6 +52,18 @@ type SnapNew struct {
 	Name  string `json:"name"`
 	Error string `json:"error,omitempty"`
 	Busy  bool   `json:"busy,omitempty"`
+}
+
+// SnapConf is the configuration form: what the daemon has, and what a save
+// would send.
+type SnapConf struct {
+	Group   string            `json:"group"`
+	Loading bool              `json:"loading,omitempty"`
+	Busy    bool              `json:"busy,omitempty"`
+	Has     map[string]string `json:"has"`
+	Set     map[string]string `json:"set"`
+	Restart bool              `json:"restart,omitempty"`
+	Error   string            `json:"error,omitempty"`
 }
 
 // SnapDelete is the delete dialog; Live is what keeps the session in use.
@@ -141,6 +156,14 @@ func (a *App) Snapshot() Snapshot {
 	}
 	if d := a.delSess; d.open {
 		s.Delete = &SnapDelete{d.ref.String(), a.liveWork(d.ref), d.err, d.busy}
+	}
+	if f := a.conf; f != nil && f.open {
+		set, restart, _, err := f.changes()
+		msg := f.err
+		if err != nil {
+			msg = err.Error()
+		}
+		s.Conf = &SnapConf{f.group, f.loading, f.busy, maps.Clone(f.orig), set, restart && a.vmUp(f.group), msg}
 	}
 	if a.confirmOpen {
 		s.Confirm = a.confirmURL

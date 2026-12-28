@@ -129,12 +129,16 @@ func (c *cdp) act(expr string) {
 type snap struct {
 	Screen string `json:"screen"`
 	App    *struct {
-		Layout    string                `json:"layout"`
-		Loaded    bool                  `json:"loaded"`
-		Rects     map[string][4]float64 `json:"rects"`
-		New       *struct{}             `json:"new"`
-		Delete    *struct{}             `json:"delete"`
-		Inbox     [4]float64            `json:"inbox"`
+		Layout string                `json:"layout"`
+		Loaded bool                  `json:"loaded"`
+		Rects  map[string][4]float64 `json:"rects"`
+		New    *struct{}             `json:"new"`
+		Delete *struct{}             `json:"delete"`
+		Conf   *struct {
+			Loading bool              `json:"loading"`
+			Set     map[string]string `json:"set"`
+		} `json:"conf"`
+		Inbox     [4]float64 `json:"inbox"`
 		UsageLine []struct {
 			Text string     `json:"text"`
 			Box  [4]float64 `json:"box"`

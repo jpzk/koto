@@ -45,8 +45,7 @@ The row is two lines with one status (docs/DESIGN.md). Nothing left the app
 - turn clock pill, second spinner -> the one status: one spinner and the clock
 - age under a higher status -> tooltip "last message 3m ago"; panel row "turn" ("idle, last message 3m ago")
 - provider retry (only a clock colour before) -> the one status "retrying" (coral); header; phase in the live line, tooltip and panel row "turn"
-- mode pill: plan, confirm -> coloured text at the end of line 2; panel row "mode"
-- mode pill: yolo (the default) -> tooltip of the row; panel row "mode"
+- mode pill -> a letter at the end of line 2, Y, C or P; the word in the tooltip and the panel row "mode"
 - agent icon -> panel row "model", before the name
 - goal count, job count -> tooltip ("3 goals, 2 jobs"); panel "Goals & jobs" lists them all
 - check icon (settled) -> gone with the buckets; the status says it
@@ -68,12 +67,14 @@ under what started them in the list; finished ones are counted there and listed 
   D: left sidebar (300px). M: "Sessions" list screen (chats tab), same rows.
 - Row line 1: title (latest prompt, else bridge title, else session name; a default session
   without messages goes by its group) and one status (section 0, TestRowStatusPriority).
-- Row line 2: session, model, effort, and the permission mode when it is plan or
-  confirm. What else the row had: section 0a.
+- Row line 2: session, model, effort, and the permission mode as a letter, Y, C or P
+  (TestModeLetter). What else the row had: section 0a.
 - Goals and jobs under what started them; a goal opens its goal-<name> session, on the phone too
   (TestGoalRowOpensGoal). Folds: TestFoldEveryLevel. Finished jobs are counted, the panel has them.
 - New session: "+" on the group's row. Delete session: header menu (D), panel (D), context
   sheet (M). TestCreateSession, TestDeleteSession, TestDeleteBlocked.
+- Configure group (the TUI's ctrl+e): same places as delete. All ten fields of the TUI;
+  its MCP plan (alt+m) is not here. TestGroupFormSendsChanges, TestGroupFormFits.
 - No arrow keys in the tree: the list never had them; ctrl+o walks the sessions.
 - Search (title/ref; flat list while searching)  D: sidebar "Search" field. M: search
   button in the title row toggles the field; closing it clears the query.
@@ -108,7 +109,7 @@ under what started them in the list; finished ones are counted there and listed 
   M: pill composer. No "@ files, $ skills, / commands" text: koto has no completion.
 - Attach image (paperclip; phone file/camera menu), drag-and-drop, chip with size + Remove,
   "image cannot steer" error  D: paperclip bottom-left in the box. M: "+" left in the pill.
-- Model label (Group.Model)  D/M: right side, read only (pending operator: model switch).
+- Model label (Group.Model)  D/M: right side, read only; the group's form changes it.
 - Send / Steer round button, Interrupt (stop) while running  D/M: right end.
 - Usage line (context, plus what is at 80% or more)  D/M: under the composer
   (koto-only; c78cda2 put it there on purpose); every number is in the Usage card.

@@ -159,7 +159,7 @@ cat "$WORK/chrome.log" >>"$LOG"
 [ "$xrc" -eq 0 ] || die "daemon half rc=$xrc"
 [ "$drc" -eq 0 ] || die "driver rc=$drc"
 grep -q '^DRIVER PASS$' "$WORK/driver.log" || die "driver did not print DRIVER PASS"
-for f in login tree select shift-enter hello list decision inbox-desktop history png url viewer zoom-in zoom-reset mobile mobile-enter inbox-mobile screenshots goal-job fold-desktop session-desktop fold-mobile session-mobile goal-over layout; do
+for f in login tree select shift-enter hello list decision inbox-desktop history png url viewer zoom-in zoom-reset mobile mobile-enter inbox-mobile screenshots goal-job fold-desktop session-desktop config-desktop fold-mobile session-mobile config-mobile goal-over layout; do
   grep -q "^FLOW $f: PASS" "$WORK/driver.log" || die "flow $f did not pass"
 done
 for s in desktop.png desktop-inbox.png mobile-inbox.png zoom-100.png zoom-125.png mobile.png; do

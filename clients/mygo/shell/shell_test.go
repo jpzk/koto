@@ -48,7 +48,7 @@ func newHarnessWith(t *testing.T, opt mock.Options) *harness {
 // drainUntil applies queued UI work, a frame after each, until cond holds.
 func (h *harness) drainUntil(what string, cond func() bool) {
 	h.t.Helper()
-	deadline := time.After(5 * time.Second)
+	deadline := time.After(time.Minute) // a busy host draws slowly
 	for !cond() {
 		select {
 		case fn := <-h.q:

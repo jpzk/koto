@@ -302,6 +302,7 @@ func (a *App) mobileSheet(c *ui.Context) {
 		a.contextCard(c)
 		a.usageCard(c, "usagecard", "Usage", a.current())
 		a.lineage(c)
+		a.configRow(c)
 		a.deleteRow(c)
 	})
 	if a.selected != sel {

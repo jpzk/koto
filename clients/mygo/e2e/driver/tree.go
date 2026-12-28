@@ -26,6 +26,17 @@ type newForm struct {
 	Busy  bool   `json:"busy"`
 }
 
+// confForm is the form of a group's configuration: what the daemon has and what
+// a save would send.
+type confForm struct {
+	Group   string            `json:"group"`
+	Loading bool              `json:"loading"`
+	Has     map[string]string `json:"has"`
+	Set     map[string]string `json:"set"`
+	Restart bool              `json:"restart"`
+	Error   string            `json:"error"`
+}
+
 type deleteForm struct {
 	Ref   string   `json:"ref"`
 	Live  []string `json:"live"`
@@ -336,6 +347,75 @@ func (c *cdp) sessionFlow(name string, touch bool) (string, error) {
 	return fmt.Sprintf("%s: + -> form -> %s in plan mode, first message answered, kept over a reload; Cancel kept it, Delete removed it (then %s), gone after a reload; tg/web has its history", where, ref, to), nil
 }
 
+// configFlow changes tg's effort from one value to another in the form that
+// the panel (the sheet on the phone) opens, and reads it back from the daemon
+// after a reload. A change that restarts the VM needs a real one.
+func (c *cdp) configFlow(from, to string, touch bool) (string, error) {
+	where := map[bool]string{false: "desktop", true: "mobile"}[touch]
+	open := func(want string) error {
+		if err := c.act(`window.__kotoE2E.select("tg","web")`); err != nil {
+			return err
+		}
+		panel := `window.__kotoE2E.togglePanel()`
+		if touch {
+			panel = `window.__kotoE2E.openSheet()`
+		}
+		if err := c.act(panel); err != nil {
+			return err
+		}
+		if err := c.hit("panel/config", touch); err != nil {
+			return err
+		}
+		st, err := c.until("tg's configuration", 30*time.Second, func(s state) bool { return s.App.Conf != nil && !s.App.Conf.Loading })
+		if err != nil {
+			return err
+		}
+		if f := st.App.Conf; f.Group != "tg" || f.Error != "" || f.Has["effort"] != want || len(f.Has) != 10 || len(f.Set) > 0 {
+			return fmt.Errorf("form %+v, want tg with all 10 fields, effort %s and no change", *f, want)
+		}
+		return nil
+	}
+	if err := open(from); err != nil {
+		return "", err
+	}
+	for _, name := range []string{"conf/effort", "conf/opt/effort/" + to} {
+		if err := c.hit(name, touch); err != nil {
+			return "", err
+		}
+	}
+	if _, err := c.until("effort "+to+" chosen", 10*time.Second, func(s state) bool {
+		f := s.App.Conf
+		return f != nil && len(f.Set) == 1 && f.Set["effort"] == to && !f.Restart
+	}); err != nil {
+		return "", err
+	}
+	if _, err := c.shot(where+"-config.png", time.Second); err != nil {
+		return "", err
+	}
+	if err := c.hit("conf/save", touch); err != nil {
+		return "", err
+	}
+	if _, err := c.until("the form closed", 30*time.Second, func(s state) bool { return s.App.Conf == nil }); err != nil {
+		return "", err
+	}
+	if err := c.reload(); err != nil {
+		return "", err
+	}
+	if err := open(to); err != nil {
+		return "", err
+	}
+	if err := c.hit("conf/cancel", touch); err != nil {
+		return "", err
+	}
+	if _, err := c.until("the form closed", 10*time.Second, func(s state) bool { return s.App.Conf == nil }); err != nil {
+		return "", err
+	}
+	if err := c.reload(); err != nil { // the panel or the sheet closes with it
+		return "", err
+	}
+	return fmt.Sprintf("%s: the form read all 10 fields, effort %s -> %s saved without a restart, %s after a reload", where, from, to, to), nil
+}
+
 // treeFlows runs the flows of the tree on the desktop and on the phone.
 func (c *cdp) treeFlows() error {
 	var err error
@@ -365,6 +445,7 @@ func (c *cdp) treeFlows() error {
 	step("goal-job", c.goalJobFlow)
 	step("fold-desktop", func() (string, error) { return c.foldFlow(false) })
 	step("session-desktop", func() (string, error) { return c.sessionFlow("rev1", false) })
+	step("config-desktop", func() (string, error) { return c.configFlow("high", "low", false) })
 	if err == nil {
 		if err = c.act(`window.__kotoE2E.back()`); err == nil {
 			err = view(390, 844, 2, true, "mobile-tree")
@@ -372,6 +453,7 @@ func (c *cdp) treeFlows() error {
 	}
 	step("fold-mobile", func() (string, error) { return c.foldFlow(true) })
 	step("session-mobile", func() (string, error) { return c.sessionFlow("rev2", true) })
+	step("config-mobile", func() (string, error) { return c.configFlow("low", "max", true) })
 	if err != nil {
 		return err
 	}

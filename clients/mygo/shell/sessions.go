@@ -126,7 +126,9 @@ func (a *App) AskDelete(ref Ref) {
 	}
 }
 
-func (a *App) dialogOpen() bool { return a.newSess.open || a.delSess.open || a.confirmOpen }
+func (a *App) dialogOpen() bool {
+	return a.newSess.open || a.delSess.open || a.confirmOpen || a.conf != nil
+}
 
 // createSession sends the form. The new session is selected, and so can be
 // written to, only once the daemon has it: a first message that got there
@@ -381,6 +383,9 @@ func (a *App) moreButton(c *ui.Context) {
 		if m.Item("New session in " + ref.Group).Chosen() {
 			a.NewSession(ref.Group)
 		}
+		if a.configBackend() != nil && m.Item("Configure "+ref.Group).Chosen() {
+			a.EditGroup(ref.Group)
+		}
 		if a.deletable(ref) && m.Item("Delete session").Danger().Chosen() {
 			a.AskDelete(ref)
 		}
@@ -410,6 +415,7 @@ func (a *App) deleteRow(c *ui.Context) {
 func (a *App) sessionDialogs(c *ui.Context) {
 	a.newSessionForm(c)
 	a.deleteDialog(c)
+	a.groupForm(c)
 }
 
 // dialogColumn is a dialog's content: as wide as the phone allows.

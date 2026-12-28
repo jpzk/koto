@@ -274,6 +274,9 @@ func TestMyGoE2E(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(dir, "client.done")); err == nil {
 			logf("client.done seen after %d turn(s), shutting down", nturns.Load())
 			checkDeleted(t, ws)
+			if got := effectiveConfig("tg")["effort"]; got != "max" { // the driver's last config flow
+				t.Errorf("tg's effort is %v, want max", got)
+			}
 			return
 		}
 		time.Sleep(200 * time.Millisecond)

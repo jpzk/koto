@@ -103,8 +103,8 @@ func TestPanelSharedEdges(t *testing.T) {
 				}
 			}
 		}
-		if n != 8 { // the card, the usage card, three goals, two jobs, the delete
-			t.Errorf("%d: %d panel boxes, want 8", sz.w, n)
+		if n != 9 { // the card, the usage card, three goals, two jobs, configure, delete
+			t.Errorf("%d: %d panel boxes, want 9", sz.w, n)
 		}
 	}
 }

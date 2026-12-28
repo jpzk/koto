@@ -177,6 +177,7 @@ type state struct {
 		Thumbs     int                   `json:"thumbs"`
 		New        *newForm              `json:"new"`
 		Delete     *deleteForm           `json:"delete"`
+		Conf       *confForm             `json:"conf"`
 		Tree       []treeRow             `json:"tree"`
 		Rects      map[string][4]float64 `json:"rects"`
 		Viewer     string                `json:"viewer"`

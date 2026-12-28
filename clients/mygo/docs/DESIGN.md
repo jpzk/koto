@@ -62,7 +62,7 @@ of a phone's width (`TestDeepestTitleRoom`).
 ## Session row (52 px desktop, 68 px phone)
 
     title, medium weight, ellipsis ......... [one status]
-    session · model · effort .............. [v]  mode
+    session · model · effort .............. [v] [Y]
 
 - Line 1: the title and one status, by priority (`rowStatus`, `TestRowStatusPriority`):
   1. decision: "Decision N", solid amber, the only solid pill in the list
@@ -75,8 +75,12 @@ of a phone's width (`TestDeepestTitleRoom`).
   What a higher status hides is in the row's tooltip; an unread row keeps a bold
   title whatever its status.
 - Line 2: muted. The session name shows only when it is not already the title.
-  The mode shows only when it is not the default (yolo): plan blue, confirm
-  amber, as text after a gap, without a dot (a dot would dangle after an ellipsis).
+  Every session row ends in its permission mode, one letter in a square as high as
+  the line (`modeBadge`): Y yolo coral, C confirm amber, P plan blue, ? a mode this
+  client does not know, on a 12 % tint of the colour (at least 4.5:1 on every row,
+  `TestModeLetterContrast`). Same width in every row, so the letters line up. It is
+  no status: other shape, other place. The tooltip says the word and what it means;
+  the panel has the word. Goal and job rows have none.
 - The chevron sits on line 2 so that line 1 has one thing on the right.
 
 ## Goal and job rows
@@ -97,6 +101,19 @@ no target: 28 and 32 px.
   The bridge asks the daemon again, and also about the queue.
 - The row goes when the daemon has confirmed. For 5 s a list from before that
   cannot bring it back, then the daemon's list counts again (`changes`).
+
+## Configure a group
+
+- "Configure <group>" is in the header's menu, the panel and the phone's sheet. The form
+  has the fields of the TUI's ctrl+e dialog in its order, label left, control right; the
+  fields scroll, the title and the buttons do not.
+- Changed fields have a bold label and only they are sent. A field the daemon did not
+  report is locked. Another provider takes its default model along.
+- What opens the VM up (network, root, KVM, ports, an emptied allow list) says so under
+  the field, amber once it is a change.
+- "Save" becomes "Save and restart" when a change needs the VM to start again; the line
+  above it names the turns and jobs that cuts off. A stopped VM is left stopped.
+- If the values were saved and the restart failed, the button offers just the restart.
 
 ## Headers
 

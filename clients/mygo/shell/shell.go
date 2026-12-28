@@ -166,7 +166,8 @@ type App struct {
 	changes    map[Ref]*change
 	born       map[Ref]float64 // when a session was created here: without messages it is as recent as that
 	settle     func(time.Duration) <-chan time.Time
-	focusDraft bool // the message box takes the focus in the next frame
+	conf       *groupConf // the open configuration form (groupconfig.go), else nil
+	focusDraft bool       // the message box takes the focus in the next frame
 
 	search string
 

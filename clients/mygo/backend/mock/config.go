@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"strings"
 
 	"koto/clients/mygo/backend"
 )
@@ -16,7 +17,11 @@ func (m *Mock) config(g *backend.Group) map[string]string {
 	if c := m.conf[g.Name]; c != nil {
 		return c
 	}
-	c := map[string]string{"provider": "claudesdk", "model": g.Model, "effort": g.Effort, "network": "wan", "size": "small",
+	p := "claudesdk"
+	if strings.HasPrefix(g.Model, "gpt-") {
+		p = "openai"
+	}
+	c := map[string]string{"provider": p, "model": g.Model, "effort": g.Effort, "network": "wan", "size": "small",
 		"root": "no", "autostart": "no", "kvm": "no", "ports": "", "allow": ""}
 	if m.conf == nil {
 		m.conf = map[string]map[string]string{}

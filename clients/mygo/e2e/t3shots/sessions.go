@@ -57,7 +57,8 @@ func (c *cdp) mouse(typ string, x, y float64, more map[string]any) {
 
 // sessionScenes shoots the tree partly folded, main's open decision showing
 // on its folded row, then the new-session form, the session's menu and the
-// delete dialog, free and blocked, at 1440x900 and 390x844.
+// delete dialog, free and blocked, and the form of a group's configuration, at
+// 1440x900 and 390x844.
 func sessionScenes(base, url string) {
 	for _, v := range []struct {
 		name   string
@@ -101,5 +102,21 @@ func sessionScenes(base, url string) {
 			p.until("the dialog", func(s snap) bool { return s.App.Delete != nil })
 			shot(p, s.what)
 		}
+
+		p = page(base, url, v.w, v.h, v.mobile)
+		p.act(`select("researcher","btc-signal")`)
+		if v.mobile {
+			p.act(`openSheet()`)
+		} else {
+			p.act(`togglePanel()`)
+		}
+		p.hit("panel/config", v.mobile)
+		p.until("the configuration", func(s snap) bool { return s.App.Conf != nil && !s.App.Conf.Loading })
+		p.hit("conf/network", v.mobile)
+		p.until("its values", func(s snap) bool { return s.App.Rects["conf/opt/network/full"][2] > 0 })
+		shot(p, "config-values")
+		p.hit("conf/opt/network/full", v.mobile)
+		p.until("full chosen", func(s snap) bool { return s.App.Conf != nil && s.App.Conf.Set["network"] == "full" })
+		shot(p, "config")
 	}
 }
