@@ -104,7 +104,7 @@ func (a *App) treeTitle(ref Ref) string {
 }
 
 // groupRow is a group's head: its name, how many sessions it has, one status
-// and the chevron. All of it folds the group.
+// and the chevron, all of it folding the group; then "+" for a new session.
 func (a *App) groupRow(c *ui.Context, n *treeNode) {
 	t := c.Theme()
 	m := a.metrics()
@@ -115,13 +115,18 @@ func (a *App) groupRow(c *ui.Context, n *treeNode) {
 		}
 	}
 	st := a.status(n)
+	plus := a.sessionBackend() != nil
+	end := float32(rowPad)
+	if plus {
+		end = 0 // the "+" follows
+	}
 	tip := []string{n.group, plural(count, "session")}
 	if st.txt != "" {
 		tip = append(tip, st.txt)
 	}
 	a.mark("group/"+n.group, ui.Row(c.Key(n.key)).AlignItems(ui.Center).Children(func() {
 		b := ui.ButtonBase(c.Key("fold")).Label("Fold " + n.group).Tooltip(strings.Join(tip, "\n")).Expanded(!a.folded(n.key)).
-			Grow(1).Shrink(1).MinWidth(0).MinHeight(m.ctl).PaddingX(rowPad).Radius(radS).Gap(sp2).AlignItems(ui.Center).Children(func() {
+			Grow(1).Shrink(1).MinWidth(0).MinHeight(m.ctl).PaddingStart(rowPad).PaddingEnd(end).Radius(radS).Gap(sp2).AlignItems(ui.Center).Children(func() {
 			a.mark("title/"+n.key, ui.Text(c, n.group).FontSize(m.sub).FontWeight(wtBold).SingleLine().Shrink(1).MinWidth(0))
 			ui.Text(c, fmt.Sprint(count)).FontSize(txtS).TextColor(t.TextMuted).NoWrap().Shrink(0)
 			ui.Spacer(c)
@@ -131,6 +136,9 @@ func (a *App) groupRow(c *ui.Context, n *treeNode) {
 		a.mark("fold/"+n.key, b)
 		if a.rowHit(c, b) {
 			a.toggleFold(n.key)
+		}
+		if plus {
+			a.plusButton(c, n.group)
 		}
 	}))
 }

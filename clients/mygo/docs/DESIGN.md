@@ -24,20 +24,50 @@ palette block in `shell/desk.go`. Flat: surfaces part by fill, no hairlines.
     |<- 8 ->|box                                      box|<- 8 ->|
             |<- 12 ->|content            content|<- 12 ->|
 
-Search, filter, bucket heads, session rows, child rows and the footer all use
-the same box (`listInset` 8 from the edge) and the same padding inside it
-(`rowPad` 12). So text and icons start 20 px from the left and numbers, status
-and chevrons end 20 px from the right. Child rows keep the box and the right
-edge and indent their content by `childIndent` (16).
+Search, group heads, session, goal and job rows and the footer all use the same
+box (`listInset` 8 from the edge) and the same padding inside it (`rowPad` 12).
+Statuses and modes end 20 px from the right. A level keeps the box and the right
+edge and indents only its content, by `step`: 16 px on the desktop, 12 on the
+phone. Below `maxDepth` rows no longer move in, so the deepest title keeps 55 %
+of a phone's width (`TestDeepestTitleRoom`).
+
+## The tree
+
+    group             name, count, one status, chevron, "+"
+      session         two lines
+        job           one line, while it runs
+        3 done        the finished ones, counted; the panel lists them
+        goal          one line, opens the goal's session
+          job
+          judge       the session its judge reviews in
+          goal        one set from that goal's session
+
+- A job or goal is under what started it (`buildTree`). Where that is not in the
+  list any more, the group takes it: nothing vanishes and no origin is guessed.
+- Every row that holds others folds with its chevron; all but it opens the
+  session. Folds are kept in the Store (`koto.folds`, 256 rows at most, what
+  cannot be read is no fold, rows that are gone drop out at the next fold). Only
+  a tap on a chevron changes one, no update does.
+- A folded row shows the most urgent status of what it hides, if that is more
+  urgent than its own: decision > error > running > unread. Decisions and unread
+  messages add up.
+- "VM stopped" shows on the group only.
+- Order: what has a decision or runs first, then by latest message; main and the
+  default session lead among equals. A session just created counts as recent.
+- Rows never move away from under a click: while the pointer is over the list, or
+  a finger presses, drags or has just flung it, the order stands and new rows come
+  last. It catches up once the list is let go (`ordered`, `holdList`).
+- A search shows a flat list of the sessions that match, each naming its group.
 
 ## Session row (52 px desktop, 68 px phone)
 
     title, medium weight, ellipsis ......... [one status]
-    group/session · model · effort  mode ............ [v]
+    session · model · effort .............. [v]  mode
 
 - Line 1: the title and one status, by priority (`rowStatus`, `TestRowStatusPriority`):
   1. decision: "Decision N", solid amber, the only solid pill in the list
-  2. trouble: "VM stopped", or "retrying" while the provider retries (coral text)
+  2. trouble: "retrying" while the provider retries (coral text); in a search
+     result also "VM stopped"
   3. running: spinner and turn clock, or a green dot and "goal" when only a goal
      of the session runs
   4. unread: lavender dot and count
@@ -47,13 +77,26 @@ edge and indent their content by `childIndent` (16).
 - Line 2: muted. The session name shows only when it is not already the title.
   The mode shows only when it is not the default (yolo): plan blue, confirm
   amber, as text after a gap, without a dot (a dot would dangle after an ellipsis).
-- The chevron folds the goals and jobs under the row. It sits on line 2 so that
-  line 1 has one thing on the right.
+- The chevron sits on line 2 so that line 1 has one thing on the right.
 
-## Child rows (28 px desktop, 44 px phone)
+## Goal and job rows
 
-Goals first, then the jobs that still run, straight under their session, no
-heading. Finished jobs are in the panel.
+A goal is 28 px on the desktop and 44 on the phone, where it is tapped. A job is
+no target: 28 and 32 px.
+
+## Create and delete a session
+
+- "+" ends a group's row, its glyph on the list's edge, beside the fold target.
+  The form has the name, the mode the session starts in, and the error inline.
+  The session is selected, and so can be written to, once the daemon has it: a
+  message that got there first would start it in yolo.
+- Delete is in the header's menu and the panel (the sheet on the phone), away
+  from the chevrons. The dialog names group/session and says what goes; Cancel
+  has the focus. Not offered for the default session, a goal's sessions and main.
+- Live work (a decision, a turn, a goal, a job) blocks the delete and is named.
+  The bridge asks the daemon again, and also about the queue.
+- The row goes when the daemon has confirmed. For 5 s a list from before that
+  cannot bring it back, then the daemon's list counts again (`changes`).
 
 ## Headers
 

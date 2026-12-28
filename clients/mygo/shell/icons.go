@@ -25,6 +25,7 @@ var (
 	icSettings = svg(`<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>`)
 	icInfo     = svg(`<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>`)
 	icPlus     = svg(`<path d="M12 5v14M5 12h14"/>`)
+	icMore     = svg(`<path d="M6 12v.01M12 12v.01M18 12v.01" stroke-width="2.6"/>`)
 	icFilter   = svg(`<path d="M4 7h16M7 12h10M10 17h4"/>`)
 	icSidebar  = svg(`<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>`)
 	icPanel    = svg(`<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>`)

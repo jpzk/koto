@@ -160,6 +160,14 @@ type App struct {
 	// listPressed: a finger is on a row of the phone's list.
 	listPressed bool
 
+	// Sessions created and deleted here (sessions.go).
+	newSess    newSession
+	delSess    delSession
+	changes    map[Ref]*change
+	born       map[Ref]float64 // when a session was created here: without messages it is as recent as that
+	settle     func(time.Duration) <-chan time.Time
+	focusDraft bool // the message box takes the focus in the next frame
+
 	search string
 
 	// Mobile layout (view_mobile.go): the bottom tab, the search field
@@ -175,7 +183,7 @@ type App struct {
 // New returns the UI state for be. post must run fn on the UI thread and
 // then redraw.
 func New(be backend.Backend, post func(func())) *App {
-	return &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: sidebarWidth, link: "mock backend", chatScroll: dragScroll{follow: true}, deskChat: dragScroll{follow: true}, zoom: NewZoom(nil), termSplit: 50, termSplitM: 45, activity: map[string]actInfo{}}
+	return &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: sidebarWidth, link: "mock backend", chatScroll: dragScroll{follow: true}, deskChat: dragScroll{follow: true}, zoom: NewZoom(nil), termSplit: 50, termSplitM: 45, activity: map[string]actInfo{}, settle: time.After}
 }
 
 // SetZoom has the app use z, shared with the login screen and kept in its
@@ -225,8 +233,10 @@ func (a *App) Start(ctx context.Context) {
 
 // setGroups replaces the groups. UI thread.
 func (a *App) setGroups(groups []backend.Group) {
+	was := a.Sessions()
 	nodes := make([]*groupNode, 0, len(groups))
 	for _, g := range groups {
+		g.Sessions = a.amend(g)
 		n := &groupNode{g: g}
 		for _, s := range g.Sessions {
 			n.sessions = append(n.sessions, &sessionNode{ref: Ref{g.Name, s.Name}, s: s})
@@ -236,6 +246,11 @@ func (a *App) setGroups(groups []backend.Group) {
 	// main first, as koto-tui roots its tree at main with the peers below.
 	sort.SliceStable(nodes, func(i, j int) bool { return nodes[i].g.Name == "main" && nodes[j].g.Name != "main" })
 	a.groups, a.loaded = nodes, true
+	for _, ref := range was {
+		if a.group(ref.Group) != nil && !strings.HasPrefix(ref.Session, goalPrefix) && !a.listed(ref) {
+			a.forgetSession(ref)
+		}
+	}
 }
 
 // Select shows a session in the chat pane and makes it the subscription.
@@ -252,6 +267,7 @@ func (a *App) Select(ref Ref) {
 // the app once the tree loads.
 func (a *App) show(ref Ref) {
 	if !a.hasSel || a.selected != ref {
+		a.errText = ""                          // it was about the one shown before
 		a.chatScroll = dragScroll{follow: true} // a new log opens at its end
 		a.deskChat = dragScroll{follow: true}
 		// An open terminal follows: the next frame attaches the new

@@ -124,7 +124,7 @@ func LayoutProblems(s Snapshot) []string {
 		kind, ref, _ := strings.Cut(name, "/")
 		lo, hi := float32(0), s.Width
 		switch kind {
-		case "search", "group", "row", "line", "job", "tally", "fold":
+		case "search", "group", "row", "line", "job", "tally", "fold", "plus":
 			lo, hi = listInset, col-listInset
 		case "title", "sub", "slot", "mode":
 			lo, hi = edge, col-edge

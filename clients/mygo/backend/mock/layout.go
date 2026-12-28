@@ -16,7 +16,11 @@ import (
 // not open have stats, for the phone's Stats tab.
 func (m *Mock) seedLayout() {
 	grp := func(name, model, effort string, up bool) *backend.Group {
-		return &backend.Group{Name: name, Model: model, Effort: effort, Running: up}
+		g := &backend.Group{Name: name, Model: model, Effort: effort, Running: up, NewMode: "plan"}
+		if name == "codex" { // its harness has no plan mode
+			g.NewMode = ""
+		}
+		return g
 	}
 	// sess adds a session whose last message is age old.
 	sess := func(g *backend.Group, s backend.Session, age time.Duration, lines ...line) {

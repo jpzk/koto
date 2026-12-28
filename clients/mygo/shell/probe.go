@@ -28,6 +28,8 @@ type Snapshot struct {
 	ViewerPath string         `json:"viewer_path"`
 	ViewerMime string         `json:"viewer_mime"`
 	Confirm    string         `json:"confirm"`
+	New        *SnapNew       `json:"new,omitempty"`    // the open new-session form
+	Delete     *SnapDelete    `json:"delete,omitempty"` // the open delete dialog
 	Attached   string         `json:"attached"`
 	AttachErr  string         `json:"attach_error"`
 	Error      string         `json:"error"`
@@ -39,6 +41,22 @@ type Snapshot struct {
 	// Rects are the marked elements' boxes, x y w h in content DIPs, only
 	// after MeasureLayout (layout.go).
 	Rects map[string][4]float32 `json:"rects,omitempty"`
+}
+
+// SnapNew is the new-session form.
+type SnapNew struct {
+	Group string `json:"group"`
+	Name  string `json:"name"`
+	Error string `json:"error,omitempty"`
+	Busy  bool   `json:"busy,omitempty"`
+}
+
+// SnapDelete is the delete dialog; Live is what keeps the session in use.
+type SnapDelete struct {
+	Ref   string   `json:"ref"`
+	Live  []string `json:"live,omitempty"`
+	Error string   `json:"error,omitempty"`
+	Busy  bool     `json:"busy,omitempty"`
 }
 
 // SnapInbox is an inbox item; Buttons is where its card's buttons were last
@@ -117,6 +135,12 @@ func (a *App) Snapshot() Snapshot {
 			}
 		}
 		s.InboxItems = append(s.InboxItems, si)
+	}
+	if f := a.newSess; f.open {
+		s.New = &SnapNew{f.group, f.name, f.err, f.busy}
+	}
+	if d := a.delSess; d.open {
+		s.Delete = &SnapDelete{d.ref.String(), a.liveWork(d.ref), d.err, d.busy}
 	}
 	if a.confirmOpen {
 		s.Confirm = a.confirmURL

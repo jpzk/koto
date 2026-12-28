@@ -75,6 +75,8 @@ type Client struct {
 	sh    *wsShell                 // the open shared terminal (shell.go)
 	acts  map[string]backend.Event // every group's live phase, replayed to a new sub
 	inbox *backend.Event           // the latest inbox snapshot, replayed to a new sub
+	// sessOps are the session creates and deletes waiting for their ack.
+	sessOps map[sessionOp]chan sessionResult
 }
 
 var _ backend.Backend = (*Client)(nil)
@@ -195,6 +197,7 @@ func (c *Client) serve(conn Conn) (gotFrame bool) {
 			}
 		}
 		c.acts = nil
+		c.dropSessionOps()
 		c.mu.Unlock()
 		c.dropShell()
 		_ = conn.Close()
@@ -231,6 +234,10 @@ func (c *Client) dispatch(raw []byte) {
 	}
 	if ev.T == evShellData || ev.T == evShellEnd {
 		c.shellFrame(ev.T, raw)
+		return
+	}
+	if ev.T == evSessionAck {
+		c.sessionAcked(raw)
 		return
 	}
 	if ev.T == EvReload {

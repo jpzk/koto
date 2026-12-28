@@ -93,6 +93,7 @@ func (a *App) mobileView(c *ui.Context) {
 		}
 	})
 	a.confirmModal(c)
+	a.sessionDialogs(c)
 }
 
 // phoneIconEnd is the room beside a TouchTarget icon button that puts its
@@ -136,8 +137,8 @@ func (a *App) mobileList(c *ui.Context) {
 }
 
 // tabBar is T3's floating pill of tabs at the bottom of the list screens.
-// T3 also has a round compose button: the backend cannot create a
-// session, so there is none (docs/t3-features.md, conflict).
+// T3 also has a round compose button: here a session is created in a group,
+// so the "+" is on the group's row (sessions.go).
 func (a *App) tabBar(c *ui.Context) {
 	t := c.Theme()
 	ui.Row(c).Justify(ui.Center).PaddingX(sp4).PaddingY(sp2).Children(func() {
@@ -301,6 +302,7 @@ func (a *App) mobileSheet(c *ui.Context) {
 		a.contextCard(c)
 		a.usageCard(c, "usagecard", "Usage", a.current())
 		a.lineage(c)
+		a.deleteRow(c)
 	})
 	if a.selected != sel {
 		a.mSheet = false

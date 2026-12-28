@@ -184,7 +184,7 @@ func (a *App) ordered(parent string, ns []*treeNode) []*treeNode {
 				}
 			}
 		} else {
-			r.main, r.last = sessionName(n.ref.Session) == "default", a.sessionLast(n.sess)
+			r.main, r.last = sessionName(n.ref.Session) == "default", max(a.sessionLast(n.sess), a.born[n.ref])
 		}
 		rs[n] = r
 	}

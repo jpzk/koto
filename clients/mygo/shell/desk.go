@@ -173,6 +173,9 @@ func (a *App) topBar(c *ui.Context) {
 			a.ToggleShell()
 			a.termFocus = a.termOpen
 		}
+		if a.hasSel {
+			a.moreButton(c)
+		}
 		if a.hasSel && iconButton(c, "top/panel", "Context panel", "Show or hide the context and lineage of this session", icPanel, a.panelOpen) {
 			a.panelOpen = !a.panelOpen
 		}
@@ -563,6 +566,10 @@ func (a *App) draftBox(c *ui.Context, running bool) ui.Element {
 	ta := ui.TextAreaBase(c.Key("draft"), &a.draft).Placeholder(ph).Label("Message").Lines(1, 10).FontSize(a.metrics().body).LineHeight(bodyLine).
 		Disabled(!a.hasSel)
 	a.composerBox = ta.Bounds()
+	if a.focusDraft {
+		a.focusDraft = false
+		ta.Focus()
+	}
 	ta.OnTextKey(func(k ui.TextKey) bool {
 		if k.Key != ui.KeyEnter || k.Mods != 0 {
 			return false

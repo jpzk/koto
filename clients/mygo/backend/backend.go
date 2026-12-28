@@ -81,6 +81,9 @@ type Group struct {
 	Model    string    `json:"model"`
 	Effort   string    `json:"effort,omitempty"` // reasoning effort; "" = not set
 	Sessions []Session `json:"sessions"`
+	// NewMode is the permission mode a session created here starts in, ""
+	// is yolo.
+	NewMode string `json:"new_mode,omitempty"`
 }
 
 // Msg is one transcript entry, the "msg" frame without its "t".
