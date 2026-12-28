@@ -19,6 +19,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"image"
@@ -821,14 +822,16 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 	_ = os.WriteFile(filepath.Join(*outDir, "final-state.json"), []byte(final.raw+"\n"), 0o644)
 
 	// ---- videos of the agent in the chat (video.go) --------------------------------
-	if err := videoFlows(c, sess, "peer"); err != nil {
-		return err
+	// What fails here does not keep the rest from being looked at.
+	failed := videoFlows(c, sess, "peer")
+	if failed != nil {
+		if err := c.reload(); err != nil {
+			return errors.Join(failed, err)
+		}
 	}
 
 	// ---- the tree: goal > job, folds, create and delete a session --------------------
-	if err := c.treeFlows(); err != nil {
-		return err
-	}
+	failed = errors.Join(failed, c.treeFlows())
 
 	// ---- layout with long titles, real fonts (mock data) ----------------------------
 	detail, err = c.layoutFlow()
@@ -853,7 +856,7 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 	// ---- the phone's keyboard stays while its user sends (mock data) ----------------
 	detail, err = c.keyboardFlow()
 	flow("keyboard", err, detail)
-	return nil
+	return failed
 }
 
 // key presses a key with ctrl held through DevTools, as a keyboard does:
