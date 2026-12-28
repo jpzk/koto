@@ -2,7 +2,7 @@ package shell
 
 import (
 	"context"
-	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -107,53 +107,124 @@ func TestApplyMergesByID(t *testing.T) {
 	}
 }
 
-func TestLoginScreen(t *testing.T) {
-	q := make(chan func(), 16)
-	done := 0
-	var got []string
-	l := NewLogin(func(_ context.Context, code string) error {
-		got = append(got, code)
-		if code != "ABCD-1234" {
-			return errors.New("code rejected")
+// loginHarness is a login screen over a bridge that takes only good.
+type loginHarness struct {
+	*Login
+	t    *testing.T
+	tt   *ui.Tester
+	q    chan func()
+	got  []string
+	done int
+}
+
+func newLoginHarness(t *testing.T, good string, w, h int) *loginHarness {
+	x := &loginHarness{t: t, q: make(chan func(), 16)}
+	x.Login = NewLogin(func(_ context.Context, code string) error {
+		x.got = append(x.got, code)
+		if code != good {
+			return backend.ErrBadCode
 		}
 		return nil
-	}, func(fn func()) { q <- fn }, func() { done++ })
-	tt := ui.NewTester(l.View, 390, 844)
-	drain := func() {
-		for l.Busy() {
-			select {
-			case fn := <-q:
-				fn()
-			case <-time.After(5 * time.Second):
-				t.Fatal("login did not finish")
+	}, func(fn func()) { x.q <- fn }, func() { x.done++ })
+	x.tt = ui.NewTester(x.View, w, h)
+	x.tt.Frame()
+	x.tt.Frame()
+	return x
+}
+
+func (x *loginHarness) drain() {
+	x.t.Helper()
+	for x.Busy() {
+		select {
+		case fn := <-x.q:
+			fn()
+		case <-time.After(5 * time.Second):
+			x.t.Fatal("login did not finish")
+		}
+	}
+	x.tt.Frame()
+}
+
+func (x *loginHarness) focus() {
+	r := x.Field()
+	x.tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	x.tt.Frame()
+}
+
+func TestLoginScreen(t *testing.T) {
+	x := newLoginHarness(t, "a3f9c1", 390, 844)
+	submit := func() {
+		t.Helper()
+		if err := x.tt.Click("Log in"); err != nil {
+			t.Fatal(err)
+		}
+		x.drain()
+	}
+	for _, bad := range []string{"", "a3f9c", "a3f9c12", "a3f9cg", "a3-f9c1"} {
+		x.SetCode(bad)
+		submit()
+		if x.Err() == "" || len(x.got) != 0 {
+			t.Fatalf("%q: err %q, submitted %v; want a hint and no request", bad, x.Err(), x.got)
+		}
+	}
+	hint := func() bool {
+		for _, s := range x.tt.Texts() {
+			if strings.Contains(s, "Make a new code") {
+				return true
 			}
 		}
-		tt.Frame()
+		return false
 	}
-	tt.Frame()
-	if err := tt.Click("Log in"); err != nil {
-		t.Fatal(err)
+	for i := 1; i <= refusedHint; i++ {
+		x.SetCode("000000")
+		submit()
+		if x.done != 0 || !contains(x.tt.Texts(), backend.ErrBadCode.Error()) {
+			t.Fatalf("refused code: done %d, texts %q", x.done, x.tt.Texts())
+		}
+		if hint() != (i == refusedHint) {
+			t.Fatalf("new code hint after %d refusals: %v", i, hint())
+		}
 	}
-	tt.Frame()
-	if l.Err() == "" || len(got) != 0 {
-		t.Fatalf("empty code: err %q, submitted %v", l.Err(), got)
+	for i, good := range []string{"a3f9c1", " A3F 9C1 ", "a3f-9c1"} {
+		x.SetCode(good)
+		submit()
+		if x.done != i+1 || x.Err() != "" || x.got[len(x.got)-1] != "a3f9c1" {
+			t.Fatalf("%q: done %d err %q got %v", good, x.done, x.Err(), x.got)
+		}
 	}
-	l.code = "nope"
-	l.Submit()
-	drain()
-	if l.Err() != "code rejected" || done != 0 {
-		t.Fatalf("bad code: err %q done %d", l.Err(), done)
+}
+
+// Typed or pasted into the field, Enter submits; at 320 px it all fits.
+func TestLoginTypePasteNarrow(t *testing.T) {
+	x := newLoginHarness(t, "a3f9c1", 320, 568)
+	x.focus()
+	x.tt.Type("A3f 9c1")
+	x.tt.Key(0, ui.KeyEnter)
+	x.drain()
+	if x.done != 1 {
+		t.Fatalf("typed + Enter: done %d err %q got %v", x.done, x.Err(), x.got)
 	}
-	if !contains(tt.Texts(), "code rejected") {
-		t.Fatalf("error not shown: %q", tt.Texts())
+	x.focus()
+	x.tt.SetClipboard("a3f 9c1\n")
+	x.tt.Command("paste")
+	x.tt.Frame()
+	x.tt.Key(0, ui.KeyEnter)
+	x.drain()
+	if x.done != 2 {
+		t.Fatalf("pasted + Enter: done %d err %q got %v", x.done, x.Err(), x.got)
 	}
-	l.code = " ABCD-1234 "
-	if err := tt.Click("Log in"); err != nil {
-		t.Fatal(err)
+	for range refusedHint { // every line of the screen shown
+		x.SetCode("000000")
+		x.Submit()
+		x.drain()
 	}
-	drain()
-	if done != 1 || l.Err() != "" || got[len(got)-1] != "ABCD-1234" {
-		t.Fatalf("good code: done %d err %q got %v", done, l.Err(), got)
+	for _, s := range x.tt.Texts() {
+		if r, ok := x.tt.Find(s); ok && (r.X < 0 || r.X+r.W > 320 || r.Y < 0 || r.Y+r.H > 568) {
+			t.Errorf("%q at %v is off a 320x568 screen", s, r)
+		}
+	}
+	if r := x.Field(); r.X < 16 || r.X+r.W > 304 || r.W < 200 || r.H < 32 {
+		t.Errorf("code field at %v", r)
 	}
 }
 

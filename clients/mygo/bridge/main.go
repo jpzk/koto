@@ -7,14 +7,12 @@ package main
 
 import (
 	"flag"
-	"fmt"
 	"log"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 )
@@ -65,21 +63,9 @@ func main() {
 	}
 	go auth.pruneLoop(pruneEvery, nil)
 	printCode := func(c string) {
-		fmt.Fprintf(os.Stdout, "koto-web login code (single use, expires in %s): %s\n", codeTTL, c)
-		if *pairURL == "" {
-			return
-		}
-		// The code rides in the fragment, which the browser never sends:
-		// it stays out of proxy and access logs.
-		link := strings.TrimSuffix(*pairURL, "/") + "/#pair=" + c
-		q, err := qrEncode([]byte(link), qrM)
-		if err != nil {
+		if err := printPairing(os.Stdout, c, *pairURL, isTerminal(os.Stdout)); err != nil {
 			log.Printf("koto-web: pairing QR: %v", err)
-			return
 		}
-		// Framed by marker lines, so a supervisor can route the block
-		// (it carries the code) somewhere other than a log.
-		fmt.Fprintf(os.Stdout, "koto-web pairing QR begin (single use, expires in %s)\n%skoto-web pairing QR end\n", codeTTL, qrTerminal(q))
 	}
 	printCode(auth.rotate())
 	hup := make(chan os.Signal, 1)
