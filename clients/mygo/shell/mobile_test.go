@@ -23,8 +23,8 @@ func TestMobileLayout(t *testing.T) {
 	}
 	all := h.app.Sessions()
 	target := all[len(all)-1]
-	node := h.app.node(target)
-	lbl := SessionLabel(node.s)
+
+	lbl := "goal mygo-web" // the last session is a goal's: its row
 	h.tapTarget(lbl)
 	h.click(lbl)
 	h.tt.Frame()

@@ -31,16 +31,17 @@ import (
 
 const readFileResolve = unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS | unix.RESOLVE_NO_XDEV
 
-// readWorkspaceFile reads one file below root (readFileRoot in production,
-// a temp dir in tests) under the ReadFile rules.
-func readWorkspaceFile(root, p string) (*pb.GuestFile, error) {
+// openWorkspaceFile opens one regular file below root (readFileRoot in
+// production, a temp dir in tests) under the ReadFile path rules. Shared with
+// the chunk reads (readchunk.go), which open the file again for every chunk.
+func openWorkspaceFile(root, p string) (*os.File, *unix.Stat_t, error) {
 	rel, err := readFileCleanPath(p)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	dfd, err := openDirNoFollow(root)
 	if err != nil {
-		return nil, fmt.Errorf("workspace: %w", err)
+		return nil, nil, fmt.Errorf("workspace: %w", err)
 	}
 	defer unix.Close(dfd)
 	fd, err := unix.Openat2(dfd, rel, &unix.OpenHow{
@@ -50,28 +51,38 @@ func readWorkspaceFile(root, p string) (*pb.GuestFile, error) {
 	if err != nil {
 		switch {
 		case errors.Is(err, unix.ENOENT):
-			return nil, errors.New("no such file")
+			return nil, nil, errors.New("no such file")
 		case errors.Is(err, unix.ELOOP):
-			return nil, errors.New("symlinks are not followed")
+			return nil, nil, errors.New("symlinks are not followed")
 		case errors.Is(err, unix.EXDEV):
-			return nil, errors.New("path leaves /workspace")
+			return nil, nil, errors.New("path leaves /workspace")
 		}
-		return nil, fmt.Errorf("open: %w", err)
+		return nil, nil, fmt.Errorf("open: %w", err)
 	}
-	f := os.NewFile(uintptr(fd), rel)
-	defer f.Close()
 	var st unix.Stat_t
 	if err := unix.Fstat(fd, &st); err != nil {
-		return nil, fmt.Errorf("fstat: %w", err)
+		unix.Close(fd)
+		return nil, nil, fmt.Errorf("fstat: %w", err)
 	}
 	if st.Mode&unix.S_IFMT != unix.S_IFREG {
-		return nil, errors.New("not a regular file")
-	}
-	if st.Size > readFileMaxSize {
-		return nil, fmt.Errorf("file is larger than %d bytes", readFileMaxSize)
+		unix.Close(fd)
+		return nil, nil, errors.New("not a regular file")
 	}
 	if fl, e := unix.FcntlInt(uintptr(fd), unix.F_GETFL, 0); e == nil {
 		_, _ = unix.FcntlInt(uintptr(fd), unix.F_SETFL, fl&^unix.O_NONBLOCK)
+	}
+	return os.NewFile(uintptr(fd), rel), &st, nil
+}
+
+// readWorkspaceFile reads one file below root under the ReadFile rules.
+func readWorkspaceFile(root, p string) (*pb.GuestFile, error) {
+	f, st, err := openWorkspaceFile(root, p)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if st.Size > readFileMaxSize {
+		return nil, fmt.Errorf("file is larger than %d bytes", readFileMaxSize)
 	}
 	data, err := io.ReadAll(io.LimitReader(f, readFileMaxSize+1))
 	if err != nil {
@@ -80,7 +91,7 @@ func readWorkspaceFile(root, p string) (*pb.GuestFile, error) {
 	if len(data) > readFileMaxSize {
 		return nil, fmt.Errorf("file is larger than %d bytes", readFileMaxSize)
 	}
-	mime, err := readFileSniff(rel, data)
+	mime, err := readFileSniff(f.Name(), data)
 	if err != nil {
 		return nil, err
 	}

@@ -38,12 +38,16 @@ type dragScroll struct {
 	// rect is the container's box in the last frame, in content DIPs:
 	// where a zoom around the pointer finds it.
 	rect ui.Rect
+	// painted is the same box as this frame paints it, for what goes over
+	// the canvas (placeVideo).
+	painted ui.Rect
 }
 
 // track tracks e's scrolling in d and where e is, without dragging (the
 // desktop layout, where the wheel and touchpad scroll).
 func (d *dragScroll) track(e ui.Element) ui.Element {
 	d.rect = e.Bounds()
+	e.Draw(func(_ *ui.Painter, r ui.Rect) { d.painted = r })
 	return e.TrackScroll(&d.st)
 }
 

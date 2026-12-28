@@ -71,7 +71,8 @@ func (a *App) AttachFile(p string) error {
 	return a.Attach(name, data)
 }
 
-// Attach vets image bytes and puts them in the composer's chip; a bad
+// Attach vets image bytes, removes their metadata (backend.NewImage) and
+// puts the result in the composer's chip: every way to attach ends here. A bad
 // file shows its error and leaves any earlier attachment. UI thread.
 func (a *App) Attach(name string, data []byte) error {
 	mime := SniffImageMime(data)
@@ -81,10 +82,16 @@ func (a *App) Attach(name string, data []byte) error {
 		a.attachErr = err.Error()
 		return err
 	}
-	at := &attachment{name: name, img: backend.Image{Data: data, Mime: mime}, w: w, h: h}
+	img, err := backend.NewImage(data, mime)
+	if err != nil {
+		err = errImage(name, err)
+		a.attachErr = err.Error()
+		return err
+	}
+	at := &attachment{name: name, img: img, w: w, h: h}
 	a.attach, a.attachErr = at, ""
 	go func() {
-		bmp, err := ui.DecodeBitmap(data)
+		bmp, err := ui.DecodeBitmap(img.Data())
 		a.post(func() {
 			if err != nil {
 				if a.attach == at {
@@ -167,12 +174,17 @@ func (a *App) attachChip(c *ui.Context, touch bool) {
 					at.bmp.ReleasePixels()
 				}
 			}
-			ui.Text(c, fmt.Sprintf("%s %dx%d %s", at.name, at.w, at.h, kBytes(len(at.img.Data)))).FontSize(txtS)
-			if ui.Button(c.Key("attach/remove"), "Remove").Label("Remove image").MinHeight(hmin).MinWidth(hmin).Clicked() {
+			ui.Text(c, fmt.Sprintf("%s %dx%d %s", at.name, at.w, at.h, kBytes(len(at.img.Data())))).FontSize(txtS)
+			if a.keepKeyboard(c, "remove", ui.Button(c.Key("attach/remove"), "Remove").Label("Remove image").MinHeight(hmin).MinWidth(hmin)).Clicked() {
 				a.attach = nil
 			}
 		})
 	})
+	if at.img.PersonalRemoved() {
+		ui.Row(c).PaddingX(12).Children(func() {
+			ui.Text(c, "location and camera data removed").FontSize(txtS).TextColor(t.TextMuted)
+		})
+	}
 }
 
 func kBytes(n int) string {
@@ -205,12 +217,12 @@ func (a *App) thumbView(c *ui.Context, it *item) {
 // openImage shows a sent image full size in the viewer, decoded again
 // from its bytes (the thumbnail's pixels are gone).
 func (a *App) openImage(it *item) {
-	v := &fileView{path: "image", loading: true}
+	v := &fileView{path: "image", loading: true, again: func() { a.openImage(it) }}
 	a.view, a.viewOpen = v, true
 	data := it.thumb.img
 	go func() {
-		bmp, err := ui.DecodeBitmap(data.Data)
-		a.post(func() { v.loading, v.err, v.mime, v.img = false, err, data.Mime, bmp })
+		bmp, err := ui.DecodeBitmap(data.Data())
+		a.post(func() { v.loading, v.err, v.mime, v.img = false, err, data.Mime(), bmp })
 	}()
 }
 
@@ -260,7 +272,7 @@ func (a *App) echoImage(ch *chat, it *item) {
 	th := &thumb{img: img}
 	it.thumb = th
 	go func() {
-		bmp, err := ui.DecodeBitmap(img.Data)
+		bmp, err := ui.DecodeBitmap(img.Data())
 		if err != nil {
 			return
 		}

@@ -44,6 +44,14 @@ func (r *recentCache) annotate(ctx context.Context, api daemonAPI, groups []grou
 	}
 }
 
+// forget drops a group's cached titles: one of its sessions was deleted, and
+// a new one of that name must not inherit its title.
+func (r *recentCache) forget(group string) {
+	r.mu.Lock()
+	delete(r.m, group)
+	r.mu.Unlock()
+}
+
 func (r *recentCache) get(ctx context.Context, api daemonAPI, group string) map[string]recentInfo {
 	r.mu.Lock()
 	if r.m == nil {

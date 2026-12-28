@@ -41,6 +41,7 @@ type cdp struct {
 	id     int
 	wait   map[int]chan reply
 	events []string
+	net    []string // "req URL" and "STATUS CONTENT-RANGE URL", in order
 }
 
 type reply struct {
@@ -76,6 +77,8 @@ func (c *cdp) read() {
 		c.mu.Lock()
 		if m.Method != "" {
 			switch m.Method {
+			case "Network.requestWillBeSent", "Network.responseReceived":
+				c.net = append(c.net, netLine(m.Params))
 			case "Runtime.consoleAPICalled", "Runtime.exceptionThrown", "Log.entryAdded":
 				s := string(m.Params)
 				if len(s) > 800 {
@@ -93,6 +96,23 @@ func (c *cdp) read() {
 		}
 		c.mu.Unlock()
 	}
+}
+
+// netLine words a request or an answer of the page for cdp.net.
+func netLine(params json.RawMessage) string {
+	var p struct {
+		Request  struct{ URL string }
+		Response *struct {
+			URL     string
+			Status  int
+			Headers map[string]string
+		}
+	}
+	_ = json.Unmarshal(params, &p)
+	if r := p.Response; r != nil {
+		return fmt.Sprintf("%d %s %s", r.Status, r.Headers["Content-Range"], r.URL)
+	}
+	return "req " + p.Request.URL
 }
 
 func (c *cdp) call(method string, params any) (json.RawMessage, error) {
@@ -145,6 +165,16 @@ func (c *cdp) eval(expr string) (any, error) {
 	return v.Result.Value, nil
 }
 
+type message struct {
+	T         string      `json:"t"`
+	Role      string      `json:"role"`
+	Text      string      `json:"text"`
+	ImageMime string      `json:"image_mime"`
+	Thumb     bool        `json:"thumb"`
+	Images    []chatImage `json:"images"`
+	Videos    []chatVideo `json:"videos"`
+}
+
 // state is window.__kotoState() decoded.
 type state struct {
 	Screen     string     `json:"screen"`
@@ -160,28 +190,34 @@ type state struct {
 			Name     string   `json:"name"`
 			Sessions []string `json:"sessions"`
 		} `json:"groups"`
-		Selected   string      `json:"selected"`
-		Running    bool        `json:"running"`
-		Draft      string      `json:"draft"`
-		Composer   [4]float64  `json:"composer"`
-		Inbox      [4]float64  `json:"inbox"`
-		InboxItems []inboxItem `json:"inbox_items"`
-		Messages   []struct {
-			T         string `json:"t"`
-			Role      string `json:"role"`
-			Text      string `json:"text"`
-			ImageMime string `json:"image_mime"`
-			Thumb     bool   `json:"thumb"`
-		} `json:"messages"`
-		Thumbs     int    `json:"thumbs"`
-		Viewer     string `json:"viewer"`
-		ViewerPath string `json:"viewer_path"`
-		ViewerMime string `json:"viewer_mime"`
-		Attached   string `json:"attached"`
-		AttachErr  string `json:"attach_error"`
-		Error      string `json:"error"`
-		Status     string `json:"status"`
-		Cards      []card `json:"cards"`
+		Selected   string                `json:"selected"`
+		Running    bool                  `json:"running"`
+		Draft      string                `json:"draft"`
+		Composer   [4]float64            `json:"composer"`
+		Rects      map[string][4]float64 `json:"rects"`
+		Inbox      [4]float64            `json:"inbox"`
+		InboxItems []inboxItem           `json:"inbox_items"`
+		InboxOnly  string                `json:"inbox_only"`
+		InboxChips map[string][4]float64 `json:"inbox_chips"`
+		Messages   []message             `json:"messages"`
+		Thumbs     int                   `json:"thumbs"`
+		New        *newForm              `json:"new"`
+		Delete     *deleteForm           `json:"delete"`
+		Conf       *confForm             `json:"conf"`
+		Tree       []treeRow             `json:"tree"`
+		Viewer     string                `json:"viewer"`
+		ViewerPath string                `json:"viewer_path"`
+		ViewerMime string                `json:"viewer_mime"`
+		Attached   string                `json:"attached"`
+		Place      string                `json:"place"`
+		AttachErr  string                `json:"attach_error"`
+		Error      string                `json:"error"`
+		NavNote    string                `json:"nav_note"`
+		Status     string                `json:"status"`
+		Cards      []card                `json:"cards"`
+		Links      []snapLink            `json:"links"`
+		Confirm    string                `json:"confirm"`
+		ConfirmBtn [4]float64            `json:"confirm_btn"`
 	} `json:"app"`
 	raw string
 }
@@ -210,6 +246,12 @@ var (
 	reply1  = flag.String("want", "PONG from the e2e guest", "assistant reply the daemon half plays")
 	link    = flag.String("link", "https://example.com/koto-e2e", "https URL in the reply")
 	path    = flag.String("path", "e2e/chart.png", "workspace png path in the reply")
+	wsDir   = flag.String("ws", "", "the directory the daemon half serves as the group's /workspace")
+	only    = flag.String("only", "", "after login run only these flows: video, or real-video (e2e/video.sh)")
+
+	kbDist  = flag.String("keyboard", "", "run only the keyboard flow, on the e2e build in this directory (no daemon)")
+	locDist = flag.String("location", "", "run only the location flows, on the e2e build in this directory (no daemon)")
+	hisDist = flag.String("history", "", "run only the history flows, on the e2e build in this directory (no daemon)")
 )
 
 var failed bool
@@ -229,6 +271,7 @@ func logf(f string, a ...any) {
 
 // until polls the state until ok holds or d passes.
 func (c *cdp) until(what string, d time.Duration, ok func(state) bool) (state, error) {
+	d = max(d, 45*time.Second) // a frame can take seconds on a busy host
 	var last state
 	var lerr error
 	for dl := time.Now().Add(d); time.Now().Before(dl); time.Sleep(250 * time.Millisecond) {
@@ -270,10 +313,23 @@ type shotInfo struct {
 	Sum    string
 }
 
+// capture asks for the picture up to three times: on a busy box a frame can
+// miss the call's time limit while the page is fine. Only the picture is asked
+// for again, never an action or a check.
+func (c *cdp) capture() (r json.RawMessage, err error) {
+	for i := 1; i <= 3; i++ {
+		if r, err = c.call("Page.captureScreenshot", map[string]any{"format": "png"}); err == nil {
+			return r, nil
+		}
+		logf("screenshot try %d of 3: %v", i, err)
+	}
+	return nil, err
+}
+
 // shot captures the viewport after a fixed delay.
 func (c *cdp) shot(name string, delay time.Duration) (shotInfo, error) {
 	time.Sleep(delay)
-	r, err := c.call("Page.captureScreenshot", map[string]any{"format": "png"})
+	r, err := c.capture()
 	if err != nil {
 		return shotInfo{}, err
 	}
@@ -373,6 +429,15 @@ func run() error {
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
+	if *kbDist != "" {
+		return keyboardOnly(*kbDist)
+	}
+	if *locDist != "" {
+		return locationOnly(*locDist)
+	}
+	if *hisDist != "" {
+		return historyOnly(*hisDist)
+	}
 	c, err := newPage(*cdpBase)
 	if err != nil {
 		return err
@@ -383,7 +448,7 @@ func run() error {
 		c.mu.Unlock()
 		_ = os.WriteFile(filepath.Join(*outDir, "console.log"), []byte(ev+"\n"), 0o644)
 	}()
-	for _, m := range []string{"Page.bringToFront", "Runtime.enable", "Log.enable", "Page.enable"} {
+	for _, m := range []string{"Page.bringToFront", "Runtime.enable", "Log.enable", "Page.enable", "Network.enable"} {
 		if _, err := c.call(m, nil); err != nil {
 			return err
 		}
@@ -402,7 +467,7 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 		return fmt.Errorf("no code from koto-web (%v)", err)
 	}
 	logf("navigate %s#pair=<code> (1280x800)", *appURL)
-	if _, err := c.call("Page.navigate", map[string]any{"url": *appURL + "#pair=" + cs[0]}); err != nil {
+	if _, err := c.call("Page.navigate", map[string]any{"url": *appURL + "#pair=" + cs[len(cs)-1]}); err != nil {
 		return err
 	}
 
@@ -461,6 +526,13 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 	flow("select", err, "selected "+ref)
 	if err != nil {
 		return err
+	}
+
+	if *only == "real-video" {
+		return realVideoFlows(c, sess)
+	}
+	if *only == "video" {
+		return videoFlows(c, sess, "peer")
 	}
 
 	// ---- hello -> assistant reply, typed and sent with a real Enter ------------
@@ -544,9 +616,14 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 		return err
 	}
 	// ---- answer a decision in the inbox view, desktop -------------------------
-	detail, err = inboxFlow(c, "desktop", "desktop-inbox", "allow", 1280, 800, false)
-	flow("inbox-desktop", err, detail)
-	if err != nil {
+	for _, b := range []string{"deny", "allow"} {
+		detail, err = inboxFlow(c, "desktop", "desktop-inbox", b, 1280, 800, false)
+		flow("inbox-desktop-"+b, err, detail)
+		if err != nil {
+			return err
+		}
+	}
+	if err = (&inboxRun{c: c, tag: "desktop", from: "desktop", view: "desktop-inbox", w: 1280, h: 800, typed: "wait for monday"}).decisions(); err != nil {
 		return err
 	}
 	// Reload the page: the session cookie keeps the login, and the thread's
@@ -612,6 +689,22 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 		return serr
 	}
 
+	// ---- images with metadata -> stored without it (metadata.go) ------------------
+	detail, err = metadataFlow(c, *wsDir)
+	flow("metadata", err, detail)
+	if err != nil {
+		return err
+	}
+
+	// ---- a place -> the guest gets the line (location.go) ------------------------
+	detail, err = locationDaemonFlow(c)
+	flow("location", err, detail)
+	if err != nil {
+		_, _ = c.shot("fail-location.png", 0)
+		return err
+	}
+	_, _ = c.shot("desktop-location.png", time.Second)
+
 	// ---- URL -> OpenExternal ------------------------------------------------------
 	err = nil
 	if !strings.Contains(st.raw, *link) {
@@ -656,6 +749,11 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 		return err
 	}
 
+	// ---- an image of the agent in the chat (images.go) --------------------------
+	if err := imageFlows(c, ref, sess); err != nil {
+		return err
+	}
+
 	// ---- 390x844 -> mobile layout -----------------------------------------------
 	if err := c.viewport(390, 844, 2, true); err != nil {
 		return err
@@ -689,9 +787,17 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 	}
 	flow("mobile-enter", err, "tap message box; "+mshift+"; typed \"hi from the phone\" + CDP Enter at 390x844 -> user msg, draft empty")
 	// ---- and on the phone, by tap, from the thread --------------------------
-	detail, err = inboxFlow(c, "mobile-chat", "mobile-inbox", "deny", 390, 844, true)
-	flow("inbox-mobile", err, detail)
-	if err != nil {
+	for _, b := range []string{"allow", "deny"} {
+		detail, err = inboxFlow(c, "mobile-chat", "mobile-inbox", b, 390, 844, true)
+		flow("inbox-mobile-"+b, err, detail)
+		if err != nil {
+			return err
+		}
+	}
+	if err = (&inboxRun{c: c, tag: "mobile", from: "mobile-chat", view: "mobile-inbox", w: 390, h: 844, touch: true, typed: "ask the team first"}).decisions(); err != nil {
+		return err
+	}
+	if err := imageMobileFlow(c); err != nil {
 		return err
 	}
 	if err := c.act(`window.__kotoE2E.back()`); err == nil {
@@ -714,9 +820,39 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 	final, _ := c.state()
 	_ = os.WriteFile(filepath.Join(*outDir, "final-state.json"), []byte(final.raw+"\n"), 0o644)
 
+	// ---- videos of the agent in the chat (video.go) --------------------------------
+	if err := videoFlows(c, sess, "peer"); err != nil {
+		return err
+	}
+
+	// ---- the tree: goal > job, folds, create and delete a session --------------------
+	if err := c.treeFlows(); err != nil {
+		return err
+	}
+
 	// ---- layout with long titles, real fonts (mock data) ----------------------------
 	detail, err = c.layoutFlow()
 	flow("layout", err, detail)
+
+	// ---- links by real mouse and touch (links.go, mock data) ------------------------
+	detail, err = linkFlow(1440, 900, false)
+	flow("links-desktop", err, detail)
+	detail, err = linkFlow(390, 844, true)
+	flow("links-mobile", err, detail)
+	_, _ = c.call("Page.bringToFront", nil)
+	detail, err = c.linkFitFlow()
+	flow("links-fit", err, detail)
+
+	// ---- location by real mouse and touch, emulated position (mock data) ------------
+	locationFlows()
+
+	// ---- the browser's back and forward (history.go, mock data) ---------------------
+	historyFlows()
+	_, _ = c.call("Page.bringToFront", nil)
+
+	// ---- the phone's keyboard stays while its user sends (mock data) ----------------
+	detail, err = c.keyboardFlow()
+	flow("keyboard", err, detail)
 	return nil
 }
 
@@ -1111,6 +1247,10 @@ func (c *cdp) press(x, y float64, touch bool) error {
 // inboxItem is one inbox entry with its buttons' places while the view shows.
 type inboxItem struct {
 	Kind    string                `json:"kind"`
+	Group   string                `json:"group"`
+	Session string                `json:"session"`
+	Title   string                `json:"title"`
+	Status  string                `json:"status"`
 	ID      string                `json:"id"`
 	Buttons map[string][4]float64 `json:"buttons"`
 }

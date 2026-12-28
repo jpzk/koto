@@ -1,0 +1,121 @@
+package main
+
+// mygo_e2e_inbox_test.go: the guests of the inbox flows (e2e/driver/inbox.go).
+// Copied into the scratch tree next to daemon_half_test.go.txt by run.sh.
+//
+// Real: the ctl dispatcher and what it calls (ask, goal_set, notify), the
+// approval queue, the goal driver with its prompts and steers, the send queue,
+// the inbox and its RPCs. Stood in for: the VM, and the agent in it. What the
+// koto verb in the guest would write into the ctl FIFO goes to ctlDispatch as
+// the same JSON line, and its answer is read where the FIFO reader has it.
+//
+// The asking side writes what it received to $KOTO_MYGO_DIR/received.jsonl,
+// one line per answer; the driver compares that with what it tapped and typed.
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// inboxReceived is one answer as its asker got it.
+type inboxReceived struct {
+	What     string `json:"what"` // ask, plan (the prompt of a plan turn), work (of a work turn)
+	Name     string `json:"name"`
+	Group    string `json:"group"`
+	Session  string `json:"session"`
+	OK       bool   `json:"ok"`
+	Answered bool   `json:"answered"`
+	Pending  bool   `json:"pending"`
+	Got      string `json:"got"`
+}
+
+var inboxReceivedMu sync.Mutex
+
+func inboxReceive(t *testing.T, dir string, r inboxReceived) {
+	inboxReceivedMu.Lock()
+	defer inboxReceivedMu.Unlock()
+	b, _ := json.Marshal(r)
+	f, err := os.OpenFile(filepath.Join(dir, "received.jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err == nil {
+		_, err = f.Write(append(b, '\n'))
+		_ = f.Close()
+	}
+	if err != nil {
+		t.Errorf("received.jsonl: %v", err)
+	}
+	t.Logf("E2E received: %.400s", b)
+}
+
+// inboxOptions are the options every ask of the flows has.
+var inboxOptions = []string{"staging first", "production, both regions", "neither"}
+
+// inboxAsk asks the operator as koto ask does and waits for the answer.
+func inboxAsk(t *testing.T, dir, g, sess, name string) string {
+	nonce := "e2e-" + strings.ReplaceAll(name, " ", "-")
+	r, ok := ctlDispatch(g, ctlLine(t, map[string]any{"cmd": "ask", "session": sess, "nonce": nonce,
+		"question": "ask " + name + ": where should this go?", "options": inboxOptions})).(askResp)
+	if !ok || r.Error != "" || r.Nonce != nonce {
+		t.Errorf("ask %s: %+v", name, r)
+	}
+	inboxReceive(t, dir, inboxReceived{What: "ask", Name: name, Group: g, Session: sess, OK: r.OK, Answered: r.Answered, Pending: r.Pending, Got: r.Answer})
+	return fmt.Sprintf("ask %s: answered=%v %s", name, r.Answered, r.Answer)
+}
+
+// inboxGuest is the turn of an inbox flow, nil for any other. It runs while
+// the turn is open and returns what the guest says at its end.
+//
+//	ASK <name>    tg: asks the operator from its chat session
+//	GOAL <name>   tg: sets a plan-first goal of one iteration on peer
+//	NOTES <name>  tg: one notification of tg, two of peer
+//
+// peer's turns are all the goal's: the plan turn, the work turn (which asks
+// from the goal session) and the summary to its default session.
+func inboxGuest(t *testing.T, dir, g, sess, msg string) func() string {
+	if g == "peer" {
+		name := strings.TrimPrefix(sess, "goal-")
+		switch {
+		case name == sess:
+			return func() string { return "noted" }
+		case strings.Contains(msg, "— PLAN]"):
+			return func() string {
+				inboxReceive(t, dir, inboxReceived{What: "plan", Name: name, Group: g, Session: sess, OK: true, Got: msg})
+				return "TLDR: a plan"
+			}
+		}
+		return func() string {
+			inboxReceive(t, dir, inboxReceived{What: "work", Name: name, Group: g, Session: sess, OK: true, Got: msg})
+			return inboxAsk(t, dir, g, sess, name)
+		}
+	}
+	verb, name, _ := strings.Cut(msg, " ")
+	name = strings.TrimSpace(name)
+	switch verb {
+	case "ASK":
+		return func() string { return inboxAsk(t, dir, g, sess, name) }
+	case "GOAL":
+		return func() string {
+			r := ctlDispatch("peer", ctlLine(t, map[string]any{"cmd": "goal_set", "name": name, "text": "goal " + name + ": move the service",
+				"criteria": "1. it runs in the new place", "plan": true, "max_iterations": 1}))
+			b, _ := json.Marshal(r)
+			return "goal set " + string(b)
+		}
+	case "NOTES":
+		return func() string {
+			b64 := func(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
+			for _, n := range [][2]string{{"tg", "one"}, {"peer", "two"}, {"peer", "three"}} {
+				r := ctlDispatch(n[0], ctlLine(t, map[string]any{"cmd": "notify", "title": b64("note " + name + " " + n[1]), "msg": b64("nothing to do")}))
+				if b, _ := json.Marshal(r); !strings.Contains(string(b), `"ok":true`) {
+					t.Errorf("notify %v: %s", n, b)
+				}
+			}
+			return "notes raised"
+		}
+	}
+	return nil
+}

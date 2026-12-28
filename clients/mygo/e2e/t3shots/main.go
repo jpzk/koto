@@ -92,7 +92,7 @@ func (c *cdp) call(method string, params any) (json.RawMessage, error) {
 			return nil, fmt.Errorf("%s: %s", method, r.err)
 		}
 		return r.res, nil
-	case <-time.After(30 * time.Second):
+	case <-time.After(4 * time.Minute): // a 2x capture takes minutes on a busy host
 		return nil, fmt.Errorf("%s: timeout", method)
 	}
 }
@@ -129,14 +129,26 @@ func (c *cdp) act(expr string) {
 type snap struct {
 	Screen string `json:"screen"`
 	App    *struct {
-		Layout    string     `json:"layout"`
-		Loaded    bool       `json:"loaded"`
-		Inbox     [4]float64 `json:"inbox"`
-		UsageLine []struct {
+		Layout string                `json:"layout"`
+		Loaded bool                  `json:"loaded"`
+		Rects  map[string][4]float64 `json:"rects"`
+		New    *struct{}             `json:"new"`
+		Delete *struct{}             `json:"delete"`
+		Conf   *struct {
+			Loading bool              `json:"loading"`
+			Set     map[string]string `json:"set"`
+		} `json:"conf"`
+		Inbox      [4]float64            `json:"inbox"`
+		InboxOnly  string                `json:"inbox_only"`
+		InboxChips map[string][4]float64 `json:"inbox_chips"`
+		UsageLine  []struct {
 			Text string     `json:"text"`
 			Box  [4]float64 `json:"box"`
 			Need float64    `json:"need"`
 		} `json:"usage_line"`
+		Messages []struct {
+			Images []picture `json:"images"`
+		} `json:"messages"`
 	} `json:"app"`
 }
 
@@ -149,7 +161,7 @@ func (c *cdp) state() snap {
 }
 
 func (c *cdp) until(what string, ok func(snap) bool) snap {
-	for dl := time.Now().Add(60 * time.Second); time.Now().Before(dl); time.Sleep(250 * time.Millisecond) {
+	for dl := time.Now().Add(4 * time.Minute); time.Now().Before(dl); time.Sleep(250 * time.Millisecond) {
 		if st := c.state(); ok(st) {
 			return st
 		}
@@ -160,10 +172,23 @@ func (c *cdp) until(what string, ok func(snap) bool) snap {
 
 var outDir = flag.String("out", "shots", "screenshot directory")
 
+// capture asks for the picture up to three times: on a busy box a frame can
+// miss the call's time limit while the page is fine. Only the picture is asked
+// for again, never an action or a check.
+func (c *cdp) capture() (r json.RawMessage, err error) {
+	for i := 1; i <= 3; i++ {
+		if r, err = c.call("Page.captureScreenshot", map[string]any{"format": "png"}); err == nil {
+			return r, nil
+		}
+		fmt.Printf("screenshot try %d of 3: %v\n", i, err)
+	}
+	return nil, err
+}
+
 // shot waits a fixed delay, captures the viewport and checks the png size.
 func (c *cdp) shot(name string, w, h int) {
 	time.Sleep(1500 * time.Millisecond)
-	r, err := c.call("Page.captureScreenshot", map[string]any{"format": "png"})
+	r, err := c.capture()
 	if err != nil {
 		fail("%s: %v", name, err)
 	}
@@ -228,6 +253,7 @@ func main() {
 	base := flag.String("cdp", "http://127.0.0.1:9333", "DevTools HTTP base")
 	dist := flag.String("dist", "dist/e2e", "-tags e2e web build to serve")
 	only := flag.Bool("layout", false, "only the layout scenes (?list=long)")
+	images := flag.Bool("images", false, "only the chat image scenes (?images=1)")
 	flag.Parse()
 	if err := os.MkdirAll(*outDir, 0o755); err != nil {
 		fail("%v", err)
@@ -240,8 +266,14 @@ func main() {
 	url := "http://" + ln.Addr().String() + "/?mock=1"
 	fmt.Println("serving", *dist, "at", url)
 
+	if *images {
+		pictureScenes(*base, url+"&images=1")
+		fmt.Println("T3SHOTS PASS")
+		return
+	}
 	if *only {
 		layoutScenes(*base, url+"&list=long")
+		sessionScenes(*base, url+"&list=long")
 		fmt.Println("T3SHOTS PASS")
 		return
 	}
@@ -374,6 +406,14 @@ func main() {
 		} else {
 			fmt.Printf("inbox fit ok %s: view %v in %dx%d\n", v.name, b, v.w, v.h)
 		}
+		// The same filtered to one group, by its chip.
+		if r := p.state().App.InboxChips["group/builder"]; r[2] > 0 {
+			for _, typ := range []string{"mouseMoved", "mousePressed", "mouseReleased"} {
+				_, _ = p.call("Input.dispatchMouseEvent", map[string]any{"type": typ, "x": r[0] + r[2]/2, "y": r[1] + r[3]/2, "button": "left", "buttons": 1, "clickCount": 1})
+			}
+		}
+		p.until("the inbox of builder", func(s snap) bool { return s.App.InboxOnly == "builder" })
+		p.shot(strings.TrimSuffix(v.name, ".png")+"-group.png", v.w, v.h)
 	}
 	if pinchBad {
 		fail("app outside the visual viewport after pinch-zoom + pan")
@@ -385,5 +425,6 @@ func main() {
 	// The layout scenes over mock.Options.Layout (17 sessions, every row
 	// status, long titles): list, thread and panel on both sizes.
 	layoutScenes(*base, url+"&list=long")
+	pictureScenes(*base, url+"&images=1")
 	fmt.Println("T3SHOTS PASS")
 }

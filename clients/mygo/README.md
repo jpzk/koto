@@ -28,7 +28,7 @@ In the browser it talks to the koto-web bridge that served the page
 - `web/sw.js`       hand-written service worker: caches the app shell
                     (index.html, hashed wasm_exec/app.wasm, manifest, icons)
                     in a cache named by the content-hash version; NEVER
-                    intercepts `/ws`, `/auth` or `/file` (always network)
+                    intercepts `/ws`, `/auth`, `/file` or `/video` (always network)
 - `web/manifest.webmanifest` PWA manifest (standalone, theme #1e1e2e)
 - `cmd/genicons`    writes the PWA icons with image/png (no external tools):
                     icon-192, icon-512, icon-maskable-512, apple-touch-icon
@@ -159,6 +159,40 @@ check on /ws and POSTs).
 
 Decision (operator, 2026-12-14): **B, tailnet only.**
 
+## Images are sent without metadata
+
+`backend.NewImage` (backend/image.go) removes the metadata of a jpeg, png,
+webp or gif before the image can be sent. It is the only way to make a
+`backend.Image`, and `Send` takes nothing else, so the paperclip, the camera,
+a drop and any later way in all pass it. The composer's preview and the
+thumbnail in the chat show the same cleaned file.
+
+- It rewrites the container and copies the compressed picture as it is: no
+  recompression, the decoded samples are the same.
+- What stays is a list, everything else goes: jpeg frame, tables, scans, a
+  plain JFIF header and how the colours are coded (Adobe); png header,
+  palette, transparency, picture and animation; webp picture, alpha and
+  animation; gif pictures, palettes, timing and loop count. Bytes behind the
+  end of the image (a motion photo's video, a second image) go too.
+- **The orientation is the only metadata kept**, alone in a new EXIF block
+  when it is 2 to 8, so that a photo does not turn on its side.
+- **Colours:** the colour profile goes too (it can carry a description and a
+  date), as do gamma and density. Nothing is converted, so a photo in a wide
+  colour space (an iPhone's Display P3) looks slightly paler.
+- A file that cannot be followed to its end is not sent, and the composer
+  says why.
+
+A place is sent only by Location in the attach menu, as a line of text the
+user sees first (docs/DESIGN.md, "Location").
+
+Not covered:
+
+- The TUI and direct gRPC callers send images as they are. A check in the
+  daemon would cover them.
+- Images from an agent to the client.
+- What is visible in the picture, and data hidden inside its compressed
+  stream, which is not decoded here.
+
 ## End to end in a real browser
 
     clients/mygo/e2e/run.sh [log file]          # exits 0 and ends with E2E PASS
@@ -172,8 +206,16 @@ DevTools protocol. The driver asserts on `window.__kotoState()` (the
 `shell.Snapshot` JSON; no OCR) and acts through `window.__kotoE2E` (each
 action does what its widget does): login by the QR link, then with a typed
 code, tree has tg,
-select, hello -> assistant reply, png -> thumbnail, https URL ->
+select, hello -> assistant reply, png -> thumbnail, one image per type
+full of metadata -> the files the daemon stored have none, a location exact and
+approximate -> the line in the prompt the guest got, https URL ->
 OpenExternal (window.open recorded), workspace png -> viewer image (GET
 /file -> ReadFile), ctrl+= twice -> zoom 1.25 (screenshot differs, the
 page itself not zoomed), ctrl+0 -> 1, 390x844 -> mobile layout. Screenshots after fixed
 delays go to `$E2E_OUT`. Release builds contain none of the e2e hooks.
+
+    E2E_FCASSETS=DIR clients/mygo/e2e/video.sh  # needs /dev/kvm; ends with E2E PASS
+
+Video transport only, with a real Firecracker guest: a WebM made inside the
+VM is read back through the daemon and `/video` (sha256, ranges, peak memory,
+file replaced midway, old guest image), then played and seeked in Chromium.

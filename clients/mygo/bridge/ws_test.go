@@ -411,19 +411,19 @@ func TestTranslatorImageLine(t *testing.T) {
 		t.Fatalf("image line -> %+v", f)
 	}
 	f = tr.apply(ev("done", "PONG", "", 1.2))
-	if m, ok := f[0].(msgFrame); !ok || m.Role != "assistant" || m.Text != "PONG" {
+	if m, ok := f[0].(deltaFrame); !ok || m.Text != "PONG" {
 		t.Fatalf("reply -> %+v", f)
 	}
 	// A second marker-looking line later is the assistant's.
 	f = tr.apply(ev("done", mark, "", 1.3))
-	if m, ok := f[0].(msgFrame); !ok || m.Role != "assistant" {
+	if m, ok := f[0].(deltaFrame); !ok || m.Text != "\n"+mark {
 		t.Fatalf("late marker -> %+v", f)
 	}
 	// Without an image the first line after the prompt is the reply.
 	tr2 := &translator{group: "tg", live: true}
 	tr2.apply(ev("prompt", "", "hello", 2))
 	f = tr2.apply(ev("done", "hi there", "", 2.1))
-	if m, ok := f[0].(msgFrame); !ok || m.Role != "assistant" || m.Text != "hi there" {
+	if m, ok := f[0].(deltaFrame); !ok || m.Text != "hi there" {
 		t.Fatalf("plain reply -> %+v", f)
 	}
 }

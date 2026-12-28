@@ -2218,6 +2218,175 @@ func (x *ReadFileResp) GetMtime() int64 {
 	return 0
 }
 
+// ReadFileChunk (see the rpc comment and daemon/readchunk.go).
+type ReadFileChunkReq struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Group         string                 `protobuf:"bytes,1,opt,name=group,proto3" json:"group,omitempty"`
+	Session       string                 `protobuf:"bytes,2,opt,name=session,proto3" json:"session,omitempty"`   // optional; validated, informational
+	Path          string                 `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`         // same rules as ReadFileReq.path
+	Offset        int64                  `protobuf:"varint,4,opt,name=offset,proto3" json:"offset,omitempty"`    // first byte wanted; at or past the end answers no data
+	Length        int64                  `protobuf:"varint,5,opt,name=length,proto3" json:"length,omitempty"`    // bytes wanted; more than 2 MiB is cut to 2 MiB, 0 = metadata only
+	Identity      string                 `protobuf:"bytes,6,opt,name=identity,proto3" json:"identity,omitempty"` // "" = any version, else the identity of an earlier answer
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReadFileChunkReq) Reset() {
+	*x = ReadFileChunkReq{}
+	mi := &file_koto_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadFileChunkReq) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadFileChunkReq) ProtoMessage() {}
+
+func (x *ReadFileChunkReq) ProtoReflect() protoreflect.Message {
+	mi := &file_koto_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadFileChunkReq.ProtoReflect.Descriptor instead.
+func (*ReadFileChunkReq) Descriptor() ([]byte, []int) {
+	return file_koto_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *ReadFileChunkReq) GetGroup() string {
+	if x != nil {
+		return x.Group
+	}
+	return ""
+}
+
+func (x *ReadFileChunkReq) GetSession() string {
+	if x != nil {
+		return x.Session
+	}
+	return ""
+}
+
+func (x *ReadFileChunkReq) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *ReadFileChunkReq) GetOffset() int64 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *ReadFileChunkReq) GetLength() int64 {
+	if x != nil {
+		return x.Length
+	}
+	return 0
+}
+
+func (x *ReadFileChunkReq) GetIdentity() string {
+	if x != nil {
+		return x.Identity
+	}
+	return ""
+}
+
+type ReadFileChunkResp struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Mime          string                 `protobuf:"bytes,1,opt,name=mime,proto3" json:"mime,omitempty"`         // video/mp4 | video/webm
+	Data          []byte                 `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`         // exactly min(length, 2 MiB, total - offset) bytes
+	Offset        int64                  `protobuf:"varint,3,opt,name=offset,proto3" json:"offset,omitempty"`    // == the offset asked for
+	Total         int64                  `protobuf:"varint,4,opt,name=total,proto3" json:"total,omitempty"`      // size of the whole file
+	Mtime         int64                  `protobuf:"varint,5,opt,name=mtime,proto3" json:"mtime,omitempty"`      // unix seconds
+	Identity      string                 `protobuf:"bytes,6,opt,name=identity,proto3" json:"identity,omitempty"` // opaque, 32 hex digits: changes when the file does
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReadFileChunkResp) Reset() {
+	*x = ReadFileChunkResp{}
+	mi := &file_koto_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadFileChunkResp) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadFileChunkResp) ProtoMessage() {}
+
+func (x *ReadFileChunkResp) ProtoReflect() protoreflect.Message {
+	mi := &file_koto_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadFileChunkResp.ProtoReflect.Descriptor instead.
+func (*ReadFileChunkResp) Descriptor() ([]byte, []int) {
+	return file_koto_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *ReadFileChunkResp) GetMime() string {
+	if x != nil {
+		return x.Mime
+	}
+	return ""
+}
+
+func (x *ReadFileChunkResp) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+func (x *ReadFileChunkResp) GetOffset() int64 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *ReadFileChunkResp) GetTotal() int64 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
+func (x *ReadFileChunkResp) GetMtime() int64 {
+	if x != nil {
+		return x.Mtime
+	}
+	return 0
+}
+
+func (x *ReadFileChunkResp) GetIdentity() string {
+	if x != nil {
+		return x.Identity
+	}
+	return ""
+}
+
 type JobTailReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Group string                 `protobuf:"bytes,1,opt,name=group,proto3" json:"group,omitempty"`
@@ -2234,7 +2403,7 @@ type JobTailReq struct {
 
 func (x *JobTailReq) Reset() {
 	*x = JobTailReq{}
-	mi := &file_koto_proto_msgTypes[26]
+	mi := &file_koto_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2246,7 +2415,7 @@ func (x *JobTailReq) String() string {
 func (*JobTailReq) ProtoMessage() {}
 
 func (x *JobTailReq) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[26]
+	mi := &file_koto_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2259,7 +2428,7 @@ func (x *JobTailReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JobTailReq.ProtoReflect.Descriptor instead.
 func (*JobTailReq) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{26}
+	return file_koto_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *JobTailReq) GetGroup() string {
@@ -2303,7 +2472,7 @@ type JobLogsResp struct {
 
 func (x *JobLogsResp) Reset() {
 	*x = JobLogsResp{}
-	mi := &file_koto_proto_msgTypes[27]
+	mi := &file_koto_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2315,7 +2484,7 @@ func (x *JobLogsResp) String() string {
 func (*JobLogsResp) ProtoMessage() {}
 
 func (x *JobLogsResp) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[27]
+	mi := &file_koto_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2328,7 +2497,7 @@ func (x *JobLogsResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JobLogsResp.ProtoReflect.Descriptor instead.
 func (*JobLogsResp) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{27}
+	return file_koto_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *JobLogsResp) GetOk() bool {
@@ -2382,7 +2551,7 @@ type MetricsReq struct {
 
 func (x *MetricsReq) Reset() {
 	*x = MetricsReq{}
-	mi := &file_koto_proto_msgTypes[28]
+	mi := &file_koto_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2394,7 +2563,7 @@ func (x *MetricsReq) String() string {
 func (*MetricsReq) ProtoMessage() {}
 
 func (x *MetricsReq) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[28]
+	mi := &file_koto_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2407,7 +2576,7 @@ func (x *MetricsReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MetricsReq.ProtoReflect.Descriptor instead.
 func (*MetricsReq) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{28}
+	return file_koto_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *MetricsReq) GetGroup() string {
@@ -2435,7 +2604,7 @@ type SchedAddReq struct {
 
 func (x *SchedAddReq) Reset() {
 	*x = SchedAddReq{}
-	mi := &file_koto_proto_msgTypes[29]
+	mi := &file_koto_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2447,7 +2616,7 @@ func (x *SchedAddReq) String() string {
 func (*SchedAddReq) ProtoMessage() {}
 
 func (x *SchedAddReq) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[29]
+	mi := &file_koto_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2460,7 +2629,7 @@ func (x *SchedAddReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SchedAddReq.ProtoReflect.Descriptor instead.
 func (*SchedAddReq) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{29}
+	return file_koto_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *SchedAddReq) GetGroup() string {
@@ -2493,7 +2662,7 @@ type SchedListReq struct {
 
 func (x *SchedListReq) Reset() {
 	*x = SchedListReq{}
-	mi := &file_koto_proto_msgTypes[30]
+	mi := &file_koto_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2505,7 +2674,7 @@ func (x *SchedListReq) String() string {
 func (*SchedListReq) ProtoMessage() {}
 
 func (x *SchedListReq) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[30]
+	mi := &file_koto_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2518,7 +2687,7 @@ func (x *SchedListReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SchedListReq.ProtoReflect.Descriptor instead.
 func (*SchedListReq) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{30}
+	return file_koto_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *SchedListReq) GetGroup() string {
@@ -2537,7 +2706,7 @@ type SchedIDReq struct {
 
 func (x *SchedIDReq) Reset() {
 	*x = SchedIDReq{}
-	mi := &file_koto_proto_msgTypes[31]
+	mi := &file_koto_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2549,7 +2718,7 @@ func (x *SchedIDReq) String() string {
 func (*SchedIDReq) ProtoMessage() {}
 
 func (x *SchedIDReq) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[31]
+	mi := &file_koto_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2562,7 +2731,7 @@ func (x *SchedIDReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SchedIDReq.ProtoReflect.Descriptor instead.
 func (*SchedIDReq) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{31}
+	return file_koto_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *SchedIDReq) GetId() string {
@@ -2582,7 +2751,7 @@ type SchedToggleReq struct {
 
 func (x *SchedToggleReq) Reset() {
 	*x = SchedToggleReq{}
-	mi := &file_koto_proto_msgTypes[32]
+	mi := &file_koto_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2594,7 +2763,7 @@ func (x *SchedToggleReq) String() string {
 func (*SchedToggleReq) ProtoMessage() {}
 
 func (x *SchedToggleReq) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[32]
+	mi := &file_koto_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2607,7 +2776,7 @@ func (x *SchedToggleReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SchedToggleReq.ProtoReflect.Descriptor instead.
 func (*SchedToggleReq) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{32}
+	return file_koto_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *SchedToggleReq) GetId() string {
@@ -2672,7 +2841,7 @@ type GoalItem struct {
 
 func (x *GoalItem) Reset() {
 	*x = GoalItem{}
-	mi := &file_koto_proto_msgTypes[33]
+	mi := &file_koto_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2684,7 +2853,7 @@ func (x *GoalItem) String() string {
 func (*GoalItem) ProtoMessage() {}
 
 func (x *GoalItem) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[33]
+	mi := &file_koto_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2697,7 +2866,7 @@ func (x *GoalItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GoalItem.ProtoReflect.Descriptor instead.
 func (*GoalItem) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{33}
+	return file_koto_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *GoalItem) GetId() string {
@@ -2894,7 +3063,7 @@ type GoalSetReq struct {
 
 func (x *GoalSetReq) Reset() {
 	*x = GoalSetReq{}
-	mi := &file_koto_proto_msgTypes[34]
+	mi := &file_koto_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2906,7 +3075,7 @@ func (x *GoalSetReq) String() string {
 func (*GoalSetReq) ProtoMessage() {}
 
 func (x *GoalSetReq) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[34]
+	mi := &file_koto_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2919,7 +3088,7 @@ func (x *GoalSetReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GoalSetReq.ProtoReflect.Descriptor instead.
 func (*GoalSetReq) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{34}
+	return file_koto_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *GoalSetReq) GetGroup() string {
@@ -2993,7 +3162,7 @@ type GoalSteerReq struct {
 
 func (x *GoalSteerReq) Reset() {
 	*x = GoalSteerReq{}
-	mi := &file_koto_proto_msgTypes[35]
+	mi := &file_koto_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3005,7 +3174,7 @@ func (x *GoalSteerReq) String() string {
 func (*GoalSteerReq) ProtoMessage() {}
 
 func (x *GoalSteerReq) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[35]
+	mi := &file_koto_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3018,7 +3187,7 @@ func (x *GoalSteerReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GoalSteerReq.ProtoReflect.Descriptor instead.
 func (*GoalSteerReq) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{35}
+	return file_koto_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *GoalSteerReq) GetGroup() string {
@@ -3064,7 +3233,7 @@ type GoalAmendReq struct {
 
 func (x *GoalAmendReq) Reset() {
 	*x = GoalAmendReq{}
-	mi := &file_koto_proto_msgTypes[36]
+	mi := &file_koto_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3076,7 +3245,7 @@ func (x *GoalAmendReq) String() string {
 func (*GoalAmendReq) ProtoMessage() {}
 
 func (x *GoalAmendReq) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[36]
+	mi := &file_koto_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3089,7 +3258,7 @@ func (x *GoalAmendReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GoalAmendReq.ProtoReflect.Descriptor instead.
 func (*GoalAmendReq) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{36}
+	return file_koto_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *GoalAmendReq) GetGroup() string {
@@ -3136,7 +3305,7 @@ type GoalListReq struct {
 
 func (x *GoalListReq) Reset() {
 	*x = GoalListReq{}
-	mi := &file_koto_proto_msgTypes[37]
+	mi := &file_koto_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3148,7 +3317,7 @@ func (x *GoalListReq) String() string {
 func (*GoalListReq) ProtoMessage() {}
 
 func (x *GoalListReq) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[37]
+	mi := &file_koto_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3161,7 +3330,7 @@ func (x *GoalListReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GoalListReq.ProtoReflect.Descriptor instead.
 func (*GoalListReq) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{37}
+	return file_koto_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *GoalListReq) GetGroup() string {
@@ -3183,7 +3352,7 @@ type GoalGroupReq struct {
 
 func (x *GoalGroupReq) Reset() {
 	*x = GoalGroupReq{}
-	mi := &file_koto_proto_msgTypes[38]
+	mi := &file_koto_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3195,7 +3364,7 @@ func (x *GoalGroupReq) String() string {
 func (*GoalGroupReq) ProtoMessage() {}
 
 func (x *GoalGroupReq) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[38]
+	mi := &file_koto_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3208,7 +3377,7 @@ func (x *GoalGroupReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GoalGroupReq.ProtoReflect.Descriptor instead.
 func (*GoalGroupReq) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{38}
+	return file_koto_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *GoalGroupReq) GetGroup() string {
@@ -3236,7 +3405,7 @@ type GoalResp struct {
 
 func (x *GoalResp) Reset() {
 	*x = GoalResp{}
-	mi := &file_koto_proto_msgTypes[39]
+	mi := &file_koto_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3248,7 +3417,7 @@ func (x *GoalResp) String() string {
 func (*GoalResp) ProtoMessage() {}
 
 func (x *GoalResp) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[39]
+	mi := &file_koto_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3261,7 +3430,7 @@ func (x *GoalResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GoalResp.ProtoReflect.Descriptor instead.
 func (*GoalResp) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{39}
+	return file_koto_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *GoalResp) GetOk() bool {
@@ -3296,7 +3465,7 @@ type GoalListResp struct {
 
 func (x *GoalListResp) Reset() {
 	*x = GoalListResp{}
-	mi := &file_koto_proto_msgTypes[40]
+	mi := &file_koto_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3308,7 +3477,7 @@ func (x *GoalListResp) String() string {
 func (*GoalListResp) ProtoMessage() {}
 
 func (x *GoalListResp) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[40]
+	mi := &file_koto_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3321,7 +3490,7 @@ func (x *GoalListResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GoalListResp.ProtoReflect.Descriptor instead.
 func (*GoalListResp) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{40}
+	return file_koto_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *GoalListResp) GetOk() bool {
@@ -3355,7 +3524,7 @@ type BaseResp struct {
 
 func (x *BaseResp) Reset() {
 	*x = BaseResp{}
-	mi := &file_koto_proto_msgTypes[41]
+	mi := &file_koto_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3367,7 +3536,7 @@ func (x *BaseResp) String() string {
 func (*BaseResp) ProtoMessage() {}
 
 func (x *BaseResp) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[41]
+	mi := &file_koto_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3380,7 +3549,7 @@ func (x *BaseResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BaseResp.ProtoReflect.Descriptor instead.
 func (*BaseResp) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{41}
+	return file_koto_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *BaseResp) GetOk() bool {
@@ -3412,7 +3581,7 @@ type SteerResp struct {
 
 func (x *SteerResp) Reset() {
 	*x = SteerResp{}
-	mi := &file_koto_proto_msgTypes[42]
+	mi := &file_koto_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3424,7 +3593,7 @@ func (x *SteerResp) String() string {
 func (*SteerResp) ProtoMessage() {}
 
 func (x *SteerResp) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[42]
+	mi := &file_koto_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3437,7 +3606,7 @@ func (x *SteerResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SteerResp.ProtoReflect.Descriptor instead.
 func (*SteerResp) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{42}
+	return file_koto_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *SteerResp) GetOk() bool {
@@ -3479,7 +3648,7 @@ type SpawnResp struct {
 
 func (x *SpawnResp) Reset() {
 	*x = SpawnResp{}
-	mi := &file_koto_proto_msgTypes[43]
+	mi := &file_koto_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3491,7 +3660,7 @@ func (x *SpawnResp) String() string {
 func (*SpawnResp) ProtoMessage() {}
 
 func (x *SpawnResp) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[43]
+	mi := &file_koto_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3504,7 +3673,7 @@ func (x *SpawnResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpawnResp.ProtoReflect.Descriptor instead.
 func (*SpawnResp) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{43}
+	return file_koto_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *SpawnResp) GetOk() bool {
@@ -3541,7 +3710,7 @@ type DrainResp struct {
 
 func (x *DrainResp) Reset() {
 	*x = DrainResp{}
-	mi := &file_koto_proto_msgTypes[44]
+	mi := &file_koto_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3553,7 +3722,7 @@ func (x *DrainResp) String() string {
 func (*DrainResp) ProtoMessage() {}
 
 func (x *DrainResp) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[44]
+	mi := &file_koto_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3566,7 +3735,7 @@ func (x *DrainResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DrainResp.ProtoReflect.Descriptor instead.
 func (*DrainResp) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{44}
+	return file_koto_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *DrainResp) GetOk() bool {
@@ -3601,7 +3770,7 @@ type ListResp struct {
 
 func (x *ListResp) Reset() {
 	*x = ListResp{}
-	mi := &file_koto_proto_msgTypes[45]
+	mi := &file_koto_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3613,7 +3782,7 @@ func (x *ListResp) String() string {
 func (*ListResp) ProtoMessage() {}
 
 func (x *ListResp) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[45]
+	mi := &file_koto_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3626,7 +3795,7 @@ func (x *ListResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListResp.ProtoReflect.Descriptor instead.
 func (*ListResp) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{45}
+	return file_koto_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *ListResp) GetOk() bool {
@@ -3662,7 +3831,7 @@ type HistoryResp struct {
 
 func (x *HistoryResp) Reset() {
 	*x = HistoryResp{}
-	mi := &file_koto_proto_msgTypes[46]
+	mi := &file_koto_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3674,7 +3843,7 @@ func (x *HistoryResp) String() string {
 func (*HistoryResp) ProtoMessage() {}
 
 func (x *HistoryResp) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[46]
+	mi := &file_koto_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3687,7 +3856,7 @@ func (x *HistoryResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HistoryResp.ProtoReflect.Descriptor instead.
 func (*HistoryResp) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{46}
+	return file_koto_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *HistoryResp) GetOk() bool {
@@ -3729,7 +3898,7 @@ type ConfigResp struct {
 
 func (x *ConfigResp) Reset() {
 	*x = ConfigResp{}
-	mi := &file_koto_proto_msgTypes[47]
+	mi := &file_koto_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3741,7 +3910,7 @@ func (x *ConfigResp) String() string {
 func (*ConfigResp) ProtoMessage() {}
 
 func (x *ConfigResp) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[47]
+	mi := &file_koto_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3754,7 +3923,7 @@ func (x *ConfigResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigResp.ProtoReflect.Descriptor instead.
 func (*ConfigResp) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{47}
+	return file_koto_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *ConfigResp) GetOk() bool {
@@ -3790,7 +3959,7 @@ type MetricsResp struct {
 
 func (x *MetricsResp) Reset() {
 	*x = MetricsResp{}
-	mi := &file_koto_proto_msgTypes[48]
+	mi := &file_koto_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3802,7 +3971,7 @@ func (x *MetricsResp) String() string {
 func (*MetricsResp) ProtoMessage() {}
 
 func (x *MetricsResp) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[48]
+	mi := &file_koto_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3815,7 +3984,7 @@ func (x *MetricsResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MetricsResp.ProtoReflect.Descriptor instead.
 func (*MetricsResp) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{48}
+	return file_koto_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *MetricsResp) GetOk() bool {
@@ -3857,7 +4026,7 @@ type SchedAddResp struct {
 
 func (x *SchedAddResp) Reset() {
 	*x = SchedAddResp{}
-	mi := &file_koto_proto_msgTypes[49]
+	mi := &file_koto_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3869,7 +4038,7 @@ func (x *SchedAddResp) String() string {
 func (*SchedAddResp) ProtoMessage() {}
 
 func (x *SchedAddResp) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[49]
+	mi := &file_koto_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3882,7 +4051,7 @@ func (x *SchedAddResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SchedAddResp.ProtoReflect.Descriptor instead.
 func (*SchedAddResp) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{49}
+	return file_koto_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *SchedAddResp) GetOk() bool {
@@ -3917,7 +4086,7 @@ type SchedListResp struct {
 
 func (x *SchedListResp) Reset() {
 	*x = SchedListResp{}
-	mi := &file_koto_proto_msgTypes[50]
+	mi := &file_koto_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3929,7 +4098,7 @@ func (x *SchedListResp) String() string {
 func (*SchedListResp) ProtoMessage() {}
 
 func (x *SchedListResp) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[50]
+	mi := &file_koto_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3942,7 +4111,7 @@ func (x *SchedListResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SchedListResp.ProtoReflect.Descriptor instead.
 func (*SchedListResp) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{50}
+	return file_koto_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *SchedListResp) GetOk() bool {
@@ -3977,7 +4146,7 @@ type ResourcesReq struct {
 
 func (x *ResourcesReq) Reset() {
 	*x = ResourcesReq{}
-	mi := &file_koto_proto_msgTypes[51]
+	mi := &file_koto_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3989,7 +4158,7 @@ func (x *ResourcesReq) String() string {
 func (*ResourcesReq) ProtoMessage() {}
 
 func (x *ResourcesReq) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[51]
+	mi := &file_koto_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4002,7 +4171,7 @@ func (x *ResourcesReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResourcesReq.ProtoReflect.Descriptor instead.
 func (*ResourcesReq) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{51}
+	return file_koto_proto_rawDescGZIP(), []int{53}
 }
 
 type ResourcesResp struct {
@@ -4017,7 +4186,7 @@ type ResourcesResp struct {
 
 func (x *ResourcesResp) Reset() {
 	*x = ResourcesResp{}
-	mi := &file_koto_proto_msgTypes[52]
+	mi := &file_koto_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4029,7 +4198,7 @@ func (x *ResourcesResp) String() string {
 func (*ResourcesResp) ProtoMessage() {}
 
 func (x *ResourcesResp) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[52]
+	mi := &file_koto_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4042,7 +4211,7 @@ func (x *ResourcesResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResourcesResp.ProtoReflect.Descriptor instead.
 func (*ResourcesResp) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{52}
+	return file_koto_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *ResourcesResp) GetOk() bool {
@@ -4152,7 +4321,7 @@ type GroupResources struct {
 
 func (x *GroupResources) Reset() {
 	*x = GroupResources{}
-	mi := &file_koto_proto_msgTypes[53]
+	mi := &file_koto_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4164,7 +4333,7 @@ func (x *GroupResources) String() string {
 func (*GroupResources) ProtoMessage() {}
 
 func (x *GroupResources) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[53]
+	mi := &file_koto_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4177,7 +4346,7 @@ func (x *GroupResources) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GroupResources.ProtoReflect.Descriptor instead.
 func (*GroupResources) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{53}
+	return file_koto_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *GroupResources) GetGroup() string {
@@ -4341,7 +4510,7 @@ type HostResources struct {
 
 func (x *HostResources) Reset() {
 	*x = HostResources{}
-	mi := &file_koto_proto_msgTypes[54]
+	mi := &file_koto_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4353,7 +4522,7 @@ func (x *HostResources) String() string {
 func (*HostResources) ProtoMessage() {}
 
 func (x *HostResources) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[54]
+	mi := &file_koto_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4366,7 +4535,7 @@ func (x *HostResources) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostResources.ProtoReflect.Descriptor instead.
 func (*HostResources) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{54}
+	return file_koto_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *HostResources) GetFsTotalBytes() int64 {
@@ -4451,7 +4620,7 @@ type AclGetReq struct {
 
 func (x *AclGetReq) Reset() {
 	*x = AclGetReq{}
-	mi := &file_koto_proto_msgTypes[55]
+	mi := &file_koto_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4463,7 +4632,7 @@ func (x *AclGetReq) String() string {
 func (*AclGetReq) ProtoMessage() {}
 
 func (x *AclGetReq) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[55]
+	mi := &file_koto_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4476,7 +4645,7 @@ func (x *AclGetReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AclGetReq.ProtoReflect.Descriptor instead.
 func (*AclGetReq) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{55}
+	return file_koto_proto_rawDescGZIP(), []int{57}
 }
 
 type AclSetRoleReq struct {
@@ -4489,7 +4658,7 @@ type AclSetRoleReq struct {
 
 func (x *AclSetRoleReq) Reset() {
 	*x = AclSetRoleReq{}
-	mi := &file_koto_proto_msgTypes[56]
+	mi := &file_koto_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4501,7 +4670,7 @@ func (x *AclSetRoleReq) String() string {
 func (*AclSetRoleReq) ProtoMessage() {}
 
 func (x *AclSetRoleReq) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[56]
+	mi := &file_koto_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4514,7 +4683,7 @@ func (x *AclSetRoleReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AclSetRoleReq.ProtoReflect.Descriptor instead.
 func (*AclSetRoleReq) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{56}
+	return file_koto_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *AclSetRoleReq) GetRole() string {
@@ -4540,7 +4709,7 @@ type AclDelRoleReq struct {
 
 func (x *AclDelRoleReq) Reset() {
 	*x = AclDelRoleReq{}
-	mi := &file_koto_proto_msgTypes[57]
+	mi := &file_koto_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4552,7 +4721,7 @@ func (x *AclDelRoleReq) String() string {
 func (*AclDelRoleReq) ProtoMessage() {}
 
 func (x *AclDelRoleReq) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[57]
+	mi := &file_koto_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4565,7 +4734,7 @@ func (x *AclDelRoleReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AclDelRoleReq.ProtoReflect.Descriptor instead.
 func (*AclDelRoleReq) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{57}
+	return file_koto_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *AclDelRoleReq) GetRole() string {
@@ -4586,7 +4755,7 @@ type AclResp struct {
 
 func (x *AclResp) Reset() {
 	*x = AclResp{}
-	mi := &file_koto_proto_msgTypes[58]
+	mi := &file_koto_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4598,7 +4767,7 @@ func (x *AclResp) String() string {
 func (*AclResp) ProtoMessage() {}
 
 func (x *AclResp) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[58]
+	mi := &file_koto_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4611,7 +4780,7 @@ func (x *AclResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AclResp.ProtoReflect.Descriptor instead.
 func (*AclResp) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{58}
+	return file_koto_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *AclResp) GetOk() bool {
@@ -4649,7 +4818,7 @@ type ModelsReq struct {
 
 func (x *ModelsReq) Reset() {
 	*x = ModelsReq{}
-	mi := &file_koto_proto_msgTypes[59]
+	mi := &file_koto_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4661,7 +4830,7 @@ func (x *ModelsReq) String() string {
 func (*ModelsReq) ProtoMessage() {}
 
 func (x *ModelsReq) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[59]
+	mi := &file_koto_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4674,7 +4843,7 @@ func (x *ModelsReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ModelsReq.ProtoReflect.Descriptor instead.
 func (*ModelsReq) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{59}
+	return file_koto_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *ModelsReq) GetProvider() string {
@@ -4694,7 +4863,7 @@ type ModelInfo struct {
 
 func (x *ModelInfo) Reset() {
 	*x = ModelInfo{}
-	mi := &file_koto_proto_msgTypes[60]
+	mi := &file_koto_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4706,7 +4875,7 @@ func (x *ModelInfo) String() string {
 func (*ModelInfo) ProtoMessage() {}
 
 func (x *ModelInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[60]
+	mi := &file_koto_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4719,7 +4888,7 @@ func (x *ModelInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ModelInfo.ProtoReflect.Descriptor instead.
 func (*ModelInfo) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{60}
+	return file_koto_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *ModelInfo) GetId() string {
@@ -4750,7 +4919,7 @@ type ModelsResp struct {
 
 func (x *ModelsResp) Reset() {
 	*x = ModelsResp{}
-	mi := &file_koto_proto_msgTypes[61]
+	mi := &file_koto_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4762,7 +4931,7 @@ func (x *ModelsResp) String() string {
 func (*ModelsResp) ProtoMessage() {}
 
 func (x *ModelsResp) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[61]
+	mi := &file_koto_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4775,7 +4944,7 @@ func (x *ModelsResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ModelsResp.ProtoReflect.Descriptor instead.
 func (*ModelsResp) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{61}
+	return file_koto_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *ModelsResp) GetOk() bool {
@@ -4836,7 +5005,7 @@ type ProvidersReq struct {
 
 func (x *ProvidersReq) Reset() {
 	*x = ProvidersReq{}
-	mi := &file_koto_proto_msgTypes[62]
+	mi := &file_koto_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4848,7 +5017,7 @@ func (x *ProvidersReq) String() string {
 func (*ProvidersReq) ProtoMessage() {}
 
 func (x *ProvidersReq) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[62]
+	mi := &file_koto_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4861,7 +5030,7 @@ func (x *ProvidersReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProvidersReq.ProtoReflect.Descriptor instead.
 func (*ProvidersReq) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{62}
+	return file_koto_proto_rawDescGZIP(), []int{64}
 }
 
 type ProviderStatus struct {
@@ -4875,7 +5044,7 @@ type ProviderStatus struct {
 
 func (x *ProviderStatus) Reset() {
 	*x = ProviderStatus{}
-	mi := &file_koto_proto_msgTypes[63]
+	mi := &file_koto_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4887,7 +5056,7 @@ func (x *ProviderStatus) String() string {
 func (*ProviderStatus) ProtoMessage() {}
 
 func (x *ProviderStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[63]
+	mi := &file_koto_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4900,7 +5069,7 @@ func (x *ProviderStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProviderStatus.ProtoReflect.Descriptor instead.
 func (*ProviderStatus) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{63}
+	return file_koto_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *ProviderStatus) GetName() string {
@@ -4935,7 +5104,7 @@ type ProvidersResp struct {
 
 func (x *ProvidersResp) Reset() {
 	*x = ProvidersResp{}
-	mi := &file_koto_proto_msgTypes[64]
+	mi := &file_koto_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4947,7 +5116,7 @@ func (x *ProvidersResp) String() string {
 func (*ProvidersResp) ProtoMessage() {}
 
 func (x *ProvidersResp) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[64]
+	mi := &file_koto_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4960,7 +5129,7 @@ func (x *ProvidersResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProvidersResp.ProtoReflect.Descriptor instead.
 func (*ProvidersResp) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{64}
+	return file_koto_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *ProvidersResp) GetOk() bool {
@@ -5008,7 +5177,7 @@ type BudgetReq struct {
 
 func (x *BudgetReq) Reset() {
 	*x = BudgetReq{}
-	mi := &file_koto_proto_msgTypes[65]
+	mi := &file_koto_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5020,7 +5189,7 @@ func (x *BudgetReq) String() string {
 func (*BudgetReq) ProtoMessage() {}
 
 func (x *BudgetReq) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[65]
+	mi := &file_koto_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5033,7 +5202,7 @@ func (x *BudgetReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BudgetReq.ProtoReflect.Descriptor instead.
 func (*BudgetReq) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{65}
+	return file_koto_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *BudgetReq) GetOp() string {
@@ -5096,7 +5265,7 @@ type BudgetResp struct {
 
 func (x *BudgetResp) Reset() {
 	*x = BudgetResp{}
-	mi := &file_koto_proto_msgTypes[66]
+	mi := &file_koto_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5108,7 +5277,7 @@ func (x *BudgetResp) String() string {
 func (*BudgetResp) ProtoMessage() {}
 
 func (x *BudgetResp) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[66]
+	mi := &file_koto_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5121,7 +5290,7 @@ func (x *BudgetResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BudgetResp.ProtoReflect.Descriptor instead.
 func (*BudgetResp) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{66}
+	return file_koto_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *BudgetResp) GetOk() bool {
@@ -5181,7 +5350,7 @@ type McpReq struct {
 
 func (x *McpReq) Reset() {
 	*x = McpReq{}
-	mi := &file_koto_proto_msgTypes[67]
+	mi := &file_koto_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5193,7 +5362,7 @@ func (x *McpReq) String() string {
 func (*McpReq) ProtoMessage() {}
 
 func (x *McpReq) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[67]
+	mi := &file_koto_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5206,7 +5375,7 @@ func (x *McpReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use McpReq.ProtoReflect.Descriptor instead.
 func (*McpReq) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{67}
+	return file_koto_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *McpReq) GetOp() string {
@@ -5311,7 +5480,7 @@ type McpResp struct {
 
 func (x *McpResp) Reset() {
 	*x = McpResp{}
-	mi := &file_koto_proto_msgTypes[68]
+	mi := &file_koto_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5323,7 +5492,7 @@ func (x *McpResp) String() string {
 func (*McpResp) ProtoMessage() {}
 
 func (x *McpResp) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[68]
+	mi := &file_koto_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5336,7 +5505,7 @@ func (x *McpResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use McpResp.ProtoReflect.Descriptor instead.
 func (*McpResp) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{68}
+	return file_koto_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *McpResp) GetOk() bool {
@@ -5372,7 +5541,7 @@ type ImageReq struct {
 
 func (x *ImageReq) Reset() {
 	*x = ImageReq{}
-	mi := &file_koto_proto_msgTypes[69]
+	mi := &file_koto_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5384,7 +5553,7 @@ func (x *ImageReq) String() string {
 func (*ImageReq) ProtoMessage() {}
 
 func (x *ImageReq) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[69]
+	mi := &file_koto_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5397,7 +5566,7 @@ func (x *ImageReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageReq.ProtoReflect.Descriptor instead.
 func (*ImageReq) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{69}
+	return file_koto_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *ImageReq) GetOp() string {
@@ -5436,7 +5605,7 @@ type ImageEvent struct {
 
 func (x *ImageEvent) Reset() {
 	*x = ImageEvent{}
-	mi := &file_koto_proto_msgTypes[70]
+	mi := &file_koto_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5448,7 +5617,7 @@ func (x *ImageEvent) String() string {
 func (*ImageEvent) ProtoMessage() {}
 
 func (x *ImageEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[70]
+	mi := &file_koto_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5461,7 +5630,7 @@ func (x *ImageEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageEvent.ProtoReflect.Descriptor instead.
 func (*ImageEvent) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{70}
+	return file_koto_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *ImageEvent) GetEvent() string {
@@ -5511,7 +5680,7 @@ type ImageProgress struct {
 
 func (x *ImageProgress) Reset() {
 	*x = ImageProgress{}
-	mi := &file_koto_proto_msgTypes[71]
+	mi := &file_koto_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5523,7 +5692,7 @@ func (x *ImageProgress) String() string {
 func (*ImageProgress) ProtoMessage() {}
 
 func (x *ImageProgress) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[71]
+	mi := &file_koto_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5536,7 +5705,7 @@ func (x *ImageProgress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageProgress.ProtoReflect.Descriptor instead.
 func (*ImageProgress) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{71}
+	return file_koto_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *ImageProgress) GetPhase() string {
@@ -5601,7 +5770,7 @@ type ApproveReq struct {
 
 func (x *ApproveReq) Reset() {
 	*x = ApproveReq{}
-	mi := &file_koto_proto_msgTypes[72]
+	mi := &file_koto_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5613,7 +5782,7 @@ func (x *ApproveReq) String() string {
 func (*ApproveReq) ProtoMessage() {}
 
 func (x *ApproveReq) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[72]
+	mi := &file_koto_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5626,7 +5795,7 @@ func (x *ApproveReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApproveReq.ProtoReflect.Descriptor instead.
 func (*ApproveReq) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{72}
+	return file_koto_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *ApproveReq) GetGroup() string {
@@ -5683,7 +5852,7 @@ type ApproveResp struct {
 
 func (x *ApproveResp) Reset() {
 	*x = ApproveResp{}
-	mi := &file_koto_proto_msgTypes[73]
+	mi := &file_koto_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5695,7 +5864,7 @@ func (x *ApproveResp) String() string {
 func (*ApproveResp) ProtoMessage() {}
 
 func (x *ApproveResp) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[73]
+	mi := &file_koto_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5708,7 +5877,7 @@ func (x *ApproveResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApproveResp.ProtoReflect.Descriptor instead.
 func (*ApproveResp) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{73}
+	return file_koto_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *ApproveResp) GetOk() bool {
@@ -5748,7 +5917,7 @@ type ListPendingReq struct {
 
 func (x *ListPendingReq) Reset() {
 	*x = ListPendingReq{}
-	mi := &file_koto_proto_msgTypes[74]
+	mi := &file_koto_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5760,7 +5929,7 @@ func (x *ListPendingReq) String() string {
 func (*ListPendingReq) ProtoMessage() {}
 
 func (x *ListPendingReq) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[74]
+	mi := &file_koto_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5773,7 +5942,7 @@ func (x *ListPendingReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPendingReq.ProtoReflect.Descriptor instead.
 func (*ListPendingReq) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{74}
+	return file_koto_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *ListPendingReq) GetGroup() string {
@@ -5802,7 +5971,7 @@ type PendingApproval struct {
 
 func (x *PendingApproval) Reset() {
 	*x = PendingApproval{}
-	mi := &file_koto_proto_msgTypes[75]
+	mi := &file_koto_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5814,7 +5983,7 @@ func (x *PendingApproval) String() string {
 func (*PendingApproval) ProtoMessage() {}
 
 func (x *PendingApproval) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[75]
+	mi := &file_koto_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5827,7 +5996,7 @@ func (x *PendingApproval) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PendingApproval.ProtoReflect.Descriptor instead.
 func (*PendingApproval) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{75}
+	return file_koto_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *PendingApproval) GetGroup() string {
@@ -5918,7 +6087,7 @@ type ListPendingResp struct {
 
 func (x *ListPendingResp) Reset() {
 	*x = ListPendingResp{}
-	mi := &file_koto_proto_msgTypes[76]
+	mi := &file_koto_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5930,7 +6099,7 @@ func (x *ListPendingResp) String() string {
 func (*ListPendingResp) ProtoMessage() {}
 
 func (x *ListPendingResp) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[76]
+	mi := &file_koto_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5943,7 +6112,7 @@ func (x *ListPendingResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPendingResp.ProtoReflect.Descriptor instead.
 func (*ListPendingResp) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{76}
+	return file_koto_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *ListPendingResp) GetOk() bool {
@@ -5984,7 +6153,7 @@ type InboxItem struct {
 
 func (x *InboxItem) Reset() {
 	*x = InboxItem{}
-	mi := &file_koto_proto_msgTypes[77]
+	mi := &file_koto_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5996,7 +6165,7 @@ func (x *InboxItem) String() string {
 func (*InboxItem) ProtoMessage() {}
 
 func (x *InboxItem) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[77]
+	mi := &file_koto_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6009,7 +6178,7 @@ func (x *InboxItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxItem.ProtoReflect.Descriptor instead.
 func (*InboxItem) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{77}
+	return file_koto_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *InboxItem) GetItem() isInboxItem_Item {
@@ -6090,7 +6259,7 @@ type InboxNotification struct {
 
 func (x *InboxNotification) Reset() {
 	*x = InboxNotification{}
-	mi := &file_koto_proto_msgTypes[78]
+	mi := &file_koto_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6102,7 +6271,7 @@ func (x *InboxNotification) String() string {
 func (*InboxNotification) ProtoMessage() {}
 
 func (x *InboxNotification) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[78]
+	mi := &file_koto_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6115,7 +6284,7 @@ func (x *InboxNotification) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxNotification.ProtoReflect.Descriptor instead.
 func (*InboxNotification) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{78}
+	return file_koto_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *InboxNotification) GetId() string {
@@ -6182,7 +6351,7 @@ type InboxReq struct {
 
 func (x *InboxReq) Reset() {
 	*x = InboxReq{}
-	mi := &file_koto_proto_msgTypes[79]
+	mi := &file_koto_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6194,7 +6363,7 @@ func (x *InboxReq) String() string {
 func (*InboxReq) ProtoMessage() {}
 
 func (x *InboxReq) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[79]
+	mi := &file_koto_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6207,7 +6376,7 @@ func (x *InboxReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxReq.ProtoReflect.Descriptor instead.
 func (*InboxReq) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{79}
+	return file_koto_proto_rawDescGZIP(), []int{81}
 }
 
 type InboxResp struct {
@@ -6220,7 +6389,7 @@ type InboxResp struct {
 
 func (x *InboxResp) Reset() {
 	*x = InboxResp{}
-	mi := &file_koto_proto_msgTypes[80]
+	mi := &file_koto_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6232,7 +6401,7 @@ func (x *InboxResp) String() string {
 func (*InboxResp) ProtoMessage() {}
 
 func (x *InboxResp) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[80]
+	mi := &file_koto_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6245,7 +6414,7 @@ func (x *InboxResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxResp.ProtoReflect.Descriptor instead.
 func (*InboxResp) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{80}
+	return file_koto_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *InboxResp) GetItems() []*InboxItem {
@@ -6274,7 +6443,7 @@ type GoalDecideReq struct {
 
 func (x *GoalDecideReq) Reset() {
 	*x = GoalDecideReq{}
-	mi := &file_koto_proto_msgTypes[81]
+	mi := &file_koto_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6286,7 +6455,7 @@ func (x *GoalDecideReq) String() string {
 func (*GoalDecideReq) ProtoMessage() {}
 
 func (x *GoalDecideReq) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[81]
+	mi := &file_koto_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6299,7 +6468,7 @@ func (x *GoalDecideReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GoalDecideReq.ProtoReflect.Descriptor instead.
 func (*GoalDecideReq) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{81}
+	return file_koto_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *GoalDecideReq) GetGroup() string {
@@ -6339,7 +6508,7 @@ type InboxDismissReq struct {
 
 func (x *InboxDismissReq) Reset() {
 	*x = InboxDismissReq{}
-	mi := &file_koto_proto_msgTypes[82]
+	mi := &file_koto_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6351,7 +6520,7 @@ func (x *InboxDismissReq) String() string {
 func (*InboxDismissReq) ProtoMessage() {}
 
 func (x *InboxDismissReq) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[82]
+	mi := &file_koto_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6364,7 +6533,7 @@ func (x *InboxDismissReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxDismissReq.ProtoReflect.Descriptor instead.
 func (*InboxDismissReq) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{82}
+	return file_koto_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *InboxDismissReq) GetIds() []string {
@@ -6385,7 +6554,7 @@ type InboxDismissResp struct {
 
 func (x *InboxDismissResp) Reset() {
 	*x = InboxDismissResp{}
-	mi := &file_koto_proto_msgTypes[83]
+	mi := &file_koto_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6397,7 +6566,7 @@ func (x *InboxDismissResp) String() string {
 func (*InboxDismissResp) ProtoMessage() {}
 
 func (x *InboxDismissResp) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[83]
+	mi := &file_koto_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6410,7 +6579,7 @@ func (x *InboxDismissResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxDismissResp.ProtoReflect.Descriptor instead.
 func (*InboxDismissResp) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{83}
+	return file_koto_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *InboxDismissResp) GetOk() bool {
@@ -6640,7 +6809,21 @@ const file_koto_proto_rawDesc = "" +
 	"\x04mime\x18\x01 \x01(\tR\x04mime\x12\x12\n" +
 	"\x04data\x18\x02 \x01(\fR\x04data\x12\x12\n" +
 	"\x04size\x18\x03 \x01(\x03R\x04size\x12\x14\n" +
-	"\x05mtime\x18\x04 \x01(\x03R\x05mtime\"^\n" +
+	"\x05mtime\x18\x04 \x01(\x03R\x05mtime\"\xa2\x01\n" +
+	"\x10ReadFileChunkReq\x12\x14\n" +
+	"\x05group\x18\x01 \x01(\tR\x05group\x12\x18\n" +
+	"\asession\x18\x02 \x01(\tR\asession\x12\x12\n" +
+	"\x04path\x18\x03 \x01(\tR\x04path\x12\x16\n" +
+	"\x06offset\x18\x04 \x01(\x03R\x06offset\x12\x16\n" +
+	"\x06length\x18\x05 \x01(\x03R\x06length\x12\x1a\n" +
+	"\bidentity\x18\x06 \x01(\tR\bidentity\"\x9b\x01\n" +
+	"\x11ReadFileChunkResp\x12\x12\n" +
+	"\x04mime\x18\x01 \x01(\tR\x04mime\x12\x12\n" +
+	"\x04data\x18\x02 \x01(\fR\x04data\x12\x16\n" +
+	"\x06offset\x18\x03 \x01(\x03R\x06offset\x12\x14\n" +
+	"\x05total\x18\x04 \x01(\x03R\x05total\x12\x14\n" +
+	"\x05mtime\x18\x05 \x01(\x03R\x05mtime\x12\x1a\n" +
+	"\bidentity\x18\x06 \x01(\tR\bidentity\"^\n" +
 	"\n" +
 	"JobTailReq\x12\x14\n" +
 	"\x05group\x18\x01 \x01(\tR\x05group\x12\x0e\n" +
@@ -6973,7 +7156,7 @@ const file_koto_proto_rawDesc = "" +
 	"\x10InboxDismissResp\x12\x0e\n" +
 	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x14\n" +
 	"\x05error\x18\x02 \x01(\tR\x05error\x12\x1c\n" +
-	"\tdismissed\x18\x03 \x01(\x05R\tdismissed2\xbd\x13\n" +
+	"\tdismissed\x18\x03 \x01(\x05R\tdismissed2\xff\x13\n" +
 	"\x04Koto\x12(\n" +
 	"\x05Spawn\x12\x0e.koto.SpawnReq\x1a\x0f.koto.SpawnResp\x12%\n" +
 	"\x04Send\x12\r.koto.SendReq\x1a\x0e.koto.BaseResp\x12%\n" +
@@ -6994,7 +7177,8 @@ const file_koto_proto_rawDesc = "" +
 	"\x04Jobs\x12\r.koto.JobsReq\x1a\x0e.koto.JobsResp\x12.\n" +
 	"\aJobLogs\x12\x10.koto.JobLogsReq\x1a\x11.koto.JobLogsResp\x120\n" +
 	"\aJobTail\x12\x10.koto.JobTailReq\x1a\x11.koto.ScriptEvent0\x01\x121\n" +
-	"\bReadFile\x12\x11.koto.ReadFileReq\x1a\x12.koto.ReadFileResp\x121\n" +
+	"\bReadFile\x12\x11.koto.ReadFileReq\x1a\x12.koto.ReadFileResp\x12@\n" +
+	"\rReadFileChunk\x12\x16.koto.ReadFileChunkReq\x1a\x17.koto.ReadFileChunkResp\x121\n" +
 	"\bSchedAdd\x12\x11.koto.SchedAddReq\x1a\x12.koto.SchedAddResp\x124\n" +
 	"\tSchedList\x12\x12.koto.SchedListReq\x1a\x13.koto.SchedListResp\x12,\n" +
 	"\bSchedDel\x12\x10.koto.SchedIDReq\x1a\x0e.koto.BaseResp\x123\n" +
@@ -7047,7 +7231,7 @@ func file_koto_proto_rawDescGZIP() []byte {
 	return file_koto_proto_rawDescData
 }
 
-var file_koto_proto_msgTypes = make([]protoimpl.MessageInfo, 90)
+var file_koto_proto_msgTypes = make([]protoimpl.MessageInfo, 92)
 var file_koto_proto_goTypes = []any{
 	(*Event)(nil),             // 0: koto.Event
 	(*RunScriptReq)(nil),      // 1: koto.RunScriptReq
@@ -7075,107 +7259,109 @@ var file_koto_proto_goTypes = []any{
 	(*JobLogsReq)(nil),        // 23: koto.JobLogsReq
 	(*ReadFileReq)(nil),       // 24: koto.ReadFileReq
 	(*ReadFileResp)(nil),      // 25: koto.ReadFileResp
-	(*JobTailReq)(nil),        // 26: koto.JobTailReq
-	(*JobLogsResp)(nil),       // 27: koto.JobLogsResp
-	(*MetricsReq)(nil),        // 28: koto.MetricsReq
-	(*SchedAddReq)(nil),       // 29: koto.SchedAddReq
-	(*SchedListReq)(nil),      // 30: koto.SchedListReq
-	(*SchedIDReq)(nil),        // 31: koto.SchedIDReq
-	(*SchedToggleReq)(nil),    // 32: koto.SchedToggleReq
-	(*GoalItem)(nil),          // 33: koto.GoalItem
-	(*GoalSetReq)(nil),        // 34: koto.GoalSetReq
-	(*GoalSteerReq)(nil),      // 35: koto.GoalSteerReq
-	(*GoalAmendReq)(nil),      // 36: koto.GoalAmendReq
-	(*GoalListReq)(nil),       // 37: koto.GoalListReq
-	(*GoalGroupReq)(nil),      // 38: koto.GoalGroupReq
-	(*GoalResp)(nil),          // 39: koto.GoalResp
-	(*GoalListResp)(nil),      // 40: koto.GoalListResp
-	(*BaseResp)(nil),          // 41: koto.BaseResp
-	(*SteerResp)(nil),         // 42: koto.SteerResp
-	(*SpawnResp)(nil),         // 43: koto.SpawnResp
-	(*DrainResp)(nil),         // 44: koto.DrainResp
-	(*ListResp)(nil),          // 45: koto.ListResp
-	(*HistoryResp)(nil),       // 46: koto.HistoryResp
-	(*ConfigResp)(nil),        // 47: koto.ConfigResp
-	(*MetricsResp)(nil),       // 48: koto.MetricsResp
-	(*SchedAddResp)(nil),      // 49: koto.SchedAddResp
-	(*SchedListResp)(nil),     // 50: koto.SchedListResp
-	(*ResourcesReq)(nil),      // 51: koto.ResourcesReq
-	(*ResourcesResp)(nil),     // 52: koto.ResourcesResp
-	(*GroupResources)(nil),    // 53: koto.GroupResources
-	(*HostResources)(nil),     // 54: koto.HostResources
-	(*AclGetReq)(nil),         // 55: koto.AclGetReq
-	(*AclSetRoleReq)(nil),     // 56: koto.AclSetRoleReq
-	(*AclDelRoleReq)(nil),     // 57: koto.AclDelRoleReq
-	(*AclResp)(nil),           // 58: koto.AclResp
-	(*ModelsReq)(nil),         // 59: koto.ModelsReq
-	(*ModelInfo)(nil),         // 60: koto.ModelInfo
-	(*ModelsResp)(nil),        // 61: koto.ModelsResp
-	(*ProvidersReq)(nil),      // 62: koto.ProvidersReq
-	(*ProviderStatus)(nil),    // 63: koto.ProviderStatus
-	(*ProvidersResp)(nil),     // 64: koto.ProvidersResp
-	(*BudgetReq)(nil),         // 65: koto.BudgetReq
-	(*BudgetResp)(nil),        // 66: koto.BudgetResp
-	(*McpReq)(nil),            // 67: koto.McpReq
-	(*McpResp)(nil),           // 68: koto.McpResp
-	(*ImageReq)(nil),          // 69: koto.ImageReq
-	(*ImageEvent)(nil),        // 70: koto.ImageEvent
-	(*ImageProgress)(nil),     // 71: koto.ImageProgress
-	(*ApproveReq)(nil),        // 72: koto.ApproveReq
-	(*ApproveResp)(nil),       // 73: koto.ApproveResp
-	(*ListPendingReq)(nil),    // 74: koto.ListPendingReq
-	(*PendingApproval)(nil),   // 75: koto.PendingApproval
-	(*ListPendingResp)(nil),   // 76: koto.ListPendingResp
-	(*InboxItem)(nil),         // 77: koto.InboxItem
-	(*InboxNotification)(nil), // 78: koto.InboxNotification
-	(*InboxReq)(nil),          // 79: koto.InboxReq
-	(*InboxResp)(nil),         // 80: koto.InboxResp
-	(*GoalDecideReq)(nil),     // 81: koto.GoalDecideReq
-	(*InboxDismissReq)(nil),   // 82: koto.InboxDismissReq
-	(*InboxDismissResp)(nil),  // 83: koto.InboxDismissResp
-	nil,                       // 84: koto.GroupInfo.SessionOriginsEntry
-	nil,                       // 85: koto.GroupInfo.SessionModesEntry
-	nil,                       // 86: koto.GroupInfo.PendingApprovalsEntry
-	nil,                       // 87: koto.StateFrame.GroupsEntry
-	nil,                       // 88: koto.ListResp.GroupsEntry
-	nil,                       // 89: koto.BudgetReq.PricesEntry
-	(*structpb.Struct)(nil),   // 90: google.protobuf.Struct
+	(*ReadFileChunkReq)(nil),  // 26: koto.ReadFileChunkReq
+	(*ReadFileChunkResp)(nil), // 27: koto.ReadFileChunkResp
+	(*JobTailReq)(nil),        // 28: koto.JobTailReq
+	(*JobLogsResp)(nil),       // 29: koto.JobLogsResp
+	(*MetricsReq)(nil),        // 30: koto.MetricsReq
+	(*SchedAddReq)(nil),       // 31: koto.SchedAddReq
+	(*SchedListReq)(nil),      // 32: koto.SchedListReq
+	(*SchedIDReq)(nil),        // 33: koto.SchedIDReq
+	(*SchedToggleReq)(nil),    // 34: koto.SchedToggleReq
+	(*GoalItem)(nil),          // 35: koto.GoalItem
+	(*GoalSetReq)(nil),        // 36: koto.GoalSetReq
+	(*GoalSteerReq)(nil),      // 37: koto.GoalSteerReq
+	(*GoalAmendReq)(nil),      // 38: koto.GoalAmendReq
+	(*GoalListReq)(nil),       // 39: koto.GoalListReq
+	(*GoalGroupReq)(nil),      // 40: koto.GoalGroupReq
+	(*GoalResp)(nil),          // 41: koto.GoalResp
+	(*GoalListResp)(nil),      // 42: koto.GoalListResp
+	(*BaseResp)(nil),          // 43: koto.BaseResp
+	(*SteerResp)(nil),         // 44: koto.SteerResp
+	(*SpawnResp)(nil),         // 45: koto.SpawnResp
+	(*DrainResp)(nil),         // 46: koto.DrainResp
+	(*ListResp)(nil),          // 47: koto.ListResp
+	(*HistoryResp)(nil),       // 48: koto.HistoryResp
+	(*ConfigResp)(nil),        // 49: koto.ConfigResp
+	(*MetricsResp)(nil),       // 50: koto.MetricsResp
+	(*SchedAddResp)(nil),      // 51: koto.SchedAddResp
+	(*SchedListResp)(nil),     // 52: koto.SchedListResp
+	(*ResourcesReq)(nil),      // 53: koto.ResourcesReq
+	(*ResourcesResp)(nil),     // 54: koto.ResourcesResp
+	(*GroupResources)(nil),    // 55: koto.GroupResources
+	(*HostResources)(nil),     // 56: koto.HostResources
+	(*AclGetReq)(nil),         // 57: koto.AclGetReq
+	(*AclSetRoleReq)(nil),     // 58: koto.AclSetRoleReq
+	(*AclDelRoleReq)(nil),     // 59: koto.AclDelRoleReq
+	(*AclResp)(nil),           // 60: koto.AclResp
+	(*ModelsReq)(nil),         // 61: koto.ModelsReq
+	(*ModelInfo)(nil),         // 62: koto.ModelInfo
+	(*ModelsResp)(nil),        // 63: koto.ModelsResp
+	(*ProvidersReq)(nil),      // 64: koto.ProvidersReq
+	(*ProviderStatus)(nil),    // 65: koto.ProviderStatus
+	(*ProvidersResp)(nil),     // 66: koto.ProvidersResp
+	(*BudgetReq)(nil),         // 67: koto.BudgetReq
+	(*BudgetResp)(nil),        // 68: koto.BudgetResp
+	(*McpReq)(nil),            // 69: koto.McpReq
+	(*McpResp)(nil),           // 70: koto.McpResp
+	(*ImageReq)(nil),          // 71: koto.ImageReq
+	(*ImageEvent)(nil),        // 72: koto.ImageEvent
+	(*ImageProgress)(nil),     // 73: koto.ImageProgress
+	(*ApproveReq)(nil),        // 74: koto.ApproveReq
+	(*ApproveResp)(nil),       // 75: koto.ApproveResp
+	(*ListPendingReq)(nil),    // 76: koto.ListPendingReq
+	(*PendingApproval)(nil),   // 77: koto.PendingApproval
+	(*ListPendingResp)(nil),   // 78: koto.ListPendingResp
+	(*InboxItem)(nil),         // 79: koto.InboxItem
+	(*InboxNotification)(nil), // 80: koto.InboxNotification
+	(*InboxReq)(nil),          // 81: koto.InboxReq
+	(*InboxResp)(nil),         // 82: koto.InboxResp
+	(*GoalDecideReq)(nil),     // 83: koto.GoalDecideReq
+	(*InboxDismissReq)(nil),   // 84: koto.InboxDismissReq
+	(*InboxDismissResp)(nil),  // 85: koto.InboxDismissResp
+	nil,                       // 86: koto.GroupInfo.SessionOriginsEntry
+	nil,                       // 87: koto.GroupInfo.SessionModesEntry
+	nil,                       // 88: koto.GroupInfo.PendingApprovalsEntry
+	nil,                       // 89: koto.StateFrame.GroupsEntry
+	nil,                       // 90: koto.ListResp.GroupsEntry
+	nil,                       // 91: koto.BudgetReq.PricesEntry
+	(*structpb.Struct)(nil),   // 92: google.protobuf.Struct
 }
 var file_koto_proto_depIdxs = []int32{
 	0,  // 0: koto.ScriptEvent.parsed:type_name -> koto.Event
 	4,  // 1: koto.ShellInput.open:type_name -> koto.ShellOpen
 	5,  // 2: koto.ShellInput.resize:type_name -> koto.ShellResize
 	9,  // 3: koto.GroupInfo.jobs:type_name -> koto.JobInfo
-	84, // 4: koto.GroupInfo.session_origins:type_name -> koto.GroupInfo.SessionOriginsEntry
-	85, // 5: koto.GroupInfo.session_modes:type_name -> koto.GroupInfo.SessionModesEntry
-	86, // 6: koto.GroupInfo.pending_approvals:type_name -> koto.GroupInfo.PendingApprovalsEntry
-	87, // 7: koto.StateFrame.groups:type_name -> koto.StateFrame.GroupsEntry
+	86, // 4: koto.GroupInfo.session_origins:type_name -> koto.GroupInfo.SessionOriginsEntry
+	87, // 5: koto.GroupInfo.session_modes:type_name -> koto.GroupInfo.SessionModesEntry
+	88, // 6: koto.GroupInfo.pending_approvals:type_name -> koto.GroupInfo.PendingApprovalsEntry
+	89, // 7: koto.StateFrame.groups:type_name -> koto.StateFrame.GroupsEntry
 	9,  // 8: koto.JobsResp.jobs:type_name -> koto.JobInfo
 	9,  // 9: koto.JobLogsResp.job:type_name -> koto.JobInfo
-	33, // 10: koto.GoalResp.item:type_name -> koto.GoalItem
-	33, // 11: koto.GoalListResp.goals:type_name -> koto.GoalItem
-	88, // 12: koto.ListResp.groups:type_name -> koto.ListResp.GroupsEntry
+	35, // 10: koto.GoalResp.item:type_name -> koto.GoalItem
+	35, // 11: koto.GoalListResp.goals:type_name -> koto.GoalItem
+	90, // 12: koto.ListResp.groups:type_name -> koto.ListResp.GroupsEntry
 	0,  // 13: koto.HistoryResp.events:type_name -> koto.Event
-	90, // 14: koto.ConfigResp.config:type_name -> google.protobuf.Struct
-	90, // 15: koto.MetricsResp.metric:type_name -> google.protobuf.Struct
-	90, // 16: koto.MetricsResp.global_metric:type_name -> google.protobuf.Struct
+	92, // 14: koto.ConfigResp.config:type_name -> google.protobuf.Struct
+	92, // 15: koto.MetricsResp.metric:type_name -> google.protobuf.Struct
+	92, // 16: koto.MetricsResp.global_metric:type_name -> google.protobuf.Struct
 	10, // 17: koto.SchedAddResp.item:type_name -> koto.ScheduleItem
 	10, // 18: koto.SchedListResp.schedules:type_name -> koto.ScheduleItem
-	53, // 19: koto.ResourcesResp.groups:type_name -> koto.GroupResources
-	54, // 20: koto.ResourcesResp.host:type_name -> koto.HostResources
-	90, // 21: koto.AclSetRoleReq.grants:type_name -> google.protobuf.Struct
-	90, // 22: koto.AclResp.acl:type_name -> google.protobuf.Struct
-	60, // 23: koto.ModelsResp.models:type_name -> koto.ModelInfo
-	63, // 24: koto.ProvidersResp.providers:type_name -> koto.ProviderStatus
-	89, // 25: koto.BudgetReq.prices:type_name -> koto.BudgetReq.PricesEntry
-	90, // 26: koto.BudgetResp.budget:type_name -> google.protobuf.Struct
-	90, // 27: koto.McpResp.view:type_name -> google.protobuf.Struct
-	71, // 28: koto.ImageEvent.progress:type_name -> koto.ImageProgress
-	75, // 29: koto.ListPendingResp.pending:type_name -> koto.PendingApproval
-	75, // 30: koto.InboxItem.approval:type_name -> koto.PendingApproval
-	33, // 31: koto.InboxItem.goal_plan:type_name -> koto.GoalItem
-	78, // 32: koto.InboxItem.notification:type_name -> koto.InboxNotification
-	77, // 33: koto.InboxResp.items:type_name -> koto.InboxItem
+	55, // 19: koto.ResourcesResp.groups:type_name -> koto.GroupResources
+	56, // 20: koto.ResourcesResp.host:type_name -> koto.HostResources
+	92, // 21: koto.AclSetRoleReq.grants:type_name -> google.protobuf.Struct
+	92, // 22: koto.AclResp.acl:type_name -> google.protobuf.Struct
+	62, // 23: koto.ModelsResp.models:type_name -> koto.ModelInfo
+	65, // 24: koto.ProvidersResp.providers:type_name -> koto.ProviderStatus
+	91, // 25: koto.BudgetReq.prices:type_name -> koto.BudgetReq.PricesEntry
+	92, // 26: koto.BudgetResp.budget:type_name -> google.protobuf.Struct
+	92, // 27: koto.McpResp.view:type_name -> google.protobuf.Struct
+	73, // 28: koto.ImageEvent.progress:type_name -> koto.ImageProgress
+	77, // 29: koto.ListPendingResp.pending:type_name -> koto.PendingApproval
+	77, // 30: koto.InboxItem.approval:type_name -> koto.PendingApproval
+	35, // 31: koto.InboxItem.goal_plan:type_name -> koto.GoalItem
+	80, // 32: koto.InboxItem.notification:type_name -> koto.InboxNotification
+	79, // 33: koto.InboxResp.items:type_name -> koto.InboxItem
 	8,  // 34: koto.StateFrame.GroupsEntry.value:type_name -> koto.GroupInfo
 	8,  // 35: koto.ListResp.GroupsEntry.value:type_name -> koto.GroupInfo
 	11, // 36: koto.Koto.Spawn:input_type -> koto.SpawnReq
@@ -7188,102 +7374,104 @@ var file_koto_proto_depIdxs = []int32{
 	13, // 43: koto.Koto.Restart:input_type -> koto.GroupReq
 	19, // 44: koto.Koto.History:input_type -> koto.HistoryReq
 	20, // 45: koto.Koto.Config:input_type -> koto.ConfigReq
-	28, // 46: koto.Koto.Metrics:input_type -> koto.MetricsReq
+	30, // 46: koto.Koto.Metrics:input_type -> koto.MetricsReq
 	13, // 47: koto.Koto.Clear:input_type -> koto.GroupReq
 	13, // 48: koto.Koto.Drain:input_type -> koto.GroupReq
 	13, // 49: koto.Koto.SessionCreate:input_type -> koto.GroupReq
-	72, // 50: koto.Koto.Approve:input_type -> koto.ApproveReq
-	74, // 51: koto.Koto.ListPending:input_type -> koto.ListPendingReq
+	74, // 50: koto.Koto.Approve:input_type -> koto.ApproveReq
+	76, // 51: koto.Koto.ListPending:input_type -> koto.ListPendingReq
 	21, // 52: koto.Koto.Jobs:input_type -> koto.JobsReq
 	23, // 53: koto.Koto.JobLogs:input_type -> koto.JobLogsReq
-	26, // 54: koto.Koto.JobTail:input_type -> koto.JobTailReq
+	28, // 54: koto.Koto.JobTail:input_type -> koto.JobTailReq
 	24, // 55: koto.Koto.ReadFile:input_type -> koto.ReadFileReq
-	29, // 56: koto.Koto.SchedAdd:input_type -> koto.SchedAddReq
-	30, // 57: koto.Koto.SchedList:input_type -> koto.SchedListReq
-	31, // 58: koto.Koto.SchedDel:input_type -> koto.SchedIDReq
-	32, // 59: koto.Koto.SchedToggle:input_type -> koto.SchedToggleReq
-	31, // 60: koto.Koto.SchedRun:input_type -> koto.SchedIDReq
-	34, // 61: koto.Koto.GoalSet:input_type -> koto.GoalSetReq
-	37, // 62: koto.Koto.GoalList:input_type -> koto.GoalListReq
-	38, // 63: koto.Koto.GoalApprove:input_type -> koto.GoalGroupReq
-	38, // 64: koto.Koto.GoalPause:input_type -> koto.GoalGroupReq
-	38, // 65: koto.Koto.GoalInterrupt:input_type -> koto.GoalGroupReq
-	38, // 66: koto.Koto.GoalResume:input_type -> koto.GoalGroupReq
-	38, // 67: koto.Koto.GoalCancel:input_type -> koto.GoalGroupReq
-	35, // 68: koto.Koto.GoalSteer:input_type -> koto.GoalSteerReq
-	36, // 69: koto.Koto.GoalAmend:input_type -> koto.GoalAmendReq
-	79, // 70: koto.Koto.Inbox:input_type -> koto.InboxReq
-	81, // 71: koto.Koto.GoalDecide:input_type -> koto.GoalDecideReq
-	82, // 72: koto.Koto.InboxDismiss:input_type -> koto.InboxDismissReq
-	51, // 73: koto.Koto.Resources:input_type -> koto.ResourcesReq
-	59, // 74: koto.Koto.Models:input_type -> koto.ModelsReq
-	62, // 75: koto.Koto.Providers:input_type -> koto.ProvidersReq
-	55, // 76: koto.Koto.AclGet:input_type -> koto.AclGetReq
-	56, // 77: koto.Koto.AclSetRole:input_type -> koto.AclSetRoleReq
-	57, // 78: koto.Koto.AclDelRole:input_type -> koto.AclDelRoleReq
-	65, // 79: koto.Koto.Budget:input_type -> koto.BudgetReq
-	67, // 80: koto.Koto.Mcp:input_type -> koto.McpReq
-	69, // 81: koto.Koto.Image:input_type -> koto.ImageReq
-	1,  // 82: koto.Koto.RunScript:input_type -> koto.RunScriptReq
-	3,  // 83: koto.Koto.AttachShell:input_type -> koto.ShellInput
-	17, // 84: koto.Koto.SubscribeGroup:input_type -> koto.SubscribeReq
-	15, // 85: koto.Koto.SubscribeLogs:input_type -> koto.LogsReq
-	16, // 86: koto.Koto.WatchState:input_type -> koto.WatchReq
-	79, // 87: koto.Koto.WatchInbox:input_type -> koto.InboxReq
-	43, // 88: koto.Koto.Spawn:output_type -> koto.SpawnResp
-	41, // 89: koto.Koto.Send:output_type -> koto.BaseResp
-	45, // 90: koto.Koto.List:output_type -> koto.ListResp
-	41, // 91: koto.Koto.Stop:output_type -> koto.BaseResp
-	41, // 92: koto.Koto.Interrupt:output_type -> koto.BaseResp
-	42, // 93: koto.Koto.Steer:output_type -> koto.SteerResp
-	41, // 94: koto.Koto.Destroy:output_type -> koto.BaseResp
-	43, // 95: koto.Koto.Restart:output_type -> koto.SpawnResp
-	46, // 96: koto.Koto.History:output_type -> koto.HistoryResp
-	47, // 97: koto.Koto.Config:output_type -> koto.ConfigResp
-	48, // 98: koto.Koto.Metrics:output_type -> koto.MetricsResp
-	41, // 99: koto.Koto.Clear:output_type -> koto.BaseResp
-	44, // 100: koto.Koto.Drain:output_type -> koto.DrainResp
-	41, // 101: koto.Koto.SessionCreate:output_type -> koto.BaseResp
-	73, // 102: koto.Koto.Approve:output_type -> koto.ApproveResp
-	76, // 103: koto.Koto.ListPending:output_type -> koto.ListPendingResp
-	22, // 104: koto.Koto.Jobs:output_type -> koto.JobsResp
-	27, // 105: koto.Koto.JobLogs:output_type -> koto.JobLogsResp
-	2,  // 106: koto.Koto.JobTail:output_type -> koto.ScriptEvent
-	25, // 107: koto.Koto.ReadFile:output_type -> koto.ReadFileResp
-	49, // 108: koto.Koto.SchedAdd:output_type -> koto.SchedAddResp
-	50, // 109: koto.Koto.SchedList:output_type -> koto.SchedListResp
-	41, // 110: koto.Koto.SchedDel:output_type -> koto.BaseResp
-	41, // 111: koto.Koto.SchedToggle:output_type -> koto.BaseResp
-	41, // 112: koto.Koto.SchedRun:output_type -> koto.BaseResp
-	39, // 113: koto.Koto.GoalSet:output_type -> koto.GoalResp
-	40, // 114: koto.Koto.GoalList:output_type -> koto.GoalListResp
-	39, // 115: koto.Koto.GoalApprove:output_type -> koto.GoalResp
-	39, // 116: koto.Koto.GoalPause:output_type -> koto.GoalResp
-	39, // 117: koto.Koto.GoalInterrupt:output_type -> koto.GoalResp
-	39, // 118: koto.Koto.GoalResume:output_type -> koto.GoalResp
-	39, // 119: koto.Koto.GoalCancel:output_type -> koto.GoalResp
-	39, // 120: koto.Koto.GoalSteer:output_type -> koto.GoalResp
-	39, // 121: koto.Koto.GoalAmend:output_type -> koto.GoalResp
-	80, // 122: koto.Koto.Inbox:output_type -> koto.InboxResp
-	39, // 123: koto.Koto.GoalDecide:output_type -> koto.GoalResp
-	83, // 124: koto.Koto.InboxDismiss:output_type -> koto.InboxDismissResp
-	52, // 125: koto.Koto.Resources:output_type -> koto.ResourcesResp
-	61, // 126: koto.Koto.Models:output_type -> koto.ModelsResp
-	64, // 127: koto.Koto.Providers:output_type -> koto.ProvidersResp
-	58, // 128: koto.Koto.AclGet:output_type -> koto.AclResp
-	58, // 129: koto.Koto.AclSetRole:output_type -> koto.AclResp
-	58, // 130: koto.Koto.AclDelRole:output_type -> koto.AclResp
-	66, // 131: koto.Koto.Budget:output_type -> koto.BudgetResp
-	68, // 132: koto.Koto.Mcp:output_type -> koto.McpResp
-	70, // 133: koto.Koto.Image:output_type -> koto.ImageEvent
-	2,  // 134: koto.Koto.RunScript:output_type -> koto.ScriptEvent
-	6,  // 135: koto.Koto.AttachShell:output_type -> koto.ShellFrame
-	0,  // 136: koto.Koto.SubscribeGroup:output_type -> koto.Event
-	7,  // 137: koto.Koto.SubscribeLogs:output_type -> koto.LogEvent
-	18, // 138: koto.Koto.WatchState:output_type -> koto.StateFrame
-	80, // 139: koto.Koto.WatchInbox:output_type -> koto.InboxResp
-	88, // [88:140] is the sub-list for method output_type
-	36, // [36:88] is the sub-list for method input_type
+	26, // 56: koto.Koto.ReadFileChunk:input_type -> koto.ReadFileChunkReq
+	31, // 57: koto.Koto.SchedAdd:input_type -> koto.SchedAddReq
+	32, // 58: koto.Koto.SchedList:input_type -> koto.SchedListReq
+	33, // 59: koto.Koto.SchedDel:input_type -> koto.SchedIDReq
+	34, // 60: koto.Koto.SchedToggle:input_type -> koto.SchedToggleReq
+	33, // 61: koto.Koto.SchedRun:input_type -> koto.SchedIDReq
+	36, // 62: koto.Koto.GoalSet:input_type -> koto.GoalSetReq
+	39, // 63: koto.Koto.GoalList:input_type -> koto.GoalListReq
+	40, // 64: koto.Koto.GoalApprove:input_type -> koto.GoalGroupReq
+	40, // 65: koto.Koto.GoalPause:input_type -> koto.GoalGroupReq
+	40, // 66: koto.Koto.GoalInterrupt:input_type -> koto.GoalGroupReq
+	40, // 67: koto.Koto.GoalResume:input_type -> koto.GoalGroupReq
+	40, // 68: koto.Koto.GoalCancel:input_type -> koto.GoalGroupReq
+	37, // 69: koto.Koto.GoalSteer:input_type -> koto.GoalSteerReq
+	38, // 70: koto.Koto.GoalAmend:input_type -> koto.GoalAmendReq
+	81, // 71: koto.Koto.Inbox:input_type -> koto.InboxReq
+	83, // 72: koto.Koto.GoalDecide:input_type -> koto.GoalDecideReq
+	84, // 73: koto.Koto.InboxDismiss:input_type -> koto.InboxDismissReq
+	53, // 74: koto.Koto.Resources:input_type -> koto.ResourcesReq
+	61, // 75: koto.Koto.Models:input_type -> koto.ModelsReq
+	64, // 76: koto.Koto.Providers:input_type -> koto.ProvidersReq
+	57, // 77: koto.Koto.AclGet:input_type -> koto.AclGetReq
+	58, // 78: koto.Koto.AclSetRole:input_type -> koto.AclSetRoleReq
+	59, // 79: koto.Koto.AclDelRole:input_type -> koto.AclDelRoleReq
+	67, // 80: koto.Koto.Budget:input_type -> koto.BudgetReq
+	69, // 81: koto.Koto.Mcp:input_type -> koto.McpReq
+	71, // 82: koto.Koto.Image:input_type -> koto.ImageReq
+	1,  // 83: koto.Koto.RunScript:input_type -> koto.RunScriptReq
+	3,  // 84: koto.Koto.AttachShell:input_type -> koto.ShellInput
+	17, // 85: koto.Koto.SubscribeGroup:input_type -> koto.SubscribeReq
+	15, // 86: koto.Koto.SubscribeLogs:input_type -> koto.LogsReq
+	16, // 87: koto.Koto.WatchState:input_type -> koto.WatchReq
+	81, // 88: koto.Koto.WatchInbox:input_type -> koto.InboxReq
+	45, // 89: koto.Koto.Spawn:output_type -> koto.SpawnResp
+	43, // 90: koto.Koto.Send:output_type -> koto.BaseResp
+	47, // 91: koto.Koto.List:output_type -> koto.ListResp
+	43, // 92: koto.Koto.Stop:output_type -> koto.BaseResp
+	43, // 93: koto.Koto.Interrupt:output_type -> koto.BaseResp
+	44, // 94: koto.Koto.Steer:output_type -> koto.SteerResp
+	43, // 95: koto.Koto.Destroy:output_type -> koto.BaseResp
+	45, // 96: koto.Koto.Restart:output_type -> koto.SpawnResp
+	48, // 97: koto.Koto.History:output_type -> koto.HistoryResp
+	49, // 98: koto.Koto.Config:output_type -> koto.ConfigResp
+	50, // 99: koto.Koto.Metrics:output_type -> koto.MetricsResp
+	43, // 100: koto.Koto.Clear:output_type -> koto.BaseResp
+	46, // 101: koto.Koto.Drain:output_type -> koto.DrainResp
+	43, // 102: koto.Koto.SessionCreate:output_type -> koto.BaseResp
+	75, // 103: koto.Koto.Approve:output_type -> koto.ApproveResp
+	78, // 104: koto.Koto.ListPending:output_type -> koto.ListPendingResp
+	22, // 105: koto.Koto.Jobs:output_type -> koto.JobsResp
+	29, // 106: koto.Koto.JobLogs:output_type -> koto.JobLogsResp
+	2,  // 107: koto.Koto.JobTail:output_type -> koto.ScriptEvent
+	25, // 108: koto.Koto.ReadFile:output_type -> koto.ReadFileResp
+	27, // 109: koto.Koto.ReadFileChunk:output_type -> koto.ReadFileChunkResp
+	51, // 110: koto.Koto.SchedAdd:output_type -> koto.SchedAddResp
+	52, // 111: koto.Koto.SchedList:output_type -> koto.SchedListResp
+	43, // 112: koto.Koto.SchedDel:output_type -> koto.BaseResp
+	43, // 113: koto.Koto.SchedToggle:output_type -> koto.BaseResp
+	43, // 114: koto.Koto.SchedRun:output_type -> koto.BaseResp
+	41, // 115: koto.Koto.GoalSet:output_type -> koto.GoalResp
+	42, // 116: koto.Koto.GoalList:output_type -> koto.GoalListResp
+	41, // 117: koto.Koto.GoalApprove:output_type -> koto.GoalResp
+	41, // 118: koto.Koto.GoalPause:output_type -> koto.GoalResp
+	41, // 119: koto.Koto.GoalInterrupt:output_type -> koto.GoalResp
+	41, // 120: koto.Koto.GoalResume:output_type -> koto.GoalResp
+	41, // 121: koto.Koto.GoalCancel:output_type -> koto.GoalResp
+	41, // 122: koto.Koto.GoalSteer:output_type -> koto.GoalResp
+	41, // 123: koto.Koto.GoalAmend:output_type -> koto.GoalResp
+	82, // 124: koto.Koto.Inbox:output_type -> koto.InboxResp
+	41, // 125: koto.Koto.GoalDecide:output_type -> koto.GoalResp
+	85, // 126: koto.Koto.InboxDismiss:output_type -> koto.InboxDismissResp
+	54, // 127: koto.Koto.Resources:output_type -> koto.ResourcesResp
+	63, // 128: koto.Koto.Models:output_type -> koto.ModelsResp
+	66, // 129: koto.Koto.Providers:output_type -> koto.ProvidersResp
+	60, // 130: koto.Koto.AclGet:output_type -> koto.AclResp
+	60, // 131: koto.Koto.AclSetRole:output_type -> koto.AclResp
+	60, // 132: koto.Koto.AclDelRole:output_type -> koto.AclResp
+	68, // 133: koto.Koto.Budget:output_type -> koto.BudgetResp
+	70, // 134: koto.Koto.Mcp:output_type -> koto.McpResp
+	72, // 135: koto.Koto.Image:output_type -> koto.ImageEvent
+	2,  // 136: koto.Koto.RunScript:output_type -> koto.ScriptEvent
+	6,  // 137: koto.Koto.AttachShell:output_type -> koto.ShellFrame
+	0,  // 138: koto.Koto.SubscribeGroup:output_type -> koto.Event
+	7,  // 139: koto.Koto.SubscribeLogs:output_type -> koto.LogEvent
+	18, // 140: koto.Koto.WatchState:output_type -> koto.StateFrame
+	82, // 141: koto.Koto.WatchInbox:output_type -> koto.InboxResp
+	89, // [89:142] is the sub-list for method output_type
+	36, // [36:89] is the sub-list for method input_type
 	36, // [36:36] is the sub-list for extension type_name
 	36, // [36:36] is the sub-list for extension extendee
 	0,  // [0:36] is the sub-list for field type_name
@@ -7301,9 +7489,9 @@ func file_koto_proto_init() {
 		(*ShellInput_Close)(nil),
 	}
 	file_koto_proto_msgTypes[20].OneofWrappers = []any{}
-	file_koto_proto_msgTypes[34].OneofWrappers = []any{}
 	file_koto_proto_msgTypes[36].OneofWrappers = []any{}
-	file_koto_proto_msgTypes[77].OneofWrappers = []any{
+	file_koto_proto_msgTypes[38].OneofWrappers = []any{}
+	file_koto_proto_msgTypes[79].OneofWrappers = []any{
 		(*InboxItem_Approval)(nil),
 		(*InboxItem_GoalPlan)(nil),
 		(*InboxItem_Notification)(nil),
@@ -7314,7 +7502,7 @@ func file_koto_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_koto_proto_rawDesc), len(file_koto_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   90,
+			NumMessages:   92,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -78,28 +78,6 @@ func TestHeaderSessionStatus(t *testing.T) {
 	}
 }
 
-// Every card has a right column: decision, running clock, goal running,
-// age or new.
-func TestRowRightColumn(t *testing.T) {
-	h := newHarness(t, 0)
-	h.phone()
-	seen := map[string]bool{}
-	for _, cd := range h.app.cards() {
-		kind, txt := h.app.rowStatus(cd)
-		if txt == "" {
-			t.Errorf("%s: empty right column (%s)", cd.s.ref, kind)
-		}
-		if cd.kids && !cd.working && cd.s.s.Pending == 0 && kind != "goal" {
-			t.Errorf("%s: kind %q, want goal", cd.s.ref, kind)
-		}
-		seen[kind] = true
-		h.want(txt)
-	}
-	if !seen["decision"] {
-		t.Errorf("no decision chip; kinds %v", seen)
-	}
-}
-
 // Goal and job counts read as words, in the row's tooltip and not on the
 // row (docs/DESIGN.md), never the old "2·" glyph.
 func TestCountTags(t *testing.T) {
@@ -124,30 +102,5 @@ func TestCountTags(t *testing.T) {
 	}
 	if h.tt.HasText(lbl) {
 		t.Errorf("the count %q is still on the row", lbl)
-	}
-}
-
-// Bucket heads have the label at the left, count and chevron at the right.
-// Goals have no head of their own: they start right under their row,
-// indented (TestRowsStackTight, TestListSharedEdges).
-func TestBucketHeadLeft(t *testing.T) {
-	h := newHarness(t, 0)
-	h.tt.SetSize(1440, 900)
-	h.tt.Frame()
-	head, ok := h.tt.Find("Working")
-	if !ok {
-		t.Fatalf("no Working head; texts %q", h.tt.Texts())
-	}
-	if head.X != edge {
-		t.Errorf("Working label at x=%v, want %v", head.X, edge)
-	}
-	h.wantNoLabel("Goals")
-	h.wantNoLabel("1 goal")
-	g, ok := h.tt.Find("goal btc-signal")
-	if !ok {
-		t.Fatalf("no goal row; texts %q", h.tt.Texts())
-	}
-	if g.X != listInset {
-		t.Errorf("goal row at x=%v, want %v", g.X, listInset)
 	}
 }

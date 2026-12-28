@@ -1,7 +1,7 @@
 package shell
 
 // desk.go is the desktop layout, after the orchestrator apps (T3 Code): a
-// sidebar of session cards, a top bar with the breadcrumb and the panel
+// sidebar with the session tree, a top bar with the breadcrumb and the panel
 // toggles, the chat in a centered column with each turn's tool calls
 // folded, a composer card, and a right panel with the session's lineage
 // (goals, jobs, peer groups) and its usage. The terminal opens below the
@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 
@@ -126,6 +127,11 @@ func iconButton(c *ui.Context, key, label, tip string, ic *ui.SVG, on bool) bool
 
 // iconButtonMin is iconButton at least min square (a finger on the phone).
 func iconButtonMin(c *ui.Context, key, label, tip string, ic *ui.SVG, on bool, min float32) bool {
+	return iconButtonEl(c, key, label, tip, ic, on, min).Clicked()
+}
+
+// iconButtonEl is the element of iconButtonMin.
+func iconButtonEl(c *ui.Context, key, label, tip string, ic *ui.SVG, on bool, min float32) ui.Element {
 	t := c.Theme()
 	sz := max(btnH, min)
 	b := ui.ButtonBase(c.Key(key)).Radius(radS).Label(label).Tooltip(tip).Width(sz).Height(sz).Shrink(0).
@@ -139,7 +145,7 @@ func iconButtonMin(c *ui.Context, key, label, tip string, ic *ui.SVG, on bool, m
 	if on || b.Hovered() {
 		b.Background(t.SurfaceHover)
 	}
-	return b.Clicked()
+	return b
 }
 
 // ---- top bar ----
@@ -173,6 +179,9 @@ func (a *App) topBar(c *ui.Context) {
 			a.ToggleShell()
 			a.termFocus = a.termOpen
 		}
+		if a.hasSel {
+			a.moreButton(c)
+		}
 		if a.hasSel && iconButton(c, "top/panel", "Context panel", "Show or hide the context and lineage of this session", icPanel, a.panelOpen) {
 			a.panelOpen = !a.panelOpen
 		}
@@ -181,7 +190,7 @@ func (a *App) topBar(c *ui.Context) {
 
 // ---- sidebar ----
 
-// card is one session in the sidebar.
+// card is one session as the list shows it.
 type card struct {
 	s       *sessionNode
 	title   string
@@ -191,38 +200,28 @@ type card struct {
 	st      SessState
 }
 
+func (a *App) cardOf(s *sessionNode) card {
+	st := a.State(s.ref)
+	return card{s: s, title: a.sessionTitle(s.ref), last: st.Last, working: st.Turn, kids: st.Goal, st: st}
+}
+
+// cards are the sessions a search shows, all of them without one: flat, at
+// work first, then the most recent; main's default session leads its peers.
 func (a *App) cards() []card {
 	var out []card
 	q := strings.ToLower(strings.TrimSpace(a.search))
-	// A goal's session (goal-<name>) hangs under the session that set the
-	// goal, so it is not a card of its own; a search lists everything flat.
-	child := map[Ref]bool{}
-	if q == "" {
-		for _, g := range a.groups {
-			for _, s := range g.sessions {
-				for _, gl := range s.s.Goals {
-					if r := (Ref{Group: s.ref.Group, Session: "goal-" + gl.Name}); r != s.ref {
-						child[r] = true
-					}
-				}
-			}
-		}
-	}
 	for _, g := range a.groups {
 		for _, s := range g.sessions {
-			if child[s.ref] || (a.groupOnly != "" && s.ref.Group != a.groupOnly) {
+			if s.s.Gone {
 				continue
 			}
-			st := a.State(s.ref)
-			cd := card{s: s, title: a.sessionTitle(s.ref), last: st.Last, working: st.Turn, kids: st.Goal, st: st}
+			cd := a.cardOf(s)
 			if q != "" && !strings.Contains(strings.ToLower(cd.title+" "+s.ref.String()), q) {
 				continue
 			}
 			out = append(out, cd)
 		}
 	}
-	// Working first, then the most recent; main's default session leads
-	// its peers, as the root of the fleet.
 	sort.SliceStable(out, func(i, j int) bool {
 		wi, wj := out[i].st.Working(), out[j].st.Working()
 		if wi != wj {
@@ -238,7 +237,6 @@ func (a *App) cards() []card {
 
 func (a *App) sidebar(c *ui.Context) {
 	t := c.Theme()
-	cards := a.cards()
 	const iconEnd = edge - (btnH-iconM)/2 // a header icon's glyph ends on the edge
 	ui.Column(c).Width(a.sidebarW).Shrink(0).Background(sideBg).Children(func() {
 		ui.Row(c).Height(headerH).PaddingStart(edge).PaddingEnd(iconEnd).Gap(sp2).AlignItems(ui.Center).Children(func() {
@@ -251,13 +249,13 @@ func (a *App) sidebar(c *ui.Context) {
 		})
 		a.searchField(c, "search")
 		ui.Box(c).Height(sp1)
-		a.groupFilter(c, "side/")
-		ui.Scroll(c.Key("cards")).Grow(1).PaddingX(listInset).PaddingY(sp1).AlignItems(ui.Stretch).Children(func() {
+		list := ui.Scroll(c.Key("cards")).Grow(1).PaddingX(listInset).PaddingY(sp1).AlignItems(ui.Stretch).Children(func() {
 			if !a.loaded {
 				ui.Text(c, "connecting…").FontSize(txtS).TextColor(t.TextMuted).Padding(sp2, rowPad)
 			}
-			a.buckets(c, cards, false)
+			a.sessionList(c)
 		})
+		a.holdList(c, list)
 		a.mark("footer", ui.Row(c).Height(headerH).PaddingStart(edge).PaddingEnd(iconEnd).Gap(sp2).AlignItems(ui.Center).Children(func() {
 			a.linkState(c, txtS)
 			if a.logout != nil && iconButton(c, "side/logout", "Log out", "Log out", icLogout, false) {
@@ -354,6 +352,7 @@ func (a *App) sessionWorking(ref Ref) bool {
 func (a *App) centerPane(c *ui.Context) {
 	ch := a.current()
 	col := ui.Column(c).Grow(1).Shrink(1).Children(func() {
+		a.settleImages(c, ch, &a.deskChat)
 		a.deskChat.beforeLog(logSig(ch))
 		a.deskChat.track(ui.Scroll(c.Key("chat")).Grow(1).Children(func() {
 			ui.Column(c).MaxWidth(colW).FillWidth().AlignSelf(ui.Center).PaddingX(sp6).PaddingY(sp4).Gap(sp4).
@@ -408,9 +407,9 @@ func (a *App) turnLog(c *ui.Context, ch *chat) {
 			if it.ID == ch.streamID {
 				body += Cursor
 			}
-			ui.Column(k).Gap(sp3).Children(func() { a.markdown(k, body) })
+			ui.Column(k).Gap(sp3).Children(func() { a.blocks(k, ParseChat(body), it) })
 		default:
-			a.sel(ui.Text(k, shownText(it)).FontSize(txtS).TextColor(t.TextMuted))
+			a.prose(k, a.sel(ui.RichText(k).FontSize(txtS).TextColor(t.TextMuted)), shownText(it))
 		}
 	}
 	end := 0.0
@@ -418,6 +417,7 @@ func (a *App) turnLog(c *ui.Context, ch *chat) {
 		end = -1
 	}
 	flush(end)
+	a.loadImages()
 	if a.running() {
 		a.liveLine(c)
 	}
@@ -432,7 +432,13 @@ func (a *App) bubble(c *ui.Context, it *item) {
 				if it.ImageMime != "" {
 					a.thumbView(c, it)
 				}
-				a.sel(ui.RichText(c).FontSize(a.metrics().body).LineHeight(bodyLine)).Children(func() { a.linkified(c, shownText(it), false, 0) })
+				text, at, placed := splitPlace(shownText(it))
+				if text != "" || !placed {
+					a.prose(c, a.sel(ui.RichText(c).FontSize(a.metrics().body).LineHeight(bodyLine)), text)
+				}
+				if placed {
+					a.placeBlock(c, at)
+				}
 			})
 		})
 		// The phone shows when it was sent under it, as T3's thread does.
@@ -497,9 +503,9 @@ func (a *App) toolFold(c *ui.Context, tools []*item, start, end float64) {
 			for _, it := range tools {
 				kk := k.Key(it.ID)
 				ui.Column(kk).Gap(sp1).Children(func() {
-					a.sel(ui.Text(kk, toolLine(it)).FontSize(txtS).Font(mono).TextColor(t.Text))
+					a.sel(a.codeText(kk.Key("line"), toolLine(it)).TextColor(t.Text))
 					if it.Out != "" {
-						a.sel(ui.Text(kk, it.Out).FontSize(txtS).Font(mono).TextColor(t.TextMuted).MaxLines(14)).
+						a.sel(a.codeText(kk.Key("out"), it.Out).TextColor(t.TextMuted).MaxLines(14)).
 							Padding(sp2, sp3).Radius(radS).Background(panelBg)
 					}
 				})
@@ -514,15 +520,19 @@ func (a *App) liveLine(c *ui.Context) {
 	g := a.selected.Group
 	ui.Row(c).Gap(sp2).AlignItems(ui.Center).Children(func() {
 		col := a.phaseColor(t, g)
+		doing := a.ActivityText(g)
+		if doing == "idle" { // the turn runs, the daemon has no word on what it does
+			doing = "working"
+		}
 		spinner(c, "live/spin", 14, col, true)
-		ui.Text(c, a.ActivityText(g)).FontSize(txtM).TextColor(t.TextMuted).SingleLine().Shrink(1)
+		ui.Text(c, doing).FontSize(txtM).TextColor(t.TextMuted).SingleLine().Shrink(1)
 		b := ui.ButtonBase(c.Key("live/stop")).Label("Interrupt").PaddingX(sp2).MinHeight(a.touchMin()).AlignItems(ui.Center).PaddingY(2).Radius(radS).Children(func() {
 			ui.Text(c, "Stop").FontSize(txtS).Bold()
 		})
 		if b.Hovered() {
 			b.Background(t.SurfaceHover)
 		}
-		if b.Clicked() {
+		if a.keepKeyboard(c, "stop", b).Clicked() {
 			a.interrupt()
 		}
 	})
@@ -533,11 +543,12 @@ func (a *App) composerCard(c *ui.Context) {
 	t := c.Theme()
 	running := a.running()
 	a.attachChip(c, false)
+	a.placeChip(c)
 	if a.mobile {
 		a.composerPill(c, running)
 		return
 	}
-	ui.Column(c).Radius(radL).Background(t.Surface).PaddingX(sp4).PaddingY(sp3).Gap(sp2).Children(func() {
+	ui.Column(c.Key("card")).Radius(radL).Background(t.Surface).PaddingX(sp4).PaddingY(sp3).Gap(sp2).Children(func() {
 		a.draftBox(c, running).PaddingY(sp1)
 		a.attachMenuRow(c)
 		ui.Row(c).Gap(sp2).AlignItems(ui.Center).Children(func() {
@@ -555,7 +566,9 @@ func (a *App) composerPill(c *ui.Context, running bool) {
 	t := c.Theme()
 	ui.Column(c.Key("pill")).Radius(24).Background(t.Surface).PaddingX(sp1).PaddingY(2).Gap(sp1).Children(func() {
 		a.attachMenuRow(c)
-		ui.Row(c).Gap(sp1).AlignItems(ui.Center).Children(func() {
+		// Keyed, as the pill and what holds it are: a row coming or going
+		// above would else make the draft another element, without the focus.
+		ui.Row(c.Key("pill/row")).Gap(sp1).AlignItems(ui.Center).Children(func() {
 			a.attachButton(c, icPlus)
 			a.draftBox(c, running).Grow(1).Shrink(1).PaddingY(10).MinHeight(TouchTarget)
 			a.modelLabel(c)
@@ -570,10 +583,22 @@ func (a *App) draftBox(c *ui.Context, running bool) ui.Element {
 	ph := "Ask anything"
 	if running {
 		ph = "Steer the running turn"
+		if a.mobile {
+			ph = "Steer" // the narrow box cuts more
+		}
 	}
 	ta := ui.TextAreaBase(c.Key("draft"), &a.draft).Placeholder(ph).Label("Message").Lines(1, 10).FontSize(a.metrics().body).LineHeight(bodyLine).
 		Disabled(!a.hasSel)
 	a.composerBox = ta.Bounds()
+	if a.caretEnd {
+		n := utf8.RuneCountInString(a.draft)
+		ta.SetTextSelection(n, n)
+		a.caretEnd = false
+	}
+	if a.focusDraft {
+		a.focusDraft = false
+		ta.Focus()
+	}
 	ta.OnTextKey(func(k ui.TextKey) bool {
 		if k.Key != ui.KeyEnter || k.Mods != 0 {
 			return false
@@ -587,25 +612,36 @@ func (a *App) draftBox(c *ui.Context, running bool) ui.Element {
 	return ta
 }
 
-// attachMenuRow is the phone's file-or-camera choice once "attach" is hit.
+// hasAttachMenu: "attach" has more to offer than the file dialog.
+func (a *App) hasAttachMenu() bool { return a.locate != nil || a.camera != nil && a.mobile }
+
+// attachMenuRow is the choice of file, camera (phone) or location once
+// "attach" is hit.
 func (a *App) attachMenuRow(c *ui.Context) {
-	if !a.attachMenu || a.camera == nil {
+	if !a.attachMenu || !a.hasAttachMenu() {
 		return
 	}
-	ui.Row(c).Gap(sp2).Padding(sp1, sp2, 0, sp2).Children(func() {
-		if ui.Button(c.Key("att/file"), "Photo or file").Label("Photo or file").MinHeight(a.touchMin()).Clicked() {
+	ui.Row(c).Gap(sp2).Wrap().Padding(sp1, sp2, 0, sp2).Children(func() {
+		if a.picker != nil && a.keepKeyboard(c, "file", ui.Button(c.Key("att/file"), "Photo or file").Label("Photo or file").MinHeight(a.touchMin())).Clicked() {
 			a.pickWith(a.picker)
 		}
-		if ui.Button(c.Key("att/cam"), "Camera").Label("Camera").MinHeight(a.touchMin()).Clicked() {
+		if a.camera != nil && a.mobile && a.keepKeyboard(c, "camera", ui.Button(c.Key("att/cam"), "Camera").Label("Camera").MinHeight(a.touchMin())).Clicked() {
 			a.pickWith(a.camera)
+		}
+		if a.locate != nil && a.keepKeyboard(c, "location", ui.Button(c.Key("att/loc"), "Location").Label("Location").MinHeight(a.touchMin())).Clicked() {
+			a.askPlace()
 		}
 	})
 }
 
 func (a *App) attachButton(c *ui.Context, ic *ui.SVG) {
-	if a.picker != nil && a.hasSel && iconButtonMin(c, "attach", "Attach", "Attach an image", ic, false, a.touchMin()) {
-		if a.camera != nil && a.mobile {
-			a.attachMenu = !a.attachMenu // file or camera
+	tip := "Attach an image"
+	if a.locate != nil {
+		tip = "Attach an image or your location"
+	}
+	if (a.picker != nil || a.locate != nil) && a.hasSel && a.keepKeyboard(c, "attach", iconButtonEl(c, "attach", "Attach", tip, ic, false, a.touchMin())).Clicked() {
+		if a.hasAttachMenu() {
+			a.attachMenu = !a.attachMenu
 		} else {
 			a.pick()
 		}
@@ -624,7 +660,7 @@ func (a *App) modelLabel(c *ui.Context) {
 func (a *App) sendButtons(c *ui.Context, running bool) {
 	t := c.Theme()
 	if running {
-		if iconButtonMin(c, "interrupt", "Interrupt", "Stop the running turn", icStop, false, a.touchMin()) {
+		if a.keepKeyboard(c, "interrupt", iconButtonEl(c, "interrupt", "Interrupt", "Stop the running turn", icStop, false, a.touchMin())).Clicked() {
 			a.interrupt()
 		}
 	}
@@ -643,7 +679,7 @@ func (a *App) sendButtons(c *ui.Context, running bool) {
 	} else {
 		b.Background(t.SurfacePressed)
 	}
-	if b.Clicked() {
+	if a.keepKeyboard(c, "send", b).Clicked() {
 		a.submit()
 	}
 }

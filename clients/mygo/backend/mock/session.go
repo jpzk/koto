@@ -1,0 +1,86 @@
+package mock
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"koto/clients/mygo/backend"
+)
+
+var _ backend.SessionBackend = (*Mock)(nil)
+
+func (m *Mock) onSession(op, group, session string) error {
+	if m.opt.OnSession == nil {
+		return nil
+	}
+	return m.opt.OnSession(op, group, session)
+}
+
+func (m *Mock) groupAt(name string) *backend.Group {
+	for i := range m.groups {
+		if m.groups[i].Name == name {
+			return &m.groups[i]
+		}
+	}
+	return nil
+}
+
+// CreateSession implements backend.SessionBackend.
+func (m *Mock) CreateSession(_ context.Context, group, session string) (backend.Created, error) {
+	if err := m.onSession("create", group, session); err != nil {
+		return backend.Created{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	g := m.groupAt(group)
+	if g == nil {
+		return backend.Created{}, fmt.Errorf("no group %s", group)
+	}
+	if _, err := m.lookup(group, session); err == nil {
+		return backend.Created{}, fmt.Errorf("%s already has a session %s", group, session)
+	}
+	m.add(g, backend.Session{Name: session, Mode: g.NewMode}, 0, 0, 0)
+	m.sendGroups()
+	return backend.Created{Mode: g.NewMode}, nil
+}
+
+// DeleteSession implements backend.SessionBackend, with the bridge's
+// refusals as far as the mock has the state for them.
+func (m *Mock) DeleteSession(_ context.Context, group, session string) error {
+	if err := m.onSession("delete", group, session); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if session == "" || session == "-" || session == "default" || strings.HasPrefix(session, "goal-") || group == "main" {
+		return errors.New("refused")
+	}
+	sd, err := m.lookup(group, session)
+	if err != nil {
+		return err
+	}
+	if sd.turn == backend.TurnRunning {
+		return errors.New("still in use: its turn is running")
+	}
+	g := m.groupAt(group)
+	g.Sessions = slices.DeleteFunc(g.Sessions, func(s backend.Session) bool { return s.Name == session })
+	m.sendGroups()
+	delete(m.sess, key{group, session})
+	return nil
+}
+
+// sendGroups sends the list to every subscriber. Caller holds mu.
+func (m *Mock) sendGroups() {
+	ev := backend.Event{T: backend.EvGroups, Groups: cloneGroups(m.groups)}
+	for _, sd := range m.sess {
+		for _, ch := range sd.subs {
+			select {
+			case ch <- ev:
+			default:
+			}
+		}
+	}
+}

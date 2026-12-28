@@ -1,6 +1,8 @@
 package shell
 
 import (
+	"maps"
+
 	"github.com/egoist/mygo/ui"
 
 	"koto/clients/mygo/backend"
@@ -9,35 +11,76 @@ import (
 // Snapshot is the UI state as the e2e driver reads it (window.__kotoState
 // under the e2e build tag) and tests assert it: no OCR of the canvas.
 type Snapshot struct {
-	Layout     string         `json:"layout"`
-	Width      float32        `json:"width"`
-	Zoom       float32        `json:"zoom"`
-	Link       string         `json:"link"`
-	Loaded     bool           `json:"loaded"`
-	Groups     []SnapGroup    `json:"groups"`
-	Selected   string         `json:"selected"`
-	Running    bool           `json:"running"`
-	Draft      string         `json:"draft"`
-	Composer   [4]float32     `json:"composer"`    // the message box, x y w h in window DIPs (last frame)
-	Inbox      [4]float32     `json:"inbox"`       // the inbox view, x y w h in window DIPs (last frame); zero when closed
-	InboxItems []SnapInbox    `json:"inbox_items"` // what the inbox holds, open or not
-	UsageLine  []SnapText     `json:"usage_line"`  // the texts under the message box
-	Messages   []SnapMessage  `json:"messages"`
-	Thumbs     int            `json:"thumbs"`
-	Viewer     string         `json:"viewer"`
-	ViewerPath string         `json:"viewer_path"`
-	ViewerMime string         `json:"viewer_mime"`
-	Confirm    string         `json:"confirm"`
-	Attached   string         `json:"attached"`
-	AttachErr  string         `json:"attach_error"`
-	Error      string         `json:"error"`
-	Usage      map[string]any `json:"usage,omitempty"`
-	Status     string         `json:"status"`      // the selected session's header status (state.go rule)
-	StatusNeed float32        `json:"status_need"` // the width the desktop header's status needs
-	Cards      []SnapCard     `json:"cards"`       // the sidebar / mobile list rows as drawn
+	Layout     string      `json:"layout"`
+	Width      float32     `json:"width"`
+	Zoom       float32     `json:"zoom"`
+	Link       string      `json:"link"`
+	Loaded     bool        `json:"loaded"`
+	Groups     []SnapGroup `json:"groups"`
+	Selected   string      `json:"selected"`
+	Running    bool        `json:"running"`
+	Draft      string      `json:"draft"`
+	Composer   [4]float32  `json:"composer"`    // the message box, x y w h in window DIPs (last frame)
+	Inbox      [4]float32  `json:"inbox"`       // the inbox view, x y w h in window DIPs (last frame); zero when closed
+	InboxItems []SnapInbox `json:"inbox_items"` // what the inbox holds, open or not
+	InboxOnly  string      `json:"inbox_only"`  // the inbox's group filter, "" all
+	InboxNote  string      `json:"inbox_note"`  // the notice under its list
+	// InboxChips is where the filter's controls were last frame: "group/"
+	// (All), "group/<name>", "elsewhere" and "clear".
+	InboxChips map[string][4]float32 `json:"inbox_chips,omitempty"`
+	UsageLine  []SnapText            `json:"usage_line"` // the texts under the message box
+	Messages   []SnapMessage         `json:"messages"`
+	Thumbs     int                   `json:"thumbs"`
+	Viewer     string                `json:"viewer"`
+	ViewerPath string                `json:"viewer_path"`
+	ViewerMime string                `json:"viewer_mime"`
+	Confirm    string                `json:"confirm"`
+	ConfirmBtn [4]float32            `json:"confirm_btn"`      // its Open button
+	Links      []SnapLink            `json:"links"`            // the links drawn, x y w h in content DIPs (last frame)
+	New        *SnapNew              `json:"new,omitempty"`    // the open new-session form
+	Delete     *SnapDelete           `json:"delete,omitempty"` // the open delete dialog
+	Conf       *SnapConf             `json:"conf,omitempty"`   // the open configuration form
+	Attached   string                `json:"attached"`
+	Place      string                `json:"place"` // the location chip: "asking", why there is none, or the place as it goes
+	AttachErr  string                `json:"attach_error"`
+	Error      string                `json:"error"`
+	NavNote    string                `json:"nav_note"` // over the list: an address that leads nowhere
+	Usage      map[string]any        `json:"usage,omitempty"`
+	Status     string                `json:"status"`      // the selected session's header status (state.go rule)
+	StatusNeed float32               `json:"status_need"` // the width the desktop header's status needs
+	Cards      []SnapCard            `json:"cards"`       // every session, whatever is folded
+	Tree       []SnapRow             `json:"tree"`        // the list's rows, top down (empty while a search shows)
 	// Rects are the marked elements' boxes, x y w h in content DIPs, only
 	// after MeasureLayout (layout.go).
 	Rects map[string][4]float32 `json:"rects,omitempty"`
+}
+
+// SnapNew is the new-session form.
+type SnapNew struct {
+	Group string `json:"group"`
+	Name  string `json:"name"`
+	Error string `json:"error,omitempty"`
+	Busy  bool   `json:"busy,omitempty"`
+}
+
+// SnapConf is the configuration form: what the daemon has, and what a save
+// would send.
+type SnapConf struct {
+	Group   string            `json:"group"`
+	Loading bool              `json:"loading,omitempty"`
+	Busy    bool              `json:"busy,omitempty"`
+	Has     map[string]string `json:"has"`
+	Set     map[string]string `json:"set"`
+	Restart bool              `json:"restart,omitempty"`
+	Error   string            `json:"error,omitempty"`
+}
+
+// SnapDelete is the delete dialog; Live is what keeps the session in use.
+type SnapDelete struct {
+	Ref   string   `json:"ref"`
+	Live  []string `json:"live,omitempty"`
+	Error string   `json:"error,omitempty"`
+	Busy  bool     `json:"busy,omitempty"`
 }
 
 // SnapInbox is an inbox item; Buttons is where its card's buttons were last
@@ -49,7 +92,15 @@ type SnapInbox struct {
 	Group   string                `json:"group"`
 	Session string                `json:"session"`
 	Title   string                `json:"title"`
+	Status  string                `json:"status,omitempty"` // of an answer: "sending", what was decided, or "failed: why"
 	Buttons map[string][4]float32 `json:"buttons,omitempty"`
+}
+
+// SnapLink is a drawn link, or one of its runs; Box is around all its lines.
+type SnapLink struct {
+	Text   string     `json:"text"`
+	Target string     `json:"target"`
+	Box    [4]float32 `json:"box"`
 }
 
 // SnapText is a drawn text: its box, x y w h in window DIPs (last frame),
@@ -73,9 +124,49 @@ type SnapMessage struct {
 	Text      string `json:"text"`
 	ImageMime string `json:"image_mime,omitempty"`
 	Thumb     bool   `json:"thumb,omitempty"`
+	// Images are the message's images: loading, shown or failed.
+	Images []SnapImage `json:"images,omitempty"`
+	Videos []SnapVideo `json:"videos,omitempty"`
 }
 
-// SnapCard is one list row: its bucket, right-column chip and open
+// SnapImage is an image of an agent message; Box is where it was last
+// frame, x y w h in content DIPs.
+type SnapImage struct {
+	Path   string     `json:"path"`
+	State  string     `json:"state"`
+	Reason string     `json:"reason,omitempty"`
+	Box    [4]float32 `json:"box"`
+	Retry  [4]float32 `json:"retry"` // the Retry button of a failed one
+}
+
+// SnapRow is a row of the list's tree that shows: its key (g/group,
+// s/group/session, o/group/goal, j/group/session, job/<parent key>/<id>), how
+// deep it is, its status and whether it is folded.
+type SnapRow struct {
+	Key    string `json:"key"`
+	Depth  int    `json:"depth"`
+	Kind   string `json:"kind,omitempty"`
+	Chip   string `json:"chip,omitempty"`
+	Folded bool   `json:"folded,omitempty"`
+}
+
+// SnapVideo is a video of an agent message: idle, loading, playing, paused,
+// ended or failed. The boxes are x y w h in content DIPs, last frame.
+type SnapVideo struct {
+	Path   string     `json:"path"`
+	State  string     `json:"state"`
+	Reason string     `json:"reason,omitempty"`
+	Box    [4]float32 `json:"box"` // the tile, or the picture once open
+	Toggle [4]float32 `json:"toggle"`
+	Seek   [4]float32 `json:"seek"`
+	Mute   [4]float32 `json:"mute"`
+	Pos    float64    `json:"pos"`
+	Dur    float64    `json:"dur"`
+	Muted  bool       `json:"muted"`
+	Hidden bool       `json:"hidden"` // scrolled away or under a dialog
+}
+
+// SnapCard is one session, in a row or not: its bucket, status and open
 // decisions.
 type SnapCard struct {
 	Ref     string `json:"ref"`
@@ -90,14 +181,29 @@ type SnapCard struct {
 // Snapshot returns the state the last frame showed. UI thread.
 func (a *App) Snapshot() Snapshot {
 	s := Snapshot{Rects: a.rects, Layout: a.Layout(), Width: a.width, Zoom: a.zoom.Value(), Link: a.link, Loaded: a.loaded, Running: a.running(),
-		Draft: a.draft, Thumbs: a.ThumbCount(), Viewer: a.ViewerState(), Attached: a.Attached(),
-		AttachErr: a.attachErr, Error: a.errText, Composer: [4]float32{a.composerBox.X, a.composerBox.Y, a.composerBox.W, a.composerBox.H}}
+		Draft: a.draft, Thumbs: a.ThumbCount(), Viewer: a.ViewerState(), Attached: a.Attached(), Place: a.placeState(),
+		AttachErr: a.attachErr, Error: a.errText, NavNote: a.HistoryNote(), Composer: [4]float32{a.composerBox.X, a.composerBox.Y, a.composerBox.W, a.composerBox.H}}
 	s.UsageLine = append(s.UsageLine, a.usageLine...)
+	s.Links = append(s.Links, a.links...)
 	if a.inboxOpen {
 		s.Inbox = [4]float32{a.inboxBox.X, a.inboxBox.Y, a.inboxBox.W, a.inboxBox.H}
+		s.InboxOnly, s.InboxNote, s.InboxChips = a.inboxOnly, a.inboxNotice, map[string][4]float32{}
+		for name, r := range a.inboxChips {
+			s.InboxChips[name] = [4]float32{r.X, r.Y, r.W, r.H}
+		}
 	}
 	for _, it := range a.inbox {
 		si := SnapInbox{Kind: it.Kind, ID: it.ID, Group: it.Group, Session: it.Session, Title: it.Title}
+		if st := a.inboxSent[inboxKey(it)]; st != nil {
+			switch {
+			case st.busy:
+				si.Status = "sending"
+			case st.err != "":
+				si.Status = "failed: " + st.err
+			default:
+				si.Status = st.done
+			}
+		}
 		if a.inboxOpen {
 			si.Buttons = map[string][4]float32{}
 			for name, r := range a.inboxHits[inboxKey(it)] {
@@ -106,8 +212,23 @@ func (a *App) Snapshot() Snapshot {
 		}
 		s.InboxItems = append(s.InboxItems, si)
 	}
+	if f := a.newSess; f.open {
+		s.New = &SnapNew{f.group, f.name, f.err, f.busy}
+	}
+	if d := a.delSess; d.open {
+		s.Delete = &SnapDelete{d.ref.String(), a.liveWork(d.ref), d.err, d.busy}
+	}
+	if f := a.conf; f != nil && f.open {
+		set, restart, _, err := f.changes()
+		msg := f.err
+		if err != nil {
+			msg = err.Error()
+		}
+		s.Conf = &SnapConf{f.group, f.loading, f.busy, maps.Clone(f.orig), set, restart && a.vmUp(f.group), msg}
+	}
 	if a.confirmOpen {
-		s.Confirm = a.confirmURL
+		s.Confirm = plainAddress(a.confirmURL)
+		s.ConfirmBtn = [4]float32{a.confirmBox.X, a.confirmBox.Y, a.confirmBox.W, a.confirmBox.H}
 	}
 	if v := a.view; v != nil {
 		s.ViewerPath, s.ViewerMime = v.path, v.mime
@@ -133,6 +254,7 @@ func (a *App) Snapshot() Snapshot {
 		s.Cards = append(s.Cards, SnapCard{Ref: cd.s.ref.String(), Title: cd.title, Bucket: b, Kind: kind, Chip: txt, Pending: cd.st.Pending,
 			Meta: ModelEffort(a.group(cd.s.ref.Group))})
 	}
+	s.Tree = a.shownRows()
 	if ch := a.current(); ch != nil {
 		for _, it := range ch.items {
 			m := SnapMessage{T: it.T, Role: it.Role, Text: shownText(it), ImageMime: it.ImageMime,
@@ -140,6 +262,8 @@ func (a *App) Snapshot() Snapshot {
 			if it.T == backend.EvTool {
 				m.Text = it.Name + " " + it.Summary
 			}
+			m.Images = snapImages(it)
+			m.Videos = a.snapVideos(it)
 			s.Messages = append(s.Messages, m)
 		}
 		if ch.hasUse {
@@ -176,7 +300,7 @@ func (a *App) ConfirmLink(open bool) {
 	}
 	if open {
 		u := a.confirmURL
-		a.pendingOpen = u
+		a.openURL(u, false)
 	}
 	a.confirmURL, a.confirmOpen = "", false
 }
@@ -188,7 +312,7 @@ func (a *App) CloseViewer() { a.closeViewer() }
 func (a *App) runPending(c *ui.Context) {
 	if sp := a.pendingLink; sp != nil {
 		a.pendingLink = nil
-		a.activateLink(c, *sp)
+		a.followLink(*sp, sp.Text, false)
 	}
 	if u := a.pendingOpen; u != "" {
 		a.pendingOpen = ""

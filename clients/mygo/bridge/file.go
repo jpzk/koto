@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"google.golang.org/grpc"
@@ -20,6 +21,10 @@ const maxFile = 10 << 20
 
 // fileTimeout bounds one ReadFile RPC.
 const fileTimeout = 30 * time.Second
+
+// fileRecvMax is what one ReadFile answer may weigh: maxFile and room for
+// its framing. gRPC's own default, 4 MiB, holds for every other call.
+const fileRecvMax = 16 << 20
 
 // fileReader is the daemon's ReadFile RPC (pb.KotoClient satisfies it).
 type fileReader interface {
@@ -45,12 +50,35 @@ func fileStatus(err error) int {
 		return http.StatusForbidden
 	case codes.InvalidArgument:
 		return http.StatusBadRequest
+	case codes.FailedPrecondition:
+		return refusedStatus(status.Convert(err).Message())
+	case codes.ResourceExhausted:
+		if strings.Contains(err.Error(), "message larger than max") { // fileRecvMax
+			return http.StatusRequestEntityTooLarge
+		}
+		return http.StatusTooManyRequests // the daemon's limit on reads at once
 	case codes.Unavailable:
 		return http.StatusServiceUnavailable
 	case codes.Unimplemented:
 		return http.StatusNotImplemented
 	case codes.DeadlineExceeded:
 		return http.StatusGatewayTimeout
+	}
+	return http.StatusBadGateway
+}
+
+// refusedStatus is the status for a file that is there but is not served.
+// The daemon has one code for all of these, so its words decide
+// (fcguest/readfile_check.go); they only pick between statuses that mean no.
+func refusedStatus(msg string) int {
+	switch {
+	case strings.Contains(msg, "file is larger than"):
+		return http.StatusRequestEntityTooLarge
+	case strings.Contains(msg, "image is ") && strings.Contains(msg, "larger than"):
+		return http.StatusUnprocessableEntity
+	case strings.Contains(msg, "file type not allowed"), strings.Contains(msg, "not a regular file"),
+		strings.Contains(msg, " header: "), strings.Contains(msg, "empty dimensions"):
+		return http.StatusUnsupportedMediaType
 	}
 	return http.StatusBadGateway
 }
@@ -77,7 +105,8 @@ func (s *server) handleFile(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), fileTimeout)
 	defer cancel()
-	resp, err := s.files.ReadFile(ctx, &pb.ReadFileReq{Group: group, Session: q.Get("session"), Path: path})
+	resp, err := s.files.ReadFile(ctx, &pb.ReadFileReq{Group: group, Session: q.Get("session"), Path: path},
+		grpc.MaxCallRecvMsgSize(fileRecvMax))
 	if err != nil {
 		code := fileStatus(err)
 		if code == http.StatusBadGateway {

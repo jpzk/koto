@@ -1,7 +1,7 @@
 // koto service worker. Hand-written, no build step beyond build-web.sh
 // substituting the version and the hashed asset names.
 //
-// Caches only the app shell. Never touches /ws, /auth or /file: those are
+// Caches only the app shell. Never touches /ws, /auth, /file or /video: those are
 // live, authenticated or private, and are always left to the network.
 "use strict";
 
@@ -9,7 +9,7 @@ const VERSION = "__VERSION__";
 const CACHE = "koto-shell-" + VERSION;
 const SHELL = ["./", "index.html", "__WASM_EXEC__", "__APP_WASM__",
   "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable-512.png"];
-const NEVER = ["/ws", "/auth", "/file"];
+const NEVER = ["/ws", "/auth", "/file", "/video"];
 
 function scopePath(p) {
   return new URL(p, self.registration.scope).pathname;

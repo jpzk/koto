@@ -24,20 +24,50 @@ palette block in `shell/desk.go`. Flat: surfaces part by fill, no hairlines.
     |<- 8 ->|box                                      box|<- 8 ->|
             |<- 12 ->|content            content|<- 12 ->|
 
-Search, filter, bucket heads, session rows, child rows and the footer all use
-the same box (`listInset` 8 from the edge) and the same padding inside it
-(`rowPad` 12). So text and icons start 20 px from the left and numbers, status
-and chevrons end 20 px from the right. Child rows keep the box and the right
-edge and indent their content by `childIndent` (16).
+Search, group heads, session, goal and job rows and the footer all use the same
+box (`listInset` 8 from the edge) and the same padding inside it (`rowPad` 12).
+Statuses and modes end 20 px from the right. A level keeps the box and the right
+edge and indents only its content, by `step`: 16 px on the desktop, 12 on the
+phone. Below `maxDepth` rows no longer move in, so the deepest title keeps 55 %
+of a phone's width (`TestDeepestTitleRoom`).
+
+## The tree
+
+    group             name, count, one status, chevron, "+"
+      session         two lines
+        job           one line, while it runs
+        3 done        the finished ones, counted; the panel lists them
+        goal          one line, opens the goal's session
+          job
+          judge       the session its judge reviews in
+          goal        one set from that goal's session
+
+- A job or goal is under what started it (`buildTree`). Where that is not in the
+  list any more, the group takes it: nothing vanishes and no origin is guessed.
+- Every row that holds others folds with its chevron; all but it opens the
+  session. Folds are kept in the Store (`koto.folds`, 256 rows at most, what
+  cannot be read is no fold, rows that are gone drop out at the next fold). Only
+  a tap on a chevron changes one, no update does.
+- A folded row shows the most urgent status of what it hides, if that is more
+  urgent than its own: decision > error > running > unread. Decisions and unread
+  messages add up.
+- "VM stopped" shows on the group only.
+- Order: what has a decision or runs first, then by latest message; main and the
+  default session lead among equals. A session just created counts as recent.
+- Rows never move away from under a click: while the pointer is over the list, or
+  a finger presses, drags or has just flung it, the order stands and new rows come
+  last. It catches up once the list is let go (`ordered`, `holdList`).
+- A search shows a flat list of the sessions that match, each naming its group.
 
 ## Session row (52 px desktop, 68 px phone)
 
     title, medium weight, ellipsis ......... [one status]
-    group/session · model · effort  mode ............ [v]
+    session · model · effort .............. [v] [Y]
 
 - Line 1: the title and one status, by priority (`rowStatus`, `TestRowStatusPriority`):
   1. decision: "Decision N", solid amber, the only solid pill in the list
-  2. trouble: "VM stopped", or "retrying" while the provider retries (coral text)
+  2. trouble: "retrying" while the provider retries (coral text); in a search
+     result also "VM stopped"
   3. running: spinner and turn clock, or a green dot and "goal" when only a goal
      of the session runs
   4. unread: lavender dot and count
@@ -45,21 +75,71 @@ edge and indent their content by `childIndent` (16).
   What a higher status hides is in the row's tooltip; an unread row keeps a bold
   title whatever its status.
 - Line 2: muted. The session name shows only when it is not already the title.
-  The mode shows only when it is not the default (yolo): plan blue, confirm
-  amber, as text after a gap, without a dot (a dot would dangle after an ellipsis).
-- The chevron folds the goals and jobs under the row. It sits on line 2 so that
-  line 1 has one thing on the right.
+  Every session row ends in its permission mode, one letter in a square as high as
+  the line (`modeBadge`): Y yolo coral, C confirm amber, P plan blue, ? a mode this
+  client does not know, on a 12 % tint of the colour (at least 4.5:1 on every row,
+  `TestModeLetterContrast`). Same width in every row, so the letters line up. It is
+  no status: other shape, other place. The tooltip says the word and what it means;
+  the panel has the word. Goal and job rows have none.
+- The chevron sits on line 2 so that line 1 has one thing on the right.
 
-## Child rows (28 px desktop, 44 px phone)
+## Goal and job rows
 
-Goals first, then the jobs that still run, straight under their session, no
-heading. Finished jobs are in the panel.
+A goal is 28 px on the desktop and 44 on the phone, where it is tapped. A job is
+no target: 28 and 32 px.
+
+## Create and delete a session
+
+- "+" ends a group's row, its glyph on the list's edge, beside the fold target.
+  The form has the name, the mode the session starts in, and the error inline.
+  The session is selected, and so can be written to, once the daemon has it: a
+  message that got there first would start it in yolo.
+- Delete is in the header's menu and the panel (the sheet on the phone), away
+  from the chevrons. The dialog names group/session and says what goes; Cancel
+  has the focus. Not offered for the default session, a goal's sessions and main.
+- Live work (a decision, a turn, a goal, a job) blocks the delete and is named.
+  The bridge asks the daemon again, and also about the queue.
+- The row goes when the daemon has confirmed. For 5 s a list from before that
+  cannot bring it back, then the daemon's list counts again (`changes`).
+
+## Configure a group
+
+- "Configure <group>" is in the header's menu, the panel and the phone's sheet. The form
+  has the fields of the TUI's ctrl+e dialog in its order, label left, control right; the
+  fields scroll, the title and the buttons do not.
+- Changed fields have a bold label and only they are sent. A field the daemon did not
+  report is locked. Another provider takes its default model along.
+- What opens the VM up (network, root, KVM, ports, an emptied allow list) says so under
+  the field, amber once it is a change.
+- "Save" becomes "Save and restart" when a change needs the VM to start again; the line
+  above it names the turns and jobs that cuts off. A stopped VM is left stopped.
+- If the values were saved and the restart failed, the button offers just the restart.
 
 ## Headers
 
 Title, then one short muted status. The group shows in the desktop header only
 when the sidebar is hidden (the selected row has it otherwise). tok/s moved to
 the Usage card. The inbox count overlaps its icon.
+
+## Inbox
+
+- Decisions first, the one that waits longest on top, then the notes. A card has
+  its group and session, how long it waits and its deadline, the whole question
+  and every option: long ones wrap, nothing is cut. A tool call opens its full
+  input on request.
+- An answer is sent once. The card locks and says "Sending", then what was
+  decided; a failure says why, unlocks and keeps the typed text. If the TUI or
+  another browser was first, it says what was decided there. Nothing is resent
+  after a reconnect.
+- A card that is new or has just moved ignores taps for 0.6 s, so a list that
+  changes never puts another card's button under the finger. Notices go below
+  the list for the same reason.
+- Chips filter by group, "All" first, then groups with an open decision (amber
+  dot), then by name; each has its count. Hidden while one group has items.
+  They scroll sideways inside their row. While filtered, a line counts the
+  decisions of other groups, and the badge on the inbox button always counts
+  everything. Opening the inbox starts at All.
+- Clearing takes the notes shown and says so ("Clear 3 in home"), never a decision.
 
 ## Info card
 
@@ -74,3 +154,137 @@ line height 1.5, bubbles at most 80 % of the column.
 ## Touch
 
 Everything tappable on the phone is at least 44 px tall, without spacer rows.
+
+## Images
+
+An agent message shows a workspace image for `![alt](path)`, or for an image
+path alone on its line. It fits the column and is at most 320 high (240 on the
+phone), never scaled up; the alt text or file name is under it in 12 px. A tap
+opens the viewer. Web addresses are never fetched, they stay links.
+
+- Its size is unknown until it is there, so its place starts at the largest
+  height. A smaller picture, or the one failure line, keeps that room while it
+  is on the screen: a loading image never moves the text being read. It takes
+  its real height once it is off the screen, when a new entry or the turn's end
+  moves the log anyway, in the first 2 seconds after the log opens, or after a
+  tap on Retry (`settleImages`).
+- A failure is one line: the reason, the path as a link, Retry.
+- Only images on the screen or less than a screen away load, 3 at once, 12 per
+  message; decoded pictures keep at most 64 MB.
+
+## Videos
+
+`![alt](path)` with a path that ends in .mp4, .m4v or .webm, or such a path
+alone on its line, shows a tile with a play button and the file name under it.
+Web addresses are never fetched, they stay links.
+
+- Nothing at all is asked for before the tap, not even the length. The tap opens
+  the bridge's `GET /video` and plays it in the tile, never full screen.
+- One video is open at a time: opening another closes the first.
+- The tile is 16:9 with the controls below the picture, inside it. It keeps this
+  size while it loads, plays or fails, so the text never moves.
+- The picture is a browser's video element over the canvas (`video_js.go`). It
+  takes no input. Each frame places it where the canvas paints the tile, cut to
+  the log. It hides and stops when it is scrolled away or under a dialog, and is
+  removed when its message, session or screen goes.
+- The seek bar seeks when it is let go: every step would be a read in the guest.
+- A failure is one line in the tile: the reason and Retry.
+- `ui/video` of the library is not used: it starts a frame after the tap, where
+  an iPhone has no sound, and draws the whole chat for every video frame.
+
+## Back
+
+The browser's back button, Android's back, the iPhone's swipe, the Back buttons
+in the app and Escape are one step in one history (`shell/nav.go`). After every
+frame the history follows the screen, so what opens or closes something does not
+have to know of it.
+
+- An entry is a place: the list or a session, then one for each thing open over
+  it (file, inbox, terminal, panel, sheet, tab, menu, dialog). Back closes the
+  last one first. File, session, list, out of koto.
+- Phone: back from a session is the list, however many were opened one from the
+  other. Out of the inbox it is the inbox. Desktop: each session is a step.
+- ctrl+o again within 2 seconds is the same step: back returns to where the walk
+  began.
+- Only what the user does makes an entry. The same session again, updates, a
+  reconnect, a resize and a reload make none.
+- No dead steps: a deleted session, a destroyed group and a closed dialog are
+  passed over. From the first screen the browser's back leaves koto; Escape and
+  the app's Back stay there.
+- Back on a dialog is its Cancel. Forward does not open a dialog or a menu again.
+  Drafts and typed answers stay.
+- In a terminal Escape is the guest's; back closes the terminal.
+
+The address is `#/g/<group>`, `#/g/<group>/s/<session>`, `#/inbox` or nothing: no
+text, no file path. A reload, a bookmark or a link shows that place, after the
+login too; what was open over it is gone. The fragment is hostile input:
+`parseAddress` bounds it, a name counts only if the daemon lists it, and an
+address only ever shows something. Anything else is the list with a quiet line.
+A pairing link's code (`#pair=`) is taken off with replaceState before the app
+writes its first entry (`TestPairingCodeNeverInHistory`).
+
+## Links
+
+A web address, a workspace path and `[text](either)` are links in every text
+from people and agents: messages, headings, lists, tables, notices, inbox
+cards and files in the viewer. Code blocks, tool output and commands to
+approve have whole `http://` and `https://` addresses only, never a path by
+guess. Text inside a button (a fold's summary, a row of the inbox list) has
+none.
+
+- Accent colour, underlined, a hand cursor and the address as a tooltip on the
+  desktop. Right click or long press copies the address. Long ones wrap.
+- A link is as high as its line, not 44 px: more would cover the lines above
+  and below it. On the phone a finger that lands beside it takes the nearest
+  link within 14 px (`touchReach` in the library), so neighbours never overlap.
+- A click or tap opens a new tab inside the browser's own click event
+  (`linkTap`, `open_js.go`); Safari blocks it a frame later. A drag, a scroll
+  and a press that stops a fling open nothing.
+- Only http and https open, anything else stays text. A dialog with the real
+  address comes first when the text shows another host than the target, or the
+  address is http, has a name or password, letters that can look like others,
+  or hidden characters (`linkReasons`).
+- Nothing is fetched for a link.
+
+## Privacy
+
+Private by default: photos never carry location. It is possible to share a
+location, but only explicitly, with Location in the attach menu, visible before
+it goes. It is never read from a photo and never added to one.
+`backend.NewImage` removes it with all other metadata (README, "Images are sent
+without metadata"); `TestPrivateByDefault` and `TestPhotoNeverBringsPlace` hold
+the rule.
+
+## Location
+
+"+" (the paperclip on the desktop), then Location. The browser is asked for the
+position by that tap only, once, fresh (`TestPlaceOnlyAfterTap`); nothing watches
+it and nothing keeps it.
+
+- A chip in the composer shows the place as it will be sent, with Exact (chosen)
+  or Approximate, and Remove. It goes with Send, alone or with text and an image;
+  a steer carries it too. It belongs to the session it was asked in: it does not
+  follow into another one, and an answer that comes after its chip is gone is
+  dropped.
+- It is one line of plain text at the end of the message:
+
+      [location: 52.52000, 13.40500 ±12 m, 2026-12-28T11:30Z]
+      [location: 52.52, 13.40 ±1 km, 2026-12-28T11:30Z]
+
+  Latitude, longitude in WGS84 degrees, a dot in every locale; how far off it may
+  be, rounded up; when it was read, in UTC. Exact has five decimals and metres.
+  Approximate has two decimals and whole kilometres, which cover the rounding (up
+  to 790 m) and the device's own accuracy. No altitude, speed or heading.
+- Without a position the chip says why: denied (and where to allow it), not
+  known, no answer in 15 seconds (a minute if the browser's question is never
+  answered), or a page that is not secure. Try again asks once more.
+- A position older than a minute says its age and offers to read it again.
+- In a user's message the line shows as a block. A tap asks first, then opens
+  openstreetmap.org in a new tab: that tells the map's makers the place. No map
+  loads in the app. The same line from an agent stays text.
+
+## Keyboard
+
+The message box's buttons (send, steer, interrupt, attach, remove) leave the
+focus in the draft while the keyboard is open, so it stays open
+(`keepKeyboard`). A closed keyboard stays closed.

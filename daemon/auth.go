@@ -277,11 +277,29 @@ func postureVerb(verb string, req any) string {
 	return verb
 }
 
+// fileVerb folds ReadFileChunk into read_file: reading a video in pieces is
+// the same permission as reading a file, so a role needs no second grant.
+func fileVerb(verb string) string {
+	if verb == "read_file_chunk" {
+		return "read_file"
+	}
+	return verb
+}
+
+// laterChunk reports a chunk read that continues an earlier one: it names an
+// identity, and only an earlier answer can have given the right one. One video
+// is hundreds of calls, so the allowed line is logged for the first of them
+// only; a denied one is always logged.
+func laterChunk(req any) bool {
+	r, ok := req.(*pb.ReadFileChunkReq)
+	return ok && readChunkIDValid(r.GetIdentity())
+}
+
 // aclCheck is the authorization decision for one decoded request: some role
 // of the caller must grant the verb, and — for group-scoped verbs — that
 // grant must cover the request's target group (acl.go; union semantics).
 func aclCheck(ctx context.Context, id clientIdentity, verb string, req any) error {
-	verb = postureVerb(verb, req)
+	verb = fileVerb(postureVerb(verb, req))
 	target, targeted := targetOf(req)
 	roles := strings.Join(id.Roles, ",")
 	var allowed bool
@@ -291,6 +309,9 @@ func aclCheck(ctx context.Context, id clientIdentity, verb string, req any) erro
 		allowed = rolesAllowed(loadACL(), id.Roles, verb, target, targeted)
 	}
 	if allowed {
+		if laterChunk(req) {
+			return nil
+		}
 		if targeted {
 			emitLogfG("acl", aclLogGroup(target), "info", "%s (roles %s) allowed %s on %q from %s", id.Name, roles, verb, target, peerAddr(ctx))
 		} else {

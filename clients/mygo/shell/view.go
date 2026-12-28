@@ -17,6 +17,12 @@ const mono = "ui-monospace, SF Mono, Menlo, monospace"
 func (a *App) View(c *ui.Context) {
 	c.SetTheme(theme)
 	clear(a.rects)
+	a.links = a.links[:0]
+	a.videoStart()
+	defer a.videoEnd(c)
+	a.watchTaps(c.Root())
+
+	clear(a.inboxChips)
 	t := c.Theme()
 	// The zoom first: what follows is laid out at the content's size, so
 	// a high zoom on a narrow window switches to the mobile layout.
@@ -24,14 +30,24 @@ func (a *App) View(c *ui.Context) {
 	c.Root().HandleInput(func(ev ui.InputEvent) bool { return a.zoom.Input(ev, a.zoomAnchor) })
 	// ctrl+o walks to the next session, as in koto-tui.
 	// Not while the terminal shows: Ctrl+O is the guest's there.
-	if (!a.termOpen || a.inboxOpen) && c.Shortcut(ui.Ctrl, ui.KeyO) {
+	if (!a.termOpen || a.inboxOpen) && !a.dialogOpen() && c.Shortcut(ui.Ctrl, ui.KeyO) {
 		a.NextSession()
 	}
-	if a.inboxOpen && c.Shortcut(0, ui.KeyEscape) {
-		a.CloseInbox()
+	// Escape is back (nav.go). What the library draws over the window, a
+	// dialog or a menu, closes on it by itself; an open terminal keeps it.
+	over := a.dialogOpen() || a.sessMenu || a.view != nil && !a.mobile || a.termOpen && !a.inboxOpen
+	if a.canBack() && !over && c.Shortcut(0, ui.KeyEscape) {
+		a.Back()
 	}
-	w, _ := c.Size()
+	defer func() {
+		a.navSync()
+		if a.nav.move != nil {
+			c.After(navTimeout)
+		}
+	}()
+	w, h := c.Size()
 	a.width = w
+	a.keyboard.frame(w, h, c.FocusTakesText())
 	a.runPending(c)
 	a.tick(c)
 	a.mobile = w < MobileWidth
@@ -43,6 +59,7 @@ func (a *App) View(c *ui.Context) {
 	a.deskView(c)
 	a.viewerModal(c)
 	a.confirmModal(c)
+	a.sessionDialogs(c)
 }
 
 // SessionLabel is a session's tree label, with its unread count.
@@ -54,32 +71,34 @@ func SessionLabel(s backend.Session) string {
 }
 
 // markdown renders markdown-lite: paragraphs with bold and inline code,
-// and fenced code blocks in a monospace box. URLs and workspace paths in
+// and fenced code blocks in a monospace box. Links (mdlink.go), URLs and
+// workspace paths in
 // paragraphs, and inline code that is wholly one, are clickable links.
-func (a *App) markdown(c *ui.Context, s string) {
+func (a *App) markdown(c *ui.Context, s string) { a.blocks(c, ParseMarkdown(s), nil) }
+
+// blocks renders bs; its images load into it, the message they are from.
+func (a *App) blocks(c *ui.Context, bs []Block, it *item) {
 	t := c.Theme()
-	for i, b := range ParseMarkdown(s) {
+	n, videos := 0, 0
+	for i, b := range bs {
 		k := c.Key(i)
+		if b.Image != nil && b.Image.Video() {
+			ui.Column(k).Children(func() { a.chatVideo(k, it, videos, *b.Image) })
+			videos++
+			continue
+		}
+		if b.Image != nil {
+			ui.Column(k).Children(func() { a.chatImage(k, it, n, *b.Image) })
+			n++
+			continue
+		}
 		if b.Code {
 			ui.Column(k).Padding(sp3).Radius(radS).Background(t.Surface).Children(func() {
-				a.sel(ui.Text(k, b.Text).Font(mono).FontSize(txtS))
+				a.sel(a.codeText(k, b.Text))
 			})
 			continue
 		}
-		a.sel(ui.RichText(k).FontSize(a.metrics().body).LineHeight(bodyLine)).Children(func() {
-			for j, in := range b.Inline {
-				kj := c.Key([2]int{j, -1})
-				if in.Code {
-					if kind, target := classify(in.Text); kind != LinkPlain {
-						a.linkText(kj, LinkSpan{Kind: kind, Text: in.Text, Target: target}, in.Bold, true)
-						continue
-					}
-					ui.Text(kj, in.Text).Font(mono).Background(t.Surface)
-					continue
-				}
-				a.linkified(c, in.Text, in.Bold, j)
-			}
-		})
+		a.sel(ui.RichText(k).FontSize(a.metrics().body).LineHeight(bodyLine)).Children(func() { a.inlineRuns(k, b.Inline) })
 	}
 }
 

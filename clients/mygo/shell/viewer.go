@@ -2,6 +2,7 @@ package shell
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -12,6 +13,7 @@ import (
 // fileView is the in-app viewer of a guest /workspace file.
 type fileView struct {
 	group, path string
+	again       func() // opens it once more (history forward)
 	loading     bool
 	mime        string
 	text        string
@@ -42,29 +44,13 @@ func (a *App) ViewerState() string {
 	return "text"
 }
 
-// activateLink follows a clicked link: https opens in the browser, http
-// asks first (it is not encrypted), and a workspace path opens the
-// viewer. UI thread only.
-func (a *App) activateLink(c *ui.Context, sp LinkSpan) {
-	switch sp.Kind {
-	case LinkURL:
-		if strings.HasPrefix(strings.ToLower(sp.Target), "https://") {
-			c.OpenURL(sp.Target)
-			return
-		}
-		a.confirmURL, a.confirmOpen = sp.Target, true
-	case LinkPath:
-		a.OpenPath(sp.Target)
-	}
-}
-
 // OpenPath opens the viewer on path, relative to the selected group's
 // /workspace, and loads it with GET /file. UI thread only.
 func (a *App) OpenPath(path string) {
 	if !a.hasSel {
 		return
 	}
-	v := &fileView{group: a.selected.Group, path: path, loading: true}
+	v := &fileView{group: a.selected.Group, path: path, loading: true, again: func() { a.OpenPath(path) }}
 	a.view, a.viewOpen = v, true
 	fr, ok := a.be.(backend.FileReader)
 	if !ok {
@@ -76,7 +62,11 @@ func (a *App) OpenPath(path string) {
 		var img *ui.Bitmap
 		if err == nil && strings.HasPrefix(f.Mime, "image/") {
 			// Size, type and header dimensions first; only then decode.
-			if _, _, err = CheckImage(f.Data, f.Mime); err == nil {
+			var w, h int
+			if w, h, err = CheckImage(f.Data, f.Mime); err == nil && w*h > MaxViewPixels {
+				err = fmt.Errorf("image is %dx%d, too many pixels to show", w, h)
+			}
+			if err == nil {
 				img, err = ui.DecodeBitmap(f.Data)
 			}
 		} else if err == nil && len(f.Data) > MaxImageBytes {
@@ -124,7 +114,7 @@ func (a *App) viewerBody(c *ui.Context, v *fileView) {
 				a.markdown(c, v.text)
 				return
 			}
-			ui.Text(c, v.text).Font(mono).FontSize(txtS).Selectable()
+			a.codeText(c, v.text).Selectable()
 		})
 	}
 }
@@ -159,7 +149,7 @@ func (a *App) mobileViewer(c *ui.Context) {
 	v := a.view
 	header(c, func() {
 		if ui.Button(c.Key("m/vback"), "‹ Back").Label("Back").MinHeight(TouchTarget).MinWidth(TouchTarget).Clicked() {
-			a.closeViewer()
+			a.Back()
 		}
 		ui.Text(c, v.path).Font(mono).Bold().Grow(1).Shrink(1).NoWrap()
 	})
@@ -168,7 +158,8 @@ func (a *App) mobileViewer(c *ui.Context) {
 	}
 }
 
-// confirmModal asks before opening an http (unencrypted) URL.
+// confirmModal asks before a link opens that is not encrypted or hides
+// where it goes: it shows the real address, and why it asks.
 func (a *App) confirmModal(c *ui.Context) {
 	if !a.confirmOpen {
 		return
@@ -177,51 +168,37 @@ func (a *App) confirmModal(c *ui.Context) {
 	if a.mobile {
 		hmin = TouchTarget
 	}
+	t := c.Theme()
+	w, _ := parseWebURL(a.confirmURL)
 	ui.Modal(c.Key("confirm"), &a.confirmOpen, func() {
 		ui.Column(c).Gap(10).MaxWidth(520).Children(func() {
-			ui.Text(c, "Open an unencrypted http link?").Bold()
-			ui.Text(c, a.confirmURL).Font(mono).FontSize(txtS).Selectable()
+			if len(a.confirmWhy) == 1 && a.confirmWhy[0] == httpReason {
+				ui.Text(c, "Open an unencrypted http link?").Bold()
+			} else {
+				ui.Text(c, "Open this link?").Bold()
+				for i, r := range a.confirmWhy {
+					ui.Text(c.Key(i), r).TextColor(t.Warning)
+				}
+			}
+			ui.Text(c, "It goes to "+plainAddress(w.host)).Bold()
+			// A long address scrolls: it must not push the buttons away.
+			ui.Scroll(c.Key("confirm/address")).MaxHeight(120).Children(func() {
+				ui.Text(c, plainAddress(a.confirmURL)).Font(mono).FontSize(txtS).Selectable()
+			})
 			ui.Row(c).Gap(8).Children(func() {
 				ui.Spacer(c)
 				if ui.Button(c.Key("confirm/cancel"), "Cancel").Label("Cancel").MinHeight(hmin).Clicked() {
 					a.confirmOpen = false
 				}
-				if ui.PrimaryButton(c.Key("confirm/open"), "Open").Label("Open").MinHeight(hmin).Clicked() {
-					c.OpenURL(a.confirmURL)
-					a.confirmOpen = false
-				}
+				b := ui.PrimaryButton(c.Key("confirm/open"), "Open").Label("Open").MinHeight(hmin)
+				a.confirmBox = b.Bounds()
+				a.onTap(c, b, "confirm/open", func(gesture bool) {
+					if a.confirmOpen {
+						a.confirmOpen = false
+						a.openURL(a.confirmURL, gesture)
+					}
+				})
 			})
 		})
 	})
-}
-
-// linkText shows a link inside a paragraph; a click follows it.
-func (a *App) linkText(c *ui.Context, sp LinkSpan, bold, code bool) {
-	t := c.Theme()
-	e := ui.Text(c, sp.Text).TextColor(info).Underline().Cursor(ui.CursorPointer)
-	if bold {
-		e.Bold()
-	}
-	if code {
-		e.Font(mono).Background(t.Surface)
-	}
-	if e.Clicked() {
-		a.activateLink(c, sp)
-	}
-}
-
-// linkified shows plain text with its URLs and workspace paths clickable;
-// run keeps the keys of several runs in one paragraph apart.
-func (a *App) linkified(c *ui.Context, s string, bold bool, run int) {
-	for i, sp := range DetectLinks(s) {
-		k := c.Key([2]int{run, i}) // keys are per parent, not nested
-		if sp.Kind == LinkPlain {
-			e := ui.Text(k, sp.Text)
-			if bold {
-				e.Bold()
-			}
-			continue
-		}
-		a.linkText(k, sp, bold, false)
-	}
 }

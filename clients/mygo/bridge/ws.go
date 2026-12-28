@@ -62,6 +62,11 @@ type inFrame struct {
 	IDs    []string `json:"ids"`
 	Allow  bool     `json:"allow"`
 	Option int32    `json:"option"`
+	Req    int      `json:"req"` // echoed in inbox_result
+	// config_set, config_models
+	Set      map[string]string `json:"set"`
+	Restart  bool              `json:"restart"`
+	Provider string            `json:"provider"`
 }
 
 // Outgoing frames. Field names follow contract.md exactly.
@@ -86,6 +91,7 @@ type (
 		Last    float64   `json:"last,omitempty"`    // latest event, unix seconds
 		Mode    string    `json:"mode,omitempty"`    // permission mode: plan | confirm; "" = yolo
 		Pending int       `json:"pending,omitempty"` // open tool approvals
+		Gone    bool      `json:"gone,omitempty"`    // not a session the daemon lists, only named by a goal or job
 	}
 	groupOut struct {
 		Name     string       `json:"name"`
@@ -93,6 +99,8 @@ type (
 		Model    string       `json:"model"`
 		Effort   string       `json:"effort,omitempty"` // the group's reasoning effort; "" = not set (never a made-up default)
 		Sessions []sessionOut `json:"sessions"`
+		// NewMode is the mode a session created here starts in ("" = yolo).
+		NewMode string `json:"new_mode,omitempty"`
 	}
 	groupsFrame struct {
 		T      string     `json:"t"`
@@ -174,20 +182,28 @@ func buildGroups(groups map[string]*pb.GroupInfo, goals []*pb.GoalItem) []groupO
 				return i
 			}
 			idx[s] = len(sess)
-			sess = append(sess, sessionOut{Name: s, Goals: []goalOut{}, Jobs: []jobOut{}})
+			sess = append(sess, sessionOut{Name: s, Goals: []goalOut{}, Jobs: []jobOut{}, Gone: true})
 			return idx[s]
 		}
-		add("")
+		listed := func(s string) {
+			i := add(s) // first: add may move sess
+			sess[i].Gone = false
+		}
+		listed("")
 		for _, s := range gi.GetSessions() {
-			add(normSession(s))
+			listed(normSession(s))
 		}
 		for _, g := range goals {
 			if g.GetGroup() != n {
 				continue
 			}
 			i := add(normSession(g.GetOriginSession()))
+			name := g.GetName()
+			if name == "" { // an old record: its sessions go by the id (daemon goalSessionSlug)
+				name = g.GetId()
+			}
 			sess[i].Goals = append(sess[i].Goals, goalOut{
-				Name: g.GetName(), Status: g.GetStatus(),
+				Name: name, Status: g.GetStatus(),
 				Iteration: g.GetIteration(), Max: g.GetMaxIterations(),
 			})
 		}
@@ -207,7 +223,7 @@ func buildGroups(groups map[string]*pb.GroupInfo, goals []*pb.GoalItem) []groupO
 				sess[i].Pending = int(p)
 			}
 		}
-		out = append(out, groupOut{Name: n, Running: gi.GetRunning(), Model: gi.GetModel(), Effort: gi.GetEffort(), Sessions: sess})
+		out = append(out, groupOut{Name: n, Running: gi.GetRunning(), Model: gi.GetModel(), Effort: gi.GetEffort(), Sessions: sess, NewMode: newSessionMode(gi.GetProvider())})
 	}
 	return out
 }
@@ -225,11 +241,15 @@ type translator struct {
 	live           bool // emit delta frames for stream events
 	turn           string
 	seg            int
-	lastStream     string
-	toolID         string
-	toolName       string
-	toolSummary    string
-	toolOut        string
+	// The reply being collected: the daemon reports each finished line on its
+	// own ("done"), and lines up to the next prompt, tool or end are one msg.
+	lines       []string
+	linesTs     float64
+	lastStream  string // the line in flight, as last seen
+	toolID      string
+	toolName    string
+	toolSummary string
+	toolOut     string
 	// The user msg of the current turn while only its prompt line has been
 	// seen: the daemon writes a sent image as an "[image: <path>]" line
 	// after the ">>> " prompt, which its log parser reports as a plain
@@ -294,11 +314,55 @@ func appendDelta(prev, cur string) (string, bool) {
 	return "", false
 }
 
-func (t *translator) flushSegment() {
-	if t.lastStream != "" {
-		t.seg++
-		t.lastStream = ""
+// line adds a finished line to the reply. What the client lacks of it is a
+// delta; a line that is not what was streamed corrects the whole msg.
+func (t *translator) line(text string, ts float64) []any {
+	if text == "" && len(t.lines) == 0 && t.lastStream == "" {
+		return nil
 	}
+	d, ok := appendDelta(t.lastStream, text)
+	if t.lastStream == "" {
+		d, ok = t.lineBreak()+text, true
+	}
+	t.lines, t.linesTs, t.lastStream = append(t.lines, text), ts, ""
+	switch {
+	case !t.live || ok && d == "":
+		return nil
+	case !ok:
+		return []any{t.reply()}
+	}
+	return []any{deltaFrame{T: "delta", Group: t.group, Session: t.session, ID: t.assistantID(), Text: d}}
+}
+
+// lineBreak goes before a line that is not the reply's first.
+func (t *translator) lineBreak() string {
+	if len(t.lines) > 0 {
+		return "\n"
+	}
+	return ""
+}
+
+// reply is the msg of the lines so far.
+func (t *translator) reply() msgFrame {
+	return msgFrame{T: "msg", Group: t.group, Session: t.session, ID: t.assistantID(), Role: "assistant",
+		Text: strings.TrimRight(strings.Join(t.lines, "\n"), "\n"), Ts: t.linesTs}
+}
+
+// flushSegment ends the reply: its msg, if it has a finished line. What
+// comes next has another id.
+func (t *translator) flushSegment() []any {
+	var f []any
+	if len(t.lines) > 0 {
+		if t.lastStream != "" { // a line that never ended
+			t.lines = append(t.lines, t.lastStream)
+		}
+		f = []any{t.reply()}
+	}
+	if f != nil || t.lastStream != "" {
+		t.seg++
+	}
+	t.lines, t.lastStream = nil, ""
+	return f
 }
 
 // apply maps one Event (already filtered to this session) to 0..n frames.
@@ -313,23 +377,26 @@ func (t *translator) apply(ev *pb.Event) []any {
 	}
 	switch ev.GetEvent() {
 	case "prompt":
-		t.turn, t.seg, t.lastStream, t.toolID = fmtTs(ev.GetTs()), 0, "", ""
+		f := t.flushSegment()
+		t.turn, t.seg, t.toolID = fmtTs(ev.GetTs()), 0, ""
 		m := msgFrame{T: "msg", Group: g, Session: s, ID: "u-" + t.turn, Role: "user", Text: ev.GetMsg(), Ts: ev.GetTs(), ImageMime: promptImageMime(ev.GetMsg())}
 		t.prompt, t.promptOpen = &m, true
-		f := []any{m}
 		if t.live {
-			f = append([]any{turnFrame{T: "turn", Group: g, Session: s, State: "running"}}, f...)
+			f = append(f, turnFrame{T: "turn", Group: g, Session: s, State: "running"})
 		}
-		return f
+		return append(f, m)
 	case "stream":
 		if !t.live {
 			return nil
 		}
 		cur := ev.GetText()
 		d, ok := appendDelta(t.lastStream, cur)
-		if !ok {
-			t.seg++
-			d = cur
+		if !ok { // another line: the end of the last one never came
+			t.lines, t.linesTs = append(t.lines, t.lastStream), ev.GetTs()
+			t.lastStream = ""
+		}
+		if t.lastStream == "" && cur != "" {
+			d = t.lineBreak() + cur
 		}
 		t.lastStream = cur
 		if d == "" {
@@ -337,18 +404,13 @@ func (t *translator) apply(ev *pb.Event) []any {
 		}
 		return []any{deltaFrame{T: "delta", Group: g, Session: s, ID: t.assistantID(), Text: d}}
 	case "done", "response":
-		id := t.assistantID()
-		t.flushSegment()
-		if ev.GetText() == "" {
-			return nil
-		}
-		return []any{msgFrame{T: "msg", Group: g, Session: s, ID: id, Role: "assistant", Text: ev.GetText(), Ts: ev.GetTs()}}
+		return t.line(ev.GetText(), ev.GetTs())
 	case "tool":
-		t.flushSegment()
+		f := t.flushSegment()
 		t.toolID = "t-" + fmtTs(ev.GetTs()) + "-" + strconv.Itoa(t.seg)
 		t.toolName, t.toolSummary, t.toolOut = ev.GetName(), truncHead(ev.GetInput(), maxSummary), ""
 		t.seg++
-		return []any{toolFrame{T: "tool", Group: g, Session: s, ID: t.toolID, Name: t.toolName, Summary: t.toolSummary}}
+		return append(f, toolFrame{T: "tool", Group: g, Session: s, ID: t.toolID, Name: t.toolName, Summary: t.toolSummary})
 	case "tool_result":
 		if t.toolID == "" {
 			return nil
@@ -359,14 +421,13 @@ func (t *translator) apply(ev *pb.Event) []any {
 		t.toolOut = truncTail(t.toolOut+ev.GetText(), maxToolOut)
 		return []any{toolFrame{T: "tool", Group: g, Session: s, ID: t.toolID, Name: t.toolName, Summary: t.toolSummary, Out: t.toolOut}}
 	case "err":
-		t.flushSegment()
-		return []any{msgFrame{T: "msg", Group: g, Session: s, ID: "e-" + fmtTs(ev.GetTs()), Role: "system", Text: ev.GetText(), Ts: ev.GetTs()}}
+		return append(t.flushSegment(), msgFrame{T: "msg", Group: g, Session: s, ID: "e-" + fmtTs(ev.GetTs()), Role: "system", Text: ev.GetText(), Ts: ev.GetTs()})
 	case "turn_end":
-		t.flushSegment()
+		f := t.flushSegment()
 		if !t.live {
-			return nil
+			return f
 		}
-		return []any{turnFrame{T: "turn", Group: g, Session: s, State: "idle"}}
+		return append(f, turnFrame{T: "turn", Group: g, Session: s, State: "idle"})
 	}
 	return nil
 }
@@ -440,6 +501,10 @@ type wsHandler struct {
 	activity *activityHub
 	// recent caches each session's latest prompt and time (recent.go).
 	recent recentCache
+	// deleting are the groups with a delete under way (sessverbs.go).
+	deleting sync.Map
+	// configuring are the groups with a config_set under way (config.go).
+	configuring sync.Map
 }
 
 func newWSHandler(api daemonAPI) http.Handler { return newWSHandlerReload(api, nil) }
@@ -537,11 +602,22 @@ func (h *wsHandler) serve(ws *websocket.Conn) {
 			lim = &sb
 		}
 		if !lim.allow(time.Now()) {
-			c.errf("rate limited")
+			c.rateLimited(raw)
 			continue
 		}
 		c.handle(raw)
 	}
+}
+
+// rateLimited refuses a frame. An inbox answer hears it on its own card:
+// without a result it would wait for one until it times out.
+func (c *conn) rateLimited(raw []byte) {
+	var f inFrame
+	if json.Unmarshal(raw, &f) == nil && f.T == "inbox_act" && f.Req != 0 {
+		_ = c.send(inboxResult{T: "inbox_result", Req: f.Req, Msg: "rate limited, nothing was sent"})
+		return
+	}
+	c.errf("rate limited")
 }
 
 // handle dispatches one client frame. Bad JSON gets an err frame; an
@@ -572,6 +648,12 @@ func (c *conn) handle(raw []byte) {
 		c.shellFrame(f)
 	case "inbox_act":
 		c.inboxAct(f)
+	case "session_create":
+		c.sessionCreate(f.Group, f.Session)
+	case "session_delete":
+		go c.sessionDelete(f.Group, f.Session)
+	case "config_get", "config_models", "config_set":
+		go c.configFrame(strings.TrimPrefix(f.T, "config_"), f)
 	case "interrupt":
 		ctx, cancel := context.WithTimeout(c.ctx, rpcTimeout)
 		defer cancel()
@@ -644,17 +726,30 @@ func (c *conn) startWatch() {
 			log.Printf("ws: WatchState: %v", err)
 			return
 		}
-		var last time.Time
-		for {
-			fr, err := st.Recv()
-			if err != nil {
+		frames := make(chan *pb.StateFrame, 1)
+		go func() {
+			defer close(frames)
+			for {
+				fr, err := st.Recv()
+				if err != nil {
+					return
+				}
+				// Only the newest state counts. The daemon sends one per
+				// change, so the last of a burst must not be dropped.
+				select {
+				case <-frames:
+				default:
+				}
+				frames <- fr
+			}
+		}()
+		for fr := range frames {
+			if c.send(c.groupsFrom(fr.GetGroups())) != nil {
 				return
 			}
-			if time.Since(last) < groupsDebounce {
-				continue
-			}
-			last = time.Now()
-			if c.send(c.groupsFrom(fr.GetGroups())) != nil {
+			select {
+			case <-time.After(groupsDebounce):
+			case <-c.ctx.Done():
 				return
 			}
 		}
@@ -760,6 +855,11 @@ func (c *conn) history(f inFrame) {
 			}
 		}
 	}
+	for _, fr := range tr.flushSegment() { // the last reply: history has no turn ends
+		if c.send(fr) != nil {
+			return
+		}
+	}
 }
 
 func (c *conn) sendMsg(f inFrame) {
@@ -787,7 +887,7 @@ func (c *conn) sendMsg(f inFrame) {
 // line of a prompt with an image; its transcript parser reports that line
 // as a plain "done" line right after the prompt, which would otherwise
 // become an assistant segment (and be overwritten by the reply sharing its
-// id). Only that exact line, directly after the prompt, is taken: any other
+// id). The same goes for every further line of a prompt. Any other
 // event closes the prompt. It returns the updated user msg frame.
 func (t *translator) promptLine(ev *pb.Event) ([]any, bool) {
 	if !t.promptOpen {
@@ -797,6 +897,18 @@ func (t *translator) promptLine(ev *pb.Event) ([]any, bool) {
 		return nil, false
 	}
 	line := ev.GetText()
+	// The daemon stamps a reply before its first content, so a line with the
+	// prompt's own time is the rest of what the user wrote.
+	if t.prompt != nil && ev.GetTs() > 0 && ev.GetTs() == t.prompt.Ts && (ev.GetEvent() == "done" || ev.GetEvent() == "stream") {
+		if ev.GetEvent() == "stream" { // half of such a line, the whole one follows
+			return nil, true
+		}
+		m := *t.prompt
+		m.Text += "\n" + line
+		m.ImageMime = promptImageMime(m.Text)
+		t.prompt = &m
+		return []any{m}, true
+	}
 	if ev.GetEvent() != "done" || t.prompt == nil || promptImageMime(line) == "" || !strings.HasPrefix(line, "[image: ") {
 		t.promptOpen = false
 		return nil, false

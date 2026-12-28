@@ -134,6 +134,31 @@ Unary, jobs and schedules:
   - A stopped or unknown group answers `Unavailable` and is never booted.
     At most `readFileMaxGlobal` (4) reads run at once
     (`ResourceExhausted` past that).
+- `ReadFileChunk(ReadFileChunkReq{group, session, path, offset, length,
+  identity}) → ReadFileChunkResp{mime, data, offset, total, mtime,
+  identity}` (`daemon/readchunk.go`, guest side `fcguest/readchunk.go`).
+  Part of one video, for files far over the ReadFile cap. Verb `read_file`,
+  not one of its own (`fileVerb`, `daemon/auth.go`). Nothing is kept between
+  calls: the path, open and hidden-component rules of `ReadFile` apply to
+  every call. Differences:
+  - At most `readChunkMaxBytes` (2 MiB) per answer, so it fits gRPC's
+    default 4 MiB receive limit; `length` 0 answers metadata only, an
+    `offset` at or past the end answers no data.
+  - `identity` is opaque and changes when the file is replaced, resized or
+    written. Send the first answer's `identity` with every later call: a
+    changed file answers `Aborted`, so two versions are never mixed.
+  - `video/mp4` and `video/webm` only, from the content; the whole file ≤
+    `readVideoMaxSize` (512 MiB).
+  - The daemon checks offset, length, total, identity and type of every
+    guest answer (`readChunkVerify`) and refuses a response frame larger than
+    one chunk before reading it.
+  - Own limits: `readChunkMaxGlobal` (8) calls at once, `readChunkMaxGroup`
+    (2) per group; `ResourceExhausted` after 5 s in the queue. `ReadFile` does
+    not share them.
+  - A guest image from before this op answers `FailedPrecondition` ("video
+    reads need a newer guest image"), a daemon from before it `Unimplemented`.
+  - Only the first call of a video (no `identity`) logs an `acl` allowed line;
+    denials are always logged.
 - `SchedAdd(SchedAddReq{group, cron, msg}) → SchedAddResp{item}`,
   `SchedList(SchedListReq{group}) → SchedListResp`,
   `SchedDel(SchedIDReq{id})`, `SchedToggle(SchedToggleReq{id, enabled})`,

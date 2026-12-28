@@ -230,6 +230,26 @@ message GuestFile {
   int64  mtime = 3; // unix seconds
 }
 
+// read_chunk: part of one video under /workspace for the ReadFileChunk RPC
+// (fcguest/readchunk.go). Stateless; all read_file path rules apply to every
+// call. head repeats the first bytes of the file with every chunk, so the
+// host sniffs the type itself each time instead of trusting mime.
+message GuestReadChunkReq {
+  string path     = 1; // relative to /workspace, already cleaned by the host
+  int64  offset   = 2;
+  int64  length   = 3; // 0 = metadata only; the guest caps it again
+  string identity = 4; // "" = any version
+}
+message GuestChunk {
+  string mime     = 1;
+  bytes  data     = 2;
+  int64  offset   = 3;
+  int64  total    = 4;
+  int64  mtime    = 5; // unix seconds
+  string identity = 6;
+  bytes  head     = 7; // first min(total, 512) bytes of the file
+}
+
 message AgentRequest {
   oneof op {
     InitReq        init         = 1;
@@ -240,6 +260,7 @@ message AgentRequest {
     ShellAttachReq shell_attach = 6;
     ShutdownReq    shutdown     = 7;
     GuestReadFileReq read_file  = 8;
+    GuestReadChunkReq read_chunk = 9; // an older guest image answers "unknown op"
   }
 }
 
@@ -249,6 +270,7 @@ message AgentResponse {
   int32  rc    = 3; // exec
   bytes  out   = 4; // exec: combined stdout+stderr
   GuestFile file = 5; // read_file
+  GuestChunk chunk = 6; // read_chunk
 }
 
 // Stream frame for run_script (guest→host) and shell_attach (both ways).

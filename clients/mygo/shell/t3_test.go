@@ -1,7 +1,6 @@
 package shell
 
 import (
-	"fmt"
 	"testing"
 
 	"koto/clients/mygo/backend"
@@ -45,35 +44,6 @@ func TestRightPanelToggle(t *testing.T) {
 	h.wantNot("Goals & jobs")
 }
 
-// The sidebar groups the cards in "Working N" and "Settled N"; a bucket's
-// head folds its cards away and back.
-func TestBucketsFold(t *testing.T) {
-	h := newHarness(t, 0)
-	h.settleGoals()
-	work, done := 0, 0
-	for _, cd := range h.app.cards() {
-		if cd.st.Working() {
-			work++
-		} else {
-			done++
-		}
-	}
-	if done == 0 {
-		t.Fatal("mock has no settled session")
-	}
-	head := fmt.Sprintf("Settled %d", done)
-	h.want("main/default")
-	h.click(head)
-	h.tt.Frame()
-	if !h.app.foldDone {
-		t.Fatal("Settled did not fold")
-	}
-	h.wantNot("main/default")
-	h.click(head)
-	h.tt.Frame()
-	h.want("main/default")
-}
-
 // Pending decisions show as T3 style amber chip on the card, not a bare "!N".
 func TestDecisionChip(t *testing.T) {
 	h := newHarness(t, 0)
@@ -86,18 +56,6 @@ func TestDesktopErrorLine(t *testing.T) {
 	h.app.errText = "boom"
 	h.tt.Frame()
 	h.want("error: boom")
-}
-
-// On the phone the list keeps the buckets too.
-func TestMobileBuckets(t *testing.T) {
-	h := newHarness(t, 0)
-	h.tt.SetSize(390, 844)
-	h.tt.Frame()
-	h.tt.Frame()
-	if h.app.Layout() != "mobile-tree" {
-		t.Fatalf("layout %q", h.app.Layout())
-	}
-	h.want("Settled")
 }
 
 // phone puts the harness on a 390x844 phone screen.
@@ -175,34 +133,6 @@ func TestMobileSearchToggle(t *testing.T) {
 	h.wantNoLabel("Search sessions")
 }
 
-// The "All groups" pill filters the list to one group's sessions.
-func TestMobileGroupFilter(t *testing.T) {
-	h := newHarness(t, 0)
-	h.phone()
-	g := h.app.groups[len(h.app.groups)-1].g.Name
-	h.tapTarget("Group filter")
-	h.click("Group filter")
-	h.tt.Frame()
-	h.click("Only " + g)
-	h.tt.Frame()
-	if h.app.groupOnly != g {
-		t.Fatalf("filter %q, want %q", h.app.groupOnly, g)
-	}
-	for _, cd := range h.app.cards() {
-		if cd.s.ref.Group != g {
-			t.Errorf("card %v shown under filter %q", cd.s.ref, g)
-		}
-	}
-	h.want(g)
-	h.click("Group filter")
-	h.tt.Frame()
-	h.click("Only All groups")
-	h.tt.Frame()
-	if h.app.groupOnly != "" {
-		t.Errorf("filter %q after All groups", h.app.groupOnly)
-	}
-}
-
 // The thread screen: back button, "group · status" under the
 // title, the context button opening the right panel's
 // content as a sheet, the pill composer, a time under user messages.
@@ -211,7 +141,7 @@ func TestMobileThread(t *testing.T) {
 	h.phone()
 	all := h.app.Sessions()
 	target := all[len(all)-1]
-	lbl := SessionLabel(h.app.node(target).s)
+	lbl := "goal mygo-web" // the last session is a goal's: its row
 	h.click(lbl)
 	h.tt.Frame()
 	if h.app.Layout() != "mobile-chat" {
@@ -249,33 +179,5 @@ func TestMobileThread(t *testing.T) {
 	h.tt.Frame()
 	if h.app.Layout() != "mobile-tree" {
 		t.Errorf("thread back: layout %q", h.app.Layout())
-	}
-}
-
-// The desktop sidebar has the same group filter, so a filter set on the
-// phone is visible (and clearable) after the window grows past 900.
-func TestDesktopGroupFilter(t *testing.T) {
-	h := newHarness(t, 0)
-	h.tt.SetSize(1440, 900)
-	h.tt.Frame()
-	g := h.app.groups[len(h.app.groups)-1].g.Name
-	h.click("Group filter")
-	h.tt.Frame()
-	h.click("Only " + g)
-	h.tt.Frame()
-	if h.app.groupOnly != g {
-		t.Fatalf("filter %q, want %q", h.app.groupOnly, g)
-	}
-	for _, cd := range h.app.cards() {
-		if cd.s.ref.Group != g {
-			t.Errorf("card %v shown under filter %q", cd.s.ref, g)
-		}
-	}
-	h.click("Group filter")
-	h.tt.Frame()
-	h.click("Only All groups")
-	h.tt.Frame()
-	if h.app.groupOnly != "" {
-		t.Errorf("filter %q after All groups", h.app.groupOnly)
 	}
 }

@@ -53,7 +53,8 @@ type link interface {
 
 func main() {
 	l := newLink()
-	r := &root{zoom: shell.NewZoom(newStore())}
+	store := newStore()
+	r := &root{zoom: shell.NewZoom(store)}
 	mygo.App.WhenReady(func() {
 		var win *mygo.Window
 		ready := make(chan struct{})
@@ -61,6 +62,12 @@ func main() {
 			<-ready
 			win.Update(fn)
 		}
+		tab, pair := newHistory(post, func(code string) {
+			if r.login != nil { // logged in already: the link is used up
+				r.login.SetCode(code)
+				r.login.Submit()
+			}
+		})
 		start := func() {
 
 			be := l.Backend(func(s string) {
@@ -72,8 +79,15 @@ func main() {
 			})
 			app := shell.New(be, post)
 			app.SetZoom(r.zoom)
+			app.SetStore(store)
+			if tab != nil {
+				app.SetHistory(tab)
+			}
 			app.SetPicker(pickImage)
 			app.SetCamera(pickCamera)
+			app.SetLocator(locate)
+			app.SetOpener(newOpener())
+			app.SetVideo(newVideo(post))
 			app.SetLogout(func() {
 				go func() {
 					if err := l.Logout(context.Background()); err != nil {
@@ -93,7 +107,6 @@ func main() {
 		close(ready)
 		zoomInput(r.zoom, post)
 		exposeState(func() *shell.App { return r.app }, func() *shell.Login { return r.login }, r.zoom, post)
-		pair := takePairCode()
 		go func() {
 			ok, err := l.LoggedIn(context.Background())
 			if err != nil {

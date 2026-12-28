@@ -1,21 +1,26 @@
 package mock
 
 import (
+	"fmt"
 	"time"
 
 	"koto/clients/mygo/backend"
 )
 
 // seedLayout fills the mock for layout checks (Options.Layout,
-// ?mock=1&list=long): 17 sessions in 5 groups with every row status
+// ?mock=1&list=long): over 30 sessions in 5 groups with every row status
 // (decision, stopped VM, provider retry, running turn, running goal,
 // unread, age, new), every permission mode, long titles and names, goals
-// and jobs. m.live holds the activity frames every subscriber
+// and jobs, a goal set by a goal, a judge and an orphan job. m.live holds the activity frames every subscriber
 // gets after its replay; two sessions the list, thread and panel shots do
 // not open have stats, for the phone's Stats tab.
 func (m *Mock) seedLayout() {
 	grp := func(name, model, effort string, up bool) *backend.Group {
-		return &backend.Group{Name: name, Model: model, Effort: effort, Running: up}
+		g := &backend.Group{Name: name, Model: model, Effort: effort, Running: up, NewMode: "plan"}
+		if name == "codex" { // its harness has no plan mode
+			g.NewMode = ""
+		}
+		return g
 	}
 	// sess adds a session whose last message is age old.
 	sess := func(g *backend.Group, s backend.Session, age time.Duration, lines ...line) {
@@ -58,16 +63,25 @@ func (m *Mock) seedLayout() {
 			{ID: "Kq2b9xLm", Status: "running", Cmd: "go run ./backtest -from 2024-01-01 -to 2026-12-01 -signal funding-rate"},
 			{ID: "Pw81mzQa", Status: "done", Cmd: "go vet ./..."}}}, 6*time.Minute,
 		turn("backtest the funding-rate signal on 2024-2026 data and report the drawdown per quarter", "Backtest running, early Sharpe on the 2024 split is 0.9 before fees.")...)
-	sess(res, backend.Session{Name: "goal-btc-signal", Title: "iteration 4 of 10"}, 2*time.Minute, turn("iteration 4 of 10", "Working on item 3.")...)
+	sess(res, backend.Session{Name: "goal-btc-signal", Title: "iteration 4 of 10",
+		Goals: []backend.Goal{{Name: "slippage-model", Status: "running", Iteration: 2, Max: 6}},
+		Jobs: []backend.Job{
+			{ID: "Vn3xTz8e", Status: "running", Cmd: "go run ./walkforward -folds 8"},
+			{ID: "Rb6yUo2s", Status: "done", Cmd: "go build ./..."}, {ID: "Lt9kEi4d", Status: "done", Cmd: "go test ./..."}}}, 2*time.Minute, turn("iteration 4 of 10", "Working on item 3.")...)
+	sess(res, backend.Session{Name: "goal-btc-signal-judge", Title: "review of iteration 3"}, 8*time.Minute, turn("review of iteration 3", "Criterion 2 is not met.")...)
+	sess(res, backend.Session{Name: "goal-slippage-model", Title: "iteration 2 of 6",
+		Jobs: []backend.Job{{ID: "Hd5rWq1c", Status: "running", Cmd: "go run ./slippage -book l2"}}}, 4*time.Minute, turn("iteration 2 of 6", "Fitting.")...)
 	sess(res, backend.Session{Name: "sol-mev", Title: "which searchers land the most bundles on Solana this month?"}, 5*time.Hour,
 		turn("which searchers land the most bundles on Solana this month?", "Three of them land 61%.")...)
 	sess(res, backend.Session{Name: "papers", Title: "summarise the restaking slashing papers", Unread: 3}, 47*time.Minute,
 		turn("summarise the restaking slashing papers", "Three papers, one page.")...)
 
 	bld := grp("builder", "claude-opus-5", "", false)
+	sess(bld, backend.Session{Name: "default", Title: "set up the web client as a goal",
+		Goals: []backend.Goal{{Name: "mygo-web", Status: "paused", Iteration: 1, Max: 8}}},
+		3*time.Hour, turn("set up the web client as a goal", "Goal mygo-web is set.")...)
 	sess(bld, backend.Session{Name: "goal-mygo-web", Title: "scaffold the mygo web client, phase 1",
-		Goals: []backend.Goal{{Name: "mygo-web", Status: "paused", Iteration: 1, Max: 8}},
-		Jobs:  []backend.Job{{ID: "wasm01", Status: "orphaned", Cmd: "GOOS=js GOARCH=wasm go build"}}}, 3*time.Hour,
+		Jobs: []backend.Job{{ID: "wasm01", Status: "orphaned", Cmd: "GOOS=js GOARCH=wasm go build"}}}, 3*time.Hour,
 		turn("scaffold the mygo web client, phase 1", "Ledger created with 12 items.")...)
 	sess(bld, backend.Session{Name: "kernel", Title: "rebuild the guest kernel with the csum_start fix"}, 50*time.Hour,
 		turn("rebuild the guest kernel with the csum_start fix", "Built.")...)
@@ -87,6 +101,14 @@ func (m *Mock) seedLayout() {
 	sess(inf, backend.Session{Name: "certs", Title: "renew the internal certificates"}, 6*24*time.Hour,
 		turn("renew the internal certificates", "Renewed.")...)
 
+	// A job of a goal that is not listed any more, and enough sessions to scroll.
+	sess(inf, backend.Session{Name: "goal-port-audit", Gone: true, Jobs: []backend.Job{
+		{ID: "Zq7nMb3v", Status: "running", Cmd: "nmap -p- staging"}, {ID: "Xc1vBn5m", Status: "done", Cmd: "nmap -p 1-1024 staging"}}}, 0)
+	for i := range 14 {
+		name := fmt.Sprintf("nightly-sweep-eu-central-host-%02d", i+1)
+		sess(inf, backend.Session{Name: name, Title: "sweep host " + name + " and report every service that answers"}, time.Duration(8+i)*24*time.Hour,
+			turn("sweep host "+name+" and report every service that answers", "Nothing new.")...)
+	}
 	m.groups = []backend.Group{*main, *res, *bld, *cod, *inf}
 	act := func(group, session, phase string, turn time.Duration) backend.Event {
 		return backend.Event{T: backend.EvActivity, Group: group, Session: session, Phase: phase, Since: m.ts(-turn)}

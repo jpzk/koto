@@ -95,7 +95,7 @@ that Host must be listed with `-allow-host` or every request gets 421.
   page can burn a code, and you make a new one. A wrong, used, expired and
   dead code get the same 401; only the log says that a code died.
 - One-time code -> session cookie; no cookie or an unknown one -> 401 on
-  `/ws`, `/file` and `/logout`. Sessions expire after `-session-ttl`; at most
+  `/ws`, `/file`, `/video` and `/logout`. Sessions expire after `-session-ttl`; at most
   32 are live at once, a new login past that evicts the oldest.
 - `POST /logout` (cookie + same Origin required) deletes the session
   server-side and expires the cookie; the UI's status line Menu has Log out.
@@ -107,11 +107,31 @@ that Host must be listed with `-allow-host` or every request gets 421.
 - `GET /file?group=G&path=P[&session=S]` reads a guest `/workspace` file
   through the daemon's ReadFile RPC (#219). gRPC NotFound -> 404,
   PermissionDenied -> 403, InvalidArgument -> 400, Unavailable (VM stopped)
-  -> 503, Unimplemented -> 501, anything else -> 502. The daemon's mime is
+  -> 503, Unimplemented -> 501. A file the daemon refuses for its content:
+  over 10 MiB -> 413, not a viewable type or broken -> 415, too many pixels
+  -> 422; too many reads at once -> 429, anything else -> 502. This call alone
+  may receive 16 MiB from the daemon (gRPC default 4 MiB). The mime is
   passed through only if it is png/jpeg/gif/webp/text/plain/text/markdown and
   the body is <= 10 MiB (else 502). Responses carry `X-Content-Type-Options:
   nosniff`, `Cache-Control: no-store` and `Content-Security-Policy:
   default-src 'none'; sandbox`. GET and HEAD only.
+- `GET /video?group=G&path=P[&session=S]` streams a guest `/workspace` video
+  (mp4, webm, up to 512 MiB) for a video element, through the daemon's
+  ReadFileChunk RPC. One chunk (at most 2 MiB) is in memory at a time: the
+  browser's reading speed paces the RPCs and a closed connection ends them; a
+  browser that takes nothing for 10 minutes is dropped. Same cookie and Host
+  rules and the same three headers as `/file`. GET and HEAD.
+  - One `Range` -> 206 with `Content-Range`, out of bounds -> 416. Several
+    ranges, or a unit other than bytes, are ignored: 200 with the whole file.
+  - The `ETag` is the file's identity. `If-Range` resumes only on that ETag;
+    a date never does, and no `Last-Modified` is sent (one second is too
+    coarse to tell two versions apart).
+  - If the file changes while it is sent, the connection is cut short of its
+    `Content-Length`. Two versions are never mixed.
+  - Errors as for `/file`, plus FailedPrecondition (not a video, too large,
+    guest image too old) and Aborted (file changed) -> 409,
+    ResourceExhausted -> 503 with `Retry-After`. A daemon without the RPC
+    -> 501.
 
 ## Wire notes
 
@@ -119,6 +139,11 @@ that Host must be listed with `-allow-host` or every request gets 421.
   inbound and normalized.
 - `usage` is sent after `turn idle` only when the daemon has a usage sample
   for that session (no fake zeros).
+- `config_get`, `config_models` and `config_set` read and change a group's
+  configuration, the keys of the TUI's edit dialog (`bridge/config.go`). A set
+  with any other key or a bad value is refused before the daemon sees it. The
+  daemon's ACL has the last word: network, size, root, autostart, kvm, ports
+  and allow need an admin credential (`config_posture`).
 - `delta` frames share their `id` with the final assistant `msg`, so the
   client replaces the streamed text by id.
 
