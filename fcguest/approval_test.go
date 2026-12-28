@@ -398,7 +398,10 @@ func TestApprovalTimeoutsClamp(t *testing.T) {
 }
 
 func TestApprovalSummary(t *testing.T) {
-	if s := approvalSummary("Bash", json.RawMessage(`{"command":"ls\n-la\u001b[31m"}`)); s != "Bash: ls -la[31m" {
+	if s := approvalSummary("Bash", json.RawMessage("{\"command\":\"a\u202eb\u200b \\u2066c\\r\\nd\"}")); s != `Bash: a\u202eb\u200b \u2066c↵d` {
+		t.Fatalf("summary = %q", s)
+	}
+	if s := approvalSummary("Bash", json.RawMessage(`{"command":"ls\n-la\u001b[31m"}`)); s != "Bash: ls↵-la\\u001b[31m" {
 		t.Fatalf("summary = %q", s)
 	}
 	if s := approvalSummary("Edit", json.RawMessage(`{"file_path":"/workspace/a.go","old_string":"x"}`)); s != "Edit: /workspace/a.go" {

@@ -137,6 +137,9 @@ func (v *videoFile) Read(p []byte) (int, error) {
 			return 0, io.EOF
 		}
 		v.before()
+		if v.err = v.ctx.Err(); v.err != nil { // cut: before may have undone the deadline of cutAnswer
+			return 0, v.err
+		}
 		c, err := v.retried(v.pos, v.next)
 		if err != nil {
 			v.err = err
@@ -188,8 +191,16 @@ func (s *server) handleVideo(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no ReadFileChunk RPC behind this bridge", http.StatusNotImplemented)
 		return
 	}
+	release, ok := s.takeVideo(r)
+	if !ok {
+		w.Header().Set("Retry-After", "2")
+		http.Error(w, fmt.Sprintf("%d videos are open in this login, close one", maxSessionVideos), http.StatusTooManyRequests)
+		return
+	}
+	defer release()
 	h := w.Header()
 	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Cross-Origin-Resource-Policy", "same-origin")
 	h.Set("Cache-Control", "no-store")
 	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	rc := http.NewResponseController(w)
@@ -227,6 +238,9 @@ func (s *server) handleVideo(w http.ResponseWriter, r *http.Request) {
 			log.Printf("video %s/%s: stopped at byte %d of %d: %v", group, path, v.pos, v.size, v.err)
 		}
 		panic(http.ErrAbortHandler) // headers are out: only a broken connection says "incomplete"
+	}
+	if r.Context().Err() != nil {
+		return // keep the deadline of cutAnswer
 	}
 	_ = rc.SetWriteDeadline(time.Time{}) // the connection may serve another request
 }

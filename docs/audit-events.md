@@ -37,6 +37,7 @@ OpenTelemetry **logs** signal. This doc is the schema of record. Source:
   (the peer uid is not the daemon's; Args: `uid`) or `error` (koto-web not
   running, no `--web-pair-url`, timeout). Args: `kind` (`qr` or `code`).
   The code itself is never recorded.
+  `web_logout_all`: one record per `koto web logout-all`, `allowed` or `error`.
 - **MCP** (`daemon/mcp_audit.go`, see [mcp-registry.md](mcp-registry.md)):
   - `mcp_call`: one record per gateway decision (`tools/list`,
     `tools/call`, requests on a connection the group is not whitelisted

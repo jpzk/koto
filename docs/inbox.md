@@ -62,7 +62,9 @@ terminal escape sequences show up as visible text instead of being executed.
 ## Caps and persistence
 
 - The notification store holds at most **50 undismissed notifications per
-  group** and **500 in total**. When a cap is hit, the oldest is evicted.
+  group and source** (the guest's own, the daemon's about it) and **500 in
+  total**. When a cap is hit, the oldest is evicted, past the total the guests'
+  first: a guest that floods the inbox never pushes out a daemon notice.
 - It is persisted to `<KOTO_HOME>/inbox.json` and survives a daemon restart.
 - Titles and bodies have already been flattened to one line and truncated by
   `notifyDeliver` (the same limits as the notification banner).

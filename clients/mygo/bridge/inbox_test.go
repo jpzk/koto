@@ -153,8 +153,8 @@ func TestInboxItemsWhole(t *testing.T) {
 	items := inboxItems(&pb.InboxResp{Items: []*pb.InboxItem{
 		{Item: &pb.InboxItem_Approval{Approval: &pb.PendingApproval{Id: "a", Tool: "Bash", Summary: "s", InputJson: long}}},
 		{Item: &pb.InboxItem_Approval{Approval: &pb.PendingApproval{Id: "q", Kind: "ask", Summary: long, Options: []string{"x", "y"}}}},
-		{Item: &pb.InboxItem_GoalPlan{GoalPlan: &pb.GoalItem{Id: "0a1b", Name: "slug", Group: "g", Text: long, Criteria: long}}},
-		{Item: &pb.InboxItem_Notification{Notification: &pb.InboxNotification{Id: "n", Body: "x" + long}}},
+		{Item: &pb.InboxItem_GoalPlan{GoalPlan: &pb.GoalItem{Id: "0a1b", Name: "slug", Group: "g", Text: long, Criteria: long, Mode: "yolo", MaxIterations: 7}}},
+		{Item: &pb.InboxItem_Notification{Notification: &pb.InboxNotification{Id: "n", Body: "x" + long, Source: "guest"}}},
 	}})
 	if len(items) != 4 {
 		t.Fatalf("%d items, want 4", len(items))
@@ -165,8 +165,11 @@ func TestInboxItemsWhole(t *testing.T) {
 	if it := items[1]; it.Kind != "ask" || it.Title != long || len(it.Options) != 2 {
 		t.Errorf("ask: title %d bytes, options %v", len(it.Title), it.Options)
 	}
-	if it := items[2]; it.ID != "0a1b" || it.Session != "goal-slug" || it.Title != long || it.Body != long {
+	if it := items[2]; it.ID != "0a1b" || it.Session != "goal-slug" || it.Title != long || it.Body != long || it.Mode != "yolo" || it.MaxIter != 7 {
 		t.Errorf("plan: id %q session %q title %d body %d", it.ID, it.Session, len(it.Title), len(it.Body))
+	}
+	if s := items[3].Source; s != "guest" {
+		t.Errorf("note source %q", s)
 	}
 	if b := items[3].Body; !utf8.ValidString(b) || len(b) > maxInboxBody+len("…") {
 		t.Errorf("note body: %d bytes, valid %v", len(b), utf8.ValidString(b))

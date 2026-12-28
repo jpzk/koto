@@ -549,6 +549,11 @@ func (c *conn) send(v any) error {
 	defer c.wmu.Unlock()
 	if c.ws != nil {
 		_ = c.ws.SetWriteDeadline(time.Now().Add(writeTimeout))
+		// After the deadline, not before: this may just have undone the one that
+		// the end of the login session set (serve).
+		if err := c.ctx.Err(); err != nil {
+			return err
+		}
 	}
 	return c.out(v)
 }
@@ -577,11 +582,17 @@ func (h *wsHandler) serve(ws *websocket.Conn) {
 			}
 		}()
 	}
+	// The login session ended: fail the read below, and a write that waits.
+	stop := context.AfterFunc(ctx, func() { _ = ws.SetDeadline(time.Now()) })
+	defer stop()
 	var b bucket
 	sb := bucket{rate: shellRatePerSec, burst: shellRateBurst}
 	for {
 		var raw []byte
 		err := websocket.Message.Receive(ws, &raw)
+		if ctx.Err() != nil {
+			return // also when a frame was already buffered
+		}
 		if errors.Is(err, websocket.ErrFrameTooLarge) {
 			// Never buffered: the library reads only the header and
 			// discards the payload on the next Receive. Counts against

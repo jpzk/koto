@@ -40,6 +40,12 @@ type inboxItem struct {
 	Severity string   `json:"severity,omitempty"` // note: normal | high
 	TS       float64  `json:"ts"`
 	Deadline float64  `json:"deadline,omitempty"` // approval/ask: denied at
+	// A note's Source is who raised it: guest (the group's own agent),
+	// daemon, or "" where the daemon does not know. A plan's Mode and
+	// MaxIter are the goal's permission mode and iteration cap.
+	Source  string `json:"source,omitempty"`
+	Mode    string `json:"mode,omitempty"`
+	MaxIter int    `json:"max_iter,omitempty"`
 }
 
 type inboxFrame struct {
@@ -83,11 +89,11 @@ func inboxItems(r *pb.InboxResp) []inboxItem {
 				slug = g.GetId()
 			}
 			out = append(out, inboxItem{Kind: "plan", ID: g.GetId(), Group: g.GetGroup(), Session: "goal-" + slug,
-				Title: g.GetText(), Body: g.GetCriteria(), TS: g.GetUpdatedAt()})
+				Title: g.GetText(), Body: g.GetCriteria(), TS: g.GetUpdatedAt(), Mode: g.GetMode(), MaxIter: int(g.GetMaxIterations())})
 		case it.GetNotification() != nil:
 			n := it.GetNotification()
 			out = append(out, inboxItem{Kind: "note", ID: n.GetId(), Group: n.GetGroup(), Session: normSession(n.GetSession()),
-				Title: n.GetTitle(), Body: clip(n.GetBody(), maxInboxBody), Severity: n.GetSeverity(), TS: n.GetTs()})
+				Title: n.GetTitle(), Body: clip(n.GetBody(), maxInboxBody), Severity: n.GetSeverity(), TS: n.GetTs(), Source: n.GetSource()})
 		}
 	}
 	return out
