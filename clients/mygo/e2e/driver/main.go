@@ -159,12 +159,14 @@ type state struct {
 			Name     string   `json:"name"`
 			Sessions []string `json:"sessions"`
 		} `json:"groups"`
-		Selected   string      `json:"selected"`
-		Running    bool        `json:"running"`
-		Draft      string      `json:"draft"`
-		Composer   [4]float64  `json:"composer"`
-		Inbox      [4]float64  `json:"inbox"`
-		InboxItems []inboxItem `json:"inbox_items"`
+		Selected   string                `json:"selected"`
+		Running    bool                  `json:"running"`
+		Draft      string                `json:"draft"`
+		Composer   [4]float64            `json:"composer"`
+		Inbox      [4]float64            `json:"inbox"`
+		InboxItems []inboxItem           `json:"inbox_items"`
+		InboxOnly  string                `json:"inbox_only"`
+		InboxChips map[string][4]float64 `json:"inbox_chips"`
 		Messages   []struct {
 			T         string `json:"t"`
 			Role      string `json:"role"`
@@ -535,9 +537,14 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 		return err
 	}
 	// ---- answer a decision in the inbox view, desktop -------------------------
-	detail, err = inboxFlow(c, "desktop", "desktop-inbox", "allow", 1280, 800, false)
-	flow("inbox-desktop", err, detail)
-	if err != nil {
+	for _, b := range []string{"deny", "allow"} {
+		detail, err = inboxFlow(c, "desktop", "desktop-inbox", b, 1280, 800, false)
+		flow("inbox-desktop-"+b, err, detail)
+		if err != nil {
+			return err
+		}
+	}
+	if err = (&inboxRun{c: c, tag: "desktop", from: "desktop", view: "desktop-inbox", w: 1280, h: 800, typed: "wait for monday"}).decisions(); err != nil {
 		return err
 	}
 	// Reload the page: the session cookie keeps the login, and the thread's
@@ -680,9 +687,14 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 	}
 	flow("mobile-enter", err, "tap message box; "+mshift+"; typed \"hi from the phone\" + CDP Enter at 390x844 -> user msg, draft empty")
 	// ---- and on the phone, by tap, from the thread --------------------------
-	detail, err = inboxFlow(c, "mobile-chat", "mobile-inbox", "deny", 390, 844, true)
-	flow("inbox-mobile", err, detail)
-	if err != nil {
+	for _, b := range []string{"allow", "deny"} {
+		detail, err = inboxFlow(c, "mobile-chat", "mobile-inbox", b, 390, 844, true)
+		flow("inbox-mobile-"+b, err, detail)
+		if err != nil {
+			return err
+		}
+	}
+	if err = (&inboxRun{c: c, tag: "mobile", from: "mobile-chat", view: "mobile-inbox", w: 390, h: 844, touch: true, typed: "ask the team first"}).decisions(); err != nil {
 		return err
 	}
 	if err := c.act(`window.__kotoE2E.back()`); err == nil {
@@ -1102,6 +1114,10 @@ func (c *cdp) press(x, y float64, touch bool) error {
 // inboxItem is one inbox entry with its buttons' places while the view shows.
 type inboxItem struct {
 	Kind    string                `json:"kind"`
+	Group   string                `json:"group"`
+	Session string                `json:"session"`
+	Title   string                `json:"title"`
+	Status  string                `json:"status"`
 	ID      string                `json:"id"`
 	Buttons map[string][4]float64 `json:"buttons"`
 }
