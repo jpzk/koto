@@ -56,10 +56,19 @@ func SessionLabel(s backend.Session) string {
 // markdown renders markdown-lite: paragraphs with bold and inline code,
 // and fenced code blocks in a monospace box. URLs and workspace paths in
 // paragraphs, and inline code that is wholly one, are clickable links.
-func (a *App) markdown(c *ui.Context, s string) {
+func (a *App) markdown(c *ui.Context, s string) { a.blocks(c, ParseMarkdown(s), nil) }
+
+// blocks renders bs; its images load into it, the message they are from.
+func (a *App) blocks(c *ui.Context, bs []Block, it *item) {
 	t := c.Theme()
-	for i, b := range ParseMarkdown(s) {
+	n := 0
+	for i, b := range bs {
 		k := c.Key(i)
+		if b.Image != nil {
+			ui.Column(k).Children(func() { a.chatImage(k, it, n, *b.Image) })
+			n++
+			continue
+		}
 		if b.Code {
 			ui.Column(k).Padding(sp3).Radius(radS).Background(t.Surface).Children(func() {
 				a.sel(ui.Text(k, b.Text).Font(mono).FontSize(txtS))

@@ -27,3 +27,11 @@ type File struct {
 type FileReader interface {
 	ReadFile(ctx context.Context, group, path string) (File, error)
 }
+
+// Why the bridge refused a file, for the ones a client words itself.
+var (
+	ErrVMStopped    = errors.New("the group's VM is not running") // 503
+	ErrFileTooLarge = errors.New("file larger than 10 MiB")       // 413
+	ErrFileType     = errors.New("file type not viewable")        // 415
+	ErrFilePixels   = errors.New("image has too many pixels")     // 422
+)

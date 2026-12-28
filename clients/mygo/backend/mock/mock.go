@@ -27,6 +27,8 @@ type Options struct {
 	Now func() time.Time
 	// Files are what ReadFile serves, keyed "group/path".
 	Files map[string]backend.File
+	// OnReadFile, when set, answers ReadFile instead of Files.
+	OnReadFile func(ctx context.Context, group, path string) (backend.File, error)
 	// OnSend, when set, sees every Send (tests check what was sent).
 	OnSend func(group, session, text string, img *backend.Image)
 	// LongInbox starts the inbox with LongInbox instead of the short
@@ -38,6 +40,9 @@ type Options struct {
 	// HighUsage puts the memory and both rate limits past the warning mark
 	// (?mock=1&usage=high).
 	HighUsage bool
+	// Pictures adds sessions whose messages show images, with their files
+	// (?mock=1&images=1).
+	Pictures bool
 }
 
 type key struct{ group, session string }
@@ -82,6 +87,9 @@ func New(opt Options) *Mock {
 		m.seedLayout()
 	} else {
 		m.seed()
+	}
+	if opt.Pictures {
+		m.seedPictures()
 	}
 	m.inbox = m.inboxFixtures()
 	if opt.LongInbox {
@@ -414,6 +422,9 @@ func (m *Mock) turn(sd *sessionData, stop <-chan struct{}, group, session, reply
 func (m *Mock) ReadFile(ctx context.Context, group, path string) (backend.File, error) {
 	if err := ctx.Err(); err != nil {
 		return backend.File{}, err
+	}
+	if m.opt.OnReadFile != nil {
+		return m.opt.OnReadFile(ctx, group, path)
 	}
 	if f, ok := m.opt.Files[group+"/"+path]; ok {
 		return f, nil

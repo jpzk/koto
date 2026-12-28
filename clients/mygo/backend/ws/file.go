@@ -41,28 +41,32 @@ func ReadFile(ctx context.Context, f Fetcher, base, group, path string) (backend
 		return backend.File{}, errors.New("reading this file is not allowed")
 	case statusBadRequest:
 		return backend.File{}, errors.New("not a readable workspace path")
+	case statusTooManyRequests:
+		return backend.File{}, errors.New("too many files are being read, try again")
 	case statusServiceUnavailable:
-		return backend.File{}, errors.New("the group's VM is not running")
+		return backend.File{}, backend.ErrVMStopped
 	case statusRequestEntityTooLarge:
-		return backend.File{}, errors.New("file larger than 10 MiB")
+		return backend.File{}, backend.ErrFileTooLarge
+	case statusUnprocessableEntity:
+		return backend.File{}, backend.ErrFilePixels
 	case statusUnsupportedMediaType:
-		return backend.File{}, errors.New("file type not viewable")
+		return backend.File{}, backend.ErrFileType
 	default:
 		return backend.File{}, fmt.Errorf("file: bridge answered %s", status(resp.StatusCode))
 	}
 	mt, _, err := mime.ParseMediaType(resp.ContentType)
 	if err != nil || !fileMimes[mt] {
-		return backend.File{}, fmt.Errorf("file type %q not viewable", resp.ContentType)
+		return backend.File{}, fmt.Errorf("%w: %q", backend.ErrFileType, resp.ContentType)
 	}
 	if resp.ContentLength > backend.MaxFile {
-		return backend.File{}, errors.New("file larger than 10 MiB")
+		return backend.File{}, backend.ErrFileTooLarge
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, backend.MaxFile+1))
 	if err != nil {
 		return backend.File{}, err
 	}
 	if len(data) > backend.MaxFile {
-		return backend.File{}, errors.New("file larger than 10 MiB")
+		return backend.File{}, backend.ErrFileTooLarge
 	}
 	return backend.File{Data: data, Mime: mt}, nil
 }

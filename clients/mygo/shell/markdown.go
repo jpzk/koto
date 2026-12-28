@@ -15,16 +15,23 @@ type Inline struct {
 	Code bool
 }
 
-// Block is a paragraph of inline runs, or a fenced code block.
+// Block is a paragraph of inline runs, a fenced code block, or an image
+// (ParseChat only).
 type Block struct {
 	Code   bool
 	Lang   string   // code blocks: the word after the opening fence
 	Text   string   // code blocks: the code, without the fences
 	Inline []Inline // paragraphs
+	Image  *ImageRef
 }
 
 // ParseMarkdown splits s into paragraphs and code blocks.
 func ParseMarkdown(s string) []Block {
+	return parseBlocks(s, func(txt string) []Block { return []Block{{Inline: ParseInline(txt)}} })
+}
+
+// parseBlocks is ParseMarkdown with paragraph making the blocks of a paragraph.
+func parseBlocks(s string, paragraph func(string) []Block) []Block {
 	var out []Block
 	var para []string
 	flush := func() {
@@ -36,7 +43,7 @@ func ParseMarkdown(s string) []Block {
 		if strings.TrimSpace(txt) == "" {
 			return
 		}
-		out = append(out, Block{Inline: ParseInline(txt)})
+		out = append(out, paragraph(txt)...)
 	}
 	lines := strings.Split(s, "\n")
 	for i := 0; i < len(lines); i++ {

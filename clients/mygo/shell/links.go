@@ -50,6 +50,11 @@ func DetectLinks(s string) []LinkSpan {
 		for j < len(s) && !isSpace(s[j]) {
 			j++
 		}
+		// ![alt](target): the target is a link, whatever the alt is.
+		if k := strings.LastIndex(s[i:j], "]("); k >= 0 && strings.Contains(s[:i+k], "![") {
+			plain(s[i : i+k+2])
+			i += k + 2
+		}
 		lead, core, trail := splitToken(s[i:j])
 		if kind, target := classify(core); kind != LinkPlain {
 			plain(lead)

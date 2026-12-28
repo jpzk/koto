@@ -280,6 +280,7 @@ func (a *App) mobileChatPane(c *ui.Context) {
 		ui.Text(c, "error: "+a.errText).FontSize(txtS).TextColor(t.Danger).Padding(sp1, sp4)
 	}
 	chat := func() {
+		a.settleImages(c, ch, &a.chatScroll)
 		a.chatScroll.beforeLog(logSig(ch))
 		sc := ui.Scroll(c.Key("m/chat")).Grow(1).PaddingX(sp4).PaddingY(sp3).Gap(sp4).Children(func() { a.turnLog(c, ch) })
 		a.chatScroll.attach(c, sc)

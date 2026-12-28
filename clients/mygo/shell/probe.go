@@ -73,6 +73,18 @@ type SnapMessage struct {
 	Text      string `json:"text"`
 	ImageMime string `json:"image_mime,omitempty"`
 	Thumb     bool   `json:"thumb,omitempty"`
+	// Images are the message's images: loading, shown or failed.
+	Images []SnapImage `json:"images,omitempty"`
+}
+
+// SnapImage is an image of an agent message; Box is where it was last
+// frame, x y w h in content DIPs.
+type SnapImage struct {
+	Path   string     `json:"path"`
+	State  string     `json:"state"`
+	Reason string     `json:"reason,omitempty"`
+	Box    [4]float32 `json:"box"`
+	Retry  [4]float32 `json:"retry"` // the Retry button of a failed one
 }
 
 // SnapCard is one list row: its bucket, right-column chip and open
@@ -140,6 +152,7 @@ func (a *App) Snapshot() Snapshot {
 			if it.T == backend.EvTool {
 				m.Text = it.Name + " " + it.Summary
 			}
+			m.Images = snapImages(it)
 			s.Messages = append(s.Messages, m)
 		}
 		if ch.hasUse {

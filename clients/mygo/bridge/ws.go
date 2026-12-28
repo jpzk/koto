@@ -225,11 +225,15 @@ type translator struct {
 	live           bool // emit delta frames for stream events
 	turn           string
 	seg            int
-	lastStream     string
-	toolID         string
-	toolName       string
-	toolSummary    string
-	toolOut        string
+	// The reply being collected: the daemon reports each finished line on its
+	// own ("done"), and lines up to the next prompt, tool or end are one msg.
+	lines       []string
+	linesTs     float64
+	lastStream  string // the line in flight, as last seen
+	toolID      string
+	toolName    string
+	toolSummary string
+	toolOut     string
 	// The user msg of the current turn while only its prompt line has been
 	// seen: the daemon writes a sent image as an "[image: <path>]" line
 	// after the ">>> " prompt, which its log parser reports as a plain
@@ -294,11 +298,55 @@ func appendDelta(prev, cur string) (string, bool) {
 	return "", false
 }
 
-func (t *translator) flushSegment() {
-	if t.lastStream != "" {
-		t.seg++
-		t.lastStream = ""
+// line adds a finished line to the reply. What the client lacks of it is a
+// delta; a line that is not what was streamed corrects the whole msg.
+func (t *translator) line(text string, ts float64) []any {
+	if text == "" && len(t.lines) == 0 && t.lastStream == "" {
+		return nil
 	}
+	d, ok := appendDelta(t.lastStream, text)
+	if t.lastStream == "" {
+		d, ok = t.lineBreak()+text, true
+	}
+	t.lines, t.linesTs, t.lastStream = append(t.lines, text), ts, ""
+	switch {
+	case !t.live || ok && d == "":
+		return nil
+	case !ok:
+		return []any{t.reply()}
+	}
+	return []any{deltaFrame{T: "delta", Group: t.group, Session: t.session, ID: t.assistantID(), Text: d}}
+}
+
+// lineBreak goes before a line that is not the reply's first.
+func (t *translator) lineBreak() string {
+	if len(t.lines) > 0 {
+		return "\n"
+	}
+	return ""
+}
+
+// reply is the msg of the lines so far.
+func (t *translator) reply() msgFrame {
+	return msgFrame{T: "msg", Group: t.group, Session: t.session, ID: t.assistantID(), Role: "assistant",
+		Text: strings.TrimRight(strings.Join(t.lines, "\n"), "\n"), Ts: t.linesTs}
+}
+
+// flushSegment ends the reply: its msg, if it has a finished line. What
+// comes next has another id.
+func (t *translator) flushSegment() []any {
+	var f []any
+	if len(t.lines) > 0 {
+		if t.lastStream != "" { // a line that never ended
+			t.lines = append(t.lines, t.lastStream)
+		}
+		f = []any{t.reply()}
+	}
+	if f != nil || t.lastStream != "" {
+		t.seg++
+	}
+	t.lines, t.lastStream = nil, ""
+	return f
 }
 
 // apply maps one Event (already filtered to this session) to 0..n frames.
@@ -313,23 +361,26 @@ func (t *translator) apply(ev *pb.Event) []any {
 	}
 	switch ev.GetEvent() {
 	case "prompt":
-		t.turn, t.seg, t.lastStream, t.toolID = fmtTs(ev.GetTs()), 0, "", ""
+		f := t.flushSegment()
+		t.turn, t.seg, t.toolID = fmtTs(ev.GetTs()), 0, ""
 		m := msgFrame{T: "msg", Group: g, Session: s, ID: "u-" + t.turn, Role: "user", Text: ev.GetMsg(), Ts: ev.GetTs(), ImageMime: promptImageMime(ev.GetMsg())}
 		t.prompt, t.promptOpen = &m, true
-		f := []any{m}
 		if t.live {
-			f = append([]any{turnFrame{T: "turn", Group: g, Session: s, State: "running"}}, f...)
+			f = append(f, turnFrame{T: "turn", Group: g, Session: s, State: "running"})
 		}
-		return f
+		return append(f, m)
 	case "stream":
 		if !t.live {
 			return nil
 		}
 		cur := ev.GetText()
 		d, ok := appendDelta(t.lastStream, cur)
-		if !ok {
-			t.seg++
-			d = cur
+		if !ok { // another line: the end of the last one never came
+			t.lines, t.linesTs = append(t.lines, t.lastStream), ev.GetTs()
+			t.lastStream = ""
+		}
+		if t.lastStream == "" && cur != "" {
+			d = t.lineBreak() + cur
 		}
 		t.lastStream = cur
 		if d == "" {
@@ -337,18 +388,13 @@ func (t *translator) apply(ev *pb.Event) []any {
 		}
 		return []any{deltaFrame{T: "delta", Group: g, Session: s, ID: t.assistantID(), Text: d}}
 	case "done", "response":
-		id := t.assistantID()
-		t.flushSegment()
-		if ev.GetText() == "" {
-			return nil
-		}
-		return []any{msgFrame{T: "msg", Group: g, Session: s, ID: id, Role: "assistant", Text: ev.GetText(), Ts: ev.GetTs()}}
+		return t.line(ev.GetText(), ev.GetTs())
 	case "tool":
-		t.flushSegment()
+		f := t.flushSegment()
 		t.toolID = "t-" + fmtTs(ev.GetTs()) + "-" + strconv.Itoa(t.seg)
 		t.toolName, t.toolSummary, t.toolOut = ev.GetName(), truncHead(ev.GetInput(), maxSummary), ""
 		t.seg++
-		return []any{toolFrame{T: "tool", Group: g, Session: s, ID: t.toolID, Name: t.toolName, Summary: t.toolSummary}}
+		return append(f, toolFrame{T: "tool", Group: g, Session: s, ID: t.toolID, Name: t.toolName, Summary: t.toolSummary})
 	case "tool_result":
 		if t.toolID == "" {
 			return nil
@@ -359,14 +405,13 @@ func (t *translator) apply(ev *pb.Event) []any {
 		t.toolOut = truncTail(t.toolOut+ev.GetText(), maxToolOut)
 		return []any{toolFrame{T: "tool", Group: g, Session: s, ID: t.toolID, Name: t.toolName, Summary: t.toolSummary, Out: t.toolOut}}
 	case "err":
-		t.flushSegment()
-		return []any{msgFrame{T: "msg", Group: g, Session: s, ID: "e-" + fmtTs(ev.GetTs()), Role: "system", Text: ev.GetText(), Ts: ev.GetTs()}}
+		return append(t.flushSegment(), msgFrame{T: "msg", Group: g, Session: s, ID: "e-" + fmtTs(ev.GetTs()), Role: "system", Text: ev.GetText(), Ts: ev.GetTs()})
 	case "turn_end":
-		t.flushSegment()
+		f := t.flushSegment()
 		if !t.live {
-			return nil
+			return f
 		}
-		return []any{turnFrame{T: "turn", Group: g, Session: s, State: "idle"}}
+		return append(f, turnFrame{T: "turn", Group: g, Session: s, State: "idle"})
 	}
 	return nil
 }
@@ -758,6 +803,11 @@ func (c *conn) history(f inFrame) {
 			if c.send(fr) != nil {
 				return
 			}
+		}
+	}
+	for _, fr := range tr.flushSegment() { // the last reply: history has no turn ends
+		if c.send(fr) != nil {
+			return
 		}
 	}
 }

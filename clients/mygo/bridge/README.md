@@ -107,7 +107,10 @@ that Host must be listed with `-allow-host` or every request gets 421.
 - `GET /file?group=G&path=P[&session=S]` reads a guest `/workspace` file
   through the daemon's ReadFile RPC (#219). gRPC NotFound -> 404,
   PermissionDenied -> 403, InvalidArgument -> 400, Unavailable (VM stopped)
-  -> 503, Unimplemented -> 501, anything else -> 502. The daemon's mime is
+  -> 503, Unimplemented -> 501. A file the daemon refuses for its content:
+  over 10 MiB -> 413, not a viewable type or broken -> 415, too many pixels
+  -> 422; too many reads at once -> 429, anything else -> 502. This call alone
+  may receive 16 MiB from the daemon (gRPC default 4 MiB). The mime is
   passed through only if it is png/jpeg/gif/webp/text/plain/text/markdown and
   the body is <= 10 MiB (else 502). Responses carry `X-Content-Type-Options:
   nosniff`, `Cache-Control: no-store` and `Content-Security-Policy:

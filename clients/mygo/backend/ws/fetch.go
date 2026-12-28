@@ -42,6 +42,7 @@ const (
 	statusNotFound              = 404
 	statusRequestEntityTooLarge = 413
 	statusUnsupportedMediaType  = 415
+	statusUnprocessableEntity   = 422
 	statusTooManyRequests       = 429
 	statusNotImplemented        = 501
 	statusServiceUnavailable    = 503
