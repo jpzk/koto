@@ -32,6 +32,7 @@ const watchKeyboard = `(() => {
   ta.addEventListener("blur", () => note("blur"), true);
   new MutationObserver((l) => l.forEach((m) => note("was " + m.oldValue))).observe(ta, { attributes: true, attributeOldValue: true, attributeFilter: ["inputmode", "readonly", "disabled"] });
   window.__kbOpen = () => { let a = document.activeElement; while (a && a.shadowRoot) a = a.shadowRoot.activeElement; return a === ta && ta.getAttribute("inputmode") !== "none"; };
+  window.__kbBlur = () => { ta.blur(); return window.__kbOpen() ? "still open" : "ok"; };
   return "ok";
 })()`
 
@@ -107,6 +108,15 @@ func (c *cdp) tapKeeps(name string) error {
 	return nil
 }
 
+// unchanged fails if the keyboard is closed or changed since the last look.
+func (c *cdp) unchanged() error {
+	open, changes, err := c.keyboardState()
+	if err == nil && (!open || len(changes) > 0) {
+		err = fmt.Errorf("keyboard open %v, changes %q; want open and none", open, changes)
+	}
+	return err
+}
+
 // openKeyboard taps the message box, which must open the keyboard.
 func (c *cdp) openKeyboard() error {
 	if err := c.focusComposer(true); err != nil {
@@ -145,6 +155,24 @@ func (c *cdp) keyboardFlow() (string, error) {
 	}
 	steps := []func() error{
 		c.openKeyboard,
+		// The mock knows no session "", so this send fails: the draft comes back
+		// under the error line, the keyboard stays.
+		func() error { return c.typeText("lost") },
+		func() error { return c.draftIs("lost") },
+		func() error { return c.tapKeeps("send") },
+		func() error {
+			_, err := c.until("the failed send to give the draft back", 15*time.Second, func(s state) bool {
+				return strings.Contains(s.raw, "mock: unknown session") && s.App.Draft == "lost"
+			})
+			return err
+		},
+		c.unchanged,
+		func() error { return c.typeText(" not") },
+		func() error { return c.draftIs("lost not") },
+		func() error { return c.act(`window.__kotoE2E.select("main","default")`) },
+		func() error { return c.act(`window.__kotoE2E.setDraft("")`) },
+		func() error { return c.draftIs("") },
+		c.openKeyboard,
 		func() error { return c.tapKeeps("send") }, // nothing to send: disabled
 		func() error { return c.typeText("first") },
 		func() error { return c.draftIs("first") },
@@ -169,6 +197,7 @@ func (c *cdp) keyboardFlow() (string, error) {
 			_, err := c.until("the turn to stop", 15*time.Second, func(s state) bool { return !s.App.Running })
 			return err
 		},
+		func() error { return c.tapKeeps("attach") }, // opens the choice of file or camera
 		func() error { return c.tapKeeps("attach") },
 		// A tap outside closes it, and Send leaves it closed.
 		func() error { return c.typeText("later") },
@@ -194,6 +223,19 @@ func (c *cdp) keyboardFlow() (string, error) {
 		func() error { return c.draftIs("back") },
 		func() error { return c.viewport(kbW, kbH, 2, true) },
 		func() error { return c.sendStaysClosed("back") },
+		// Closed by the iPhone's Done key: the textarea loses the focus until
+		// the next press, which gives it back.
+		c.openKeyboard,
+		func() error { return c.tapKeeps("interrupt") },
+		func() error {
+			_, err := c.until("the turn to stop", 15*time.Second, func(s state) bool { return !s.App.Running })
+			return err
+		},
+		func() error { return c.typeText("done") },
+		func() error { return c.draftIs("done") },
+		func() error { return c.act(`window.__kbBlur()`) },
+		func() error { return c.viewport(kbW, kbH, 2, true) },
+		func() error { return c.sendStaysClosed("done") },
 	}
 	for i, step := range steps {
 		if err := step(); err != nil {
@@ -201,7 +243,7 @@ func (c *cdp) keyboardFlow() (string, error) {
 			return "", fmt.Errorf("step %d: %w", i+1, err)
 		}
 	}
-	return "390x844 touch: Send, Steer, Interrupt, attach and a disabled Send change neither focus nor inputmode; closed stays closed on Send; a tap on the chat closes it", nil
+	return "390x844 touch: Send, Steer, Interrupt, attach, a disabled and a failed Send change neither focus nor inputmode; closed by a tap, Back or Done stays closed on Send; a tap on the chat closes it", nil
 }
 
 // sendStaysClosed taps Send with the keyboard closed: the draft goes and

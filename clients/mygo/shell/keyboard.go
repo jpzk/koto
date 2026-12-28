@@ -7,22 +7,24 @@ import "github.com/egoist/mygo/ui"
 const keyboardMin = 120
 
 // touchKeyboard tells whether the user closed the on-screen keyboard while
-// a text element kept the focus, as Android's back gesture does. No event
-// says so; the window, which ends above the keyboard, grows back instead.
+// a text element kept the app's focus: Android's back gesture leaves the
+// page its focus, the iPhone's Done key takes it until the next press. No
+// event tells the two from a pause in typing; the window, which ends above
+// the keyboard, grows back instead.
 type touchKeyboard struct {
-	w, low float32 // window width, least height since the text focus or a turn of the phone
+	w, low float32 // window width, its least height since a turn of the phone
 	shut   bool
 }
 
 // frame notes the window's size; text is whether a text element has the
-// focus.
+// focus. The least height outlives a loss of the focus, or the press that
+// gives the page its focus back would find the keyboard's height forgotten.
 func (k *touchKeyboard) frame(w, h float32, text bool) {
-	if !text || w != k.w {
+	if w != k.w {
 		*k = touchKeyboard{w: w, low: h}
-		return
 	}
 	k.low = min(k.low, h)
-	k.shut = h >= k.low+keyboardMin
+	k.shut = text && h >= k.low+keyboardMin
 }
 
 // keepKeyboard has a press on button b of the message box leave the focus

@@ -216,6 +216,11 @@ func TestFailedSendKeepsDraft(t *testing.T) {
 	if open, _ := h.tt.TextInputActive(); !open || !h.tt.Focused("Message") {
 		t.Error("the failure closed the keyboard")
 	}
+	h.tt.Type("!") // goes on behind the text given back
+	h.tt.Frame()
+	if h.app.draft != "precious!" {
+		t.Errorf("draft %q after typing on", h.app.draft)
+	}
 	h.app.errText = ""
 	h.keeps("Send")
 	h.tt.Type("newer")
@@ -273,6 +278,8 @@ func TestTouchKeyboard(t *testing.T) {
 		{844, 200, true, false}, // the phone turned
 		{390, 508, true, false},
 		{390, 844, false, false},
+		{390, 844, true, true},  // the page has its focus back, the keyboard is still closed
+		{390, 508, true, false}, // and opens
 	} {
 		if k.frame(s.w, s.h, s.text); k.shut != s.shut {
 			t.Errorf("step %d %+v: shut %v", i, s, k.shut)

@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 
@@ -542,7 +543,7 @@ func (a *App) composerCard(c *ui.Context) {
 		a.composerPill(c, running)
 		return
 	}
-	ui.Column(c).Radius(radL).Background(t.Surface).PaddingX(sp4).PaddingY(sp3).Gap(sp2).Children(func() {
+	ui.Column(c.Key("card")).Radius(radL).Background(t.Surface).PaddingX(sp4).PaddingY(sp3).Gap(sp2).Children(func() {
 		a.draftBox(c, running).PaddingY(sp1)
 		a.attachMenuRow(c)
 		ui.Row(c).Gap(sp2).AlignItems(ui.Center).Children(func() {
@@ -560,7 +561,9 @@ func (a *App) composerPill(c *ui.Context, running bool) {
 	t := c.Theme()
 	ui.Column(c.Key("pill")).Radius(24).Background(t.Surface).PaddingX(sp1).PaddingY(2).Gap(sp1).Children(func() {
 		a.attachMenuRow(c)
-		ui.Row(c).Gap(sp1).AlignItems(ui.Center).Children(func() {
+		// Keyed, as the pill and what holds it are: a row coming or going
+		// above would else make the draft another element, without the focus.
+		ui.Row(c.Key("pill/row")).Gap(sp1).AlignItems(ui.Center).Children(func() {
 			a.attachButton(c, icPlus)
 			a.draftBox(c, running).Grow(1).Shrink(1).PaddingY(10).MinHeight(TouchTarget)
 			a.modelLabel(c)
@@ -579,6 +582,11 @@ func (a *App) draftBox(c *ui.Context, running bool) ui.Element {
 	ta := ui.TextAreaBase(c.Key("draft"), &a.draft).Placeholder(ph).Label("Message").Lines(1, 10).FontSize(a.metrics().body).LineHeight(bodyLine).
 		Disabled(!a.hasSel)
 	a.composerBox = ta.Bounds()
+	if a.caretEnd {
+		n := utf8.RuneCountInString(a.draft)
+		ta.SetTextSelection(n, n)
+		a.caretEnd = false
+	}
 	ta.OnTextKey(func(k ui.TextKey) bool {
 		if k.Key != ui.KeyEnter || k.Mods != 0 {
 			return false

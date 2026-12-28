@@ -81,6 +81,8 @@ type App struct {
 	draft    string
 	// composerBox is where the message box was last frame (Snapshot).
 	composerBox ui.Rect
+	// caretEnd puts the caret behind the draft once (unsend).
+	caretEnd bool
 	// keyboard follows the phone's on-screen keyboard (keepKeyboard).
 	keyboard touchKeyboard
 	// usageLine is the usage line as last drawn, usageW the window width it
@@ -425,7 +427,7 @@ func (a *App) unsend(ref Ref, text string, at *attachment) {
 		ch.sentImgs = slices.DeleteFunc(ch.sentImgs, func(im backend.Image) bool { return &im.Data[0] == &at.img.Data[0] })
 	}
 	if a.selected == ref && a.draft == "" && a.attach == nil {
-		a.draft, a.attach = text, at
+		a.draft, a.attach, a.caretEnd = text, at, true
 	}
 }
 
