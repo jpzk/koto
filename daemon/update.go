@@ -51,7 +51,7 @@ const updateExitAvailable = 3
 const installedKotoBinPath = "/usr/local/bin/koto"
 
 func updateUsage() {
-	fmt.Fprintln(os.Stderr, `usage: koto update [--check] [--version X] [-y]
+	fmt.Fprintln(os.Stderr, `usage: koto update [--check] [--version X] [--reinstall] [-y]
 
 Checks for a newer koto release and installs it. Installing runs the release
 installer embedded in this binary (signature and checksum verification), then
@@ -61,6 +61,8 @@ microVM — replaces the binaries and guest images, and starts it again.
 flags:
   --check      report only: exit 0 when up to date, 3 when an update exists
   --version X  install release X instead of the latest (also allows a downgrade)
+  --reinstall  install the release even when it is the installed one, e.g. to
+               bring in the web client an older koto update left out
   -y           accept the prompts (the daemon stop included)`)
 }
 
@@ -69,6 +71,7 @@ func updateMain(args []string) {
 	fs.Usage = updateUsage
 	check := fs.Bool("check", false, "report only")
 	version := fs.String("version", "", "release to install")
+	reinstall := fs.Bool("reinstall", false, "install even when up to date")
 	assumeYes := fs.Bool("y", false, "accept the prompts")
 	_ = fs.Parse(args)
 	if fs.NArg() != 0 {
@@ -90,6 +93,9 @@ func updateMain(args []string) {
 	}
 
 	verdict := updateDecide(installed, target, *version != "")
+	if *reinstall && !*check {
+		verdict = updateReinstall(verdict, installed, target)
+	}
 	fmt.Println(verdict.message)
 	if *check {
 		if verdict.update {
@@ -205,6 +211,17 @@ func updateDecide(installed, target string, explicit bool) updateVerdict {
 	default:
 		return updateVerdict{false, fmt.Sprintf("installed %s is newer than the latest release %s; nothing to do", installed, target)}
 	}
+}
+
+// updateReinstall is --reinstall: the same release again. It changes nothing
+// else, a target that is older or not a release stays refused.
+func updateReinstall(v updateVerdict, installed, target string) updateVerdict {
+	iv, iok := parseSemver(installed)
+	tv, tok := parseSemver(target)
+	if v.update || !iok || !tok || iv != tv {
+		return v
+	}
+	return updateVerdict{true, fmt.Sprintf("reinstalling koto %s (installed: %s)", target, installed)}
 }
 
 // updateRun writes the embedded installer to a private temp file and runs it

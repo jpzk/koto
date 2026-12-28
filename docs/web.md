@@ -49,18 +49,50 @@ readable, and its session file lives in the state dir (`ReadWritePaths`).
 
 ### Where the web assets come from
 
-The release publishes two OPTIONAL assets (Makefile `koto-web` /
-`web-static`, listed as `# web:` lines in SHA256SUMS): `koto-web_<ver>_<arch>.zst`
-and `koto-web-static_<ver>.tar.zst`. install.sh and `koto update` do not
-install them yet. To use koto web from the daemon, install them by hand:
+The release publishes two optional assets, listed as `# web:` lines in the
+signed SHA256SUMS: `koto-web_<ver>_<arch>.zst` (the bridge) and
+`koto-web-static_<ver>.tar.zst` (the web client, one `web/` folder).
 
-    sudo install -d /usr/local/lib/koto/web
-    zstd -d koto-web_<ver>_<arch>.zst -o koto-web
-    sudo install -m 0755 koto-web /usr/local/lib/koto/koto-web
-    zstd -dc koto-web-static_<ver>.tar.zst | sudo tar -x -C /usr/local/lib/koto/web
+**Updates.** `koto update` and install.sh update an installed web client along
+with koto. Installed means: the unit has `--web`, or `koto-web` or `web` exists
+in `/usr/local/lib/koto`. Other hosts download nothing extra.
 
-(after checking them against the signed SHA256SUMS), or point
-`--web-bin` / `--web-static` at your own build.
+- Both files are checked against the signed SHA256SUMS (and the
+  `artifacts.sha256` of the tag). If one does not match, nothing is installed.
+- `koto install` replaces binary and folder together while the daemon is
+  stopped. If that fails it puts the old pair back, starts the daemon and says so.
+- With `--web-bin` or `--web-static` on other paths neither file is touched:
+  update both yourself.
+- A release without web assets leaves the installed web client as it is.
+
+**Once, when coming from 1.19.0 or older.** `koto update` runs the install.sh of
+the version you have, and that one does not know the web client yet. `koto
+install` then ends with the command to run, with the new version in it:
+
+    koto update --version <ver> --reinstall
+
+The same goes for `make fetch && make install`.
+
+**First install, or by hand.** Verify first, then replace both:
+
+    V=<ver>; B=https://github.com/jpzk/koto/releases/download/$V
+    W=koto-web_${V}_x86_64.zst; S=koto-web-static_$V.tar.zst
+    cd "$(mktemp -d)"
+    for f in SHA256SUMS SHA256SUMS.asc $W $S; do curl -fLO $B/$f; done
+    curl -fsSL https://keys.openpgp.org/vks/v1/by-fingerprint/A6E69ED6BC4779F3281721484CC1AFDE15B64EA3 | gpg --import
+    gpg --verify SHA256SUMS.asc SHA256SUMS     # must name that fingerprint
+    sed -n 's/^# web: //p' SHA256SUMS | sha256sum -c -
+
+    L=/usr/local/lib/koto
+    zstd -d $W -o koto-web
+    sudo install -d $L
+    sudo install -m 0755 koto-web $L/koto-web
+    sudo rm -rf $L/web
+    zstd -dc $S | sudo tar -x --no-same-owner -C $L    # the archive holds web/
+    sudo systemctl restart koto                        # stops running VMs
+
+`sudo pkill -x koto-web` instead of the last line restarts only koto-web. Or
+point `--web-bin` / `--web-static` at your own build.
 
 ## What the daemon does
 

@@ -50,6 +50,18 @@
   flags of the source mount (EPERM inside the user namespace otherwise).
 
 ### Fixed
+- `koto update` and install.sh update an installed web client too (#264). Before,
+  koto web kept showing the old UI after an update.
+  - Both web assets are checked against the signed SHA256SUMS. Binary and static
+    files are replaced together, and a failure puts the old pair back.
+  - Hosts without a web client download nothing extra. Files set with
+    `--web-bin` / `--web-static` are not touched.
+  - **One-time step** when updating from 1.19.0 or older with a web client
+    installed: `koto update` still runs the old installer, which leaves the web
+    client out. Run the command `koto install` prints at the end, once:
+    `koto update --version <new version> --reinstall`. `--reinstall` is new.
+  - docs/web.md: the static archive unpacks into `/usr/local/lib/koto`, not
+    `/usr/local/lib/koto/web`.
 - Stop/interrupt ends a running turn in a small, busy guest too. The script that
   signals the worker started `sed` and `cut` for every process in the guest and
   never got done inside the 15 s limit; it now starts nothing per process,
