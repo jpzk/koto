@@ -357,7 +357,9 @@ func TestGoalRowOpensGoal(t *testing.T) {
 			"line/o/researcher/funding-rate-divergence-paper-review": {"researcher", "goal-funding-rate-divergence-paper-review"},
 		} {
 			a.Select(Ref{"main", "notes"})
-			a.Back()
+			if a.mobile {
+				a.Back() // to the list
+			}
 			h.measure()
 			h.reveal(key)
 			r := a.rects[key]
