@@ -313,3 +313,18 @@ func TestSlowBodyIsCut(t *testing.T) {
 		}
 	}
 }
+
+// A send sets the write deadline anew. After the end of the login it must not:
+// a long history would run on.
+func TestNoSendAfterSessionEnd(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	sent := 0
+	c := &conn{ws: &websocket.Conn{}, ctx: ctx, out: func(any) error { sent++; return nil }}
+	if err := c.send("a"); err != nil || sent != 1 {
+		t.Fatalf("live: %v, %d sent", err, sent)
+	}
+	cancel()
+	if err := c.send("b"); err == nil || sent != 1 {
+		t.Errorf("after the end: %v, %d sent", err, sent)
+	}
+}

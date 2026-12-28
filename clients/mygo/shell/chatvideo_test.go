@@ -574,3 +574,29 @@ func TestVideoFits(t *testing.T) {
 		fits("failed", "Retry video "+name)
 	}
 }
+
+// The session menu is the desktop's. A window made narrow while it is open
+// has nothing over the video.
+func TestVideoAfterMenuAndNarrowWindow(t *testing.T) {
+	videoLayouts(t, func(t *testing.T, h *harness, p *fakePlayer, f *files, d *dragScroll, mobile bool) {
+		if mobile {
+			return
+		}
+		h.agent("v1", "out/a.webm")
+		h.click("Play video a.webm")
+		h.ready(p)
+		h.click("Session menu")
+		h.tt.Frame()
+		h.tt.Frame()
+		if p.shown {
+			t.Fatal("shown under the menu")
+		}
+		h.app.OpenChat()
+		h.tt.SetSize(390, 844)
+		h.tt.Frame()
+		h.tt.Frame()
+		if !h.app.mobile || h.app.videoCovered() {
+			t.Errorf("mobile %v, covered %v", h.app.mobile, h.app.videoCovered())
+		}
+	})
+}

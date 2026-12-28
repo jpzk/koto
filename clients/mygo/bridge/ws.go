@@ -549,6 +549,11 @@ func (c *conn) send(v any) error {
 	defer c.wmu.Unlock()
 	if c.ws != nil {
 		_ = c.ws.SetWriteDeadline(time.Now().Add(writeTimeout))
+		// After the deadline, not before: this may just have undone the one that
+		// the end of the login session set (serve).
+		if err := c.ctx.Err(); err != nil {
+			return err
+		}
 	}
 	return c.out(v)
 }

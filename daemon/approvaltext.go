@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf16"
+	"unicode/utf8"
 )
 
 // newlineMark stands for a line break in the one-line text of an approval: a
@@ -40,4 +41,17 @@ func approvalText(s string) string {
 func approvalLine(s string) string {
 	s = strings.NewReplacer("\r\n", newlineMark, "\n", newlineMark, "\r", newlineMark, "\t", " ").Replace(s)
 	return approvalText(s)
+}
+
+// approvalBound is truncateBytes(spell(s), max) without spelling out all of s:
+// a guest may send 16 MiB, and one byte can become six. No spelling is shorter
+// than what it stands for, so what lies past max in s is past it in the result.
+func approvalBound(spell func(string) string, s string, max int) string {
+	if cut := max + utf8.UTFMax; len(s) > cut {
+		for cut > max+1 && !utf8.RuneStart(s[cut]) {
+			cut--
+		}
+		s = s[:cut]
+	}
+	return truncateBytes(spell(s), max)
 }

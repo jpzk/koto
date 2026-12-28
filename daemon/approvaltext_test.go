@@ -46,3 +46,24 @@ func TestApprovalHiddenCharactersShown(t *testing.T) {
 		t.Errorf("tool %q summary %q input %q", p.GetTool(), p.GetSummary(), p.GetInputJson())
 	}
 }
+
+// The bound changes the work, not the result.
+func TestApprovalBound(t *testing.T) {
+	for _, unit := range []string{"a", "\x01", "\r\n", "ü", "日", "😀", "\U000e0041", "a\u200b\t\n"} {
+		for n := 0; n < 40; n++ {
+			for _, lead := range []string{"", "x", "xy", "xyz"} {
+				s := lead + strings.Repeat(unit, n)
+				for _, f := range []func(string) string{approvalText, approvalLine} {
+					if got, want := approvalBound(f, s, 16), truncateBytes(f(s), 16); got != want {
+						t.Fatalf("%q: %q, want %q", s, got, want)
+					}
+				}
+			}
+		}
+	}
+	seen := 0
+	approvalBound(func(s string) string { seen = len(s); return s }, strings.Repeat("\x01", 16<<20), 64)
+	if seen > 128 {
+		t.Errorf("spelled out %d bytes for 64", seen)
+	}
+}

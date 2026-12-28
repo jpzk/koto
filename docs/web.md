@@ -104,9 +104,10 @@ earlier code stops working. `--state DIR` picks a non-default state dir
 
 For a lost phone or a login you do not recognise. Every koto web session ends
 at once, with its open pages, guest shells and videos, and a login code that
-nobody used yet dies. The browsers then show the login screen; pair the ones
-you keep again. It uses the same socket and the same checks as `pair` (the
-daemon sends koto-web SIGUSR1) and is an audit record (`web_logout_all`). If
+nobody used yet dies. A page that is still open says "reconnecting": reload it
+for the login screen. Pair the browsers you keep again. It uses the same socket
+and the same checks as `pair` (the daemon sends koto-web SIGUSR1) and is an
+audit record (`web_logout_all`). If
 koto-web does not confirm, the command fails and says so: treat the sessions
 as still valid.
 

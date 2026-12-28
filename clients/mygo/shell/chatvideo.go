@@ -196,7 +196,8 @@ func (a *App) videoEnd(c *ui.Context) {
 // videoCovered: a dialog, a drawn menu or the viewer is over the chat. The
 // canvas has them, below the video element. A context menu needs nothing: the
 // library puts it on the page itself, over everything (TestVideoContextMenu).
-func (a *App) videoCovered() bool { return a.dialogOpen() || a.sessMenu || a.view != nil }
+// The session menu is the desktop header's: a window made narrow leaves it open.
+func (a *App) videoCovered() bool { return a.dialogOpen() || !a.mobile && a.sessMenu || a.view != nil }
 
 func (a *App) shelveVideo(v *video) {
 	if v.hidden {
