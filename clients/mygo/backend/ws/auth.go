@@ -27,9 +27,11 @@ type Site struct {
 
 // do sends one request. The secret goes along with every one but /auth.
 func (s Site) do(ctx context.Context, r Request, path, secret string) (*Response, error) {
-	r.URL, r.Secret = strings.TrimRight(s.Base, "/")+path, secret
+	r.URL, r.Secret = s.url(path), secret
 	return s.Fetch.Fetch(ctx, r)
 }
+
+func (s Site) url(path string) string { return strings.TrimRight(s.Base, "/") + path }
 
 // LoggedIn reports whether the bridge takes this browser's cookie and secret.
 // The cookie is HttpOnly, so it probes /file: 401 means no login, anything

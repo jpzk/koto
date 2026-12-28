@@ -86,7 +86,7 @@ func main() {
 			app.SetCamera(pickCamera)
 			app.SetLocator(locate)
 			app.SetOpener(newOpener())
-			app.SetVideo(newVideo(post))
+			app.SetVideo(newVideo(l, post))
 			app.SetLogout(func() {
 				go func() {
 					if err := l.Logout(context.Background()); err != nil {

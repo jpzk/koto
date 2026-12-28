@@ -269,6 +269,14 @@ func TestLoginTabsLogout(t *testing.T) {
 	if err := two.Logout(context.Background()); err != nil {
 		t.Fatal(err)
 	}
+	for _, out := range []chan struct{}{out1, out2} { // ends counts the dials of both
+		select {
+		case v := <-out:
+			out <- v
+		case <-time.After(5 * time.Second):
+			t.Fatal("a tab is not told that it is logged out")
+		}
+	}
 	br.ends(c1, out1)
 	br.ends(c2, out2)
 	if br.cell.v != "" {

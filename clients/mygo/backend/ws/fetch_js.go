@@ -66,6 +66,9 @@ func (browserFetch) Fetch(ctx context.Context, r Request) (*Response, error) {
 	if r.Secret != "" {
 		h.Set(secretHeader, r.Secret)
 	}
+	if r.Range != "" {
+		h.Set("Range", r.Range)
+	}
 	if r.ContentType != "" {
 		h.Set("Content-Type", r.ContentType)
 	}

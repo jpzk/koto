@@ -5,51 +5,59 @@ package main
 import (
 	"fmt"
 	"math"
-	"net/url"
 	"syscall/js"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
+	"koto/clients/mygo/player"
 	"koto/clients/mygo/shell"
 )
 
-// videoElement is a shell.VideoPlayer: a video element over the app's
-// canvas, playing the bridge's GET /video. The element takes no input, so
-// taps, drags and the wheel reach the canvas below, which has the controls.
+// videoElement is the player.Element: a video element over the app's canvas.
+// It takes no input, so taps, drags and the wheel reach the canvas below,
+// which has the controls.
 type videoElement struct {
-	base string
 	post func(func())
 	el   js.Value // undefined while nothing is open
 	off  []func() // takes the listeners off
-	fail string
 }
 
-func newVideo(post func(func())) shell.VideoPlayer {
-	return &videoElement{base: js.Global().Get("location").Get("origin").String(), post: post}
+func newVideo(l link, post func(func())) shell.VideoPlayer {
+	b, ok := l.(bridgeLink)
+	if !ok {
+		return nil
+	}
+	return player.New(b.site, &videoElement{post: post}, post)
 }
 
-func (p *videoElement) Open(group, path string, changed func(shell.VideoState)) {
+func (p *videoElement) Open(on func(player.Event)) {
 	p.Close()
-	doc := js.Global().Get("document")
-	el := doc.Call("createElement", "video")
-	p.el, p.fail = el, ""
+	el := js.Global().Get("document").Call("createElement", "video")
+	p.el = el
 	el.Set("preload", "auto")
-	tell := func() {
-		go p.post(func() {
-			if p.el.Equal(el) {
-				changed(p.state())
-			}
+	tell := func(name string, e player.Event) {
+		p.on(name, func() {
+			go p.post(func() {
+				// Of a broken element only the break counts.
+				if p.el.Equal(el) && (e == player.Broke || !el.Get("error").Truthy()) {
+					on(e)
+				}
+			})
 		})
 	}
-	for _, name := range []string{"loadedmetadata", "durationchange", "play", "playing", "pause", "waiting", "timeupdate", "seeked", "ended", "volumechange"} {
-		p.on(name, tell)
+	for _, name := range []string{"durationchange", "play", "playing", "pause", "waiting", "timeupdate", "seeked", "ended", "volumechange"} {
+		tell(name, player.Changed)
 	}
-	src := p.base + "/video?" + url.Values{"group": {group}, "path": {path}}.Encode()
-	p.on("error", func() { p.explain(el, src, tell) })
+	tell("loadedmetadata", player.Loaded)
+	tell("error", player.Broke)
 	overlay(el, "contain")
-	el.Set("src", src)
-	p.Play()
+}
+
+func (p *videoElement) Load(src string) {
+	if p.open() {
+		p.el.Set("src", src)
+	}
 }
 
 // overlay puts a video element in the app's window, over its canvas and inside
@@ -83,56 +91,10 @@ func (p *videoElement) on(name string, fn func()) {
 	})
 }
 
-// explain words an error of the element. It does not say what the server
-// answered, so ask for the first byte.
-func (p *videoElement) explain(el js.Value, src string, tell func()) {
-	begun := el.Get("readyState").Int() > 0 || el.Get("currentTime").Float() > 0
-	go func() {
-		status, text := firstByte(src)
-		p.post(func() {
-			if p.el.Equal(el) {
-				p.fail = shell.VideoFailure(status, text, begun)
-				tell()
-			}
-		})
-	}()
-}
-
-// firstByte is the bridge's status for src, and what it says if it refuses.
-// 0 is no answer. It waits, so it is not for the UI thread.
-func firstByte(src string) (status int, text string) {
-	type answer struct {
-		status int
-		text   string
+func (p *videoElement) State() shell.VideoState {
+	if !p.open() {
+		return shell.VideoState{}
 	}
-	done := make(chan answer, 4)
-	abort := js.Global().Get("AbortController").New()
-	timer := time.AfterFunc(20*time.Second, func() { abort.Call("abort") })
-	defer timer.Stop()
-	var resp js.Value
-	body := js.FuncOf(func(_ js.Value, a []js.Value) any {
-		done <- answer{resp.Get("status").Int(), a[0].String()}
-		return nil
-	})
-	defer body.Release()
-	fail := js.FuncOf(func(js.Value, []js.Value) any { done <- answer{}; return nil })
-	defer fail.Release()
-	got := js.FuncOf(func(_ js.Value, a []js.Value) any {
-		resp = a[0]
-		if resp.Get("ok").Bool() {
-			done <- answer{status: resp.Get("status").Int()}
-			return nil
-		}
-		return resp.Call("text").Call("then", body, fail)
-	})
-	defer got.Release()
-	js.Global().Call("fetch", src, map[string]any{"headers": map[string]any{"Range": "bytes=0-0"}, "cache": "no-store", "signal": abort.Get("signal")}).Call("then", got, fail)
-	a := <-done
-	abort.Call("abort") // a server that ignores Range would send it all
-	return a.status, a.text
-}
-
-func (p *videoElement) state() shell.VideoState {
 	el := p.el
 	dur := el.Get("duration").Float()
 	if math.IsNaN(dur) || math.IsInf(dur, 0) || dur < 0 {
@@ -143,7 +105,7 @@ func (p *videoElement) state() shell.VideoState {
 	return shell.VideoState{
 		Ready: ready >= 1, Playing: playing, Waiting: playing && ready < 3, Seeking: el.Get("seeking").Bool(),
 		Ended: el.Get("ended").Bool(), Muted: el.Get("muted").Bool(),
-		Pos: secs(el.Get("currentTime").Float()), Dur: secs(dur), Failed: p.fail,
+		Pos: secs(el.Get("currentTime").Float()), Dur: secs(dur),
 	}
 }
 

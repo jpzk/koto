@@ -12,10 +12,11 @@ import (
 // Native builds and tests wrap an *http.Client (HTTPFetcher).
 
 // Request is one bridge call: a method, an absolute URL, the login secret for
-// secretHeader ("" for none) and an optional body with its content type.
+// secretHeader, a Range (both "" for none) and an optional body with its
+// content type.
 type Request struct {
-	Method, URL, Secret, ContentType string
-	Body                             []byte
+	Method, URL, Secret, Range, ContentType string
+	Body                                    []byte
 }
 
 // Response is the part of an answer the client reads. ContentLength is
