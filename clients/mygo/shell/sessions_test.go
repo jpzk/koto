@@ -101,7 +101,7 @@ func TestCreateSession(t *testing.T) {
 			was := a.selected
 			h.click("New session in researcher")
 			h.measure()
-			h.want("Starts in plan: read-only, nothing runs.")
+			h.want("Starts in plan: plans only.")
 			if bad := h.layoutProblems(); len(bad) > 0 {
 				t.Error(strings.Join(bad, "\n"))
 			}
@@ -175,7 +175,7 @@ func TestCreateYoloNotice(t *testing.T) {
 	h := layoutHarness(t, 390, 844)
 	h.app.NewSession("codex")
 	h.measure()
-	h.want("Starts in yolo: tools run unasked. This group has no plan mode yet.")
+	h.want("Starts in yolo: tools run without asking. This group has no plan mode yet.")
 }
 
 // The delete is offered for a named session only; the rest is refused

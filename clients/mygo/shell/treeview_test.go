@@ -205,8 +205,8 @@ func TestListSharedEdges(t *testing.T) {
 				}
 				mode, hasMode := a.rects["mode/"+name]
 				chev, hasChev := a.rects["chev/"+name]
-				if want := nd.sess.s.Mode == "plan" || nd.sess.s.Mode == "confirm"; hasMode != want {
-					t.Errorf("%d: %s: mode %q shown %v", sz.w, name, nd.sess.s.Mode, hasMode)
+				if !hasMode || mode[2] != a.metrics().subH || mode[3] != mode[2] {
+					t.Errorf("%d: %s: mode %q drawn at %v", sz.w, name, nd.sess.s.Mode, mode)
 				}
 				if hasChev != nd.hasChildren() {
 					t.Errorf("%d: %s: chevron %v, children %v", sz.w, name, hasChev, nd.hasChildren())

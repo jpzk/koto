@@ -207,9 +207,7 @@ func (a *App) sessionRow(c *ui.Context, cd card, n *treeNode, depth int, st node
 					// The chevron's place; foldButton draws it over this.
 					a.mark("chev/"+ref, ui.Box(c).Width(iconS).Height(iconS).Shrink(0))
 				}
-				if col, ok := modeColor(t, s.s.Mode); ok {
-					a.mark("mode/"+ref, ui.Text(c, s.s.Mode).FontSize(m.sub).TextColor(col).NoWrap().Shrink(0))
-				}
+				a.modeBadge(c, ref, s.s.Mode)
 			})
 		})
 		a.mark("row/"+ref, b)
@@ -217,11 +215,7 @@ func (a *App) sessionRow(c *ui.Context, cd card, n *treeNode, depth int, st node
 		if !kids {
 			return
 		}
-		end := float32(rowPad) // from the glyph's end to the row's
-		if _, ok := modeColor(t, s.s.Mode); ok {
-			w, _ := c.MeasureText(0, ui.Span{Text: s.s.Mode, Size: m.sub})
-			end += w + sp2
-		}
+		end := rowPad + m.subH + sp2 // from the glyph's end to the row's, past the mode
 		a.foldButton(c, n, ref, m.rowH()-m.foldW-m.foldBot, end)
 	})
 }
@@ -381,28 +375,47 @@ func (a *App) rowStatus(cd card) (kind, txt string) {
 // dot is a small filled circle before a status.
 func dot(c *ui.Context, col ui.Color) { ui.Box(c).Width(8).Height(8).Radius(4).Background(col) }
 
-// modeColor is the colour of a session's permission mode on its row, which
-// shows it when it is not the default (yolo, tools run unasked): plan blue,
-// confirm amber.
-func modeColor(t *ui.Theme, mode string) (ui.Color, bool) {
+// modeBadge is a session's permission mode on its row: Y, C or P in a small
+// square, each in its colour on a faint tint of it. Most rows are yolo, and
+// coral and amber also mean an error and a decision, so it is no pill and no
+// dot and does not sit where the status does.
+func (a *App) modeBadge(c *ui.Context, ref, mode string) {
+	letter, col := modeLook(c.Theme(), mode)
+	side := a.metrics().subH
+	a.mark("mode/"+ref, ui.Row(c).Label(modeTip(mode)).Width(side).Height(side).Radius(sp1).Shrink(0).
+		Justify(ui.Center).AlignItems(ui.Center).Background(col.Alpha(modeTint)).Children(func() {
+		ui.Text(c, letter).FontSize(txtS).FontWeight(wtBold).TextColor(col).NoWrap()
+	}))
+}
+
+// modeTint is how much of its colour a mode's badge is filled with.
+const modeTint = 0.12
+
+// modeLook is a mode's letter and colour. The bridge leaves yolo, the
+// default, out; a mode this client does not know must not pass for it.
+func modeLook(t *ui.Theme, mode string) (string, ui.Color) {
 	switch mode {
-	case "plan":
-		return info, true
+	case "", "yolo":
+		return "Y", t.Danger
 	case "confirm":
-		return t.Warning, true
+		return "C", t.Warning
+	case "plan":
+		return "P", info
 	}
-	return ui.Color{}, false
+	return "?", t.Text
 }
 
 // modeTip says what a permission mode means.
 func modeTip(mode string) string {
 	switch mode {
-	case "plan":
-		return "plan: read-only, nothing runs"
+	case "", "yolo":
+		return "yolo: tools run without asking"
 	case "confirm":
-		return "confirm: you approve each tool"
+		return "confirm: asks before tools"
+	case "plan":
+		return "plan: plans only"
 	}
-	return "yolo: tools run unasked"
+	return mode + ": a mode this client does not know"
 }
 
 // searchField is the list's search, in line with the rows.
