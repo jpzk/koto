@@ -272,10 +272,23 @@ type shotInfo struct {
 	Sum    string
 }
 
+// capture asks for the picture up to three times: on a busy box a frame can
+// miss the call's time limit while the page is fine. Only the picture is asked
+// for again, never an action or a check.
+func (c *cdp) capture() (r json.RawMessage, err error) {
+	for i := 1; i <= 3; i++ {
+		if r, err = c.call("Page.captureScreenshot", map[string]any{"format": "png"}); err == nil {
+			return r, nil
+		}
+		logf("screenshot try %d of 3: %v", i, err)
+	}
+	return nil, err
+}
+
 // shot captures the viewport after a fixed delay.
 func (c *cdp) shot(name string, delay time.Duration) (shotInfo, error) {
 	time.Sleep(delay)
-	r, err := c.call("Page.captureScreenshot", map[string]any{"format": "png"})
+	r, err := c.capture()
 	if err != nil {
 		return shotInfo{}, err
 	}
