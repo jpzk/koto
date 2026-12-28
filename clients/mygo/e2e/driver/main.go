@@ -145,6 +145,15 @@ func (c *cdp) eval(expr string) (any, error) {
 	return v.Result.Value, nil
 }
 
+type message struct {
+	T         string      `json:"t"`
+	Role      string      `json:"role"`
+	Text      string      `json:"text"`
+	ImageMime string      `json:"image_mime"`
+	Thumb     bool        `json:"thumb"`
+	Images    []chatImage `json:"images"`
+}
+
 // state is window.__kotoState() decoded.
 type state struct {
 	Screen     string     `json:"screen"`
@@ -169,26 +178,23 @@ type state struct {
 		InboxItems []inboxItem           `json:"inbox_items"`
 		InboxOnly  string                `json:"inbox_only"`
 		InboxChips map[string][4]float64 `json:"inbox_chips"`
-		Messages   []struct {
-			T         string      `json:"t"`
-			Role      string      `json:"role"`
-			Text      string      `json:"text"`
-			ImageMime string      `json:"image_mime"`
-			Thumb     bool        `json:"thumb"`
-			Images    []chatImage `json:"images"`
-		} `json:"messages"`
-		Thumbs     int        `json:"thumbs"`
-		Viewer     string     `json:"viewer"`
-		ViewerPath string     `json:"viewer_path"`
-		ViewerMime string     `json:"viewer_mime"`
-		Attached   string     `json:"attached"`
-		AttachErr  string     `json:"attach_error"`
-		Error      string     `json:"error"`
-		Status     string     `json:"status"`
-		Cards      []card     `json:"cards"`
-		Links      []snapLink `json:"links"`
-		Confirm    string     `json:"confirm"`
-		ConfirmBtn [4]float64 `json:"confirm_btn"`
+		Messages   []message             `json:"messages"`
+		Thumbs     int                   `json:"thumbs"`
+		New        *newForm              `json:"new"`
+		Delete     *deleteForm           `json:"delete"`
+		Conf       *confForm             `json:"conf"`
+		Tree       []treeRow             `json:"tree"`
+		Viewer     string                `json:"viewer"`
+		ViewerPath string                `json:"viewer_path"`
+		ViewerMime string                `json:"viewer_mime"`
+		Attached   string                `json:"attached"`
+		AttachErr  string                `json:"attach_error"`
+		Error      string                `json:"error"`
+		Status     string                `json:"status"`
+		Cards      []card                `json:"cards"`
+		Links      []snapLink            `json:"links"`
+		Confirm    string                `json:"confirm"`
+		ConfirmBtn [4]float64            `json:"confirm_btn"`
 	} `json:"app"`
 	raw string
 }
@@ -239,6 +245,7 @@ func logf(f string, a ...any) {
 
 // until polls the state until ok holds or d passes.
 func (c *cdp) until(what string, d time.Duration, ok func(state) bool) (state, error) {
+	d = max(d, 45*time.Second) // a frame can take seconds on a busy host
 	var last state
 	var lerr error
 	for dl := time.Now().Add(d); time.Now().Before(dl); time.Sleep(250 * time.Millisecond) {
@@ -751,6 +758,11 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 	flow("screenshots", err, fmt.Sprintf("desktop.png %d B %d colours, mobile.png %d B %d colours, distinct", desk.Bytes, desk.Colors, mob.Bytes, mob.Colors))
 	final, _ := c.state()
 	_ = os.WriteFile(filepath.Join(*outDir, "final-state.json"), []byte(final.raw+"\n"), 0o644)
+
+	// ---- the tree: goal > job, folds, create and delete a session --------------------
+	if err := c.treeFlows(); err != nil {
+		return err
+	}
 
 	// ---- layout with long titles, real fonts (mock data) ----------------------------
 	detail, err = c.layoutFlow()

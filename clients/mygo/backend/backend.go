@@ -76,6 +76,9 @@ type Session struct {
 	// run unasked). Pending counts the open tool approvals.
 	Mode    string `json:"mode,omitempty"`
 	Pending int    `json:"pending,omitempty"`
+	// Gone: the daemon does not list this session (its goal finished, it was
+	// removed); it is here only for the goals and jobs that name it.
+	Gone bool `json:"gone,omitempty"`
 }
 
 // Group is a koto group (one guest VM) with its sessions.
@@ -85,6 +88,9 @@ type Group struct {
 	Model    string    `json:"model"`
 	Effort   string    `json:"effort,omitempty"` // reasoning effort; "" = not set
 	Sessions []Session `json:"sessions"`
+	// NewMode is the permission mode a session created here starts in, ""
+	// is yolo.
+	NewMode string `json:"new_mode,omitempty"`
 }
 
 // Msg is one transcript entry, the "msg" frame without its "t".

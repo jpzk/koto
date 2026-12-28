@@ -26,14 +26,19 @@
 #            390x844 -> mobile layout, tap the message box, Shift+Enter
 #            newline, type + CDP Enter sends; real decisions in
 #            the inbox view, by click and by tap (390x844): a tool call
-#            allowed and denied, an ask answered by option, by typed text and
-#            declined, a goal plan sent back and approved, an ask from a goal
-#            session, the group filter; each time what the asking side got is
-#            compared (received.jsonl); screenshots after fixed delays.
+#            allowed and denied, the draft kept, an ask answered by option, by
+#            typed text and declined, a goal plan sent back and approved, an
+#            ask from a goal session, the group filter; each time what the
+#            asking side got is compared (received.jsonl); screenshots after
+#            fixed delays.
 #            An agent message with ![..](e2e/picture.png) shows the image,
 #            read through the daemon, live and after a reload; a click or a
 #            tap opens it; the deleted file is a line, Retry loads it again.
-#            Last, the layout mock (?mock=1&list=long) at 390, 900 and 1440
+#            The tree, on the desktop and the phone: a goal set by a session and
+#            a job of its session nest under it, folds survive a reload, a
+#            session is created, written to, reloaded, deleted and reloaded;
+#            the daemon half then checks that nothing of it is left.
+#            Last, the layout mock (?mock=1&list=long) at 320, 390, 900 and 1440
 #            wide: no box off its edges, no title reaching its status.
 #            Links (?mock=1&links=1) by raw mouse at 1440x900 and touch at
 #            390x844: each opens a real tab inside the click event, a drag
@@ -117,7 +122,7 @@ cp "$DIST/icon-192.png" "$X/ws/e2e/chart.png"
 say "tg workspace: e2e/chart.png $(wc -c <"$X/ws/e2e/chart.png") bytes"
 say "start daemon half (host, isolated)"
 ( cd "$WORK" && TMPDIR=$WORK KOTO_MYGO_E2E=1 KOTO_MYGO_DIR=$X \
-    exec "$WORK/bin/daemon-e2e.test" -test.run '^TestMyGoE2E$' -test.v -test.count=1 -test.timeout 16m \
+    exec "$WORK/bin/daemon-e2e.test" -test.run '^TestMyGoE2E$' -test.v -test.count=1 -test.timeout 28m \
 ) >"$WORK/daemon.log" 2>&1 &
 DPID=$!
 i=0
@@ -184,7 +189,12 @@ decide() {
   local f
   for f in inbox-$1-allow inbox-$1-deny {ask-option,ask-text,ask-decline,filter,plan-replan,plan-approve,goal-ask,elsewhere}-$1; do echo "$f"; done
 }
-for f in login-qr login tree select shift-enter hello list decision $(decide desktop) history png metadata url viewer zoom-in zoom-reset image-live image-open image-reload image-gone image-retry mobile mobile-enter $(decide mobile) image-mobile screenshots layout keyboard links-desktop links-mobile links-fit; do
+# treeflows <size>: the flows of e2e/driver/tree.go that run at both sizes.
+treeflows() {
+  local f
+  for f in {fold,session,config}-$1; do echo "$f"; done
+}
+for f in login-qr login tree select shift-enter hello list decision $(decide desktop) history png metadata url viewer zoom-in zoom-reset image-live image-open image-reload image-gone image-retry mobile mobile-enter $(decide mobile) image-mobile screenshots goal-job $(treeflows desktop) $(treeflows mobile) goal-over layout keyboard links-desktop links-mobile links-fit; do
   grep -q "^FLOW $f: PASS" "$WORK/driver.log" || die "flow $f did not pass"
 done
 for s in desktop.png desktop-inbox.png mobile-inbox.png zoom-100.png zoom-125.png mobile.png desktop-image.png desktop-image-reload.png desktop-image-gone.png mobile-image.png; do

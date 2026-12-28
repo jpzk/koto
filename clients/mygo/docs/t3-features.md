@@ -5,9 +5,9 @@ columns, sidebar list, bubbles, pill composer, mobile list + thread + tab bar), 
 copy: labels and shapes follow koto. Breakpoint moves from 700 to 900 DIPs (zoomed content
 width). "D" = desktop (>= 900, 3 columns), "M" = mobile (< 900).
 Concept map (T3 -> koto, as shown on screen): thread -> session ("Sessions" title);
-project badge -> group badge; "All projects" -> "All groups"; machine -> the group's VM;
+project badge -> group badge; machine -> the group's VM;
 Lineage -> "Goals & jobs" of the session; Approval chip -> "Decision N" (pending operator
-decision: open tool approvals, Session.Pending); Working / Settled buckets by session state.
+decision: open tool approvals, Session.Pending); project list -> the tree of groups.
 
 
 ## 0. Status rule (one rule; shell/state.go, TestStatusRule)
@@ -23,8 +23,8 @@ A stopped VM runs nothing: the daemon pauses its running/planning goals on stop
 (goalPauseOnStop, PausedReason "stopped") and its jobs die with the VM, so turn and goal
 read idle; a stale "running" goal/job status that raced the stop is drawn "VM stopped".
 The mock follows the daemon: stopped builder has goal mygo-web "paused", job "orphaned".
-Bucket: Working iff VM running and (turn running or goal running or decision pending);
-everything else is Settled.
+Working iff VM running and (turn running or goal running or decision pending); a search lists
+those first (the tree has its own order, DESIGN.md).
 One status, same priority everywhere (rows: rowStatus, headers: statusText):
 decision N > "VM stopped" or provider "retrying" > running turn with its clock > running
 goal > unread (rows only) > age. A header says "idle · 3m" where a row says "3m". The right
@@ -36,20 +36,19 @@ running") apart.
 The row is two lines with one status (docs/DESIGN.md). Nothing left the app
 (TestMovedItemsKept, TestCountTags, TestRowStatusPriority).
 
-- group, printed twice (line 1 and in the path) -> once, on line 2; panel card title
-- path `group/session` -> line 2; only the group when the session name is the title already; tooltip and panel row "session" always
+- group, printed twice (line 1 and in the path) -> the row above; panel card title
+- path `group/session` -> line 2 of a search result; in the tree only the session; tooltip and panel row "session" always
 - model, effort -> line 2; panel row "model"
-- "VM stopped" beside the group -> the one status (coral); under a decision in the tooltip; panel card, right of the group
+- "VM stopped" -> once, on the group's row (coral); a session's tooltip; panel card, right of the group
 - unread pill -> the one status (lavender dot and count) when nothing outranks it; always a bold title and a line in the tooltip
 - "goal running" pill -> the one status, green dot and "goal"; the goal's own row under the session; header "goal running"; panel "N running"
 - turn clock pill, second spinner -> the one status: one spinner and the clock
 - age under a higher status -> tooltip "last message 3m ago"; panel row "turn" ("idle, last message 3m ago")
 - provider retry (only a clock colour before) -> the one status "retrying" (coral); header; phase in the live line, tooltip and panel row "turn"
-- mode pill: plan, confirm -> coloured text at the end of line 2; panel row "mode"
-- mode pill: yolo (the default) -> tooltip of the row; panel row "mode"
+- mode pill -> a letter at the end of line 2, Y, C or P; the word in the tooltip and the panel row "mode"
 - agent icon -> panel row "model", before the name
 - goal count, job count -> tooltip ("3 goals, 2 jobs"); panel "Goals & jobs" lists them all
-- check icon (settled) -> the "Settled" bucket the row is in
+- check icon (settled) -> gone with the buckets; the status says it
 - "Goals N" heading and its fold -> the chevron at the end of the row's second line, same fold state
 
 Also moved: the header's group name (row, panel; in the header while the
@@ -58,26 +57,27 @@ sidebar is hidden, always on the phone), the header's spinner and phase detail
 fleet's sum (Usage card, "Output"; phone also the Stats tab), the phone header's
 session name (panel row "session"), the panel's "vm" row (it repeated the card
 title) and "goal" row (the "Goals & jobs" list under it). New: running jobs show
-under their session in the list; finished ones stay in the panel.
+under what started them in the list; finished ones are counted there and listed in the panel.
 
 ## 1. Session list / navigation
 
-- Session list (rows; working first, then most recent; main/default leads)
+- Session list: a tree, group > session > goal > job (DESIGN.md, "The tree"). It replaces the
+  Working / Settled buckets and the "All groups" filter: a folded group is out of the way and
+  still shows what waits in it.
   D: left sidebar (300px). M: "Sessions" list screen (chats tab), same rows.
 - Row line 1: title (latest prompt, else bridge title, else session name; a default session
   without messages goes by its group) and one status (section 0, TestRowStatusPriority).
-- Row line 2: group/session, model, effort, and the permission mode when it is plan or
-  confirm. What else the row had: section 0a.
-- Goal children under the row: spinner, i/max, status; a row opens the goal-<name> session;
-  then the jobs that run. The chevron on the row folds them (TestFoldOnRow). Goal sessions
-  stay hidden as rows of their own.
+- Row line 2: session, model, effort, and the permission mode as a letter, Y, C or P
+  (TestModeLetter). What else the row had: section 0a.
+- Goals and jobs under what started them; a goal opens its goal-<name> session, on the phone too
+  (TestGoalRowOpensGoal). Folds: TestFoldEveryLevel. Finished jobs are counted, the panel has them.
+- New session: "+" on the group's row. Delete session: header menu (D), panel (D), context
+  sheet (M). TestCreateSession, TestDeleteSession, TestDeleteBlocked.
+- Configure group (the TUI's ctrl+e): same places as delete. All ten fields of the TUI;
+  its MCP plan (alt+m) is not here. TestGroupFormSendsChanges, TestGroupFormFits.
+- No arrow keys in the tree: the list never had them; ctrl+o walks the sessions.
 - Search (title/ref; flat list while searching)  D: sidebar "Search" field. M: search
   button in the title row toggles the field; closing it clears the query.
-- Group filter (T3 "All projects")  D: "All groups" row under the sidebar search, same edges.
-  M: same row under the title. Opens "Only <group>" options; one shared filter state so it is
-  never hidden when the window crosses 900 (TestMobileGroupFilter, TestDesktopGroupFilter).
-- Working / Settled counters  D/M: foldable bucket heads "Working N" / "Settled N"
-  (TestBucketsFold).
 - ctrl+o next session  -> unchanged (TestCtrlONextSession).
 - Mobile list <-> thread navigation (OpenChat / Back)  M: card opens the thread screen, round
   back button returns. Layout names unchanged.
@@ -109,7 +109,7 @@ under their session in the list; finished ones stay in the panel.
   M: pill composer. No "@ files, $ skills, / commands" text: koto has no completion.
 - Attach image (paperclip; phone file/camera menu), drag-and-drop, chip with size + Remove,
   "image cannot steer" error  D: paperclip bottom-left in the box. M: "+" left in the pill.
-- Model label (Group.Model)  D/M: right side, read only (pending operator: model switch).
+- Model label (Group.Model)  D/M: right side, read only; the group's form changes it.
 - Send / Steer round button, Interrupt (stop) while running  D/M: right end.
 - Usage line (context, plus what is at 80% or more)  D/M: under the composer
   (koto-only; c78cda2 put it there on purpose); every number is in the Usage card.
@@ -159,9 +159,7 @@ T3-only, no koto concept -> dropped, no placeholders:
 - Mic button; "@ files, $ skills, / commands" completion hint.
 
 Pending operator answer -> omitted for now, layout slots left easy to add:
-1. New session / compose button: no create-session call in the backend contract
-   (slot: sidebar header next to the collapse icon; M: round button beside the tab bar).
-2. Copy under the user message: no clipboard path in the client (slot: the M time row).
-3. Model switch: contract is read-only (slot: the model label in the composer).
-4. Per-child elapsed time in "Goals & jobs": goals/jobs carry no start time (slot: the row's
+1. Copy under the user message: no clipboard path in the client (slot: the M time row).
+2. Model switch: contract is read-only (slot: the model label in the composer).
+3. Per-child elapsed time in "Goals & jobs": goals/jobs carry no start time (slot: the row's
    right side, now status + i/max).

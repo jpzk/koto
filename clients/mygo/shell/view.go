@@ -28,10 +28,10 @@ func (a *App) View(c *ui.Context) {
 	c.Root().HandleInput(func(ev ui.InputEvent) bool { return a.zoom.Input(ev, a.zoomAnchor) })
 	// ctrl+o walks to the next session, as in koto-tui.
 	// Not while the terminal shows: Ctrl+O is the guest's there.
-	if (!a.termOpen || a.inboxOpen) && c.Shortcut(ui.Ctrl, ui.KeyO) {
+	if (!a.termOpen || a.inboxOpen) && !a.dialogOpen() && c.Shortcut(ui.Ctrl, ui.KeyO) {
 		a.NextSession()
 	}
-	if a.inboxOpen && c.Shortcut(0, ui.KeyEscape) {
+	if a.inboxOpen && !a.dialogOpen() && c.Shortcut(0, ui.KeyEscape) {
 		a.CloseInbox()
 	}
 	w, h := c.Size()
@@ -48,6 +48,7 @@ func (a *App) View(c *ui.Context) {
 	a.deskView(c)
 	a.viewerModal(c)
 	a.confirmModal(c)
+	a.sessionDialogs(c)
 }
 
 // SessionLabel is a session's tree label, with its unread count.

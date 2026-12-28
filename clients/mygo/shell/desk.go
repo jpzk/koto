@@ -1,7 +1,7 @@
 package shell
 
 // desk.go is the desktop layout, after the orchestrator apps (T3 Code): a
-// sidebar of session cards, a top bar with the breadcrumb and the panel
+// sidebar with the session tree, a top bar with the breadcrumb and the panel
 // toggles, the chat in a centered column with each turn's tool calls
 // folded, a composer card, and a right panel with the session's lineage
 // (goals, jobs, peer groups) and its usage. The terminal opens below the
@@ -179,6 +179,9 @@ func (a *App) topBar(c *ui.Context) {
 			a.ToggleShell()
 			a.termFocus = a.termOpen
 		}
+		if a.hasSel {
+			a.moreButton(c)
+		}
 		if a.hasSel && iconButton(c, "top/panel", "Context panel", "Show or hide the context and lineage of this session", icPanel, a.panelOpen) {
 			a.panelOpen = !a.panelOpen
 		}
@@ -187,7 +190,7 @@ func (a *App) topBar(c *ui.Context) {
 
 // ---- sidebar ----
 
-// card is one session in the sidebar.
+// card is one session as the list shows it.
 type card struct {
 	s       *sessionNode
 	title   string
@@ -197,38 +200,28 @@ type card struct {
 	st      SessState
 }
 
+func (a *App) cardOf(s *sessionNode) card {
+	st := a.State(s.ref)
+	return card{s: s, title: a.sessionTitle(s.ref), last: st.Last, working: st.Turn, kids: st.Goal, st: st}
+}
+
+// cards are the sessions a search shows, all of them without one: flat, at
+// work first, then the most recent; main's default session leads its peers.
 func (a *App) cards() []card {
 	var out []card
 	q := strings.ToLower(strings.TrimSpace(a.search))
-	// A goal's session (goal-<name>) hangs under the session that set the
-	// goal, so it is not a card of its own; a search lists everything flat.
-	child := map[Ref]bool{}
-	if q == "" {
-		for _, g := range a.groups {
-			for _, s := range g.sessions {
-				for _, gl := range s.s.Goals {
-					if r := (Ref{Group: s.ref.Group, Session: "goal-" + gl.Name}); r != s.ref {
-						child[r] = true
-					}
-				}
-			}
-		}
-	}
 	for _, g := range a.groups {
 		for _, s := range g.sessions {
-			if child[s.ref] || (a.groupOnly != "" && s.ref.Group != a.groupOnly) {
+			if s.s.Gone {
 				continue
 			}
-			st := a.State(s.ref)
-			cd := card{s: s, title: a.sessionTitle(s.ref), last: st.Last, working: st.Turn, kids: st.Goal, st: st}
+			cd := a.cardOf(s)
 			if q != "" && !strings.Contains(strings.ToLower(cd.title+" "+s.ref.String()), q) {
 				continue
 			}
 			out = append(out, cd)
 		}
 	}
-	// Working first, then the most recent; main's default session leads
-	// its peers, as the root of the fleet.
 	sort.SliceStable(out, func(i, j int) bool {
 		wi, wj := out[i].st.Working(), out[j].st.Working()
 		if wi != wj {
@@ -244,7 +237,6 @@ func (a *App) cards() []card {
 
 func (a *App) sidebar(c *ui.Context) {
 	t := c.Theme()
-	cards := a.cards()
 	const iconEnd = edge - (btnH-iconM)/2 // a header icon's glyph ends on the edge
 	ui.Column(c).Width(a.sidebarW).Shrink(0).Background(sideBg).Children(func() {
 		ui.Row(c).Height(headerH).PaddingStart(edge).PaddingEnd(iconEnd).Gap(sp2).AlignItems(ui.Center).Children(func() {
@@ -257,13 +249,13 @@ func (a *App) sidebar(c *ui.Context) {
 		})
 		a.searchField(c, "search")
 		ui.Box(c).Height(sp1)
-		a.groupFilter(c, "side/")
-		ui.Scroll(c.Key("cards")).Grow(1).PaddingX(listInset).PaddingY(sp1).AlignItems(ui.Stretch).Children(func() {
+		list := ui.Scroll(c.Key("cards")).Grow(1).PaddingX(listInset).PaddingY(sp1).AlignItems(ui.Stretch).Children(func() {
 			if !a.loaded {
 				ui.Text(c, "connecting…").FontSize(txtS).TextColor(t.TextMuted).Padding(sp2, rowPad)
 			}
-			a.buckets(c, cards, false)
+			a.sessionList(c)
 		})
+		a.holdList(c, list)
 		a.mark("footer", ui.Row(c).Height(headerH).PaddingStart(edge).PaddingEnd(iconEnd).Gap(sp2).AlignItems(ui.Center).Children(func() {
 			a.linkState(c, txtS)
 			if a.logout != nil && iconButton(c, "side/logout", "Log out", "Log out", icLogout, false) {
@@ -588,6 +580,10 @@ func (a *App) draftBox(c *ui.Context, running bool) ui.Element {
 		n := utf8.RuneCountInString(a.draft)
 		ta.SetTextSelection(n, n)
 		a.caretEnd = false
+	}
+	if a.focusDraft {
+		a.focusDraft = false
+		ta.Focus()
 	}
 	ta.OnTextKey(func(k ui.TextKey) bool {
 		if k.Key != ui.KeyEnter || k.Mods != 0 {

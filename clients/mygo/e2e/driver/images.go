@@ -149,16 +149,9 @@ func (c *cdp) openPicture(p chatImage, shot string, touch bool) error {
 	return c.act(`window.__kotoE2E.closeViewer()`)
 }
 
-// reload loads the page anew and selects the thread again.
-func (c *cdp) reload(ref, sess string) error {
-	if _, err := c.call("Page.reload", map[string]any{"ignoreCache": true}); err != nil {
-		return err
-	}
-	// The old page can still answer for a moment.
-	time.Sleep(time.Second)
-	if _, err := c.until("the app after reload", 60*time.Second, func(s state) bool {
-		return s.Screen == "app" && s.App != nil && s.App.Loaded && len(s.App.Groups) > 0
-	}); err != nil {
+// reloadTo loads the page anew and selects the thread again.
+func (c *cdp) reloadTo(ref, sess string) error {
+	if err := c.reload(); err != nil {
 		return err
 	}
 	if err := c.act(fmt.Sprintf("window.__kotoE2E.select(%q, %q)", *group, sess)); err != nil {
@@ -226,7 +219,7 @@ func imageFlows(c *cdp, ref, sess string) error {
 		return err
 	}
 
-	if err = c.reload(ref, sess); err == nil {
+	if err = c.reloadTo(ref, sess); err == nil {
 		p, w, h, err = shown("desktop-image-reload.png")
 	}
 	if err == nil {
@@ -241,7 +234,7 @@ func imageFlows(c *cdp, ref, sess string) error {
 	}
 
 	if err = os.Remove(file); err == nil {
-		err = c.reload(ref, sess)
+		err = c.reloadTo(ref, sess)
 	}
 	if err == nil {
 		p, err = c.picture("failed")

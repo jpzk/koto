@@ -78,6 +78,8 @@ type Client struct {
 	// InboxAct calls waiting for their inbox_result, by req (inbox.go).
 	actWait map[int]chan error
 	actSeq  int
+	// sessOps are the session and config calls waiting for their ack.
+	sessOps map[sessionOp]chan sessionResult
 }
 
 var _ backend.Backend = (*Client)(nil)
@@ -199,6 +201,7 @@ func (c *Client) serve(conn Conn) (gotFrame bool) {
 		}
 		c.acts = nil
 		c.dropActs()
+		c.dropSessionOps()
 		c.mu.Unlock()
 		c.dropShell()
 		_ = conn.Close()
@@ -239,6 +242,10 @@ func (c *Client) dispatch(raw []byte) {
 	}
 	if ev.T == evInboxResult {
 		c.inboxResult(raw)
+		return
+	}
+	if ev.T == evSessionAck || ev.T == evConfigAck {
+		c.sessionAcked(raw)
 		return
 	}
 	if ev.T == EvReload {
@@ -308,6 +315,10 @@ type frame struct {
 	Allow     bool     `json:"allow,omitempty"`
 	Option    int      `json:"option,omitempty"`
 	Req       int      `json:"req,omitempty"`
+	// config_set, config_models
+	Set      map[string]string `json:"set,omitempty"`
+	Restart  bool              `json:"restart,omitempty"`
+	Provider string            `json:"provider,omitempty"`
 }
 
 func (c *Client) writeOn(conn Conn, f frame) error {

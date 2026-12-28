@@ -1,9 +1,7 @@
 package shell
 
-// goals.go: a session's goals and running jobs as children of its row in the
-// list, as the TUI tree nests them: one row each, a goal with its
-// iteration and status, folded away with the row's chevron. A goal opens its
-// own session (goal-<name>).
+// goals.go: a goal or a job as the panel lists them, one row each; a goal opens
+// its own session (goal-<name>). The list's goal rows are in rows.go.
 
 import (
 	"fmt"
@@ -39,37 +37,6 @@ func goalStatusColor(t *ui.Theme, status string) ui.Color {
 		return settled
 	}
 	return t.TextMuted
-}
-
-// hasChildren: card cd's session set goals or has jobs running, and the
-// list is not a flat search result.
-func (a *App) hasChildren(cd card) bool {
-	return a.search == "" && len(cd.s.s.Goals)+len(a.runningJobs(cd)) > 0
-}
-
-// sessionChildren draws, unless folded away with the row's chevron, a row
-// per goal of card cd's session and then per running job. The finished jobs
-// are in the panel's "Goals & jobs". On the phone they are plain parts of
-// the session's block (sessionCard).
-func (a *App) sessionChildren(c *ui.Context, cd card, mobile bool) {
-	ref := cd.s.ref
-	if !a.hasChildren(cd) || a.goalFold[ref] {
-		return
-	}
-	h := a.metrics().child
-	k := c.Key("goals/" + ref.String())
-	ui.Column(k).AlignItems(ui.Stretch).Children(func() {
-		for _, gl := range cd.s.s.Goals {
-			b := a.goalRow(k, ref.Group, gl, childIndent, h, !mobile)
-			a.mark("child/"+ref.String()+"/"+gl.Name, b)
-			if !mobile && b.Clicked() {
-				a.Select(Ref{Group: ref.Group, Session: "goal-" + gl.Name})
-			}
-		}
-		for _, j := range a.runningJobs(cd) {
-			a.mark("child/"+ref.String()+"/"+j.ID, a.jobRow(k, j, childIndent, h, !mobile))
-		}
-	})
 }
 
 // goalRow is a goal, h high: its name, iteration and status. With open it is

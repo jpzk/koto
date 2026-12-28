@@ -31,6 +31,12 @@ type Options struct {
 	OnReadFile func(ctx context.Context, group, path string) (backend.File, error)
 	// OnSend, when set, sees every Send (tests check what was sent).
 	OnSend func(group, session, text string, img *backend.Image)
+	// OnSession, when set, sees every CreateSession ("create") and
+	// DeleteSession ("delete") first; its error is the answer. It may block.
+	OnSession func(op, group, session string) error
+	// OnConfig, when set, sees every SetGroupConfig first; its error is the
+	// answer. It may block.
+	OnConfig func(group string, set map[string]string, restart bool) error
 	// LongInbox starts the inbox with LongInbox instead of the short
 	// fixtures (layout checks, ?mock=1&inbox=long).
 	LongInbox bool
@@ -68,7 +74,8 @@ type Mock struct {
 	nextID int
 	subID  int
 	inbox  []backend.InboxItem
-	live   []backend.Event // sent to every subscriber after its replay (seedLayout)
+	live   []backend.Event              // sent to every subscriber after its replay (seedLayout)
+	conf   map[string]map[string]string // changed group configurations (config.go)
 }
 
 var (
@@ -137,7 +144,7 @@ func (m *Mock) add(g *backend.Group, s backend.Session, ctxPct float64, in, out 
 }
 
 func (m *Mock) seed() {
-	main := &backend.Group{Name: "main", Running: true, Model: "claude-opus-5", Effort: "high"}
+	main := &backend.Group{Name: "main", Running: true, Model: "claude-opus-5", Effort: "high", NewMode: "plan"}
 	m.add(main, backend.Session{Name: "default", Jobs: []backend.Job{{ID: "etfvt6fv", Status: "done", Cmd: "git clone koto"}}},
 		20.6, 41200, 3100,
 		user("sup, what is running right now?"),
@@ -150,7 +157,7 @@ func (m *Mock) seed() {
 		user("anything red in CI?"),
 		assistant("No. All 5 modules green on develop at 14be7fb; govulncheck and osv clean."),
 	)
-	res := &backend.Group{Name: "researcher", Running: true, Model: "claude-opus-5", Effort: "medium"}
+	res := &backend.Group{Name: "researcher", Running: true, Model: "claude-opus-5", Effort: "medium", NewMode: "plan"}
 	m.add(res, backend.Session{Name: "btc-signal", Mode: "plan",
 		Goals: []backend.Goal{{Name: "btc-signal", Status: "running", Iteration: 4, Max: 10}},
 		Jobs:  []backend.Job{{ID: "Kq2b9xLm", Status: "running", Cmd: "go run ./backtest"}}},
@@ -162,7 +169,7 @@ func (m *Mock) seed() {
 	// builder is stopped: the daemon pauses its running/planning goals on
 	// stop (goalPauseOnStop, PausedReason "stopped") and its jobs die with
 	// the VM (cs-job "orphaned"), so nothing on it reads running.
-	bld := &backend.Group{Name: "builder", Running: false, Model: "claude-opus-5"}
+	bld := &backend.Group{Name: "builder", Running: false, Model: "claude-opus-5", NewMode: "plan"}
 	m.add(bld, backend.Session{Name: "goal-mygo-web",
 		Goals: []backend.Goal{{Name: "mygo-web", Status: "paused", Iteration: 1, Max: 8}},
 		Jobs: []backend.Job{

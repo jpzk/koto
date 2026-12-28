@@ -36,14 +36,12 @@ func sessionName(s string) string {
 }
 
 type sessionNode struct {
-	ref  Ref
-	s    backend.Session
-	open bool
+	ref Ref
+	s   backend.Session
 }
 
 type groupNode struct {
 	g        backend.Group
-	open     bool
 	sessions []*sessionNode
 }
 
@@ -186,19 +184,33 @@ type App struct {
 	// Desktop layout (desk.go): the sidebar hidden, the right panel shown,
 	// the sidebar's search.
 	hideSide  bool
-	panelOpen bool         // the right panel (context, lineage); closed by default
-	foldWork  bool         // the sidebar Working bucket is folded
-	foldDone  bool         // the sidebar Settled bucket is folded
-	goalFold  map[Ref]bool // a card whose goals are folded away
-	search    string
+	panelOpen bool // the right panel (context, lineage); closed by default
 
-	// Mobile layout (view_mobile.go): the bottom tab, the search field and
-	// the group filter menu shown, the group filter, the context sheet.
-	mobileTab  string // "" (chats), "stats" or "settings"
-	mSearch    bool
-	filterMenu bool
-	groupOnly  string // only this group's sessions; "" is all projects
-	mSheet     bool
+	// The session tree (tree.go): the folded rows, latest last, and where
+	// they are kept; the order last shown, kept while treeHeld.
+	folds     []string
+	store     Store
+	treeOrder map[string][]string
+	treeHeld  bool
+	// listPressed: a finger is on a row of the phone's list.
+	listPressed bool
+
+	// Sessions created and deleted here (sessions.go).
+	newSess    newSession
+	delSess    delSession
+	changes    map[Ref]*change
+	born       map[Ref]float64 // when a session was created here: without messages it is as recent as that
+	settle     func(time.Duration) <-chan time.Time
+	conf       *groupConf // the open configuration form (groupconfig.go), else nil
+	focusDraft bool       // the message box takes the focus in the next frame
+
+	search string
+
+	// Mobile layout (view_mobile.go): the bottom tab, the search field
+	// shown, the context sheet.
+	mobileTab string // "" (chats), "stats" or "settings"
+	mSearch   bool
+	mSheet    bool
 
 	rects      map[string][4]float32 // layout marks of the last frame (MeasureLayout, layout.go)
 	statusNeed float32               // the width the desktop header's status needs (Snapshot)
@@ -207,7 +219,7 @@ type App struct {
 // New returns the UI state for be. post must run fn on the UI thread and
 // then redraw.
 func New(be backend.Backend, post func(func())) *App {
-	return &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: sidebarWidth, link: "mock backend", chatScroll: dragScroll{follow: true}, deskChat: dragScroll{follow: true}, zoom: NewZoom(nil), termSplit: 50, termSplitM: 45, activity: map[string]actInfo{}, imgFrame: 1}
+	return &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: sidebarWidth, link: "mock backend", chatScroll: dragScroll{follow: true}, deskChat: dragScroll{follow: true}, zoom: NewZoom(nil), termSplit: 50, termSplitM: 45, activity: map[string]actInfo{}, imgFrame: 1, settle: time.After}
 }
 
 // SetZoom has the app use z, shared with the login screen and kept in its
@@ -255,30 +267,19 @@ func (a *App) Start(ctx context.Context) {
 	}()
 }
 
-// setGroups replaces the tree, keeping what the user folded. UI thread.
+// setGroups replaces the groups. UI thread.
 func (a *App) setGroups(groups []backend.Group) {
-	oldG := map[string]bool{}
 	had := map[string]bool{}
-	oldS := map[Ref]bool{}
 	for _, g := range a.groups {
-		oldG[g.g.Name] = g.open
 		had[g.g.Name] = true
-		for _, s := range g.sessions {
-			oldS[s.ref] = s.open
-		}
 	}
+	was := a.Sessions()
 	nodes := make([]*groupNode, 0, len(groups))
 	for _, g := range groups {
-		n := &groupNode{g: g, open: true}
-		if o, ok := oldG[g.Name]; ok {
-			n.open = o
-		}
+		g.Sessions = a.amend(g)
+		n := &groupNode{g: g}
 		for _, s := range g.Sessions {
-			sn := &sessionNode{ref: Ref{g.Name, s.Name}, s: s, open: len(s.Goals)+len(s.Jobs) > 0}
-			if o, ok := oldS[sn.ref]; ok {
-				sn.open = o
-			}
-			n.sessions = append(n.sessions, sn)
+			n.sessions = append(n.sessions, &sessionNode{ref: Ref{g.Name, s.Name}, s: s})
 		}
 		nodes = append(nodes, n)
 	}
@@ -286,6 +287,11 @@ func (a *App) setGroups(groups []backend.Group) {
 	sort.SliceStable(nodes, func(i, j int) bool { return nodes[i].g.Name == "main" && nodes[j].g.Name != "main" })
 	a.groups, a.loaded = nodes, true
 	a.inboxFilterGone(had)
+	for _, ref := range was {
+		if a.group(ref.Group) != nil && !strings.HasPrefix(ref.Session, goalPrefix) && !a.listed(ref) {
+			a.forgetSession(ref)
+		}
+	}
 }
 
 // Select shows a session in the chat pane and makes it the subscription.
@@ -303,6 +309,7 @@ func (a *App) Select(ref Ref) {
 // the app once the tree loads.
 func (a *App) show(ref Ref) {
 	if !a.hasSel || a.selected != ref {
+		a.errText = ""                          // it was about the one shown before
 		a.chatScroll = dragScroll{follow: true} // a new log opens at its end
 		a.deskChat = dragScroll{follow: true}
 		// An open terminal follows: the next frame attaches the new
@@ -474,18 +481,20 @@ func (a *App) interrupt() {
 	}()
 }
 
-// Sessions lists every session in tree order.
+// Sessions lists the daemon's sessions, group by group.
 func (a *App) Sessions() []Ref {
 	var out []Ref
 	for _, g := range a.groups {
 		for _, s := range g.sessions {
-			out = append(out, s.ref)
+			if !s.s.Gone {
+				out = append(out, s.ref)
+			}
 		}
 	}
 	return out
 }
 
-// NextSession selects the session after the selected one in tree order,
+// NextSession selects the session after the selected one in that order,
 // wrapping around, as ctrl+o does in koto-tui. UI thread only.
 func (a *App) NextSession() {
 	all := a.Sessions()
@@ -500,9 +509,6 @@ func (a *App) NextSession() {
 				break
 			}
 		}
-	}
-	if g := a.groupNode(next.Group); g != nil {
-		g.open = true
 	}
 	a.Select(next)
 }
@@ -575,16 +581,6 @@ func (a *App) SetLogout(fn func()) { a.logout = fn }
 
 // MenuOpen reports whether the status line menu is open.
 func (a *App) MenuOpen() bool { return a.menuOpen }
-
-// treeRoot splits the tree as koto-tui shows it: main as the root with
-// the peer groups nested under it. Without a main group every group is a
-// root (root nil).
-func (a *App) treeRoot() (root *groupNode, peers []*groupNode) {
-	if len(a.groups) > 0 && a.groups[0].g.Name == "main" {
-		return a.groups[0], a.groups[1:]
-	}
-	return nil, a.groups
-}
 
 // logSig is a signature of what a chat log shows that changes whenever it
 // grows: new entries, streamed text, tool output, an image. 0 for none.

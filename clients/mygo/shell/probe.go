@@ -1,6 +1,8 @@
 package shell
 
 import (
+	"maps"
+
 	"github.com/egoist/mygo/ui"
 
 	"koto/clients/mygo/backend"
@@ -33,18 +35,50 @@ type Snapshot struct {
 	ViewerPath string                `json:"viewer_path"`
 	ViewerMime string                `json:"viewer_mime"`
 	Confirm    string                `json:"confirm"`
-	ConfirmBtn [4]float32            `json:"confirm_btn"` // its Open button
-	Links      []SnapLink            `json:"links"`       // the links drawn, x y w h in content DIPs (last frame)
+	ConfirmBtn [4]float32            `json:"confirm_btn"`      // its Open button
+	Links      []SnapLink            `json:"links"`            // the links drawn, x y w h in content DIPs (last frame)
+	New        *SnapNew              `json:"new,omitempty"`    // the open new-session form
+	Delete     *SnapDelete           `json:"delete,omitempty"` // the open delete dialog
+	Conf       *SnapConf             `json:"conf,omitempty"`   // the open configuration form
 	Attached   string                `json:"attached"`
 	AttachErr  string                `json:"attach_error"`
 	Error      string                `json:"error"`
 	Usage      map[string]any        `json:"usage,omitempty"`
 	Status     string                `json:"status"`      // the selected session's header status (state.go rule)
 	StatusNeed float32               `json:"status_need"` // the width the desktop header's status needs
-	Cards      []SnapCard            `json:"cards"`       // the sidebar / mobile list rows as drawn
+	Cards      []SnapCard            `json:"cards"`       // every session, whatever is folded
+	Tree       []SnapRow             `json:"tree"`        // the list's rows, top down (empty while a search shows)
 	// Rects are the marked elements' boxes, x y w h in content DIPs, only
 	// after MeasureLayout (layout.go).
 	Rects map[string][4]float32 `json:"rects,omitempty"`
+}
+
+// SnapNew is the new-session form.
+type SnapNew struct {
+	Group string `json:"group"`
+	Name  string `json:"name"`
+	Error string `json:"error,omitempty"`
+	Busy  bool   `json:"busy,omitempty"`
+}
+
+// SnapConf is the configuration form: what the daemon has, and what a save
+// would send.
+type SnapConf struct {
+	Group   string            `json:"group"`
+	Loading bool              `json:"loading,omitempty"`
+	Busy    bool              `json:"busy,omitempty"`
+	Has     map[string]string `json:"has"`
+	Set     map[string]string `json:"set"`
+	Restart bool              `json:"restart,omitempty"`
+	Error   string            `json:"error,omitempty"`
+}
+
+// SnapDelete is the delete dialog; Live is what keeps the session in use.
+type SnapDelete struct {
+	Ref   string   `json:"ref"`
+	Live  []string `json:"live,omitempty"`
+	Error string   `json:"error,omitempty"`
+	Busy  bool     `json:"busy,omitempty"`
 }
 
 // SnapInbox is an inbox item; Buttons is where its card's buttons were last
@@ -102,7 +136,18 @@ type SnapImage struct {
 	Retry  [4]float32 `json:"retry"` // the Retry button of a failed one
 }
 
-// SnapCard is one list row: its bucket, right-column chip and open
+// SnapRow is a row of the list's tree that shows: its key (g/group,
+// s/group/session, o/group/goal, j/group/session, job/<parent key>/<id>), how
+// deep it is, its status and whether it is folded.
+type SnapRow struct {
+	Key    string `json:"key"`
+	Depth  int    `json:"depth"`
+	Kind   string `json:"kind,omitempty"`
+	Chip   string `json:"chip,omitempty"`
+	Folded bool   `json:"folded,omitempty"`
+}
+
+// SnapCard is one session, in a row or not: its bucket, status and open
 // decisions.
 type SnapCard struct {
 	Ref     string `json:"ref"`
@@ -148,6 +193,20 @@ func (a *App) Snapshot() Snapshot {
 		}
 		s.InboxItems = append(s.InboxItems, si)
 	}
+	if f := a.newSess; f.open {
+		s.New = &SnapNew{f.group, f.name, f.err, f.busy}
+	}
+	if d := a.delSess; d.open {
+		s.Delete = &SnapDelete{d.ref.String(), a.liveWork(d.ref), d.err, d.busy}
+	}
+	if f := a.conf; f != nil && f.open {
+		set, restart, _, err := f.changes()
+		msg := f.err
+		if err != nil {
+			msg = err.Error()
+		}
+		s.Conf = &SnapConf{f.group, f.loading, f.busy, maps.Clone(f.orig), set, restart && a.vmUp(f.group), msg}
+	}
 	if a.confirmOpen {
 		s.Confirm = plainAddress(a.confirmURL)
 		s.ConfirmBtn = [4]float32{a.confirmBox.X, a.confirmBox.Y, a.confirmBox.W, a.confirmBox.H}
@@ -176,6 +235,7 @@ func (a *App) Snapshot() Snapshot {
 		s.Cards = append(s.Cards, SnapCard{Ref: cd.s.ref.String(), Title: cd.title, Bucket: b, Kind: kind, Chip: txt, Pending: cd.st.Pending,
 			Meta: ModelEffort(a.group(cd.s.ref.Group))})
 	}
+	s.Tree = a.shownRows()
 	if ch := a.current(); ch != nil {
 		for _, it := range ch.items {
 			m := SnapMessage{T: it.T, Role: it.Role, Text: shownText(it), ImageMime: it.ImageMime,

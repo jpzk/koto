@@ -63,6 +63,10 @@ type inFrame struct {
 	Allow  bool     `json:"allow"`
 	Option int32    `json:"option"`
 	Req    int      `json:"req"` // echoed in inbox_result
+	// config_set, config_models
+	Set      map[string]string `json:"set"`
+	Restart  bool              `json:"restart"`
+	Provider string            `json:"provider"`
 }
 
 // Outgoing frames. Field names follow contract.md exactly.
@@ -87,6 +91,7 @@ type (
 		Last    float64   `json:"last,omitempty"`    // latest event, unix seconds
 		Mode    string    `json:"mode,omitempty"`    // permission mode: plan | confirm; "" = yolo
 		Pending int       `json:"pending,omitempty"` // open tool approvals
+		Gone    bool      `json:"gone,omitempty"`    // not a session the daemon lists, only named by a goal or job
 	}
 	groupOut struct {
 		Name     string       `json:"name"`
@@ -94,6 +99,8 @@ type (
 		Model    string       `json:"model"`
 		Effort   string       `json:"effort,omitempty"` // the group's reasoning effort; "" = not set (never a made-up default)
 		Sessions []sessionOut `json:"sessions"`
+		// NewMode is the mode a session created here starts in ("" = yolo).
+		NewMode string `json:"new_mode,omitempty"`
 	}
 	groupsFrame struct {
 		T      string     `json:"t"`
@@ -175,20 +182,28 @@ func buildGroups(groups map[string]*pb.GroupInfo, goals []*pb.GoalItem) []groupO
 				return i
 			}
 			idx[s] = len(sess)
-			sess = append(sess, sessionOut{Name: s, Goals: []goalOut{}, Jobs: []jobOut{}})
+			sess = append(sess, sessionOut{Name: s, Goals: []goalOut{}, Jobs: []jobOut{}, Gone: true})
 			return idx[s]
 		}
-		add("")
+		listed := func(s string) {
+			i := add(s) // first: add may move sess
+			sess[i].Gone = false
+		}
+		listed("")
 		for _, s := range gi.GetSessions() {
-			add(normSession(s))
+			listed(normSession(s))
 		}
 		for _, g := range goals {
 			if g.GetGroup() != n {
 				continue
 			}
 			i := add(normSession(g.GetOriginSession()))
+			name := g.GetName()
+			if name == "" { // an old record: its sessions go by the id (daemon goalSessionSlug)
+				name = g.GetId()
+			}
 			sess[i].Goals = append(sess[i].Goals, goalOut{
-				Name: g.GetName(), Status: g.GetStatus(),
+				Name: name, Status: g.GetStatus(),
 				Iteration: g.GetIteration(), Max: g.GetMaxIterations(),
 			})
 		}
@@ -208,7 +223,7 @@ func buildGroups(groups map[string]*pb.GroupInfo, goals []*pb.GoalItem) []groupO
 				sess[i].Pending = int(p)
 			}
 		}
-		out = append(out, groupOut{Name: n, Running: gi.GetRunning(), Model: gi.GetModel(), Effort: gi.GetEffort(), Sessions: sess})
+		out = append(out, groupOut{Name: n, Running: gi.GetRunning(), Model: gi.GetModel(), Effort: gi.GetEffort(), Sessions: sess, NewMode: newSessionMode(gi.GetProvider())})
 	}
 	return out
 }
@@ -486,6 +501,10 @@ type wsHandler struct {
 	activity *activityHub
 	// recent caches each session's latest prompt and time (recent.go).
 	recent recentCache
+	// deleting are the groups with a delete under way (sessverbs.go).
+	deleting sync.Map
+	// configuring are the groups with a config_set under way (config.go).
+	configuring sync.Map
 }
 
 func newWSHandler(api daemonAPI) http.Handler { return newWSHandlerReload(api, nil) }
@@ -629,6 +648,12 @@ func (c *conn) handle(raw []byte) {
 		c.shellFrame(f)
 	case "inbox_act":
 		c.inboxAct(f)
+	case "session_create":
+		c.sessionCreate(f.Group, f.Session)
+	case "session_delete":
+		go c.sessionDelete(f.Group, f.Session)
+	case "config_get", "config_models", "config_set":
+		go c.configFrame(strings.TrimPrefix(f.T, "config_"), f)
 	case "interrupt":
 		ctx, cancel := context.WithTimeout(c.ctx, rpcTimeout)
 		defer cancel()
@@ -701,17 +726,30 @@ func (c *conn) startWatch() {
 			log.Printf("ws: WatchState: %v", err)
 			return
 		}
-		var last time.Time
-		for {
-			fr, err := st.Recv()
-			if err != nil {
+		frames := make(chan *pb.StateFrame, 1)
+		go func() {
+			defer close(frames)
+			for {
+				fr, err := st.Recv()
+				if err != nil {
+					return
+				}
+				// Only the newest state counts. The daemon sends one per
+				// change, so the last of a burst must not be dropped.
+				select {
+				case <-frames:
+				default:
+				}
+				frames <- fr
+			}
+		}()
+		for fr := range frames {
+			if c.send(c.groupsFrom(fr.GetGroups())) != nil {
 				return
 			}
-			if time.Since(last) < groupsDebounce {
-				continue
-			}
-			last = time.Now()
-			if c.send(c.groupsFrom(fr.GetGroups())) != nil {
+			select {
+			case <-time.After(groupsDebounce):
+			case <-c.ctx.Done():
 				return
 			}
 		}
