@@ -219,20 +219,35 @@ func TestLinkAsksFirst(t *testing.T) {
 	}
 }
 
-// On the phone a finger that lands just under a link takes it.
+// On the phone a finger that lands just above or under a link takes it, in
+// the middle of the chat and at its end.
 func TestLinkTouchReach(t *testing.T) {
-	h, log := linkHarness(t, 390, 844, "[the docs](https://md.example/a)")
-	for _, l := range h.app.Snapshot().Links {
-		if l.Text == "the docs" {
-			x, y := l.Box[0]+20, l.Box[1]+l.Box[3]+6
-			h.tt.FingerDown(x, y)
-			h.tt.Advance(60 * time.Millisecond)
-			h.tt.FingerUp(x, y)
-			h.frames(3)
+	for _, after := range []string{"", "a message after it"} {
+		for _, dy := range []float32{-6, 6} {
+			t.Run(fmt.Sprintf("%q/%v", after, dy), func(t *testing.T) {
+				h, log := linkHarness(t, 390, 844, "[the docs](https://md.example/a)")
+				if after != "" {
+					h.say(backend.RoleAssistant, after)
+				}
+				h.tt.Advance(3 * time.Second)
+				i := slices.IndexFunc(h.app.Snapshot().Links, func(l SnapLink) bool { return l.Text == "the docs" })
+				if i < 0 {
+					t.Fatal("no link")
+				}
+				box := h.app.Snapshot().Links[i].Box
+				x, y := box[0]+20, box[1]+dy
+				if dy > 0 {
+					y += box[3]
+				}
+				h.tt.FingerDown(x, y)
+				h.tt.Advance(60 * time.Millisecond)
+				h.tt.FingerUp(x, y)
+				h.frames(3)
+				if !slices.Equal(*log, []opened{{"https://md.example/a", true}}) {
+					t.Errorf("opened %v: link %v, finger %v %v, taken at %v, composer %v, chat %v", *log, box, x, y, h.app.tap.down, h.app.composerBox, h.app.chatScroll.rect)
+				}
+			})
 		}
-	}
-	if !slices.Equal(*log, []opened{{"https://md.example/a", true}}) {
-		t.Errorf("opened %v", *log)
 	}
 }
 
