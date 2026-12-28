@@ -168,7 +168,7 @@ func (a *App) attachChip(c *ui.Context, touch bool) {
 				}
 			}
 			ui.Text(c, fmt.Sprintf("%s %dx%d %s", at.name, at.w, at.h, kBytes(len(at.img.Data)))).FontSize(txtS)
-			if ui.Button(c.Key("attach/remove"), "Remove").Label("Remove image").MinHeight(hmin).MinWidth(hmin).Clicked() {
+			if a.keepKeyboard(c, "remove", ui.Button(c.Key("attach/remove"), "Remove").Label("Remove image").MinHeight(hmin).MinWidth(hmin)).Clicked() {
 				a.attach = nil
 			}
 		})

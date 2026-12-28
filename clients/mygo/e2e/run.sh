@@ -26,6 +26,8 @@
 #            deny), the draft kept; screenshots after fixed delays.
 #            Last, the layout mock (?mock=1&list=long) at 390, 900 and 1440
 #            wide: no box off its edges, no title reaching its status.
+#            And the mock with turns held (?mock=1&turn=held) at 390x844: taps
+#            on the message box's buttons never close the keyboard.
 #
 # Usage: clients/mygo/e2e/run.sh [log file]
 # Env:   CONTAINER (default podman), GO_IMAGE (default: the Makefile's pin),
@@ -155,7 +157,7 @@ cat "$WORK/chrome.log" >>"$LOG"
 [ "$xrc" -eq 0 ] || die "daemon half rc=$xrc"
 [ "$drc" -eq 0 ] || die "driver rc=$drc"
 grep -q '^DRIVER PASS$' "$WORK/driver.log" || die "driver did not print DRIVER PASS"
-for f in login tree select shift-enter hello list decision inbox-desktop history png url viewer zoom-in zoom-reset mobile mobile-enter inbox-mobile screenshots layout; do
+for f in login tree select shift-enter hello list decision inbox-desktop history png url viewer zoom-in zoom-reset mobile mobile-enter inbox-mobile screenshots layout keyboard; do
   grep -q "^FLOW $f: PASS" "$WORK/driver.log" || die "flow $f did not pass"
 done
 for s in desktop.png desktop-inbox.png mobile-inbox.png zoom-100.png zoom-125.png mobile.png; do

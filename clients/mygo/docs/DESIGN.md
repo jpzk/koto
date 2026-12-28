@@ -74,3 +74,7 @@ line height 1.5, bubbles at most 80 % of the column.
 ## Touch
 
 Everything tappable on the phone is at least 44 px tall, without spacer rows.
+
+The message box's buttons (send, steer, interrupt, attach, remove) leave the
+focus in the draft while the keyboard is open, so it stays open
+(`keepKeyboard`). A closed keyboard stays closed.

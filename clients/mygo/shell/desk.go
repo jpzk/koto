@@ -126,6 +126,11 @@ func iconButton(c *ui.Context, key, label, tip string, ic *ui.SVG, on bool) bool
 
 // iconButtonMin is iconButton at least min square (a finger on the phone).
 func iconButtonMin(c *ui.Context, key, label, tip string, ic *ui.SVG, on bool, min float32) bool {
+	return iconButtonEl(c, key, label, tip, ic, on, min).Clicked()
+}
+
+// iconButtonEl is the element of iconButtonMin.
+func iconButtonEl(c *ui.Context, key, label, tip string, ic *ui.SVG, on bool, min float32) ui.Element {
 	t := c.Theme()
 	sz := max(btnH, min)
 	b := ui.ButtonBase(c.Key(key)).Radius(radS).Label(label).Tooltip(tip).Width(sz).Height(sz).Shrink(0).
@@ -139,7 +144,7 @@ func iconButtonMin(c *ui.Context, key, label, tip string, ic *ui.SVG, on bool, m
 	if on || b.Hovered() {
 		b.Background(t.SurfaceHover)
 	}
-	return b.Clicked()
+	return b
 }
 
 // ---- top bar ----
@@ -522,7 +527,7 @@ func (a *App) liveLine(c *ui.Context) {
 		if b.Hovered() {
 			b.Background(t.SurfaceHover)
 		}
-		if b.Clicked() {
+		if a.keepKeyboard(c, "stop", b).Clicked() {
 			a.interrupt()
 		}
 	})
@@ -593,17 +598,17 @@ func (a *App) attachMenuRow(c *ui.Context) {
 		return
 	}
 	ui.Row(c).Gap(sp2).Padding(sp1, sp2, 0, sp2).Children(func() {
-		if ui.Button(c.Key("att/file"), "Photo or file").Label("Photo or file").MinHeight(a.touchMin()).Clicked() {
+		if a.keepKeyboard(c, "file", ui.Button(c.Key("att/file"), "Photo or file").Label("Photo or file").MinHeight(a.touchMin())).Clicked() {
 			a.pickWith(a.picker)
 		}
-		if ui.Button(c.Key("att/cam"), "Camera").Label("Camera").MinHeight(a.touchMin()).Clicked() {
+		if a.keepKeyboard(c, "camera", ui.Button(c.Key("att/cam"), "Camera").Label("Camera").MinHeight(a.touchMin())).Clicked() {
 			a.pickWith(a.camera)
 		}
 	})
 }
 
 func (a *App) attachButton(c *ui.Context, ic *ui.SVG) {
-	if a.picker != nil && a.hasSel && iconButtonMin(c, "attach", "Attach", "Attach an image", ic, false, a.touchMin()) {
+	if a.picker != nil && a.hasSel && a.keepKeyboard(c, "attach", iconButtonEl(c, "attach", "Attach", "Attach an image", ic, false, a.touchMin())).Clicked() {
 		if a.camera != nil && a.mobile {
 			a.attachMenu = !a.attachMenu // file or camera
 		} else {
@@ -624,7 +629,7 @@ func (a *App) modelLabel(c *ui.Context) {
 func (a *App) sendButtons(c *ui.Context, running bool) {
 	t := c.Theme()
 	if running {
-		if iconButtonMin(c, "interrupt", "Interrupt", "Stop the running turn", icStop, false, a.touchMin()) {
+		if a.keepKeyboard(c, "interrupt", iconButtonEl(c, "interrupt", "Interrupt", "Stop the running turn", icStop, false, a.touchMin())).Clicked() {
 			a.interrupt()
 		}
 	}
@@ -643,7 +648,7 @@ func (a *App) sendButtons(c *ui.Context, running bool) {
 	} else {
 		b.Background(t.SurfacePressed)
 	}
-	if b.Clicked() {
+	if a.keepKeyboard(c, "send", b).Clicked() {
 		a.submit()
 	}
 }
