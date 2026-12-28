@@ -198,11 +198,41 @@ none.
 ## Privacy
 
 Private by default: photos never carry location. It is possible to share a
-location, but only explicitly: the user writes it in the message, or a later
-feature sends it as its own action, visible before it goes. It is never read
-from a photo and never added to one. `backend.NewImage` removes it with all
-other metadata (README, "Images are sent without metadata");
-`TestPrivateByDefault` holds the rule.
+location, but only explicitly, with Location in the attach menu, visible before
+it goes. It is never read from a photo and never added to one.
+`backend.NewImage` removes it with all other metadata (README, "Images are sent
+without metadata"); `TestPrivateByDefault` and `TestPhotoNeverBringsPlace` hold
+the rule.
+
+## Location
+
+"+" (the paperclip on the desktop), then Location. The browser is asked for the
+position by that tap only, once, fresh (`TestPlaceOnlyAfterTap`); nothing watches
+it and nothing keeps it.
+
+- A chip in the composer shows the place as it will be sent, with Exact (chosen)
+  or Approximate, and Remove. It goes with Send, alone or with text and an image;
+  a steer carries it too. It belongs to the session it was asked in: it does not
+  follow into another one, and an answer that comes after its chip is gone is
+  dropped.
+- It is one line of plain text at the end of the message:
+
+      [location: 52.52000, 13.40500 ±12 m, 2026-12-28T11:30Z]
+      [location: 52.52, 13.40 ±1 km, 2026-12-28T11:30Z]
+
+  Latitude, longitude in WGS84 degrees, a dot in every locale; how far off it may
+  be, rounded up; when it was read, in UTC. Exact has five decimals and metres.
+  Approximate has two decimals and whole kilometres, which cover the rounding (up
+  to 790 m) and the device's own accuracy. No altitude, speed or heading.
+- Without a position the chip says why: denied (and where to allow it), not
+  known, no answer in 15 seconds (a minute if the browser's question is never
+  answered), or a page that is not secure. Try again asks once more.
+- A position older than a minute says its age and offers to read it again.
+- In a user's message the line shows as a block. A tap asks first, then opens
+  openstreetmap.org in a new tab: that tells the map's makers the place. No map
+  loads in the app. The same line from an agent stays text.
+
+## Keyboard
 
 The message box's buttons (send, steer, interrupt, attach, remove) leave the
 focus in the draft while the keyboard is open, so it stays open

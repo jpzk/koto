@@ -76,6 +76,7 @@ func main() {
 			app.SetStore(store)
 			app.SetPicker(pickImage)
 			app.SetCamera(pickCamera)
+			app.SetLocator(locate)
 			app.SetOpener(newOpener())
 			app.SetLogout(func() {
 				go func() {

@@ -402,13 +402,17 @@ func (a *App) inboxCard(c *ui.Context, card ui.Element, k string, it backend.Inb
 			if it.Session == "" && note {
 				where = it.Group
 			}
-			l := ui.Text(c, where).FontSize(txtS).TextColor(info).SingleLine().Shrink(1).Cursor(ui.CursorPointer).
-				Tooltip("open this session")
-			if a.inboxTap(c, k, "session", l) {
-				a.Select(ref) // leaves the inbox
-				a.inboxBack = true
-				if a.mobile {
-					a.OpenChat()
+			if note && a.sessionGone(ref) {
+				ui.Text(c, where+" (deleted)").FontSize(txtS).TextColor(t.TextMuted).SingleLine().Shrink(1)
+			} else {
+				l := ui.Text(c, where).FontSize(txtS).TextColor(info).SingleLine().Shrink(1).Cursor(ui.CursorPointer).
+					Tooltip("open this session")
+				if a.inboxTap(c, k, "session", l) {
+					a.Select(ref) // leaves the inbox
+					a.inboxBack = true
+					if a.mobile {
+						a.OpenChat()
+					}
 				}
 			}
 			ui.Spacer(c)
@@ -577,4 +581,14 @@ func askTextAct(act backend.InboxAct, text string) (backend.InboxAct, bool) {
 	}
 	act.Allow, act.Option, act.Text = true, 0, t
 	return act, true
+}
+
+// sessionGone: the group is there and does not list the session. A message
+// sent from it would create the session again, so a note of it is no link.
+func (a *App) sessionGone(ref Ref) bool {
+	g := a.group(ref.Group)
+	if g == nil || ref.Session == "" || ref.Session == "default" || strings.HasPrefix(ref.Session, "goal-") {
+		return false
+	}
+	return !slices.ContainsFunc(g.Sessions, func(s backend.Session) bool { return s.Name == ref.Session })
 }

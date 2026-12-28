@@ -182,6 +182,9 @@ thumbnail in the chat show the same cleaned file.
 - A file that cannot be followed to its end is not sent, and the composer
   says why.
 
+A place is sent only by Location in the attach menu, as a line of text the
+user sees first (docs/DESIGN.md, "Location").
+
 Not covered:
 
 - The TUI and direct gRPC callers send images as they are. A check in the
@@ -204,7 +207,8 @@ DevTools protocol. The driver asserts on `window.__kotoState()` (the
 action does what its widget does): login by the QR link, then with a typed
 code, tree has tg,
 select, hello -> assistant reply, png -> thumbnail, one image per type
-full of metadata -> the files the daemon stored have none, https URL ->
+full of metadata -> the files the daemon stored have none, a location exact and
+approximate -> the line in the prompt the guest got, https URL ->
 OpenExternal (window.open recorded), workspace png -> viewer image (GET
 /file -> ReadFile), ctrl+= twice -> zoom 1.25 (screenshot differs, the
 page itself not zoomed), ctrl+0 -> 1, 390x844 -> mobile layout. Screenshots after fixed

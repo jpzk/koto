@@ -45,6 +45,10 @@
 #            or swipe over one does not; long ones fit at 320, 390 and 1440.
 #            And the mock with turns held (?mock=1&turn=held) at 390x844: taps
 #            on the message box's buttons never close the keyboard.
+#            A place shared from the attach menu, exact and approximate: the
+#            guest's prompt has the line; and over the mock with an emulated
+#            position at 1440x900 and 390x844: no read before the tap, denied,
+#            no position, timeout, a late answer.
 #
 # Usage: clients/mygo/e2e/run.sh [log file]
 # Env:   CONTAINER (default podman), GO_IMAGE (default: the Makefile's pin),
@@ -194,7 +198,7 @@ treeflows() {
   local f
   for f in {fold,session,config}-$1; do echo "$f"; done
 }
-for f in login-qr login tree select shift-enter hello list decision $(decide desktop) history png metadata url viewer zoom-in zoom-reset image-live image-open image-reload image-gone image-retry mobile mobile-enter $(decide mobile) image-mobile screenshots goal-job $(treeflows desktop) $(treeflows mobile) goal-over layout keyboard links-desktop links-mobile links-fit; do
+for f in login-qr login tree select shift-enter hello list decision $(decide desktop) history png metadata url viewer zoom-in zoom-reset image-live image-open image-reload image-gone image-retry mobile mobile-enter $(decide mobile) image-mobile screenshots goal-job $(treeflows desktop) $(treeflows mobile) goal-over layout keyboard links-desktop links-mobile links-fit location location-desktop location-mobile; do
   grep -q "^FLOW $f: PASS" "$WORK/driver.log" || die "flow $f did not pass"
 done
 for s in desktop.png desktop-inbox.png mobile-inbox.png zoom-100.png zoom-125.png mobile.png desktop-image.png desktop-image-reload.png desktop-image-gone.png mobile-image.png; do

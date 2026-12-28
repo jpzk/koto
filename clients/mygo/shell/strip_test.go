@@ -232,3 +232,39 @@ func TestPrivateByDefault(t *testing.T) {
 		}
 	}
 }
+
+// The other half of the rule: photos go out while the app could read the
+// position, and it neither reads it nor adds it. A place goes only after a
+// tap on Location, and stays out of the photo even then.
+func TestPhotoNeverBringsPlace(t *testing.T) {
+	h, frames := wireHarness(t)
+	d := h.device()
+	f := dirtyimg.All(6)[0]
+	send := func() (text string, img []byte) {
+		if err := h.app.Attach(f.Name, f.Data); err != nil {
+			t.Fatal(err)
+		}
+		h.app.SetDraft("look")
+		h.tt.Frame()
+		h.app.Submit()
+		var m struct {
+			Text  string `json:"text"`
+			Image []byte `json:"image"`
+		}
+		if err := json.Unmarshal([]byte(sentFrame(t, frames)), &m); err != nil {
+			t.Fatal(err)
+		}
+		h.drainUntil("idle", func() bool { return !h.app.running() })
+		return m.Text, m.Image
+	}
+	text, plain := send()
+	if text != "look" || len(d.asks) != 0 {
+		t.Fatalf("a photo alone sent %q and asked the device %d times", text, len(d.asks))
+	}
+	d.tap()
+	d.answer(0, here, nil)
+	text, img := send()
+	if !strings.HasPrefix(text, "look\n[location: ") || !bytes.Equal(img, plain) {
+		t.Errorf("with a place: text %q, the photo unchanged %v", text, bytes.Equal(img, plain))
+	}
+}

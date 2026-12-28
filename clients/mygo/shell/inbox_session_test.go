@@ -63,3 +63,17 @@ func TestSessionGoneWithInboxDraft(t *testing.T) {
 		}
 	}
 }
+
+// A note outlives its session. It then opens nothing: a message sent there
+// would create the session again.
+func TestNoteOfDeletedSessionIsNoLink(t *testing.T) {
+	h, _ := gateHarness(t, 1440, 900)
+	a := h.app
+	note := func(session, id string) backend.InboxItem {
+		return backend.InboxItem{Kind: "note", Group: "main", Session: session, ID: id, Title: id}
+	}
+	h.push([]backend.InboxItem{note("no-such", "n1"), note("triage", "n2")})
+	a.OpenInbox()
+	h.frames(2)
+	h.wantDrawn("main/no-such (deleted)", "main/triage")
+}
