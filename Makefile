@@ -387,7 +387,7 @@ dist: $(ARTIFACTS)
 	@# Check the SBOM:  sed -n 's/^# sbom: //p' SHA256SUMS | sha256sum -c -
 	@# The two web assets are signed "# web: <sha256>  <file>" lines for the
 	@# same reason: that installer would refuse koto-web_* as an unexpected
-	@# asset, and they are optional downloads it must not fetch.
+	@# asset. The current one fetches them when a web client is installed.
 	@# Check them:  sed -n 's/^# web: //p' SHA256SUMS | sha256sum -c -
 	@( cd $(DIST_DIR) && { echo "# koto-version: $$(echo '$(DIST_VERSION)' | sed 's/^v//')"; \
 	    for z in *_$(DIST_ARCH).zst; do [ "$$z" = $(DIST_WEB_BIN) ] || sha256sum "$$z" || exit 1; done; \
@@ -423,7 +423,7 @@ dist: $(ARTIFACTS)
 	@# The web assets go in as "# web:" comment lines (koto-web as built, the
 	@# static bundle as its uncompressed tar): install.sh runs `sha256sum -c`
 	@# on this file after unpacking ONLY the five artifacts, and a plain entry
-	@# for a file it never unpacks would fail every install. Earlier "# web:"
+	@# for a file it does not always unpack would fail installs. Earlier "# web:"
 	@# lines are dropped with the old entries; the rest of the header stays.
 	@{ grep '^#' $(MANIFEST) 2>/dev/null | grep -v '^# web: ' || true; sha256sum $(ARTIFACTS) || exit 1; \
 	  sha256sum koto-web | sed 's/^/# web: /'; \
@@ -441,7 +441,7 @@ dist: $(ARTIFACTS)
 	  "SHA256SUMS is signed by $(RELEASE_KEY_FPR) (SHA256SUMS.asc); both routes" \
 	  "verify that signature, and the unpacked bytes against the artifacts.sha256" \
 	  "committed at this tag, before anything is installed." "" \
-	  "Optional, not installed by either route: $(DIST_WEB_BIN) (the koto-web" \
+	  "Optional, installed only where a web client already is: $(DIST_WEB_BIN) (the koto-web" \
 	  "bridge) and $(DIST_WEB_TAR).zst (the web client it serves), listed in the" \
 	  "signed SHA256SUMS as '# web:' lines: \`sed -n 's/^# web: //p' SHA256SUMS | sha256sum -c -\`."; } > $(DIST_DIR)/NOTES.md
 	@echo "next:  make release-draft   (uploads the assets + SHA256SUMS to a draft release)"
@@ -661,9 +661,9 @@ tui-build: koto-tui
 
 # --- koto-web: the browser client (preview) --------------------------------
 # Two OPTIONAL release assets, NOT part of ARTIFACTS: install.sh and `koto
-# update` neither download nor install them, so a release without them still
-# installs exactly as before. koto-web is the bridge (clients/mygo/bridge,
-# its own module, GOWORK=off) a user runs next to the daemon; the static
+# update` fetch them only for a host that has a web client (docs/web.md), and
+# a release without them still installs. koto-web is the bridge
+# (clients/mygo/bridge, its own module, GOWORK=off) run next to the daemon; the static
 # bundle is the web client it serves (clients/mygo/build-web.sh: index.html,
 # sw.js, manifest, icons, content-hashed wasm_exec.js and app.wasm).
 # Both are .PHONY and rebuilt by every `make dist`, so the published bytes

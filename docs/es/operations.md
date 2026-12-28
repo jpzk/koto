@@ -192,7 +192,7 @@ Qué significan:
 (`daemon/update.go`)
 
 ```
-usage: koto update [--check] [--version X] [-y]
+usage: koto update [--check] [--version X] [--reinstall] [-y]
 ```
 
 Flags (`updateMain`):
@@ -201,6 +201,8 @@ Flags (`updateMain`):
   existe una actualización (`updateExitAvailable`).
 - `--version X`: instala la release X en lugar de la última. Un downgrade
   solo se permite cuando nombras la versión de esta manera.
+- `--reinstall`: instala la release aunque ya sea la instalada
+  (`updateReinstall`).
 - `-y`: acepta los prompts, incluido el de parar el daemon. Se pasa al
   instalador como `--yes`.
 

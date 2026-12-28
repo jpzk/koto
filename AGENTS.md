@@ -172,7 +172,8 @@ the only readers.
   builds count as their base release). Installs by running the
   **binary-embedded** `install.sh` (`daemon/installer/`, pinned identical to
   the root copy by test) — embedded because downloading it or reading it from
-  the daemon-writable state dir would move the trust anchor.
+  the daemon-writable state dir would move the trust anchor. An installed
+  web client is updated too (`web_assets.go`, docs/web.md).
 - **The unit**: system unit, `Type=exec`, `ExecStart=/usr/local/bin/koto
   daemon`, runs as the invoking user, `TimeoutStopSec=25` so SIGTERM gives
   `fcStopAll` ~12s for guests to sync+umount. API key resolves from env, else
