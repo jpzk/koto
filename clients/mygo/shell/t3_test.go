@@ -24,16 +24,16 @@ func TestBreakpoint900(t *testing.T) {
 }
 
 // The right panel starts hidden; the top bar's panel icon shows the
-// session's context card and its lineage (goals and jobs), and hides them.
+// session's context card and its lineage (the goals), and hides them.
 func TestRightPanelToggle(t *testing.T) {
 	h := newHarness(t, 0)
 	h.tt.SetSize(1440, 900)
 	h.tt.Frame()
 	h.selectSession("btc-signal", Ref{"researcher", "btc-signal"})
-	h.wantNot("Goals & jobs")
+	h.wantNot("Goals")
 	h.click("Context panel")
 	h.tt.Frame()
-	for _, s := range []string{"Goals & jobs", "2 running", "job Kq2b9xLm", "claude-opus-5", "plan"} {
+	for _, s := range []string{"Goals", "1 running", "claude-opus-5", "plan"} {
 		h.want(s)
 	}
 	if !h.app.panelOpen {
@@ -41,7 +41,7 @@ func TestRightPanelToggle(t *testing.T) {
 	}
 	h.click("Context panel")
 	h.tt.Frame()
-	h.wantNot("Goals & jobs")
+	h.wantNot("Goals")
 }
 
 // Pending decisions show as T3 style amber chip on the card, not a bare "!N".
@@ -165,13 +165,13 @@ func TestMobileThread(t *testing.T) {
 	}
 	h.click("Context")
 	h.tt.Frame()
-	h.want("Goals & jobs")
+	h.want("Goals")
 	if h.app.Layout() != "mobile-chat" {
 		t.Errorf("sheet layout %q", h.app.Layout())
 	}
 	h.click("Back")
 	h.tt.Frame()
-	h.wantNot("Goals & jobs")
+	h.wantNot("Goals")
 	if h.app.Layout() != "mobile-chat" {
 		t.Fatalf("sheet back: layout %q", h.app.Layout())
 	}

@@ -177,7 +177,7 @@ func TestUsageCardShowsAllStats(t *testing.T) {
 	h.wantNot("cache hit")
 	h.click(line)
 	h.tt.Frame()
-	h.want("Goals & jobs")
+	h.want("Goals")
 	wantCard(h)
 	h.wantNot("| in ") // the context card's old ctx row
 	h.click(line)
@@ -191,7 +191,7 @@ func TestUsageCardShowsAllStats(t *testing.T) {
 	h.tapTarget(line)
 	h.click(line)
 	h.tt.Frame()
-	h.want("Goals & jobs")
+	h.want("Goals")
 	wantCard(h)
 
 	h = usageHarness(t, 390, 76, calm)

@@ -229,7 +229,7 @@ func (a *App) sessionRow(c *ui.Context, cd card, n *treeNode, depth int, st node
 func (a *App) foldButton(c *ui.Context, n *treeNode, name string, top, end float32) {
 	m := a.metrics()
 	right := max(0, end-(m.foldW-iconS)/2) // centred on the glyph where that fits
-	b := ui.ButtonBase(c.Key("fold")).Label("Fold " + name).Tooltip("Show or hide the goals and jobs of " + name).Expanded(!a.folded(n.key)).
+	b := ui.ButtonBase(c.Key("fold")).Label("Fold " + name).Tooltip("Show or hide what " + name + " started").Expanded(!a.folded(n.key)).
 		Absolute().Right(right).Top(top).Width(m.foldW).Height(m.foldW).Radius(radS).PaddingEnd(end - right).
 		Justify(ui.End).AlignItems(ui.Center).Children(func() { a.chevron(c, n.key) })
 	a.mark("fold/"+n.key, b)
@@ -328,8 +328,11 @@ func (a *App) rowTip(cd card) string {
 	case cd.kids:
 		tip = append(tip, "a goal this session set is running")
 	}
-	if len(s.Goals)+len(s.Jobs) > 0 {
-		tip = append(tip, plural(len(s.Goals), "goal")+", "+plural(len(s.Jobs), "job"))
+	if n := len(s.Goals); n > 0 {
+		tip = append(tip, plural(n, "goal"))
+	}
+	if n := len(shownJobs(s)); n > 0 {
+		tip = append(tip, plural(n, "job"))
 	}
 	if s.Unread > 0 {
 		tip = append(tip, fmt.Sprintf("%d unread", s.Unread))

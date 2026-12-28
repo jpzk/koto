@@ -193,9 +193,9 @@ type App struct {
 	hideSide  bool
 	panelOpen bool // the right panel (context, lineage); closed by default
 
-	// The session tree (tree.go): the folded rows, latest last, and where
+	// The session tree (tree.go): the opened rows, latest last, and where
 	// they are kept; the order last shown, kept while treeHeld.
-	folds     []string
+	opened    []string
 	store     Store
 	treeOrder map[string][]string
 	treeHeld  bool

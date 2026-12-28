@@ -246,6 +246,7 @@ func page(base, url string, w, h int, mobile bool) *cdp {
 		fail("navigate: %v", err)
 	}
 	c.until("app loaded", func(s snap) bool { return s.Screen == "app" && s.App != nil && s.App.Loaded })
+	c.act(`openAll()`) // the scenes look at the rows; a fresh browser has them folded
 	return c
 }
 

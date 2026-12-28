@@ -16,7 +16,7 @@ In the browser it talks to the koto-web bridge that served the page
                     ignores unknown "t". Transports: browser WebSocket
                     (syscall/js) and golang.org/x/net/websocket (native, tests).
                     `LoggedIn`/`Login` probe /file (401 = no cookie) and POST /auth.
-- `shell/`          the UI: group > session > goals/jobs tree (fold/unfold),
+- `shell/`          the UI: group > session > goals tree (folded at first),
                     chat pane (messages, streaming text, collapsed tool output),
                     message bar, usage line and card (`usage.go`), status line; `login.go` the
                     login screen (QR scanner, or address and code). One subscription at a time: switching sessions
