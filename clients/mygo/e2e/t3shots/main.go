@@ -172,10 +172,23 @@ func (c *cdp) until(what string, ok func(snap) bool) snap {
 
 var outDir = flag.String("out", "shots", "screenshot directory")
 
+// capture asks for the picture up to three times: on a busy box a frame can
+// miss the call's time limit while the page is fine. Only the picture is asked
+// for again, never an action or a check.
+func (c *cdp) capture() (r json.RawMessage, err error) {
+	for i := 1; i <= 3; i++ {
+		if r, err = c.call("Page.captureScreenshot", map[string]any{"format": "png"}); err == nil {
+			return r, nil
+		}
+		fmt.Printf("screenshot try %d of 3: %v\n", i, err)
+	}
+	return nil, err
+}
+
 // shot waits a fixed delay, captures the viewport and checks the png size.
 func (c *cdp) shot(name string, w, h int) {
 	time.Sleep(1500 * time.Millisecond)
-	r, err := c.call("Page.captureScreenshot", map[string]any{"format": "png"})
+	r, err := c.capture()
 	if err != nil {
 		fail("%s: %v", name, err)
 	}
