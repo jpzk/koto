@@ -486,7 +486,8 @@ func (f *groupConf) optionText(key, v string) string {
 }
 
 func (a *App) confInput(c *ui.Context, f *groupConf, key, label, hint string, v *string) {
-	in := ui.TextInput(c.Key("in/"+key), v).Label(label).Placeholder(hint).FontSize(a.metrics().sub).
+	m := a.metrics()
+	in := ui.TextInput(c.Key("in/"+key), v).Label(label).Placeholder(hint).FontSize(m.sub).
 		MinHeight(max(btnH, a.touchMin())).Grow(1).Shrink(1).MinWidth(0).Disabled(f.busy)
 	a.mark("conf/"+key, in)
 	if in.Changed() {
