@@ -92,14 +92,16 @@ func TestOTelVeniceBalanceAgeGrows(t *testing.T) {
 	rd := otelBudgetTestReader(t)
 	veniceObserveT(map[string]string{"x-venice-balance-usd": "1.5"})
 	budgetMu.Lock()
+	seen := time.Now().Add(-90 * time.Second)
 	for _, a := range budgetStore {
-		a.BalanceAt = time.Now().Add(-90 * time.Second)
+		a.BalanceAt = seen
 	}
 	budgetMu.Unlock()
 	pts := otelBalanceCollect(t, rd)
 	p := pts["koto.llm.balance.age|venice|apikey|usd"]
-	if p.value < 89 || p.value > 95 {
-		t.Fatalf("age = %v want ~90", p.value)
+	// Exact on any host: the age was read between seen+90s and now.
+	if hi := time.Since(seen).Seconds(); p.value < 90 || p.value > hi {
+		t.Fatalf("age = %v want 90..%v", p.value, hi)
 	}
 	// a response without balance headers keeps the last value (no fake 0)
 	veniceObserveT(map[string]string{"content-type": "application/json"})
