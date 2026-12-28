@@ -129,9 +129,14 @@ func (c *cdp) act(expr string) {
 type snap struct {
 	Screen string `json:"screen"`
 	App    *struct {
-		Layout string     `json:"layout"`
-		Loaded bool       `json:"loaded"`
-		Inbox  [4]float64 `json:"inbox"`
+		Layout    string     `json:"layout"`
+		Loaded    bool       `json:"loaded"`
+		Inbox     [4]float64 `json:"inbox"`
+		UsageLine []struct {
+			Text string     `json:"text"`
+			Box  [4]float64 `json:"box"`
+			Need float64    `json:"need"`
+		} `json:"usage_line"`
 	} `json:"app"`
 }
 
@@ -222,6 +227,7 @@ func page(base, url string, w, h int, mobile bool) *cdp {
 func main() {
 	base := flag.String("cdp", "http://127.0.0.1:9333", "DevTools HTTP base")
 	dist := flag.String("dist", "dist/e2e", "-tags e2e web build to serve")
+	only := flag.Bool("layout", false, "only the layout scenes (?list=long)")
 	flag.Parse()
 	if err := os.MkdirAll(*outDir, 0o755); err != nil {
 		fail("%v", err)
@@ -233,6 +239,12 @@ func main() {
 	go http.Serve(ln, http.FileServer(http.Dir(*dist)))
 	url := "http://" + ln.Addr().String() + "/?mock=1"
 	fmt.Println("serving", *dist, "at", url)
+
+	if *only {
+		layoutScenes(*base, url+"&list=long")
+		fmt.Println("T3SHOTS PASS")
+		return
+	}
 
 	d := page(*base, url, 1440, 900, false)
 	d.until("desktop layout", func(s snap) bool { return strings.HasPrefix(s.App.Layout, "desktop") })
@@ -260,6 +272,56 @@ func main() {
 	m.act(`openSheet()`)
 	m.shot("mobile-panel.png", 390, 844)
 
+	// The same with limits past the warning mark (?usage=high): the line
+	// under the composer, then the panel.
+	for _, v := range []struct {
+		name   string
+		w, h   int
+		mobile bool
+		open   string
+	}{{"desktop", 1440, 900, false, `togglePanel()`}, {"mobile", 390, 844, true, `openSheet()`}} {
+		p := page(*base, url+"&usage=high", v.w, v.h, v.mobile)
+		p.act(`select("researcher","btc-signal")`)
+		p.shot(v.name+"-high.png", v.w, v.h)
+		p.act(v.open)
+		p.shot(v.name+"-high-panel.png", v.w, v.h)
+		_, _ = p.call("Page.close", nil) // each open page renders on
+	}
+
+	// The usage line in the browser's real font, from wide to very narrow:
+	// every text whole, on one line, inside the window, the worst metric
+	// always there.
+	for _, w := range []int{1440, 390, 320, 240} {
+		p := page(*base, url+"&usage=high", w, 844, w < 1000)
+		p.act(`select("researcher","btc-signal")`)
+		time.Sleep(800 * time.Millisecond)
+		// A box is where the text was the frame before: a new text has none
+		// yet. Reading the state goes through the UI, which then draws again.
+		line := p.until(fmt.Sprintf("the usage line at %d", w), func(s snap) bool {
+			if s.App == nil {
+				return false
+			}
+			for _, u := range s.App.UsageLine {
+				if u.Box[2] <= 0 {
+					return false
+				}
+			}
+			return len(s.App.UsageLine) > 0
+		}).App.UsageLine
+		worst := false
+		for _, s := range line {
+			worst = worst || s.Text == "memory 96%"
+			if s.Need <= 0 || s.Box[2] < s.Need-0.5 || s.Box[0] < 0 || s.Box[0]+s.Box[2] > float64(w) || s.Box[1] != line[0].Box[1] {
+				fail("usage line at %d: %q cut or off the line: box %v, needs %v", w, s.Text, s.Box, s.Need)
+			}
+		}
+		if !worst || len(line) > 3 {
+			fail("usage line at %d: %+v, want memory 96%% and at most 3 texts", w, line)
+		}
+		fmt.Printf("usage line ok at %d: %+v\n", w, line)
+		_, _ = p.call("Page.close", nil)
+	}
+
 	// Browser pinch-zoom and pan at 390x844: the page zoomed 2x by the
 	// browser (as a pinch the page does not stop would) and panned; the
 	// app must stay inside the visual viewport, the page never scrolled
@@ -281,18 +343,22 @@ func main() {
 	fmt.Printf("pinch fit: %v %v\n", fit, err)
 	_, _ = m.call("Emulation.setPageScaleFactor", map[string]any{"pageScaleFactor": 1})
 
-	// The inbox dialog with long notices (mock.LongInbox), both sizes:
-	// shot first, then check it stays inside the viewport.
+	// The inbox view with long notices (mock.LongInbox), both sizes:
+	// shot first, then check it fills its place: the center column next to
+	// the 300 wide sidebar under the 48 high top bar, the phone's screen.
 	bad := false
 	for _, v := range []struct {
 		name   string
 		w, h   int
 		mobile bool
-	}{{"desktop-inbox.png", 1440, 900, false}, {"mobile-inbox.png", 390, 844, true}} {
+		layout string
+		box    [4]float64
+	}{{"desktop-inbox.png", 1440, 900, false, "desktop-inbox", [4]float64{300, 48, 1140, 852}},
+		{"mobile-inbox.png", 390, 844, true, "mobile-inbox", [4]float64{0, 0, 390, 844}}} {
 		p := page(*base, url+"&inbox=long", v.w, v.h, v.mobile)
 		p.act(`inbox()`)
 		// The render loop idles: a pointer move draws the frames that lay
-		// the dialog out (its bounds are the last frame's).
+		// the view out (its bounds are the last frame's).
 		for i := 0; i < 3; i++ {
 			_, _ = p.call("Input.dispatchMouseEvent", map[string]any{"type": "mouseMoved", "x": 2 + i, "y": 2})
 			time.Sleep(200 * time.Millisecond)
@@ -300,20 +366,24 @@ func main() {
 		p.shot(v.name, v.w, v.h)
 		b := p.state().App.Inbox
 		if b[2] <= 0 || b[3] <= 0 {
-			fmt.Printf("INBOX FIT FAIL %s: no dialog rect %v (not open or not laid out)\n", v.name, b)
+			fmt.Printf("INBOX FIT FAIL %s: no view rect %v (not open or not laid out)\n", v.name, b)
 			bad = true
-		} else if b[0] < 0 || b[1] < 0 || b[0]+b[2] > float64(v.w) || b[1]+b[3] > float64(v.h) {
-			fmt.Printf("INBOX FIT FAIL %s: dialog %v outside %dx%d\n", v.name, b, v.w, v.h)
+		} else if l := p.state().App.Layout; b != v.box || l != v.layout {
+			fmt.Printf("INBOX FIT FAIL %s: layout %s view %v, want %s %v\n", v.name, l, b, v.layout, v.box)
 			bad = true
 		} else {
-			fmt.Printf("inbox fit ok %s: dialog %v inside %dx%d\n", v.name, b, v.w, v.h)
+			fmt.Printf("inbox fit ok %s: view %v in %dx%d\n", v.name, b, v.w, v.h)
 		}
 	}
 	if pinchBad {
 		fail("app outside the visual viewport after pinch-zoom + pan")
 	}
 	if bad {
-		fail("inbox dialog outside the viewport")
+		fail("inbox view not in its place")
 	}
+
+	// The layout scenes over mock.Options.Layout (17 sessions, every row
+	// status, long titles): list, thread and panel on both sizes.
+	layoutScenes(*base, url+"&list=long")
 	fmt.Println("T3SHOTS PASS")
 }

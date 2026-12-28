@@ -18,7 +18,7 @@ In the browser it talks to the koto-web bridge that served the page
                     `LoggedIn`/`Login` probe /file (401 = no cookie) and POST /auth.
 - `shell/`          the UI: group > session > goals/jobs tree (fold/unfold),
                     chat pane (messages, streaming text, collapsed tool output),
-                    message bar, ctx/usage chip, status line; `login.go` the
+                    message bar, usage line and card (`usage.go`), status line; `login.go` the
                     code screen. One subscription at a time: switching sessions
                     re-subscribes, entries merge by id.
                     `zoom.go` the app zoom (below).

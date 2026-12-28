@@ -23,10 +23,15 @@ func TestTreeMainIsRoot(t *testing.T) {
 		if h.app.groups[0].g.Name != "main" {
 			t.Fatalf("mobile=%v: first group %q, want main", mobile, h.app.groups[0].g.Name)
 		}
-		m, ok1 := h.tt.Find("main")
-		p, ok2 := h.tt.Find("home")
+		m, ok1 := h.tt.Find("main/default") // the row's second line
+		p, ok2 := h.tt.Find("home/default")
 		if !ok1 || !ok2 {
 			t.Fatalf("mobile=%v: rows missing; texts %q", mobile, h.tt.Texts())
+		}
+		// A default session without messages goes by its group, so the
+		// groups' default rows never look alike.
+		if got := h.app.sessionTitle(Ref{"home", "default"}); got != "home" {
+			t.Errorf("mobile=%v: title of home/default %q, want home", mobile, got)
 		}
 		if !(m.Y < p.Y) {
 			t.Errorf("mobile=%v: main at y=%v not above home at y=%v", mobile, m.Y, p.Y)

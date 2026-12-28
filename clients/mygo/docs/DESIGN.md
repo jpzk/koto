@@ -1,0 +1,76 @@
+# mygo layout
+
+The numbers live in `shell/layout.go`; this file says why. Colours are the
+palette block in `shell/desk.go`. Flat: surfaces part by fill, no hairlines.
+
+## Scale
+
+- Spacing: 4 px grid. `sp1` 4, `sp2` 8, `sp3` 12, `sp4` 16, `sp6` 24.
+- Type: `txtS` 12 (secondary, numbers), `txtM` 14 (body and titles on the desktop,
+  secondary text on the phone), `txtL` 16 (header titles, body on the phone),
+  `txtXL` 24 (screen titles). 12 is the smallest, everywhere (`TestNoTextUnder12`).
+  Mono is for code, tool output, paths and the terminal only.
+- Radii: `radS` 8 (rows, buttons), `radM` 12 (cards), `radL` 16 (bubbles,
+  composer); round things use half their height.
+- Font: the client asks for the theme's default family, which MyGo's canvas text
+  engine maps to `system-ui, -apple-system, "Segoe UI", Roboto, ...`: SF on Apple,
+  Roboto on Android, Segoe UI on Windows. Nothing to change there. The headless
+  container has none of these and falls back to DejaVu Sans, which is about 15 %
+  wider and has taller lines, so the screenshots are a worst case for width, not
+  what a phone shows.
+
+## Edges (sidebar and phone list)
+
+    |<- 8 ->|box                                      box|<- 8 ->|
+            |<- 12 ->|content            content|<- 12 ->|
+
+Search, filter, bucket heads, session rows, child rows and the footer all use
+the same box (`listInset` 8 from the edge) and the same padding inside it
+(`rowPad` 12). So text and icons start 20 px from the left and numbers, status
+and chevrons end 20 px from the right. Child rows keep the box and the right
+edge and indent their content by `childIndent` (16).
+
+## Session row (52 px desktop, 68 px phone)
+
+    title, medium weight, ellipsis ......... [one status]
+    group/session · model · effort  mode ............ [v]
+
+- Line 1: the title and one status, by priority (`rowStatus`, `TestRowStatusPriority`):
+  1. decision: "Decision N", solid amber, the only solid pill in the list
+  2. trouble: "VM stopped", or "retrying" while the provider retries (coral text)
+  3. running: spinner and turn clock, or a green dot and "goal" when only a goal
+     of the session runs
+  4. unread: lavender dot and count
+  5. age: "3m", "2h", "new" (muted)
+  What a higher status hides is in the row's tooltip; an unread row keeps a bold
+  title whatever its status.
+- Line 2: muted. The session name shows only when it is not already the title.
+  The mode shows only when it is not the default (yolo): plan blue, confirm
+  amber, as text after a gap, without a dot (a dot would dangle after an ellipsis).
+- The chevron folds the goals and jobs under the row. It sits on line 2 so that
+  line 1 has one thing on the right.
+
+## Child rows (28 px desktop, 44 px phone)
+
+Goals first, then the jobs that still run, straight under their session, no
+heading. Finished jobs are in the panel.
+
+## Headers
+
+Title, then one short muted status. The group shows in the desktop header only
+when the sidebar is hidden (the selected row has it otherwise). tok/s moved to
+the Usage card. The inbox count overlaps its icon.
+
+## Info card
+
+Group and VM state, then session, turn, model and mode. Values do not
+repeat their label.
+
+## Chat
+
+Column 760 px at most, 24 px side padding (16 phone), 16 px between messages,
+line height 1.5, bubbles at most 80 % of the column.
+
+## Touch
+
+Everything tappable on the phone is at least 44 px tall, without spacer rows.

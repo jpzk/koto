@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"strings"
 	"testing"
 
 	"koto/clients/mygo/backend"
@@ -28,13 +29,13 @@ func TestRowsShowModelEffort(t *testing.T) {
 	h := newHarness(t, 0)
 	check := func(where string) {
 		t.Helper()
-		for _, s := range []string{"claude-opus-5 · high", "claude-opus-5 · medium", "claude-opus-5"} {
-			if _, ok := h.tt.Find(s); !ok {
+		for _, s := range []string{"· claude-opus-5 · high", "· claude-opus-5 · medium", "builder · claude-opus-5"} {
+			if !h.tt.HasText(s) {
 				t.Errorf("%s: no row text %q; texts %q", where, s, h.tt.Texts())
 			}
 		}
 		for _, s := range h.tt.Texts() {
-			if s == "claude-opus-5 · " || s == " · high" {
+			if strings.HasSuffix(s, "claude-opus-5 · ") || s == " · high" {
 				t.Errorf("%s: broken model/effort text %q", where, s)
 			}
 		}

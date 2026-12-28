@@ -97,7 +97,7 @@ func TestTreeRender(t *testing.T) {
 	h := newHarness(t, 0)
 	// A card per session, its title its latest prompt.
 	for _, s := range []string{
-		"main/default", "main/triage", "researcher/btc-signal", "builder/goal-mygo-web",
+		"main/default · claude-opus-5 · high", "main · claude-opus-5 · high", "researcher · claude-opus-5 · medium", "builder · claude-opus-5",
 		"sup, what is running right now?", "triage [1]",
 		"researcher", "builder",
 		"mock backend",
@@ -106,13 +106,13 @@ func TestTreeRender(t *testing.T) {
 	}
 	// A session whose goal moves sorts with the working cards, ahead of main.
 	texts := strings.Join(h.tt.Texts(), "\n")
-	if i, j := strings.Index(texts, "main/default"), strings.Index(texts, "researcher/btc-signal"); i < 0 || j < 0 || j > i {
+	if i, j := strings.Index(texts, "main/default"), strings.Index(texts, "researcher · claude"); i < 0 || j < 0 || j > i {
 		t.Errorf("the parent of a running goal does not lead:\n%s", texts)
 	}
 	// Once the goals settle, main's default session leads its peers.
 	h.settleGoals()
 	texts = strings.Join(h.tt.Texts(), "\n")
-	if i, j := strings.Index(texts, "main/default"), strings.Index(texts, "researcher/btc-signal"); i < 0 || j < 0 || i > j {
+	if i, j := strings.Index(texts, "main/default"), strings.Index(texts, "researcher · claude"); i < 0 || j < 0 || i > j {
 		t.Errorf("main does not lead:\n%s", texts)
 	}
 	// Picking a card selects its session.
@@ -125,29 +125,29 @@ func TestTreeRender(t *testing.T) {
 // The sidebar's search keeps the cards that match.
 func TestTreeFoldUnfold(t *testing.T) {
 	h := newHarness(t, 0)
-	h.want("researcher/btc-signal")
+	h.want("researcher · claude")
 	h.click("Search sessions")
 	h.tt.Type("btc")
 	h.tt.Frame()
-	h.want("researcher/btc-signal")
-	h.wantNot("builder/goal-mygo-web")
+	h.want("researcher · claude")
+	h.wantNot("builder · claude")
 	h.app.search = ""
 	h.tt.Frame()
-	h.want("builder/goal-mygo-web")
+	h.want("builder · claude")
 }
 
 func TestSelectSessionSwitchesChatAndCtx(t *testing.T) {
 	h := newHarness(t, 0)
 	h.want("Two goals are active")
-	h.want("ctx 21% | in 41.2k out 3.1k")
+	h.want("21% context")
 	h.wantNot("Early Sharpe")
 
 	h.selectSession("btc-signal", Ref{"researcher", "btc-signal"})
 	h.want("researcher/btc-signal")
 	h.want("Early Sharpe on the 2024 split")
-	h.want("ctx 76% | in 151.3k out 12.8k")
+	h.want("76% context")
 	h.wantNot("Two goals are active")
-	h.wantNot("ctx 21%")
+	h.wantNot("21% context")
 
 	// Tool output is collapsed until opened.
 	h.want("tool bash: go run ./backtest")
@@ -161,12 +161,12 @@ func TestSelectSessionSwitchesChatAndCtx(t *testing.T) {
 	h.want("All 5 modules green")
 	h.wantNot("triage [1]")
 
-	// Back to the first session: its chat and chip return; the replayed
+	// Back to the first session: its chat and context return; the replayed
 	// transcript merges by id, nothing is duplicated.
 	h.click("default")
 	h.tt.Frame()
 	h.want("Two goals are active")
-	h.want("ctx 21% | in 41.2k out 3.1k")
+	h.want("21% context")
 	h.wantNot("Early Sharpe")
 }
 
@@ -174,7 +174,7 @@ func TestSendAppendsAndStreamsReply(t *testing.T) {
 	h := newHarness(t, 0)
 	ref := Ref{"main", "triage"}
 	ch := h.selectSession("triage [1]", ref)
-	h.want("ctx 5% | in 9.8k out 640")
+	h.want("5% context")
 	before := len(ch.items)
 
 	h.click("Message")
@@ -215,11 +215,15 @@ func TestSendAppendsAndStreamsReply(t *testing.T) {
 	h.wantNot("Stop")
 	h.want("tool bash: count open ledger items")
 	h.wantNot("jq '.items")
-	h.want("ctx 6% | in 11.1k out")
+	h.want("6% context")
+	if in := kTokens(ch.usage.TokensIn); in != "11.1k" {
+		t.Errorf("tokens in %s after the turn, want 11.1k", in)
+	}
 }
 
 func TestInterruptStopsTurn(t *testing.T) {
-	h := newHarness(t, 40*time.Millisecond)
+	// Held: only the interrupt can end the turn.
+	h := newHarnessWith(t, mock.Options{Hold: make(chan struct{})})
 	ch := h.app.current()
 	before := len(ch.items)
 	h.click("Message")

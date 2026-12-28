@@ -21,7 +21,11 @@
 #            URL -> OpenExternal recorded, workspace png -> viewer image,
 #            ctrl+= twice -> app zoom 1.25 (screenshot differs), ctrl+0 -> 1,
 #            390x844 -> mobile layout, tap the message box, Shift+Enter
-#            newline, type + CDP Enter sends; screenshots after fixed delays.
+#            newline, type + CDP Enter sends; a real tool approval answered in
+#            the inbox view, by click (desktop, allow) and by tap (390x844,
+#            deny), the draft kept; screenshots after fixed delays.
+#            Last, the layout mock (?mock=1&list=long) at 390, 900 and 1440
+#            wide: no box off its edges, no title reaching its status.
 #
 # Usage: clients/mygo/e2e/run.sh [log file]
 # Env:   CONTAINER (default podman), GO_IMAGE (default: the Makefile's pin),
@@ -151,10 +155,10 @@ cat "$WORK/chrome.log" >>"$LOG"
 [ "$xrc" -eq 0 ] || die "daemon half rc=$xrc"
 [ "$drc" -eq 0 ] || die "driver rc=$drc"
 grep -q '^DRIVER PASS$' "$WORK/driver.log" || die "driver did not print DRIVER PASS"
-for f in login tree select shift-enter hello png url viewer zoom-in zoom-reset mobile mobile-enter screenshots; do
+for f in login tree select shift-enter hello list decision inbox-desktop history png url viewer zoom-in zoom-reset mobile mobile-enter inbox-mobile screenshots layout; do
   grep -q "^FLOW $f: PASS" "$WORK/driver.log" || die "flow $f did not pass"
 done
-for s in desktop.png zoom-100.png zoom-125.png mobile.png; do
+for s in desktop.png desktop-inbox.png mobile-inbox.png zoom-100.png zoom-125.png mobile.png; do
   [ "$(wc -c <"$OUT/$s")" -gt 10000 ] || die "$s missing or trivial"
 done
 say "screenshots: $(cd "$OUT" && ls *.png | tr '\n' ' ')"

@@ -4,7 +4,7 @@ package shell
 // sidebar of session cards, a top bar with the breadcrumb and the panel
 // toggles, the chat in a centered column with each turn's tool calls
 // folded, a composer card, and a right panel with the session's lineage
-// (goals, jobs, peer groups) and its gauges. The terminal opens below the
+// (goals, jobs, peer groups) and its usage. The terminal opens below the
 // chat.
 
 import (
@@ -94,6 +94,12 @@ func (a *App) deskView(c *ui.Context) {
 		ui.Column(c).Grow(1).Shrink(1).Children(func() {
 			a.topBar(c)
 			ui.Row(c).Grow(1).Shrink(1).AlignItems(ui.Stretch).Children(func() {
+				if a.inboxOpen {
+					// In place of the chat, its terminal and its panel; an
+					// open terminal stays attached underneath.
+					a.inboxCenter(c)
+					return
+				}
 				ui.Column(c).Grow(1).Shrink(1).Children(func() {
 					if !a.termOpen {
 						a.centerPane(c)
@@ -121,13 +127,14 @@ func iconButton(c *ui.Context, key, label, tip string, ic *ui.SVG, on bool) bool
 // iconButtonMin is iconButton at least min square (a finger on the phone).
 func iconButtonMin(c *ui.Context, key, label, tip string, ic *ui.SVG, on bool, min float32) bool {
 	t := c.Theme()
-	b := ui.ButtonBase(c.Key(key)).Padding(6).Radius(6).Label(label).Tooltip(tip).MinWidth(min).MinHeight(min).
+	sz := max(btnH, min)
+	b := ui.ButtonBase(c.Key(key)).Radius(radS).Label(label).Tooltip(tip).Width(sz).Height(sz).Shrink(0).
 		Justify(ui.Center).AlignItems(ui.Center).Children(func() {
 		col := t.TextMuted
 		if on {
 			col = t.Text
 		}
-		ui.Icon(c, ic).Width(17).Height(17).TextColor(col)
+		ui.Icon(c, ic).Width(iconM).Height(iconM).TextColor(col)
 	})
 	if on || b.Hovered() {
 		b.Background(t.SurfaceHover)
@@ -137,22 +144,29 @@ func iconButtonMin(c *ui.Context, key, label, tip string, ic *ui.SVG, on bool, m
 
 // ---- top bar ----
 
+// topBar is the title, one short status and the panel toggles. The group
+// shows only while the sidebar, whose selected row has it, is hidden.
 func (a *App) topBar(c *ui.Context) {
 	t := c.Theme()
-	ui.Row(c).Height(46).PaddingX(12).Gap(10).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Height(headerH).PaddingStart(edge).PaddingEnd(edge - (btnH-iconM)/2).Gap(sp1).AlignItems(ui.Center).Children(func() {
 		if a.hideSide && iconButton(c, "top/side", "Show sidebar", "Show the sessions", icSidebar, false) {
 			a.hideSide = false
 		}
-		if a.hasSel {
-			ui.Text(c, a.selected.Group).FontSize(13).TextColor(t.TextMuted).NoWrap()
-			ui.Text(c, "/").FontSize(13).TextColor(t.TextMuted)
-			ui.Text(c, a.sessionTitle(a.selected)).FontSize(13).Bold().SingleLine().Shrink(1)
-		} else {
-			ui.Text(c, "koto").FontSize(13).Bold()
+		if a.inboxOpen {
+			a.inboxBar(c)
+			return
 		}
-		ui.Spacer(c)
 		if a.hasSel {
-			a.headerStatus(c, a.current(), false)
+			a.mark("top/head", ui.Row(c).Gap(sp4).AlignItems(ui.Center).Grow(1).Shrink(1).MinWidth(0).PaddingEnd(sp4)).Children(func() {
+				a.mark("top/title", ui.Text(c, a.sessionTitle(a.selected)).FontSize(txtL).Bold().SingleLine().Shrink(1).MinWidth(0).MaxWidth(titleMax)).Tooltip(a.sessionTitle(a.selected))
+				if a.hideSide {
+					ui.Text(c, a.selected.Group).FontSize(txtS).TextColor(t.TextMuted).NoWrap().Shrink(0)
+				}
+				a.headerStatus(c)
+			})
+		} else {
+			ui.Text(c, "koto").FontSize(txtL).Bold()
+			ui.Spacer(c)
 		}
 		a.inboxButton(c, "top/inbox", 0)
 		if a.CanShell() && a.hasSel && iconButton(c, "top/term", "Terminal", "The shared terminal of this session ("+backend.TmuxSession(a.selected.Session)+")", icTerminal, a.termOpen) {
@@ -225,206 +239,43 @@ func (a *App) cards() []card {
 func (a *App) sidebar(c *ui.Context) {
 	t := c.Theme()
 	cards := a.cards()
-	ui.Column(c).Width(a.sidebarW).Background(sideBg).Children(func() {
-		ui.Row(c).Height(46).PaddingStart(14).PaddingEnd(8).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "koto").FontSize(15).Bold()
-			ui.Text(c, "web").FontSize(15).TextColor(t.TextMuted)
+	const iconEnd = edge - (btnH-iconM)/2 // a header icon's glyph ends on the edge
+	ui.Column(c).Width(a.sidebarW).Shrink(0).Background(sideBg).Children(func() {
+		ui.Row(c).Height(headerH).PaddingStart(edge).PaddingEnd(iconEnd).Gap(sp2).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "koto").FontSize(txtL).Bold()
+			ui.Text(c, "web").FontSize(txtL).TextColor(t.TextMuted)
 			ui.Spacer(c)
 			if iconButton(c, "side/hide", "Hide sidebar", "Hide the sessions", icSidebar, false) {
 				a.hideSide = true
 			}
 		})
-		ui.Row(c).PaddingX(10).PaddingY(4).Children(func() {
-			ui.SearchField(c.Key("search"), &a.search).Placeholder("Search").Label("Search sessions").Grow(1)
-		})
-		a.groupFilter(c, "side/", 0)
-		ui.Scroll(c.Key("cards")).Grow(1).PaddingX(6).PaddingY(6).Gap(2).Children(func() {
+		a.searchField(c, "search")
+		ui.Box(c).Height(sp1)
+		a.groupFilter(c, "side/")
+		ui.Scroll(c.Key("cards")).Grow(1).PaddingX(listInset).PaddingY(sp1).AlignItems(ui.Stretch).Children(func() {
 			if !a.loaded {
-				ui.Text(c, "connecting…").FontSize(12).TextColor(t.TextMuted).Padding(8)
+				ui.Text(c, "connecting…").FontSize(txtS).TextColor(t.TextMuted).Padding(sp2, rowPad)
 			}
 			a.buckets(c, cards, false)
 		})
-		ui.Row(c).PaddingX(10).PaddingY(8).Gap(6).AlignItems(ui.Center).Children(func() {
-			dot := t.Success
-			if a.link != "bridge connected" && a.link != "mock backend" {
-				dot = t.Warning
-			}
-			ui.Box(c).Width(7).Height(7).Radius(4).Background(dot)
-			ui.Text(c, a.link).FontSize(11).TextColor(t.TextMuted).SingleLine().Shrink(1)
-			ui.Spacer(c)
+		a.mark("footer", ui.Row(c).Height(headerH).PaddingStart(edge).PaddingEnd(iconEnd).Gap(sp2).AlignItems(ui.Center).Children(func() {
+			a.linkState(c, txtS)
 			if a.logout != nil && iconButton(c, "side/logout", "Log out", "Log out", icLogout, false) {
 				a.logout()
 			}
-		})
+		}))
 	})
 }
 
-func (a *App) sessionCard(c *ui.Context, cd card, mobile bool) {
+// linkState is the connection: a dot and the state.
+func (a *App) linkState(c *ui.Context, size float32) {
 	t := c.Theme()
-	s := cd.s
-	sel := a.hasSel && a.selected == s.ref
-	b := ui.ButtonBase(c.Key("card/" + s.ref.String())).Label(SessionLabel(s.s)).Column(). // the label tests click
-												PaddingX(10).PaddingY(7).Gap(2).Radius(8).AlignItems(ui.Stretch).Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, s.ref.Group).FontSize(11).TextColor(t.TextMuted).NoWrap()
-			if me := ModelEffort(a.group(s.ref.Group)); me != "" {
-				ui.Text(c, me).FontSize(10).TextColor(fade(t.TextMuted, 200)).SingleLine().Shrink(1)
-			}
-			if g := a.group(s.ref.Group); g != nil && !g.Running {
-				ui.Text(c, "VM stopped").FontSize(10).TextColor(t.Danger).NoWrap()
-			}
-			ui.Spacer(c)
-			if s.s.Unread > 0 {
-				ui.Text(c, fmt.Sprint(s.s.Unread)).FontSize(10).Bold().TextColor(t.AccentText).
-					Background(t.Accent).PaddingX(5).Radius(8)
-			}
-			a.statusChip(c, cd)
-		})
-		ui.Text(c, cd.title).FontSize(13).SingleLine()
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, s.ref.String()).FontSize(11).TextColor(t.TextMuted).SingleLine().Shrink(1)
-			ui.Spacer(c)
-			modeChip(c, s.s.Mode)
-			model := ""
-			if g := a.group(s.ref.Group); g != nil {
-				model = g.Model
-			}
-			ui.Icon(c, agentIcon(model)).Width(12).Height(12).TextColor(t.TextMuted)
-			countTag(c, icGoal, len(s.s.Goals), "goal")
-			countTag(c, icJob, len(s.s.Jobs), "job")
-			if cd.working {
-				spinner(c, "cspin/"+s.ref.String(), 12, a.phaseColor(t, s.ref.Group), true)
-			} else {
-				ui.Icon(c, icCheck).Width(12).Height(12).TextColor(fade(t.TextMuted, 140))
-			}
-		})
-	})
-	switch {
-	case sel:
-		b.Background(selBg)
-	case b.Hovered():
-		b.Background(hoverBg)
+	col := t.Success
+	if a.link != "bridge connected" && a.link != "mock backend" {
+		col = t.Warning
 	}
-	if mobile {
-		b.MinHeight(TouchTarget)
-		a.treeScroll.grab(c, b)
-	}
-	if b.Clicked() && !(mobile && a.treeScroll.justDragged(c)) {
-		a.Select(s.ref)
-		if mobile {
-			a.OpenChat()
-		}
-	}
-}
-
-// countTag is a card's goal or job count: its icon and the number, with
-// the plural spelled out in the label and tooltip; nothing when n is 0.
-func countTag(c *ui.Context, ic *ui.SVG, n int, what string) {
-	if n == 0 {
-		return
-	}
-	t := c.Theme()
-	label := fmt.Sprintf("%d %s", n, what)
-	if n != 1 {
-		label += "s"
-	}
-	ui.Row(c).Gap(2).AlignItems(ui.Center).Label(label).Tooltip(label).Children(func() {
-		ui.Icon(c, ic).Width(11).Height(11).TextColor(t.TextMuted)
-		ui.Text(c, fmt.Sprint(n)).FontSize(10).Font(mono).TextColor(t.TextMuted).NoWrap()
-	})
-}
-
-// rowStatus is what a card shows in its right column, so every row has
-// one: an open decision first (amber, a pending operator decision), then
-// a running turn (its clock, in the phase color), then a goal of the
-// session that runs, then the age of the last message, else "new".
-func (a *App) rowStatus(cd card) (kind, txt string) {
-	s := cd.s
-	switch {
-	case s.s.Pending > 0:
-		return "decision", fmt.Sprintf("Decision %d", s.s.Pending)
-	case cd.working:
-		return "running", a.treeBusy(s.ref.Group)
-	case cd.kids:
-		return "goal", "goal running"
-	case cd.last > 0:
-		return "age", ago(a.now(), cd.last)
-	}
-	return "new", "new"
-}
-
-// statusChip draws rowStatus on the right of the card's first line, as
-// T3's thread rows have it.
-func (a *App) statusChip(c *ui.Context, cd card) {
-	t := c.Theme()
-	kind, txt := a.rowStatus(cd)
-	chip := func(col ui.Color) ui.Element {
-		return ui.Text(c, txt).FontSize(10).TextColor(ink).Background(col).
-			PaddingX(6).PaddingY(1).Radius(6).NoWrap()
-	}
-	switch kind {
-	case "decision":
-		chip(t.Warning).Bold().Tooltip(fmt.Sprintf("%d tool call(s) wait for your decision", cd.s.s.Pending))
-	case "running":
-		chip(a.phaseColor(t, cd.s.ref.Group)).Font(mono)
-	case "goal":
-		chip(t.Success).Tooltip("a goal this session set is running")
-	default:
-		ui.Text(c, txt).FontSize(11).TextColor(t.TextMuted).NoWrap()
-	}
-}
-
-// buckets lays the cards out in T3's two folding groups, "Working N" and
-// "Settled N"; a session whose goal moves counts as working. Each card
-// keeps its goals nested under it.
-func (a *App) buckets(c *ui.Context, cards []card, mobile bool) {
-	var work, done []card
-	for _, cd := range cards {
-		if cd.st.Working() {
-			work = append(work, cd)
-		} else {
-			done = append(done, cd)
-		}
-	}
-	a.bucket(c, "Working", work, &a.foldWork, mobile)
-	a.bucket(c, "Settled", done, &a.foldDone, mobile)
-}
-
-func (a *App) bucket(c *ui.Context, name string, cards []card, folded *bool, mobile bool) {
-	if len(cards) == 0 {
-		return
-	}
-	t := c.Theme()
-	k := c.Key("bucket/" + name)
-	head := fmt.Sprintf("%s %d", name, len(cards))
-	ic := icChevDown
-	if *folded {
-		ic = icChevron
-	}
-	b := ui.ButtonBase(k).Label(head).Tooltip("Fold or unfold the " + strings.ToLower(name) + " sessions").
-		Gap(6).PaddingX(10).PaddingY(4).Radius(6).MinHeight(a.bucketMin()).Justify(ui.Start).AlignItems(ui.Center).Children(func() {
-		// T3: the label left, the count and the chevron right, all muted.
-		ui.Text(c, name).FontSize(12).Bold().TextColor(t.TextMuted).NoWrap()
-		ui.Spacer(c)
-		ui.Text(c, fmt.Sprint(len(cards))).FontSize(12).Font(mono).TextColor(t.TextMuted).NoWrap()
-		ui.Icon(c, ic).Width(12).Height(12).TextColor(t.TextMuted)
-	})
-	if mobile {
-		a.treeScroll.grab(c, b)
-	}
-	if b.Hovered() {
-		b.Background(hoverBg)
-	}
-	if b.Clicked() && !(mobile && a.treeScroll.justDragged(c)) {
-		*folded = !*folded
-	}
-	if *folded {
-		return
-	}
-	for _, cd := range cards {
-		a.sessionCard(c, cd, mobile)
-		a.goalChildren(c, cd, mobile)
-	}
+	dot(c, col)
+	ui.Text(c, a.link).FontSize(size).TextColor(t.TextMuted).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 }
 
 // ago is "now", "7m", "2h", "3d".
@@ -442,7 +293,8 @@ func ago(now time.Time, ts float64) string {
 }
 
 // sessionTitle is what a session is about: its latest prompt, else what
-// the bridge says, else its name.
+// the bridge says, else its name; a default session goes by its group, or
+// every group's would look alike.
 func (a *App) sessionTitle(ref Ref) string {
 	if ch := a.chats[ref]; ch != nil {
 		for i := len(ch.items) - 1; i >= 0; i-- {
@@ -456,7 +308,7 @@ func (a *App) sessionTitle(ref Ref) string {
 	if sn := a.node(ref); sn != nil && sn.s.Title != "" {
 		return firstLine(sn.s.Title)
 	}
-	if ref.Session == "" {
+	if sessionName(ref.Session) == "default" {
 		return ref.Group
 	}
 	return ref.Session
@@ -504,10 +356,10 @@ func (a *App) centerPane(c *ui.Context) {
 	col := ui.Column(c).Grow(1).Shrink(1).Children(func() {
 		a.deskChat.beforeLog(logSig(ch))
 		a.deskChat.track(ui.Scroll(c.Key("chat")).Grow(1).Children(func() {
-			ui.Column(c).MaxWidth(colW).FillWidth().AlignSelf(ui.Center).PaddingX(24).PaddingY(20).Gap(16).
+			ui.Column(c).MaxWidth(colW).FillWidth().AlignSelf(ui.Center).PaddingX(sp6).PaddingY(sp4).Gap(sp4).
 				Children(func() { a.turnLog(c, ch) })
 		}))
-		ui.Column(c).MaxWidth(colW).FillWidth().AlignSelf(ui.Center).PaddingX(24).PaddingY(14).
+		ui.Column(c).MaxWidth(colW).FillWidth().AlignSelf(ui.Center).PaddingX(sp6).PaddingY(sp3).
 			Children(func() { a.errLine(c); a.composerCard(c); a.usageStrip(c) })
 	})
 	a.takeDrops(col)
@@ -518,7 +370,7 @@ func (a *App) errLine(c *ui.Context) {
 	if a.errText == "" {
 		return
 	}
-	ui.Text(c, "error: "+a.errText).FontSize(12).TextColor(c.Theme().Danger).PaddingX(4).PaddingY(4)
+	ui.Text(c, "error: "+a.errText).FontSize(txtS).TextColor(c.Theme().Danger).PaddingX(sp1).PaddingY(sp1)
 }
 
 // turnLog is the chat: the user's messages as bubbles on the right, the
@@ -526,8 +378,8 @@ func (a *App) errLine(c *ui.Context) {
 func (a *App) turnLog(c *ui.Context, ch *chat) {
 	t := c.Theme()
 	if ch == nil {
-		ui.Column(c).PaddingY(80).AlignItems(ui.Center).Gap(6).Children(func() {
-			ui.Text(c, "koto").FontSize(22).Bold()
+		ui.Column(c).PaddingY(80).AlignItems(ui.Center).Gap(sp2).Children(func() {
+			ui.Text(c, "koto").FontSize(txtXL).Bold()
 			ui.Text(c, "pick a session on the left").TextColor(t.TextMuted)
 		})
 		return
@@ -556,9 +408,9 @@ func (a *App) turnLog(c *ui.Context, ch *chat) {
 			if it.ID == ch.streamID {
 				body += Cursor
 			}
-			ui.Column(k).Gap(4).Children(func() { a.markdown(k, body) })
+			ui.Column(k).Gap(sp3).Children(func() { a.markdown(k, body) })
 		default:
-			a.sel(ui.Text(k, shownText(it)).FontSize(12).TextColor(t.TextMuted))
+			a.sel(ui.Text(k, shownText(it)).FontSize(txtS).TextColor(t.TextMuted))
 		}
 	}
 	end := 0.0
@@ -573,21 +425,23 @@ func (a *App) turnLog(c *ui.Context, ch *chat) {
 
 func (a *App) bubble(c *ui.Context, it *item) {
 	t := c.Theme()
-	ui.Row(c).Justify(ui.End).Children(func() {
-		ui.Column(c).MaxWidth(colW * 0.78).PaddingX(14).PaddingY(10).Radius(14).Background(t.Surface).
-			Gap(6).Children(func() {
-			if it.ImageMime != "" {
-				a.thumbView(c, it)
-			}
-			a.sel(ui.RichText(c)).Children(func() { a.linkified(c, shownText(it), false, 0) })
+	ui.Column(c).Gap(sp1).AlignItems(ui.Stretch).Children(func() {
+		ui.Row(c).Justify(ui.End).Children(func() {
+			ui.Column(c).MaxWidthPercent(80).PaddingX(sp4).PaddingY(sp3).Radius(radL).Background(t.Surface).
+				Gap(sp2).Children(func() {
+				if it.ImageMime != "" {
+					a.thumbView(c, it)
+				}
+				a.sel(ui.RichText(c).FontSize(a.metrics().body).LineHeight(bodyLine)).Children(func() { a.linkified(c, shownText(it), false, 0) })
+			})
 		})
+		// The phone shows when it was sent under it, as T3's thread does.
+		if a.mobile && it.TS > 0 {
+			ui.Row(c.Key("ts/" + it.ID)).Justify(ui.End).PaddingX(sp1).Children(func() {
+				ui.Text(c, msgClock(a.now(), it.TS)).FontSize(txtS).TextColor(t.TextMuted)
+			})
+		}
 	})
-	// The phone shows when it was sent under it, as T3's thread does.
-	if a.mobile && it.TS > 0 {
-		ui.Row(c.Key("ts/" + it.ID)).Justify(ui.End).PaddingX(6).Children(func() {
-			ui.Text(c, msgClock(a.now(), it.TS)).FontSize(11).TextColor(t.TextMuted)
-		})
-	}
 }
 
 // msgClock is a message's time: "14:05" today, "Mon 14:05" this week,
@@ -617,20 +471,20 @@ func (a *App) toolFold(c *ui.Context, tools []*item, start, end float64) {
 		head = "Worked for " + fmtElapsed(time.Duration((end-start)*float64(time.Second))) + " · " + head
 	}
 	k := c.Key("fold/" + first.ID)
-	ui.Column(k).Gap(6).Children(func() {
+	ui.Column(k).Gap(sp2).Children(func() {
 		// The head, and while folded the last call, open and close it.
-		b := ui.ButtonBase(k.Key("head")).Label(head).Column().Gap(4).PaddingY(2).AlignItems(ui.Start).AlignSelf(ui.Stretch).Children(func() {
-			ui.Row(k).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(k, head).FontSize(13).TextColor(t.TextMuted)
+		b := ui.ButtonBase(k.Key("head")).Label(head).Column().Gap(sp1).PaddingY(2).AlignItems(ui.Start).AlignSelf(ui.Stretch).Children(func() {
+			ui.Row(k).Gap(sp2).AlignItems(ui.Center).Children(func() {
+				ui.Text(k, head).FontSize(txtM).TextColor(t.TextMuted)
 				ic := icChevron
 				if *open {
 					ic = icChevDown
 				}
-				ui.Icon(k, ic).Width(13).Height(13).TextColor(t.TextMuted)
+				ui.Icon(k, ic).Width(iconS).Height(iconS).TextColor(t.TextMuted)
 			})
 			if !*open {
 				last := tools[len(tools)-1]
-				ui.Text(k, toolLine(last)).FontSize(12).Font(mono).TextColor(fade(t.TextMuted, 170)).SingleLine()
+				ui.Text(k, toolLine(last)).FontSize(txtS).Font(mono).TextColor(fade(t.TextMuted, 170)).SingleLine()
 			}
 		})
 		if b.Clicked() {
@@ -639,14 +493,14 @@ func (a *App) toolFold(c *ui.Context, tools []*item, start, end float64) {
 		if !*open {
 			return
 		}
-		ui.Column(k).Gap(8).PaddingStart(12).Children(func() {
+		ui.Column(k).Gap(sp2).PaddingStart(sp3).Children(func() {
 			for _, it := range tools {
 				kk := k.Key(it.ID)
-				ui.Column(kk).Gap(4).Children(func() {
-					a.sel(ui.Text(kk, toolLine(it)).FontSize(12).Font(mono).TextColor(t.Text))
+				ui.Column(kk).Gap(sp1).Children(func() {
+					a.sel(ui.Text(kk, toolLine(it)).FontSize(txtS).Font(mono).TextColor(t.Text))
 					if it.Out != "" {
-						a.sel(ui.Text(kk, it.Out).FontSize(11).Font(mono).TextColor(t.TextMuted).MaxLines(14)).
-							Padding(8).Radius(6).Background(panelBg)
+						a.sel(ui.Text(kk, it.Out).FontSize(txtS).Font(mono).TextColor(t.TextMuted).MaxLines(14)).
+							Padding(sp2, sp3).Radius(radS).Background(panelBg)
 					}
 				})
 			}
@@ -658,12 +512,12 @@ func (a *App) toolFold(c *ui.Context, tools []*item, start, end float64) {
 func (a *App) liveLine(c *ui.Context) {
 	t := c.Theme()
 	g := a.selected.Group
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Gap(sp2).AlignItems(ui.Center).Children(func() {
 		col := a.phaseColor(t, g)
 		spinner(c, "live/spin", 14, col, true)
-		ui.Text(c, a.ActivityText(g)).FontSize(13).TextColor(t.TextMuted).SingleLine().Shrink(1)
-		b := ui.ButtonBase(c.Key("live/stop")).Label("Interrupt").PaddingX(8).PaddingY(2).Radius(6).Children(func() {
-			ui.Text(c, "Stop").FontSize(12).Bold()
+		ui.Text(c, a.ActivityText(g)).FontSize(txtM).TextColor(t.TextMuted).SingleLine().Shrink(1)
+		b := ui.ButtonBase(c.Key("live/stop")).Label("Interrupt").PaddingX(sp2).MinHeight(a.touchMin()).AlignItems(ui.Center).PaddingY(2).Radius(radS).Children(func() {
+			ui.Text(c, "Stop").FontSize(txtS).Bold()
 		})
 		if b.Hovered() {
 			b.Background(t.SurfaceHover)
@@ -683,10 +537,10 @@ func (a *App) composerCard(c *ui.Context) {
 		a.composerPill(c, running)
 		return
 	}
-	ui.Column(c).Radius(16).Background(t.Surface).PaddingX(14).PaddingY(10).Gap(6).Children(func() {
-		a.draftBox(c, running).PaddingY(4)
+	ui.Column(c).Radius(radL).Background(t.Surface).PaddingX(sp4).PaddingY(sp3).Gap(sp2).Children(func() {
+		a.draftBox(c, running).PaddingY(sp1)
 		a.attachMenuRow(c)
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Gap(sp2).AlignItems(ui.Center).Children(func() {
 			a.attachButton(c, icAttach)
 			ui.Spacer(c)
 			a.modelLabel(c)
@@ -699,9 +553,9 @@ func (a *App) composerCard(c *ui.Context) {
 // "+" (attach) on the left, the draft, then the model and send.
 func (a *App) composerPill(c *ui.Context, running bool) {
 	t := c.Theme()
-	ui.Column(c.Key("pill")).Radius(24).Background(t.Surface).PaddingX(6).PaddingY(2).Gap(4).Children(func() {
+	ui.Column(c.Key("pill")).Radius(24).Background(t.Surface).PaddingX(sp1).PaddingY(2).Gap(sp1).Children(func() {
 		a.attachMenuRow(c)
-		ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Gap(sp1).AlignItems(ui.Center).Children(func() {
 			a.attachButton(c, icPlus)
 			a.draftBox(c, running).Grow(1).Shrink(1).PaddingY(10).MinHeight(TouchTarget)
 			a.modelLabel(c)
@@ -717,7 +571,7 @@ func (a *App) draftBox(c *ui.Context, running bool) ui.Element {
 	if running {
 		ph = "Steer the running turn"
 	}
-	ta := ui.TextAreaBase(c.Key("draft"), &a.draft).Placeholder(ph).Label("Message").Lines(1, 10).
+	ta := ui.TextAreaBase(c.Key("draft"), &a.draft).Placeholder(ph).Label("Message").Lines(1, 10).FontSize(a.metrics().body).LineHeight(bodyLine).
 		Disabled(!a.hasSel)
 	a.composerBox = ta.Bounds()
 	ta.OnTextKey(func(k ui.TextKey) bool {
@@ -738,7 +592,7 @@ func (a *App) attachMenuRow(c *ui.Context) {
 	if !a.attachMenu || a.camera == nil {
 		return
 	}
-	ui.Row(c).Gap(8).Padding(4, 8, 0, 8).Children(func() {
+	ui.Row(c).Gap(sp2).Padding(sp1, sp2, 0, sp2).Children(func() {
 		if ui.Button(c.Key("att/file"), "Photo or file").Label("Photo or file").MinHeight(a.touchMin()).Clicked() {
 			a.pickWith(a.picker)
 		}
@@ -762,7 +616,7 @@ func (a *App) attachButton(c *ui.Context, ic *ui.SVG) {
 // has no way to switch it.
 func (a *App) modelLabel(c *ui.Context) {
 	if g := a.group(a.selected.Group); a.hasSel && g != nil && g.Model != "" {
-		ui.Text(c, g.Model).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine().Shrink(1)
+		ui.Text(c, g.Model).FontSize(txtS).TextColor(c.Theme().TextMuted).SingleLine().Shrink(1)
 	}
 }
 
@@ -779,10 +633,10 @@ func (a *App) sendButtons(c *ui.Context, running bool) {
 		label = "Steer"
 	}
 	ok := a.canSubmit()
-	sz := max(30, a.touchMin())
+	sz := max(btnH, a.touchMin())
 	b := ui.ButtonBase(c.Key("send")).Label(label).Tooltip(label + " (Enter)").Width(sz).Height(sz).Radius(sz / 2).
 		Justify(ui.Center).AlignItems(ui.Center).Disabled(!ok).Children(func() {
-		ui.Icon(c, icSend).Width(16).Height(16).TextColor(t.AccentText)
+		ui.Icon(c, icSend).Width(iconM).Height(iconM).TextColor(t.AccentText)
 	})
 	if ok {
 		b.Background(t.Accent)
@@ -794,20 +648,18 @@ func (a *App) sendButtons(c *ui.Context, running bool) {
 	}
 }
 
-func sectionHead(c *ui.Context, s string) {
-	ui.Text(c, s).FontSize(11).TextColor(c.Theme().TextMuted)
+// panelRow is a line of the info card: a muted key and its value.
+func panelRow(c *ui.Context, k, v string) { panelRowEl(c, k, func() { panelVal(c, v) }) }
+
+func panelVal(c *ui.Context, v string) ui.Element {
+	return ui.Text(c, v).FontSize(txtS).SingleLine().Shrink(1).MinWidth(0)
 }
 
-func panelRow(c *ui.Context, k, v string) {
-	t := c.Theme()
-	ui.Row(c).Gap(8).Children(func() {
-		ui.Text(c, k).FontSize(12).TextColor(t.TextMuted).Width(52)
-		ui.Text(c, v).FontSize(12).SingleLine().Shrink(1)
+func panelRowEl(c *ui.Context, k string, val func()) {
+	ui.Row(c).MinHeight(20).Gap(sp2).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, k).FontSize(txtS).TextColor(c.Theme().TextMuted).Width(64).NoWrap()
+		val()
 	})
-}
-
-func divider(c *ui.Context) {
-	ui.Box(c).Height(6) // flat: space, not a hairline
 }
 
 // theme is koTheme, made once.
@@ -820,37 +672,6 @@ func toolLine(it *item) string { return fmt.Sprintf("tool %s: %s", it.Name, it.S
 func (a *App) touchMin() float32 {
 	if a.mobile {
 		return TouchTarget
-	}
-	return 0
-}
-
-// modeChip is a session's permission mode as a small pill: yolo (tools run
-// unasked) gray, plan (read-only) blue, confirm (each tool approved) amber,
-// each a fill with ink text.
-func modeChip(c *ui.Context, mode string) {
-	t := c.Theme()
-	label, col, tip := "yolo", t.TextMuted, "yolo: tools run unasked"
-	switch mode {
-	case "plan":
-		label, col, tip = "plan", info, "plan: read-only, nothing runs"
-	case "confirm":
-		label, col, tip = "confirm", t.Warning, "confirm: you approve each tool"
-	}
-	ui.Text(c, label).FontSize(10).Font(mono).TextColor(ink).Background(col).PaddingX(5).Radius(8).NoWrap().Tooltip(tip)
-}
-
-// Mobile list rhythm, after phone-threads: section headers and the goal
-// rows are tighter than a full touch target (they stay easy to tap, the
-// session rows keep TouchTarget).
-const (
-	bucketMinMobile   = 32
-	goalFoldMinMobile = 28
-	goalRowMinMobile  = 36
-)
-
-func (a *App) bucketMin() float32 {
-	if a.mobile {
-		return bucketMinMobile
 	}
 	return 0
 }

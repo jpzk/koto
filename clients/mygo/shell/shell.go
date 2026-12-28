@@ -80,8 +80,12 @@ type App struct {
 	draft    string
 	// composerBox is where the message box was last frame (Snapshot).
 	composerBox ui.Rect
-	errText     string
-	sidebarW    float32
+	// usageLine is the usage line as last drawn, usageW the window width it
+	// was laid out for.
+	usageLine []SnapText
+	usageW    float32
+	errText   string
+	sidebarW  float32
 
 	subRef    Ref
 	subCancel context.CancelFunc
@@ -104,15 +108,20 @@ type App struct {
 
 	// Images: the attachment in the composer, its last error, and the
 	// file picker (nil where there is none).
-	attach     *attachment
-	attachErr  string
-	picker     Picker
-	camera     Picker              // phone: "Camera" next to the file picker
-	attachMenu bool                // the paperclip's file / camera choice is open
-	inbox      []backend.InboxItem // the operator inbox (EvInbox)
-	inboxOpen  bool
-	inboxBox   ui.Rect            // the open inbox dialog last frame (Snapshot, layout tests)
-	inboxText  map[string]*string // ask cards: the typed answer per item key
+	attach       *attachment
+	attachErr    string
+	picker       Picker
+	camera       Picker                        // phone: "Camera" next to the file picker
+	attachMenu   bool                          // the paperclip's file / camera choice is open
+	inbox        []backend.InboxItem           // the operator inbox (EvInbox)
+	inboxOpen    bool                          // the inbox view shows (center column, or the phone's screen)
+	inboxBox     ui.Rect                       // the inbox view last frame (Snapshot, layout tests)
+	inboxHits    map[string]map[string]ui.Rect // its cards' buttons last frame (Snapshot)
+	inboxScroll  dragScroll                    // the list's scroll, kept while the view is closed
+	inboxOrder   []string                      // the cards as last drawn, and the one held in place (inboxHold)
+	inboxAnchor  string
+	inboxAnchorY float32
+	inboxText    map[string]*string // ask cards: the typed answer per item key
 
 	// Hooks for the e2e driver and tests: a link click for the next frame
 	// (ClickLink), a confirmed http URL to open, the last frame's width.
@@ -138,7 +147,6 @@ type App struct {
 	// set, stands in for time.Now in tests.
 	activity map[string]actInfo
 	clock    func() time.Time
-	gauges   map[string]*float32 // each meter's drawn value, which eases
 
 	// Desktop layout (desk.go): the sidebar hidden, the right panel shown,
 	// the sidebar's search.
@@ -156,12 +164,15 @@ type App struct {
 	filterMenu bool
 	groupOnly  string // only this group's sessions; "" is all projects
 	mSheet     bool
+
+	rects      map[string][4]float32 // layout marks of the last frame (MeasureLayout, layout.go)
+	statusNeed float32               // the width the desktop header's status needs (Snapshot)
 }
 
 // New returns the UI state for be. post must run fn on the UI thread and
 // then redraw.
 func New(be backend.Backend, post func(func())) *App {
-	return &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: 300, link: "mock backend", chatScroll: dragScroll{follow: true}, deskChat: dragScroll{follow: true}, zoom: NewZoom(nil), termSplit: 50, termSplitM: 45, activity: map[string]actInfo{}, gauges: map[string]*float32{}}
+	return &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: sidebarWidth, link: "mock backend", chatScroll: dragScroll{follow: true}, deskChat: dragScroll{follow: true}, zoom: NewZoom(nil), termSplit: 50, termSplitM: 45, activity: map[string]actInfo{}}
 }
 
 // SetZoom has the app use z, shared with the login screen and kept in its
@@ -179,6 +190,8 @@ func (a *App) Zoom() *Zoom { return a.zoom }
 // container shown under it as the zoom goes from one to to.
 func (a *App) zoomAnchor(x, y, from, to float32) {
 	switch a.Layout() {
+	case "desktop-inbox", "mobile-inbox":
+		a.inboxScroll.zoomed(x, y, from, to)
 	case "desktop":
 		a.deskChat.zoomed(x, y, from, to)
 	case "mobile-chat":
@@ -201,7 +214,7 @@ func (a *App) Start(ctx context.Context) {
 			}
 			a.setGroups(groups)
 			if !a.hasSel && len(a.groups) > 0 && len(a.groups[0].sessions) > 0 {
-				a.Select(a.groups[0].sessions[0].ref)
+				a.show(a.groups[0].sessions[0].ref)
 			}
 		})
 	}()
@@ -240,8 +253,16 @@ func (a *App) setGroups(groups []backend.Group) {
 // Select shows a session in the chat pane and makes it the subscription.
 // The bridge carries one subscription per socket, so switching sessions
 // ends the previous one and re-subscribes; the replayed transcript merges
-// by id into the chat already on screen. UI thread only.
+// by id into the chat already on screen. Picking a session, from wherever,
+// leaves the inbox view. UI thread only.
 func (a *App) Select(ref Ref) {
+	a.CloseInbox()
+	a.show(ref)
+}
+
+// show is Select without leaving the inbox: the first session, picked by
+// the app once the tree loads.
+func (a *App) show(ref Ref) {
 	if !a.hasSel || a.selected != ref {
 		a.chatScroll = dragScroll{follow: true} // a new log opens at its end
 		a.deskChat = dragScroll{follow: true}
