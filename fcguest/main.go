@@ -854,6 +854,12 @@ func handleInit(c *vconn, req *pb.InitReq) {
 	if !req.Root && imageMode != nil {
 		revokeImageSudo(imageSudoers)
 	}
+	// Before provision.sh and anything else that can start a job: what is marked
+	// running now is from an earlier boot.
+	if !entrypointUp {
+		entrypointUp = true
+		reconcileOrphanJobs(filepath.Join(csDir, "jobs"))
+	}
 	// First boot of a base: provision.sh, after net + posture are settled.
 	// An l3 request whose netUp failed waits for a later InitReq that brings
 	// the route up (coderabbit r5): a route-less run would fail its installs
@@ -890,10 +896,6 @@ func handleInit(c *vconn, req *pb.InitReq) {
 	initEnvMu.Lock()
 	initEnv = req.Env
 	initEnvMu.Unlock()
-	if !entrypointUp {
-		entrypointUp = true
-		reconcileOrphanJobs(filepath.Join(csDir, "jobs"))
-	}
 	replyOK(c)
 }
 

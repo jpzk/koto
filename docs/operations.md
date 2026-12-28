@@ -170,7 +170,7 @@ What they mean:
 (`daemon/update.go`)
 
 ```
-usage: koto update [--check] [--version X] [-y]
+usage: koto update [--check] [--version X] [--reinstall] [-y]
 ```
 
 Flags (`updateMain`):
@@ -179,6 +179,9 @@ Flags (`updateMain`):
   exists (`updateExitAvailable`).
 - `--version X`: install release X instead of the latest. A downgrade is
   allowed only when you name the version this way.
+- `--reinstall`: install the release even when it is the installed one
+  (`updateReinstall`), e.g. to bring in the web client an older `koto update`
+  left out ([web.md](web.md)).
 - `-y`: accept the prompts, including the one to stop the daemon. It is
   passed to the installer as `--yes`.
 
@@ -212,7 +215,8 @@ Steps:
    --version <target> --no-attach [--yes]` on your terminal. That installer
    verifies the release and runs the new release's `koto install` and
    `koto setup` (file header comment). The install stops the daemon, and with
-   it every running microVM.
+   it every running microVM. An installed web client is updated along with it
+   ([web.md](web.md)).
    On failure: `koto update: the installer failed: <err>`.
 
 The installer is embedded rather than downloaded because a downloaded one
