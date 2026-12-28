@@ -246,6 +246,9 @@ func TestLinkTouchReach(t *testing.T) {
 				if !slices.Equal(*log, []opened{{"https://md.example/a", true}}) {
 					t.Errorf("opened %v: link %v, finger %v %v, taken at %v, composer %v, chat %v", *log, box, x, y, h.app.tap.down, h.app.composerBox, h.app.chatScroll.rect)
 				}
+				if y := h.app.chatScroll.st.MaxY; y > 0 {
+					t.Errorf("a chat shorter than the screen scrolls by %v", y)
+				}
 			})
 		}
 	}
