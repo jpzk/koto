@@ -49,5 +49,12 @@
 - fcjail: the read-only bind remount keeps the locked nosuid/nodev/noexec/atime
   flags of the source mount (EPERM inside the user namespace otherwise).
 
+### Fixed
+- Stop/interrupt ends a running turn in a small, busy guest too. The script that
+  signals the worker started `sed` and `cut` for every process in the guest and
+  never got done inside the 15 s limit; it now starts nothing per process,
+  recovers a worker that a cut-off attempt left stopped, and never runs twice at
+  once for one session.
+
 ### Follow-up
 - Build `tools.img` in the release pipeline instead of deriving it on each host.

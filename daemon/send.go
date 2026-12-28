@@ -234,19 +234,50 @@ const legacyAgentWorkerPattern = `claude-code|venice_stream\.js`
 // session, not a wildcard; there is deliberately no "signal them all" mode.
 func interruptAgent(g, sess string) error { return signalAgent(g, sess, "INT") }
 
+// signalAgentTimeout is how long the host waits for one attempt. The script's
+// own budget (signalAgentScript) ends well before it.
+const signalAgentTimeout = 15 * time.Second
+
+// signalAttempts holds one lock per conversation: at most one stop attempt
+// runs in its guest at a time. Two at once undo each other (one lets the
+// worker continue while the other still walks a tree it takes for stopped).
+var signalAttempts sync.Map // sessKey → *sync.Mutex
+
+// errSignalBusy: another attempt for the same conversation is under way.
+var errSignalBusy = errors.New("another stop attempt is still running")
+
 // signalAgent is interruptAgent with the signal as a parameter — the
 // post-cancel abort loop in sendNow escalates to KILL when repeated SIGINTs
 // don't take a worker down (a worker wedged in a hung tool subprocess can sit
 // on SIGINT indefinitely). SIGKILL still yields a clean [[turn_end]]: the
 // guest writes it when the worker's pipeline exits, however it exits. sig is a
 // caller-supplied constant ("INT"/"KILL"), never user input.
+//
+// While another attempt runs, INT returns errSignalBusy at once: that attempt
+// does the same work, and one that waited could reach the session's NEXT turn
+// (the signal names a session, not a turn). KILL waits its turn: its callers
+// hold the turn in place (the abort loop runs in the turn's own goroutine, a
+// mode cut under killMu).
 func signalAgent(g, sess, sig string) error {
 	if !fcRunning(g) {
 		return fmt.Errorf("group '%s' is not running", g)
 	}
-	s, _, err := fcExec(g, signalAgentScript(workerRegistryRoot, sess, sig), 15*time.Second)
+	v, _ := signalAttempts.LoadOrStore(sessKey(g, sess), &sync.Mutex{})
+	mu := v.(*sync.Mutex)
+	if sig == "KILL" {
+		mu.Lock()
+	} else if !mu.TryLock() {
+		return fmt.Errorf("session %q in group '%s': %w", sessionMarkerName(sess), g, errSignalBusy)
+	}
+	defer mu.Unlock()
+	s, rc, err := fcExec(g, signalAgentScript(workerRegistryRoot, sess, sig), signalAgentTimeout)
 	if err != nil {
 		return fmt.Errorf("fc exec: %v: %s", err, strings.TrimSpace(s))
+	}
+	if rc != 0 {
+		// The script always exits 0; anything else means it was killed.
+		return fmt.Errorf("session %q in group '%s': stop script ended early (rc %d): %s",
+			sessionMarkerName(sess), g, rc, strings.TrimSpace(s))
 	}
 	return signalAgentResult(g, sess, s)
 }
@@ -280,6 +311,12 @@ func signalAgentResult(g, sess, s string) error {
 // installed in the slim guest). root is the registry root — a parameter so
 // tests can run the exact script against a temp registry.
 //
+// It must finish inside signalAgentTimeout in a small, busy guest, where one
+// fork+exec can take a second. So it FORKS NOTHING PER PROCESS: /proc files
+// are read with the shell's own `read` (st, clock), signals go out with the
+// builtin kill. The one external command on the registry path is the sleep
+// between two looks at members that are still dying.
+//
 // Registry path (every current guest): signal each pid listed under
 // root/<hex(sess)>/. A signal here always cuts the turn (interrupt, steer,
 // the abort loop), so it must leave nothing of the turn's running tool work
@@ -287,34 +324,94 @@ func signalAgentResult(g, sess, s string) error {
 // its tool commands detached (setsid — pi does), so a tool shell sits in its
 // own session and group while still being the worker's child, and the worker
 // exiting would orphan it to finish its command after the turn ended. So the
-// worker's tree is collected by parent pid AND by the worker's process group
-// (fc-agent starts every worker with Setpgid, pgid == pid), each member
-// SIGSTOPped as it is found so the walk reaches a fixed point (a stopped
-// process cannot fork).
-//   - INT: every member except the worker is SIGKILLed, and only once they
-//     are all gone does the worker get SIGINT (it owns the graceful abort and
-//     its resume state) and SIGCONT. A stopped worker cannot end the turn, so
-//     turn_end cannot precede the death of its tools.
-//   - KILL: the whole tree and the worker's group, worker included.
+// worker and its group (fc-agent starts every worker with Setpgid, pgid ==
+// pid) are SIGSTOPped first, then the rest of the tree is collected by parent
+// pid, each member SIGSTOPped as it is found, until a pass finds nothing new
+// (a stopped process cannot fork).
 //
-// Either way the script waits until the killed members are gone (zombies
-// count) and prints tree-survivors otherwise; on INT it then leaves the tree
+// Then the members die BEFORE the worker, on either signal. A stopped worker
+// cannot end the turn, so turn_end cannot precede the death of its tools; and
+// the worker is what the detached tools hang from: once it is dead they are
+// children of PID 1 and no later attempt can find them.
+//   - INT: the members are SIGKILLed, and only once they are all gone does the
+//     worker get SIGINT (it owns the graceful abort and its resume state) and
+//     SIGCONT.
+//   - KILL: the same, then the worker's group and the worker are SIGKILLed,
+//     also when a member would not die or the walk ran out of time.
+//
+// Members left alive are printed as tree-survivors. INT then leaves the tree
 // stopped and unsignalled, so the turn does not end with work still alive —
 // the abort loop retries and escalates to KILL. Work that had already left
 // the tree before the call (double-forked to PID 1, or cs-job, which the
 // guest runs outside the worker) is out of its reach and survives.
 //
+// An attempt can be cut off anywhere (the host gives up at
+// signalAgentTimeout). The next one recovers it: a worker left stopped is
+// still registered, and the members are killed deepest first, so those not
+// yet killed still hang from the worker. fc-agent does not notice that the
+// caller went away and lets the old script run on (execCap, 60 s), so an
+// attempt first kills its predecessor for the same session, named by pid and
+// start time in /tmp/koto-stop-<key>. It also keeps its own time budget, in
+// seconds of /proc/uptime since its start: 5 for the walk, 8 until the
+// members are gone, 11 for everything.
+//
 // Legacy path (root absent → guest image predates the registry): the old
-// /proc walk on legacyAgentWorkerPattern + KOTO_SESSION env. Skips $$ because
-// this script's own cmdline contains the pattern literals.
+// match on legacyAgentWorkerPattern + KOTO_SESSION env. One grep (and one ls)
+// over all of /proc picks the workers; only those have their environment read.
+// The file lists are built before the greps fork, and $$ is skipped,
+// because this script's own cmdline contains the pattern literals.
 func signalAgentScript(root, sess, sig string) string {
 	return `ROOT='` + root + `'
 WANT='` + sessionMarkerName(sess) + `'
 KEY='` + workerSessionKey(sess) + `'
 SIG='` + sig + `'
+clock() {
+  NOW=
+  read -r NOW NOWX 2>/dev/null </proc/uptime
+  NOW=${NOW%%.*}
+  NOW=${NOW:-0}
+}
+st() {
+  s= S= PP= PG= BT=
+  while IFS= read -r l || [ -n "$l" ]; do s="$s $l"; done 2>/dev/null <"/proc/$1/stat"
+  case "$s" in *") "*) ;; *) return 1;; esac
+  set -- ${s##*") "}
+  [ $# -ge 20 ] || return 1
+  S=$1 PP=$2 PG=$3 BT=${20}
+}
+gone() {
+  till=$1
+  shift
+  while :; do
+    left=
+    for q in "$@"; do
+      st "$q" || continue
+      case "$S" in Z|X) ;; *) left="$left $q";; esac
+    done
+    [ -z "$left" ] && return 0
+    clock
+    [ "$NOW" -ge "$till" ] && return 1
+    sleep 0.1 2>/dev/null || sleep 1
+  done
+}
 hit=0
 if [ -d "$ROOT" ]; then
-  mypg=$(sed 's/.*) //' /proc/$$/stat 2>/dev/null | cut -d' ' -f3)
+  clock
+  T0=$NOW
+  st $$
+  mypg=$PG
+  me="$$ $BT"
+  LAST="/tmp/koto-stop-$KEY"
+  if [ -f "$LAST" ]; then
+    op= ob=
+    read -r op ob 2>/dev/null <"$LAST"
+    case "$op" in ''|*[!0-9]*) op=$$;; esac
+    if [ "$op" != "$$" ] && st "$op" && [ "$BT" = "$ob" ]; then
+      kill -KILL "$op" 2>/dev/null
+      gone $((T0+2)) "$op"
+    fi
+  fi
+  if [ -f "$LAST" ] || [ ! -e "$LAST" ]; then echo "$me" 2>/dev/null >"$LAST"; fi
   roots=
   for f in "$ROOT/$KEY"/*; do
     [ -f "$f" ] || continue
@@ -329,66 +426,70 @@ if [ -d "$ROOT" ]; then
     hit=1
     G=
     for p in $roots; do
-      pg=$(sed 's/.*) //' "/proc/$p/stat" 2>/dev/null | cut -d' ' -f3)
-      if [ "$pg" = "$p" ] && [ "$pg" != 1 ] && [ "$pg" != "$mypg" ]; then G="$G $pg"; fi
+      st "$p" || continue
+      if [ "$PG" = "$p" ] && [ "$PG" != "$mypg" ]; then G="$G $PG"; fi
     done
     kill -STOP $roots 2>/dev/null
+    for p in $G; do kill -STOP -- "-$p" 2>/dev/null; done
     T=" $roots "
     K=
-    while :; do
+    cut=
+    new=1
+    while [ -n "$new" ] && [ -z "$cut" ]; do
       new=
       for d in /proc/[0-9]*; do
         q=${d##*/}
         [ "$q" = 1 ] && continue
         [ "$q" = "$$" ] && continue
         case "$T" in *" $q "*) continue;; esac
-        set -- $(sed 's/.*) //' "$d/stat" 2>/dev/null)
-        [ $# -ge 3 ] || continue
+        clock
+        [ "$NOW" -ge $((T0+5)) ] && { cut=1; break; }
+        st "$q" || continue
         case "$T" in
-          *" $2 "*) ;;
-          *) case " $G " in *" $3 "*) ;; *) continue;; esac;;
+          *" $PP "*) ;;
+          *) case " $G " in *" $PG "*) ;; *) continue;; esac;;
         esac
-        new="$new $q"
+        case "$S" in Z|X) continue;; esac
+        kill -STOP "$q" 2>/dev/null
+        T="$T$q "
+        K="$q $K"
+        new=1
       done
-      [ -z "$new" ] && break
-      kill -STOP $new 2>/dev/null
-      T="$T$new "
-      K="$K$new"
     done
-    if [ "$SIG" = KILL ]; then
-      for p in $G; do kill -KILL -- "-$p" 2>/dev/null; done
-      kill -KILL $T 2>/dev/null
-      K=$T
-    elif [ -n "$K" ]; then
-      kill -KILL $K 2>/dev/null
-    fi
-    i=0
     left=
-    while [ -n "$K" ]; do
-      left=
-      for q in $K; do
-        st=$(sed 's/.*) //' "/proc/$q/stat" 2>/dev/null | cut -c1)
-        case "$st" in ''|Z|X) ;; *) left="$left $q";; esac
-      done
-      [ -z "$left" ] && break
-      i=$((i+1))
-      [ "$i" -ge 50 ] && { echo "tree-survivors:$left" >&2; break; }
-      sleep 0.1 2>/dev/null || sleep 1
-    done
-    if [ "$SIG" != KILL ] && [ -z "$left" ]; then
-      kill -"$SIG" $roots 2>/dev/null
-      kill -CONT $T 2>/dev/null
+    if [ "$SIG" = KILL ]; then
+      if [ -n "$K" ]; then
+        kill -KILL $K 2>/dev/null
+        gone $((T0+8)) $K
+      fi
+      for p in $G; do kill -KILL -- "-$p" 2>/dev/null; done
+      kill -KILL $roots 2>/dev/null
+      gone $((T0+11)) $roots $K
+    elif [ -z "$cut" ]; then
+      if [ -n "$K" ]; then
+        kill -KILL $K 2>/dev/null
+        gone $((T0+8)) $K
+      fi
+      if [ -z "$left" ]; then
+        kill -"$SIG" $roots 2>/dev/null
+        kill -CONT $roots 2>/dev/null
+      fi
     fi
+    [ -n "$left$cut" ] && echo "tree-survivors:$left${cut:+ and maybe more, out of time}" >&2
   fi
 else
+  D= C= X=
   for d in /proc/[0-9]*; do
     p=${d##*/}
     [ "$p" = 1 ] && continue
     [ "$p" = "$$" ] && continue
-    { readlink "$d/exe" 2>/dev/null; tr '\0' ' ' < "$d/cmdline" 2>/dev/null; } \
-      | grep -aqE '` + legacyAgentWorkerPattern + `' || continue
-    tr '\0' '\n' < "$d/environ" 2>/dev/null | grep -qx "KOTO_SESSION=$WANT" || continue
-    kill -"$SIG" "$p" 2>/dev/null && hit=1
+    D="$D $d" C="$C $d/cmdline" X="$X $d/exe"
+  done
+  C=$(grep -laE -e '` + legacyAgentWorkerPattern + `' $C 2>/dev/null; ls -l $X 2>/dev/null | grep -aE -e '-> .*(` + legacyAgentWorkerPattern + `)')
+  for d in $D; do
+    case "$C" in *"$d/cmdline"*|*"$d/exe -> "*) ;; *) continue;; esac
+    tr '\0' '\n' 2>/dev/null <"$d/environ" | grep -qxF -e "KOTO_SESSION=$WANT" || continue
+    kill -"$SIG" "${d##*/}" 2>/dev/null && hit=1
   done
 fi
 [ "$hit" = 1 ] || echo no-agent-process >&2

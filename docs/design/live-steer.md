@@ -22,11 +22,12 @@ a daemonized `cs-job`).
   (`TestSignalAgentRegistryEveryHarness`, `zz-new-harness`).
 
 ## Signalling
-`daemon/send.go signalAgentScript`: INT goes to the registered pid only;
-KILL goes to the pid and its process group (fc-agent sets `Setpgid`, so
-pgid == pid covers the worker's tool children; `cs-job` setsid's out and
-survives). Registry root absent = old guest image → frozen legacy /proc
-pattern walk, which must never grow.
+`daemon/send.go signalAgentScript`: both signals stop the worker, collect its
+tree (parent pid and process group) and kill the tools first. Then INT goes to
+the registered pid only; KILL goes to the pid and its process group (fc-agent
+sets `Setpgid`, so pgid == pid covers the worker's tool children; `cs-job`
+setsid's out and survives). Registry root absent = old guest image → frozen
+legacy /proc pattern match, which must never grow.
 
 ## Steer
 `daemon/steer.go`: a per-session steer lane (slice under `queuesMu`)
