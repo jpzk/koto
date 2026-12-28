@@ -887,7 +887,7 @@ func (c *conn) sendMsg(f inFrame) {
 // line of a prompt with an image; its transcript parser reports that line
 // as a plain "done" line right after the prompt, which would otherwise
 // become an assistant segment (and be overwritten by the reply sharing its
-// id). Only that exact line, directly after the prompt, is taken: any other
+// id). The same goes for every further line of a prompt. Any other
 // event closes the prompt. It returns the updated user msg frame.
 func (t *translator) promptLine(ev *pb.Event) ([]any, bool) {
 	if !t.promptOpen {
@@ -897,6 +897,18 @@ func (t *translator) promptLine(ev *pb.Event) ([]any, bool) {
 		return nil, false
 	}
 	line := ev.GetText()
+	// The daemon stamps a reply before its first content, so a line with the
+	// prompt's own time is the rest of what the user wrote.
+	if t.prompt != nil && ev.GetTs() > 0 && ev.GetTs() == t.prompt.Ts && (ev.GetEvent() == "done" || ev.GetEvent() == "stream") {
+		if ev.GetEvent() == "stream" { // half of such a line, the whole one follows
+			return nil, true
+		}
+		m := *t.prompt
+		m.Text += "\n" + line
+		m.ImageMime = promptImageMime(m.Text)
+		t.prompt = &m
+		return []any{m}, true
+	}
 	if ev.GetEvent() != "done" || t.prompt == nil || promptImageMime(line) == "" || !strings.HasPrefix(line, "[image: ") {
 		t.promptOpen = false
 		return nil, false

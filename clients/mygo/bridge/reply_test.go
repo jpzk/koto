@@ -111,3 +111,26 @@ func TestReplyBlankAndCorrected(t *testing.T) {
 		t.Fatalf("got %q", s)
 	}
 }
+
+// Every line the user wrote stays in the user's message, live and in the
+// history: a second paragraph, a shared location, an image under it.
+func TestPromptKeepsAllLines(t *testing.T) {
+	const place, image = "[location: 52.52001, 13.40495 ±12 m, 2026-12-28T13:21Z]", "[image: .cs/uploads/img-1-0a1b.png]"
+	own := func(kind, text string) *pb.Event { return &pb.Event{Event: kind, Text: text, Ts: 1} }
+	evs := []*pb.Event{{Event: "prompt", Msg: "where am I", Ts: 1}, own("done", "roughly"), own("stream", "[loca"), own("done", place), own("done", image),
+		{Event: "done", Text: "Berlin", Ts: 2}, {Event: "turn_end", Ts: 2}}
+	want := "where am I\nroughly\n" + place + "\n" + image + "|Berlin"
+	for _, live := range []bool{true, false} {
+		tr := &translator{group: "tg", live: live}
+		var got []any
+		for _, ev := range evs {
+			got = append(got, tr.apply(ev)...)
+		}
+		if s := shownChat(got); s != want {
+			t.Errorf("live %v\n got %q\nwant %q", live, s, want)
+		}
+		if m, ok := got[len(got)-1].(msgFrame); !live && (!ok || m.Text != "Berlin") {
+			t.Errorf("last frame %+v", got[len(got)-1])
+		}
+	}
+}
