@@ -17,6 +17,8 @@ const mono = "ui-monospace, SF Mono, Menlo, monospace"
 func (a *App) View(c *ui.Context) {
 	c.SetTheme(theme)
 	clear(a.rects)
+	a.links = a.links[:0]
+	a.watchTaps(c.Root())
 	t := c.Theme()
 	// The zoom first: what follows is laid out at the content's size, so
 	// a high zoom on a narrow window switches to the mobile layout.
@@ -54,7 +56,8 @@ func SessionLabel(s backend.Session) string {
 }
 
 // markdown renders markdown-lite: paragraphs with bold and inline code,
-// and fenced code blocks in a monospace box. URLs and workspace paths in
+// and fenced code blocks in a monospace box. Links (mdlink.go), URLs and
+// workspace paths in
 // paragraphs, and inline code that is wholly one, are clickable links.
 func (a *App) markdown(c *ui.Context, s string) { a.blocks(c, ParseMarkdown(s), nil) }
 
@@ -71,24 +74,11 @@ func (a *App) blocks(c *ui.Context, bs []Block, it *item) {
 		}
 		if b.Code {
 			ui.Column(k).Padding(sp3).Radius(radS).Background(t.Surface).Children(func() {
-				a.sel(ui.Text(k, b.Text).Font(mono).FontSize(txtS))
+				a.sel(a.codeText(k, b.Text))
 			})
 			continue
 		}
-		a.sel(ui.RichText(k).FontSize(a.metrics().body).LineHeight(bodyLine)).Children(func() {
-			for j, in := range b.Inline {
-				kj := c.Key([2]int{j, -1})
-				if in.Code {
-					if kind, target := classify(in.Text); kind != LinkPlain {
-						a.linkText(kj, LinkSpan{Kind: kind, Text: in.Text, Target: target}, in.Bold, true)
-						continue
-					}
-					ui.Text(kj, in.Text).Font(mono).Background(t.Surface)
-					continue
-				}
-				a.linkified(c, in.Text, in.Bold, j)
-			}
-		})
+		a.sel(ui.RichText(k).FontSize(a.metrics().body).LineHeight(bodyLine)).Children(func() { a.inlineRuns(k, b.Inline) })
 	}
 }
 

@@ -411,7 +411,7 @@ func (a *App) turnLog(c *ui.Context, ch *chat) {
 			}
 			ui.Column(k).Gap(sp3).Children(func() { a.blocks(k, ParseChat(body), it) })
 		default:
-			a.sel(ui.Text(k, shownText(it)).FontSize(txtS).TextColor(t.TextMuted))
+			a.prose(k, a.sel(ui.RichText(k).FontSize(txtS).TextColor(t.TextMuted)), shownText(it))
 		}
 	}
 	end := 0.0
@@ -434,7 +434,7 @@ func (a *App) bubble(c *ui.Context, it *item) {
 				if it.ImageMime != "" {
 					a.thumbView(c, it)
 				}
-				a.sel(ui.RichText(c).FontSize(a.metrics().body).LineHeight(bodyLine)).Children(func() { a.linkified(c, shownText(it), false, 0) })
+				a.prose(c, a.sel(ui.RichText(c).FontSize(a.metrics().body).LineHeight(bodyLine)), shownText(it))
 			})
 		})
 		// The phone shows when it was sent under it, as T3's thread does.
@@ -499,9 +499,9 @@ func (a *App) toolFold(c *ui.Context, tools []*item, start, end float64) {
 			for _, it := range tools {
 				kk := k.Key(it.ID)
 				ui.Column(kk).Gap(sp1).Children(func() {
-					a.sel(ui.Text(kk, toolLine(it)).FontSize(txtS).Font(mono).TextColor(t.Text))
+					a.sel(a.codeText(kk.Key("line"), toolLine(it)).TextColor(t.Text))
 					if it.Out != "" {
-						a.sel(ui.Text(kk, it.Out).FontSize(txtS).Font(mono).TextColor(t.TextMuted).MaxLines(14)).
+						a.sel(a.codeText(kk.Key("out"), it.Out).TextColor(t.TextMuted).MaxLines(14)).
 							Padding(sp2, sp3).Radius(radS).Background(panelBg)
 					}
 				})

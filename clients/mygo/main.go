@@ -74,6 +74,7 @@ func main() {
 			app.SetZoom(r.zoom)
 			app.SetPicker(pickImage)
 			app.SetCamera(pickCamera)
+			app.SetOpener(newOpener())
 			app.SetLogout(func() {
 				go func() {
 					if err := l.Logout(context.Background()); err != nil {

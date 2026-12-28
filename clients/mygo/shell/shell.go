@@ -101,11 +101,16 @@ type App struct {
 	treeScroll dragScroll
 	chatScroll dragScroll
 
-	// Links: the file viewer, and an http URL waiting for confirmation.
+	// Links: the file viewer, and a URL waiting for confirmation.
 	view        *fileView
 	viewOpen    bool
 	confirmURL  string
 	confirmOpen bool
+	confirmWhy  []string // why it asks
+	confirmBox  ui.Rect  // its Open button last frame (Snapshot)
+	opener      func(url string, gesture bool)
+	tap         linkTap
+	links       []SnapLink // the links drawn in this frame
 
 	// Images: the attachment in the composer, its last error, and the
 	// file picker (nil where there is none).

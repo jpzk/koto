@@ -173,15 +173,18 @@ type state struct {
 			Thumb     bool        `json:"thumb"`
 			Images    []chatImage `json:"images"`
 		} `json:"messages"`
-		Thumbs     int    `json:"thumbs"`
-		Viewer     string `json:"viewer"`
-		ViewerPath string `json:"viewer_path"`
-		ViewerMime string `json:"viewer_mime"`
-		Attached   string `json:"attached"`
-		AttachErr  string `json:"attach_error"`
-		Error      string `json:"error"`
-		Status     string `json:"status"`
-		Cards      []card `json:"cards"`
+		Thumbs     int        `json:"thumbs"`
+		Viewer     string     `json:"viewer"`
+		ViewerPath string     `json:"viewer_path"`
+		ViewerMime string     `json:"viewer_mime"`
+		Attached   string     `json:"attached"`
+		AttachErr  string     `json:"attach_error"`
+		Error      string     `json:"error"`
+		Status     string     `json:"status"`
+		Cards      []card     `json:"cards"`
+		Links      []snapLink `json:"links"`
+		Confirm    string     `json:"confirm"`
+		ConfirmBtn [4]float64 `json:"confirm_btn"`
 	} `json:"app"`
 	raw string
 }
@@ -718,6 +721,15 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 	// ---- layout with long titles, real fonts (mock data) ----------------------------
 	detail, err = c.layoutFlow()
 	flow("layout", err, detail)
+
+	// ---- links by real mouse and touch (links.go, mock data) ------------------------
+	detail, err = linkFlow(1440, 900, false)
+	flow("links-desktop", err, detail)
+	detail, err = linkFlow(390, 844, true)
+	flow("links-mobile", err, detail)
+	_, _ = c.call("Page.bringToFront", nil)
+	detail, err = c.linkFitFlow()
+	flow("links-fit", err, detail)
 	return nil
 }
 
