@@ -56,6 +56,9 @@
   flags of the source mount (EPERM inside the user namespace otherwise).
 
 ### Fixed
+- Jobs that a VM restart killed show as orphaned again, not as running. The sweep
+  at boot failed on every job without a word (since the no-symlink file helpers).
+  Needs the new guest.img.
 - Stop/interrupt ends a running turn in a small, busy guest too. The script that
   signals the worker started `sed` and `cut` for every process in the guest and
   never got done inside the 15 s limit; it now starts nothing per process,

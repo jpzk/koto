@@ -1069,8 +1069,8 @@ func envValue(env []string, key string) string {
 // reconcileOrphanJobs: a job killed by a VM restart leaves status=running.
 // At init nothing from a prior boot is alive, so any surviving `running`
 // marker is stale (entrypoint.sh did this once before its read loop).
-func reconcileOrphanJobs() {
-	dirs, _ := filepath.Glob(filepath.Join(csDir, "jobs", "*"))
+func reconcileOrphanJobs(jobs string) {
+	dirs, _ := filepath.Glob(filepath.Join(jobs, "*"))
 	for _, d := range dirs {
 		st := filepath.Join(d, "status")
 		if !jobStatusIsRunning(st) {
@@ -1078,8 +1078,10 @@ func reconcileOrphanJobs() {
 		}
 		// No symlink in ANY component (jobs/ and <id>/ are worker-owned too),
 		// and only a regular file (VG-1).
-		f, err := openFileNoFollow(st, os.O_WRONLY|os.O_TRUNC, 0o644)
+		// Mode 0: openat2 refuses one without O_CREAT.
+		f, err := openFileNoFollow(st, os.O_WRONLY|os.O_TRUNC, 0)
 		if err != nil {
+			logf("job %q: still marked running: %v", filepath.Base(d), err)
 			continue
 		}
 		_, _ = f.WriteString("orphaned\n")

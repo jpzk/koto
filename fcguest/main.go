@@ -892,7 +892,7 @@ func handleInit(c *vconn, req *pb.InitReq) {
 	initEnvMu.Unlock()
 	if !entrypointUp {
 		entrypointUp = true
-		reconcileOrphanJobs()
+		reconcileOrphanJobs(filepath.Join(csDir, "jobs"))
 	}
 	replyOK(c)
 }
