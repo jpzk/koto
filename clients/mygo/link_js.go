@@ -4,7 +4,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"net/url"
 	"strings"
 	"syscall/js"
@@ -68,7 +67,7 @@ func (b bridgeLink) Backend(state func(string)) backend.Backend {
 		return mock.New(opt)
 	}
 	state("connecting")
-	return fileBackend{base: b.base, Backend: ws.New(ws.BrowserDialer(ws.WSURL(b.base)), ws.Options{OnState: func(up bool) {
+	return fileBackend{base: b.base, Client: ws.New(ws.BrowserDialer(ws.WSURL(b.base)), ws.Options{OnState: func(up bool) {
 		if up {
 			state("bridge connected")
 		} else {
@@ -82,9 +81,11 @@ func (b bridgeLink) Backend(state func(string)) backend.Backend {
 	}})}
 }
 
-// fileBackend adds GET /file to the ws backend for the file viewer.
+// fileBackend adds GET /file to the ws backend for the file viewer. It embeds
+// the client itself, not the Backend interface: that would hide every optional
+// interface from the app, and with it the "+", Delete and Configure.
 type fileBackend struct {
-	backend.Backend
+	*ws.Client
 	base string
 }
 
@@ -92,28 +93,15 @@ func (f fileBackend) ReadFile(ctx context.Context, group, path string) (backend.
 	return ws.ReadFile(ctx, ws.BrowserFetch, f.base, group, path)
 }
 
-// Shell passes the shared terminal through: embedding the Backend
-// interface alone would hide the ws client's Shell method.
-func (f fileBackend) Shell(ctx context.Context, group, tmux string, cols, rows int) (backend.Shell, error) {
-	sb, ok := f.Backend.(backend.ShellBackend)
-	if !ok {
-		return nil, errors.New("shell: not supported by this backend")
-	}
-	return sb.Shell(ctx, group, tmux, cols, rows)
-}
-
-var _ backend.ShellBackend = fileBackend{}
-
-// InboxAct passes the inbox answers through (the embedded interface hides them).
-func (f fileBackend) InboxAct(ctx context.Context, a backend.InboxAct) error {
-	ib, ok := f.Backend.(backend.InboxBackend)
-	if !ok {
-		return errors.New("inbox: not supported by this backend")
-	}
-	return ib.InboxAct(ctx, a)
-}
-
-var _ backend.InboxBackend = fileBackend{}
+// What the app asks its backend for with a type assertion.
+var (
+	_ backend.Backend        = fileBackend{}
+	_ backend.FileReader     = fileBackend{}
+	_ backend.ShellBackend   = fileBackend{}
+	_ backend.InboxBackend   = fileBackend{}
+	_ backend.SessionBackend = fileBackend{}
+	_ backend.ConfigBackend  = fileBackend{}
+)
 
 // takePairCode returns the login code a pairing QR code carried in the
 // address fragment (#pair=<code>) and strips it from the address bar and
