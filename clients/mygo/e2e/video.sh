@@ -26,7 +26,7 @@ MOD=${GOMODCACHE_HOST:-/workspace/.cache/go-mygo/mod}
 BUILD=${GOCACHE_HOST:-/workspace/.cache/go-mygo/build}
 ASSETS=${E2E_FCASSETS:?dir with firecracker, vmlinux, guest.img}
 mkdir -p /workspace/.tmp "$MOD" "$BUILD"
-umask 077
+umask 022 # the jailed VM uid must read its staged files; $W itself is 0700 (mktemp)
 W=$(mktemp -d /workspace/.tmp/e2evideo.XXXXXX)
 S=$W/state; B=$W/bin; G=clip; CNAME=video-e2e-chrome-$$
 P=$((20000 + RANDOM % 4000 * 5)); WEB=$((P + 1)); CDP=$((P + 2)); PROXY=$((P + 100))
@@ -36,7 +36,7 @@ die() { say "FAIL: $*"; exit 1; }
 stop_daemon() { [ -z "$DPID" ] || { kill "$DPID" 2>/dev/null || true; wait "$DPID" 2>/dev/null || true; DPID=''; }; }
 cleanup() {
   rc=$?
-  if [ $rc -ne 0 ]; then tail -n 40 "$W/daemon.log" "$W/web.log" 2>/dev/null | sed 's/\(code.*: \)[0-9a-f]*/\1<code>/' || true; fi
+  if [ $rc -ne 0 ]; then tail -n 40 "$W/daemon.log" "$W/web.log" "$S"/run/fc/*.console.log 2>/dev/null | sed 's/\(code.*: \)[0-9a-f]*/\1<code>/' || true; fi
   "$C" rm -f "$CNAME" >/dev/null 2>&1 || true
   [ -z "$BPID" ] || kill "$BPID" 2>/dev/null || true
   [ -z "$DPID" ] || { kctl stop "$G"; kctl stop main; } >/dev/null 2>&1 || true
@@ -53,12 +53,12 @@ gorun() { local wd=$1 gw=$2; shift 2
   "$C" run --rm --security-opt label=disable --userns=keep-id --user "$(id -u):$(id -g)" -v "$REPO":/src:ro -v "$B":/out -w "/src/$wd" \
     -v "$MOD":/gomodcache -v "$BUILD":/gocache -e GOMODCACHE=/gomodcache -e GOCACHE=/gocache -e HOME=/tmp -e GOWORK="$gw" \
     -e GOFLAGS=-mod=readonly -e CGO_ENABLED=0 -e GOTOOLCHAIN=local -e GOTELEMETRY=off "$IMG" "$@"; }
-start_daemon() {
+start_daemon() { # the first start also pulls and converts the group image
   (cd "$S" && exec env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin USER="$(id -un)" LANG=C.UTF-8 HOME="$S" \
     KOTO_HOME="$S" KOTO_BIND=127.0.0.1 KOTO_PORT=$P PROXY_PORT=$PROXY BIND=127.0.0.1 KOTO_HOST_MEM_MIB=3200 KOTO_AGENT_BOOT_TIMEOUT=2m \
     "$B/koto" daemon) >>"$W/daemon.log" 2>&1 &
   DPID=$!
-  for _ in $(seq 1 120); do kctl list >/dev/null 2>&1 && return; kill -0 $DPID || die "daemon exited"; sleep 1; done
+  for _ in $(seq 1 600); do kctl list >/dev/null 2>&1 && return; kill -0 $DPID || die "daemon exited"; sleep 1; done
   die "daemon never answered"
 }
 newcode() { # a fresh one-time login code
