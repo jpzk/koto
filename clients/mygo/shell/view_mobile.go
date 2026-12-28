@@ -282,7 +282,11 @@ func (a *App) mobileChatPane(c *ui.Context) {
 	chat := func() {
 		a.settleImages(c, ch, &a.chatScroll)
 		a.chatScroll.beforeLog(logSig(ch))
-		sc := ui.Scroll(c.Key("m/chat")).Grow(1).PaddingX(sp4).PaddingY(sp3).Gap(sp4).Children(func() { a.turnLog(c, ch) })
+		sc := ui.Scroll(c.Key("m/chat")).Grow(1).Children(func() {
+			// The column has the gaps between the messages. The scroll takes
+			// presses, so a finger beside a link there would miss it.
+			ui.Column(c).FillWidth().PaddingX(sp4).PaddingY(sp3).Gap(sp4).Children(func() { a.turnLog(c, ch) })
+		})
 		a.chatScroll.attach(c, sc)
 		a.takeDrops(sc)
 		ui.Column(c).Padding(sp2, sp2, 0, sp2).Children(func() { a.composerCard(c); a.usageStrip(c) }) // the line is a finger high
