@@ -84,6 +84,11 @@ install them yet. To use koto web from the daemon, install them by hand:
     koto web pair            # QR code of <pair-url>#pair=<code>
     koto web pair --code     # the code itself, to type in
 
+Scan it with the login screen of koto web, which opens on the camera, or with
+the phone's camera app. Without a camera enter the address and the code there.
+The login screen takes only a pair URL that is https (http on this machine) and
+has no path.
+
 Run it as the daemon's user (the account that owns the state dir and the
 admin credentials). It talks to the daemon over `<state>/run/web-pair.sock`
 (0600 in a 0700 directory; the daemon also checks the peer uid), the daemon

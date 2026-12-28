@@ -26,6 +26,8 @@ type VideoPlayer interface {
 	Open(group, path string, changed func(VideoState))
 	Play()
 	Pause()
+	// Seek goes to a time. States say Seeking from then on until the picture
+	// is there.
 	Seek(to time.Duration)
 	Mute(on bool)
 	// Place shows the picture in box, cut to clip, both in content DIPs, at
@@ -41,6 +43,7 @@ type VideoState struct {
 	Ready    bool // its length and size are known
 	Playing  bool // it plays, or will once enough is loaded
 	Waiting  bool // it plays but waits for data
+	Seeking  bool // a seek is under way
 	Ended    bool
 	Muted    bool
 	Pos, Dur time.Duration
@@ -59,8 +62,7 @@ type videoSlot struct {
 type video struct {
 	slot *videoSlot
 	st   VideoState
-	pos  float64 // the seek bar, in seconds
-	held bool    // the user moves the seek bar: it does not follow st.Pos
+	scrub
 	// built and painted tell whether this frame has its tile, and whether
 	// any of it is on the screen.
 	built, painted bool
@@ -149,10 +151,7 @@ func (a *App) openVideo(s *videoSlot) {
 			a.closeVideo()
 			return
 		}
-		v.st = st
-		if !v.held {
-			v.pos = st.Pos.Seconds()
-		}
+		v.told(st)
 	})
 }
 
@@ -204,6 +203,8 @@ func (a *App) shelveVideo(v *video) {
 		return
 	}
 	v.hidden = true
+	v.drop()
+	v.resume = false
 	a.player.Hide()
 	if v.st.Playing {
 		a.player.Pause()
@@ -295,16 +296,10 @@ func (a *App) videoOpen(c *ui.Context, v *video, id, name string, w, h, bar floa
 	t := c.Theme()
 	s := v.slot
 	act, ic := "Pause", icPause
-	if !v.st.Playing {
+	if !v.playing() {
 		act, ic = "Play", icPlay
 	}
-	toggle := func() {
-		if v.st.Playing {
-			a.player.Pause()
-		} else {
-			a.player.Play()
-		}
-	}
+	toggle := func() { a.toggleVideo(v) }
 	stage := ui.ButtonBase(c.Key("stage")).Label(act + " picture of " + name).Width(w).Height(h).Shrink(0).
 		Justify(ui.Center).AlignItems(ui.Center).Children(func() {
 		if !v.st.Ready { // the picture covers it once there is one
@@ -318,18 +313,8 @@ func (a *App) videoOpen(c *ui.Context, v *video, id, name string, w, h, bar floa
 		s.toggle = b.Bounds()
 		a.videoTap(c, b, id+"toggle", toggle)
 		dur := v.st.Dur.Seconds()
-		sl := ui.Slider(c.Key("seek"), &v.pos, 0, max(dur, 0.1)).Label("Position in " + name).Grow(1).Shrink(1).MinWidth(0).Disabled(dur <= 0)
+		sl := a.seekBar(c, v, name, bar)
 		s.seek = sl.Bounds()
-		// It seeks when let go: every step on the way would be a read of the
-		// guest's file.
-		if sl.Changed() {
-			v.held = true
-		}
-		if v.held && !sl.Pressed() {
-			v.held = false
-			v.st.Pos = seconds(v.pos)
-			a.player.Seek(v.st.Pos)
-		}
 		at := clock(seconds(v.pos))
 		if dur > 0 {
 			at += " / " + clock(v.st.Dur)
@@ -384,7 +369,7 @@ func (a *App) snapVideos(it *item) []SnapVideo {
 				sv.State = "loading"
 			case v.st.Ended:
 				sv.State = "ended"
-			case v.st.Playing:
+			case v.playing():
 				sv.State = "playing"
 			default:
 				sv.State = "paused"

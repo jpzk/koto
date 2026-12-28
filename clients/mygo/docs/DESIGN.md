@@ -192,7 +192,15 @@ Web addresses are never fetched, they stay links.
   the log. It hides and stops when it is scrolled away or under a dialog, a menu
   or the viewer (a context menu is the page's, over it), and is
   removed when its message, session or screen goes.
-- The seek bar seeks when it is let go: every step would be a read in the guest.
+- The picture follows the seek bar while it is dragged (`shell/scrub.go`). Every
+  seek is a read in the guest: one is under way at a time, at most five a second
+  start, and each goes to where the bar is by then, so nothing queues up. Letting
+  go seeks to the exact end.
+- A playing video pauses for the drag and plays on after it. Until the last seek
+  is done the bar stays where the user put it, whatever the player reports. A
+  drag ends when its video closes, scrolls away or is covered.
+- On the phone the bar is 44 px high and a drag on it does not scroll the chat.
+  The left and right arrow keys move it by 5 seconds.
 - A failure is one line in the tile: the reason and Retry.
 - `ui/video` of the library is not used: it starts a frame after the tap, where
   an iPhone has no sound, and draws the whole chat for every video frame.
@@ -227,6 +235,28 @@ login too; what was open over it is gone. The fragment is hostile input:
 address only ever shows something. Anything else is the list with a quiet line.
 A pairing link's code (`#pair=`) is taken off with replaceState before the app
 writes its first entry (`TestPairingCodeNeverInHistory`).
+
+## Pairing
+
+The login screen opens on the scanner: the camera's picture and the way to the
+fields, address and pairing code. Where there is no camera the fields show with
+the reason (`shell/login.go`, `camera_js.go`).
+
+- A code of this page's origin logs in at once. One of another koto shows its
+  host and asks, then the browser goes there with the code in the fragment, as
+  from that koto's own link. There is never a request to another origin.
+- A QR code is hostile input, a typed address nearly so. `ParsePairLink` takes
+  `https://host[:port]/#pair=<6 hex>` and nothing else: no name or password, path,
+  query or http, but for this device. Hosts show in punycode. Table tests:
+  `TestParsePairLink`, `TestParseTypedAddress`.
+- A refused code is never sent twice by the scanner: 5 wrong tries kill the code
+  the bridge has. One that could not be checked rests 3 seconds.
+- The camera is off after the login, on the fields, on leaving and while the page
+  is hidden. A picture goes into Go's memory, where the next one overwrites it;
+  none is kept or sent.
+- `qrscan` decodes the middle square, at most 480 px, and rests three times as
+  long as that took, at least 200 ms: the page has one thread. Its tests read
+  codes made by `bridge/qr.go` (`qrscan/qrtest/codes.txt`).
 
 ## Links
 

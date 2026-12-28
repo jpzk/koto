@@ -34,17 +34,7 @@ func (p *videoElement) Open(group, path string, changed func(shell.VideoState)) 
 	doc := js.Global().Get("document")
 	el := doc.Call("createElement", "video")
 	p.el, p.fail = el, ""
-	// iPhone: in the page, not full screen.
-	el.Call("setAttribute", "playsinline", "")
-	el.Call("setAttribute", "webkit-playsinline", "")
-	el.Call("setAttribute", "aria-hidden", "true") // the canvas has the controls
-	el.Set("tabIndex", -1)
-	el.Set("controls", false)
 	el.Set("preload", "auto")
-	st := el.Get("style")
-	for k, v := range map[string]string{"position": "absolute", "left": "0", "top": "0", "pointerEvents": "none", "objectFit": "contain", "visibility": "hidden", "zIndex": "1"} {
-		st.Set(k, v)
-	}
 	tell := func() {
 		go p.post(func() {
 			if p.el.Equal(el) {
@@ -57,14 +47,30 @@ func (p *videoElement) Open(group, path string, changed func(shell.VideoState)) 
 	}
 	src := p.base + "/video?" + url.Values{"group": {group}, "path": {path}}.Encode()
 	p.on("error", func() { p.explain(el, src, tell) })
-	// In the app's window, over its canvas and inside its clip.
+	overlay(el, "contain")
+	el.Set("src", src)
+	p.Play()
+}
+
+// overlay puts a video element in the app's window, over its canvas and inside
+// its clip, not shown yet (placeOver).
+func overlay(el js.Value, fit string) {
+	// iPhone: in the page, not full screen.
+	el.Call("setAttribute", "playsinline", "")
+	el.Call("setAttribute", "webkit-playsinline", "")
+	el.Call("setAttribute", "aria-hidden", "true") // the canvas has the controls
+	el.Set("tabIndex", -1)
+	el.Set("controls", false)
+	st := el.Get("style")
+	for k, v := range map[string]string{"position": "absolute", "left": "0", "top": "0", "pointerEvents": "none", "objectFit": fit, "visibility": "hidden", "zIndex": "1"} {
+		st.Set(k, v)
+	}
+	doc := js.Global().Get("document")
 	at := doc.Call("querySelector", "#mygo > .mygo-window")
 	if at.IsNull() {
 		at = doc.Get("body")
 	}
 	at.Call("appendChild", el)
-	el.Set("src", src)
-	p.Play()
 }
 
 func (p *videoElement) on(name string, fn func()) {
@@ -135,7 +141,7 @@ func (p *videoElement) state() shell.VideoState {
 	ready := el.Get("readyState").Int()
 	playing := !el.Get("paused").Bool()
 	return shell.VideoState{
-		Ready: ready >= 1, Playing: playing, Waiting: playing && ready < 3,
+		Ready: ready >= 1, Playing: playing, Waiting: playing && ready < 3, Seeking: el.Get("seeking").Bool(),
 		Ended: el.Get("ended").Bool(), Muted: el.Get("muted").Bool(),
 		Pos: secs(el.Get("currentTime").Float()), Dur: secs(dur), Failed: p.fail,
 	}
@@ -178,17 +184,21 @@ func (p *videoElement) Mute(on bool) {
 }
 
 func (p *videoElement) Place(box, clip ui.Rect, zoom float32) {
-	if !p.open() {
-		return
+	if p.open() {
+		placeOver(p.el, box, clip, zoom)
 	}
+}
+
+// placeOver shows an overlay in box, cut to clip, both in content DIPs.
+func placeOver(el js.Value, box, clip ui.Rect, zoom float32) {
+	st := el.Get("style")
 	top, right := max(0, clip.Y-box.Y), max(0, box.X+box.W-clip.X-clip.W)
 	bottom, left := max(0, box.Y+box.H-clip.Y-clip.H), max(0, clip.X-box.X)
 	if top+bottom >= box.H || left+right >= box.W {
-		p.Hide()
+		st.Set("visibility", "hidden")
 		return
 	}
 	px := func(v float32) string { return fmt.Sprintf("%.2fpx", v*zoom) }
-	st := p.el.Get("style")
 	st.Set("width", px(box.W))
 	st.Set("height", px(box.H))
 	st.Set("transform", "translate("+px(box.X)+","+px(box.Y)+")")

@@ -75,3 +75,42 @@ func TestQRWriteImages(t *testing.T) {
 		}
 	}
 }
+
+// The client's scanner is tested on codes made here (qrscan/qrtest). Write
+// them anew with QR_CODES=write.
+func TestQRForScanner(t *testing.T) {
+	const file = "../qrscan/qrtest/codes.txt"
+	var b strings.Builder
+	for _, s := range []string{
+		"https://koto.example:8444/#pair=a3f9c1",
+		"https://koto.example:8444/#pair=000000",
+		"https://other.example/#pair=a3f9c1",
+		"https://koto-vm-koto.burro-beaufort.ts.net:8444/#pair=0b1c2d",
+		"https://koto.example:8444/?next=x#pair=a3f9c1",
+	} {
+		q, err := qrEncode([]byte(s), qrM) // as printPairing
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.WriteString(s + "\n")
+		for _, row := range q.mod {
+			for _, dark := range row {
+				b.WriteByte(".#"[map[bool]int{true: 1}[dark]])
+			}
+			b.WriteByte('\n')
+		}
+		b.WriteByte('\n')
+	}
+	if os.Getenv("QR_CODES") == "write" {
+		if err := os.WriteFile(file, []byte(b.String()), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != b.String() {
+		t.Errorf("%s is not what qr.go makes; run this test with QR_CODES=write", file)
+	}
+}

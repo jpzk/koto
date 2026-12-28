@@ -19,6 +19,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"image"
@@ -116,6 +117,10 @@ func netLine(params json.RawMessage) string {
 }
 
 func (c *cdp) call(method string, params any) (json.RawMessage, error) {
+	return c.callIn(60*time.Second, method, params)
+}
+
+func (c *cdp) callIn(limit time.Duration, method string, params any) (json.RawMessage, error) {
 	c.mu.Lock()
 	c.id++
 	id := c.id
@@ -134,7 +139,7 @@ func (c *cdp) call(method string, params any) (json.RawMessage, error) {
 			return r.res, fmt.Errorf("%s: %s", method, r.err)
 		}
 		return r.res, nil
-	case <-time.After(60 * time.Second):
+	case <-time.After(limit):
 		return nil, fmt.Errorf("%s: timeout", method)
 	}
 }
@@ -313,17 +318,11 @@ type shotInfo struct {
 	Sum    string
 }
 
-// capture asks for the picture up to three times: on a busy box a frame can
-// miss the call's time limit while the page is fine. Only the picture is asked
-// for again, never an action or a check.
-func (c *cdp) capture() (r json.RawMessage, err error) {
-	for i := 1; i <= 3; i++ {
-		if r, err = c.call("Page.captureScreenshot", map[string]any{"format": "png"}); err == nil {
-			return r, nil
-		}
-		logf("screenshot try %d of 3: %v", i, err)
-	}
-	return nil, err
+// capture has patience instead of asking twice: on a busy box a frame can take
+// a minute, and with two captures under way Chromium keeps the scale of the
+// first one. Every later tap then lands at half its coordinates.
+func (c *cdp) capture() (json.RawMessage, error) {
+	return c.callIn(5*time.Minute, "Page.captureScreenshot", map[string]any{"format": "png"})
 }
 
 // shot captures the viewport after a fixed delay.
@@ -821,14 +820,16 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 	_ = os.WriteFile(filepath.Join(*outDir, "final-state.json"), []byte(final.raw+"\n"), 0o644)
 
 	// ---- videos of the agent in the chat (video.go) --------------------------------
-	if err := videoFlows(c, sess, "peer"); err != nil {
-		return err
+	// What fails here does not keep the rest from being looked at.
+	failed := videoFlows(c, sess, "peer")
+	if failed != nil {
+		if err := c.reload(); err != nil {
+			return errors.Join(failed, err)
+		}
 	}
 
 	// ---- the tree: goal > job, folds, create and delete a session --------------------
-	if err := c.treeFlows(); err != nil {
-		return err
-	}
+	failed = errors.Join(failed, c.treeFlows())
 
 	// ---- layout with long titles, real fonts (mock data) ----------------------------
 	detail, err = c.layoutFlow()
@@ -853,7 +854,7 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 	// ---- the phone's keyboard stays while its user sends (mock data) ----------------
 	detail, err = c.keyboardFlow()
 	flow("keyboard", err, detail)
-	return nil
+	return failed
 }
 
 // key presses a key with ctrl held through DevTools, as a keyboard does:

@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image/png"
 	"math"
@@ -65,6 +66,7 @@ type element struct {
 	Visible    bool
 	Clip       string
 	Paused     bool
+	Seeking    bool // the picture is still the one before the jump
 	Muted      bool
 	At         float64
 	Controls   bool
@@ -77,7 +79,7 @@ func (c *cdp) element() (e element, err error) {
 	v, err := c.eval(`(() => { const all = document.querySelectorAll('video'), v = all[all.length-1], o = {N: all.length,
 		PageWidth: document.documentElement.scrollWidth, Full: !!document.fullscreenElement};
 		if (v) { const r = v.getBoundingClientRect(), s = getComputedStyle(v); Object.assign(o, {X: r.x, Y: r.y, W: r.width, H: r.height,
-			Visible: s.visibility === 'visible', Clip: s.clipPath, Paused: v.paused, Muted: v.muted, At: v.currentTime, Controls: v.controls, Inline: v.playsInline}); }
+			Visible: s.visibility === 'visible', Clip: s.clipPath, Paused: v.paused, Seeking: v.seeking, Muted: v.muted, At: v.currentTime, Controls: v.controls, Inline: v.playsInline}); }
 		return JSON.stringify(o); })()`)
 	if err != nil {
 		return e, err
@@ -224,6 +226,23 @@ func (r *videoRun) second(shot string, box [4]float64) (int, error) {
 // shows takes a screenshot of the paused video and compares its pixels with
 // the position the app shows.
 func (r *videoRun) shows(path, shot string) (int, error) {
+	// The position jumps at once, the picture only when the browser has
+	// loaded and decoded it.
+	begin := time.Now()
+	for {
+		e, err := r.c.element()
+		if err != nil {
+			return 0, err
+		}
+		if !e.Seeking {
+			break
+		}
+		if time.Since(begin) > 45*time.Second {
+			return 0, fmt.Errorf("still seeking to %.2f s after 45 s", e.At)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	fmt.Printf("%s: picture there after %.1f s\n", shot, time.Since(begin).Seconds())
 	if _, err := r.c.shot(shot, 1200*time.Millisecond); err != nil {
 		return 0, err
 	}
@@ -421,6 +440,13 @@ func (r *videoRun) follow() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// From near the start: on a slow machine the scrolling takes half a minute.
+	if err := r.c.press(v.Seek[0]+v.Seek[2]*0.03, v.Seek[1]+v.Seek[3]/2, r.touch); err != nil {
+		return "", err
+	}
+	if v, err = r.until(clipPath, "near its start", func(v chatVideo) bool { return v.Pos < 6 }); err != nil {
+		return "", err
+	}
 	if err := r.tap(v.Toggle); err != nil {
 		return "", err
 	}
@@ -429,6 +455,7 @@ func (r *videoRun) follow() (string, error) {
 	}
 	from := v.Box[1]
 	moved, cut := 0.0, ""
+	top := 0.0 // the upper edge of the log, once it cuts the picture
 	for range 30 {
 		if err := r.scroll(70); err != nil {
 			return "", err
@@ -440,11 +467,27 @@ func (r *videoRun) follow() (string, error) {
 		if w.Hidden {
 			break
 		}
+		if top > 0 && w.Box[1]+w.Box[3] <= top {
+			// Only the controls are left in the log: they still work, the
+			// picture must not show above it.
+			e, err := r.c.element()
+			if err != nil {
+				return "", err
+			}
+			if e.Visible {
+				return "", fmt.Errorf("the picture shows above the log: %+v", e)
+			}
+			continue
+		}
 		e, err := r.onTile(clipPath, 1)
 		if err != nil {
 			return "", err
 		}
 		moved = from - w.Box[1]
+		var inset float64
+		if n, _ := fmt.Sscanf(e.Clip, "inset(%fpx", &inset); n == 1 && inset > 0 {
+			top = e.Y + inset
+		}
 		if cut == "" && w.Box[1] < 20 {
 			cut = e.Clip
 			if !strings.HasPrefix(cut, "inset(") || strings.HasPrefix(cut, "inset(0px") {
@@ -700,6 +743,7 @@ func videoFlows(c *cdp, sess, other string) error {
 	if *wsDir == "" {
 		return fmt.Errorf("-ws not set")
 	}
+	var failed error
 	for _, r := range []*videoRun{
 		{c: c, tag: "desktop", w: 1440, h: 900, dpr: 1, other: other},
 		{c: c, tag: "mobile", w: 390, h: 844, dpr: 2, touch: true, other: other},
@@ -720,11 +764,9 @@ func videoFlows(c *cdp, sess, other string) error {
 		if _, err := c.until("the window's size", 20*time.Second, func(s state) bool { return int(s.App.Width) == r.w && s.App.Composer[2] > 0 }); err != nil {
 			return err
 		}
-		if err := r.flows(); err != nil {
-			return err
-		}
+		failed = errors.Join(failed, r.flows())
 	}
-	return nil
+	return failed
 }
 
 // realVideoFlows is the player over the whole real path (e2e/video.sh): the

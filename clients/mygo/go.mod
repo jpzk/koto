@@ -6,6 +6,7 @@ require (
 	github.com/charmbracelet/ultraviolet v0.0.0-20261216112014-4a8c41abade1
 	github.com/charmbracelet/x/vt v0.1.2
 	github.com/egoist/mygo v0.11.1
+	github.com/makiuchi-d/gozxing v0.1.1
 	golang.org/x/image v0.49.0
 	golang.org/x/net v0.65.0
 )
@@ -29,4 +30,5 @@ require (
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
+	golang.org/x/xerrors v0.0.0-20200804184101-5ec99f83aff1 // indirect
 )
