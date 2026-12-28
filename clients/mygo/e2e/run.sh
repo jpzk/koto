@@ -38,12 +38,16 @@
 #            Links (?mock=1&links=1) by raw mouse at 1440x900 and touch at
 #            390x844: each opens a real tab inside the click event, a drag
 #            or swipe over one does not; long ones fit at 320, 390 and 1440.
+#            Videos (VIDEO, e2e/driver/video.go) at 1440x900 and 390x844: nothing
+#            asked for before the tap, play, pause, seek by Range, scroll, zoom,
+#            one at a time, gone with the session, missing file, codec, 320.
 #            And the mock with turns held (?mock=1&turn=held) at 390x844: taps
 #            on the message box's buttons never close the keyboard.
 #
 # Usage: clients/mygo/e2e/run.sh [log file]
 # Env:   CONTAINER (default podman), GO_IMAGE (default: the Makefile's pin),
 #        CHROME_IMAGE (default: the pinned headless-shell digest),
+#        E2E_ONLY=video  after the login only the video flows,
 #        E2E_OUT  screenshots + state dumps (default: a fresh dir, printed),
 #        GOMODCACHE_HOST / GOCACHE_HOST (default /workspace/.cache/go-mygo/...)
 # Exit 0 = pass (the log ends with "E2E PASS"), anything else = fail.
@@ -105,6 +109,8 @@ step "build 2/4: koto-web (GOWORK=off)" \
   gorun "$REPO" clients/mygo/bridge off go build -trimpath -o /out/koto-web .
 step "build 3/4: e2e driver (GOWORK=off)" \
   gorun "$REPO" clients/mygo off go build -trimpath -o /out/driver ./e2e/driver
+step "build: e2e/videodriver, the clip maker" \
+  gorun "$REPO" clients/mygo off go build -trimpath -o /out/videodriver ./e2e/videodriver
 step "build 4/4: web client, -tags e2e -> dist/e2e" \
   gorun "$REPO" clients/mygo off env KOTO_TAGS=e2e KOTO_OUT=dist/e2e sh ./build-web.sh
 rm -rf "$WORK/tree"
@@ -117,7 +123,7 @@ cp "$DIST/icon-192.png" "$X/ws/e2e/chart.png"
 say "tg workspace: e2e/chart.png $(wc -c <"$X/ws/e2e/chart.png") bytes"
 say "start daemon half (host, isolated)"
 ( cd "$WORK" && TMPDIR=$WORK KOTO_MYGO_E2E=1 KOTO_MYGO_DIR=$X \
-    exec "$WORK/bin/daemon-e2e.test" -test.run '^TestMyGoE2E$' -test.v -test.count=1 -test.timeout 16m \
+    exec "$WORK/bin/daemon-e2e.test" -test.run '^TestMyGoE2E$' -test.v -test.count=1 -test.timeout 28m \
 ) >"$WORK/daemon.log" 2>&1 &
 DPID=$!
 i=0
@@ -152,10 +158,19 @@ say "start headless Chromium (DevTools 127.0.0.1:$CDP)"
   --remote-allow-origins=http://127.0.0.1 --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader \
   --ignore-gpu-blocklist --disable-dev-shm-usage --no-first-run --window-size=1280,800 about:blank >/dev/null
 
+say "Chromium draws the video clip"
+for _ in $(seq 1 120); do curl -fsS "http://127.0.0.1:$CDP/json/version" >/dev/null 2>&1 && break; sleep 0.5; done
+"$WORK/bin/videodriver" frames -cdp "http://127.0.0.1:$CDP" -out "$WORK/frames.bin" || die "clip pictures"
+"$WORK/bin/videodriver" mkclip -frames "$WORK/frames.bin" -out "$X/ws/e2e/clip.webm" || die "clip"
+rm -f "$WORK/frames.bin"
+cp "$X/ws/e2e/clip.webm" "$X/ws/e2e/second.webm"
+LC_ALL=C sed "s/V_VP8/V_XYZ/" "$X/ws/e2e/clip.webm" >"$X/ws/e2e/nocodec.webm" # same size, a codec no browser has
+say "tg workspace: e2e/clip.webm $(wc -c <"$X/ws/e2e/clip.webm") bytes"
+
 say "driver: flows"
 drc=0
 "$WORK/bin/driver" -cdp "http://127.0.0.1:$CDP" -url "http://127.0.0.1:$PORT/" -codes "$WORK/bridge.out" -pid "$BPID" -group tg -ws "$X/ws" \
-  -out "$OUT" -received "$X/received.jsonl" >"$WORK/driver.log" 2>&1 || drc=$?
+  -out "$OUT" -received "$X/received.jsonl" -only "${E2E_ONLY:-}" >"$WORK/driver.log" 2>&1 || drc=$?
 # Every code of the run, plain and as shown; none may be in a log.
 sed -n 's/^koto-web login code.*: \([0-9a-f]\{3\}\)\([0-9a-f]\{3\}\)$/\1\2\n\1 \2/p' "$WORK/bridge.out" >"$WORK/bridge.codes"
 [ "$drc" -ne 0 ] || [ "$(wc -l <"$WORK/bridge.codes")" -eq 4 ] || die "want 2 codes from koto-web: one for the QR link, one to type"
@@ -184,7 +199,15 @@ decide() {
   local f
   for f in inbox-$1-allow inbox-$1-deny {ask-option,ask-text,ask-decline,filter,plan-replan,plan-approve,goal-ask,elsewhere}-$1; do echo "$f"; done
 }
-for f in login-qr login tree select shift-enter hello list decision $(decide desktop) history png metadata url viewer zoom-in zoom-reset image-live image-open image-reload image-gone image-retry mobile mobile-enter $(decide mobile) image-mobile screenshots layout keyboard links-desktop links-mobile links-fit; do
+VIDEOS=$(for s in desktop mobile; do for f in idle play pause seek scroll zoom one leave gone codec fit; do echo "video-$f-$s"; done; done)
+if [ "${E2E_ONLY:-}" = video ]; then
+  for f in login-qr login tree select $VIDEOS; do
+    grep -q "^FLOW $f: PASS" "$WORK/driver.log" || die "flow $f did not pass"
+  done
+  say "E2E PASS (videos only)"
+  exit 0
+fi
+for f in login-qr login tree select shift-enter hello list decision $(decide desktop) history png metadata url viewer zoom-in zoom-reset image-live image-open image-reload image-gone image-retry mobile mobile-enter $(decide mobile) image-mobile screenshots layout keyboard links-desktop links-mobile links-fit $VIDEOS; do
   grep -q "^FLOW $f: PASS" "$WORK/driver.log" || die "flow $f did not pass"
 done
 for s in desktop.png desktop-inbox.png mobile-inbox.png zoom-100.png zoom-125.png mobile.png desktop-image.png desktop-image-reload.png desktop-image-gone.png mobile-image.png; do

@@ -25,6 +25,8 @@ package main
 // and daemon.ready, serves ws/ as tg's /workspace, waits for client.done.
 
 import (
+	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -116,6 +118,13 @@ func TestMyGoE2E(t *testing.T) {
 			// ws/) and names an image on the web, which nothing may fetch.
 			steps[1].f = &pb.TurnFrame{Kind: &pb.TurnFrame_Text{Text: []byte("the chart:\n\n![the chart](e2e/pic")}}
 			steps[2].f = &pb.TurnFrame{Kind: &pb.TurnFrame_Text{Text: []byte("ture.png)\n\nfrom the web: ![logo](https://example.com/koto-e2e.png)")}}
+		}
+		if strings.Contains(msg, "VIDEO") {
+			// Files of the workspace (run.sh and the driver put them in ws/)
+			// and a video on the web, which nothing may fetch.
+			steps[1].f = &pb.TurnFrame{Kind: &pb.TurnFrame_Text{Text: []byte("the recording:\n\n![the recording](e2e/cl")}}
+			steps[2].f = &pb.TurnFrame{Kind: &pb.TurnFrame_Text{Text: []byte("ip.webm)\n\nonce more:\n\ne2e/second.webm\n\ndeleted: ![](e2e/gone.mp4)\n\n" +
+				"another codec: ![](e2e/nocodec.webm)\n\nfrom the web: ![clip](https://example.com/koto-e2e.webm)")}}
 		}
 		if strings.Contains(msg, "DECIDE") {
 			// A confirm turn: the guest asks for a tool approval and holds
@@ -225,6 +234,21 @@ func TestMyGoE2E(t *testing.T) {
 	}
 	t.Cleanup(func() { readFileRunning, readFileCall = prevRun, prevCall })
 
+	// And for ReadFileChunk, a video in pieces; the checks, slots and codes
+	// of daemon/readchunk.go are real.
+	prevChunk := readChunkCall
+	readChunkCall = func(_ context.Context, g string, req *pb.AgentRequest) (*pb.AgentResponse, error) {
+		q := req.GetReadChunk()
+		chunk, err := guestChunk(ws, q)
+		if err != nil {
+			logf("ReadFileChunk %s %s -> refused (%v)", g, q.GetPath(), err)
+			return &pb.AgentResponse{Ok: false, Error: err.Error()}, err
+		}
+		logf("ReadFileChunk %s %s %d+%d", g, q.GetPath(), q.GetOffset(), len(chunk.GetData()))
+		return &pb.AgentResponse{Ok: true, Chunk: chunk}, nil
+	}
+	t.Cleanup(func() { readChunkCall = prevChunk })
+
 	// ---- production gRPC stack, mTLS, ephemeral port ------------------------
 	creds := filepath.Join(HERE, "creds")
 	if err := pkiInit(creds, []string{"DNS:koto-daemon"}); err != nil {
@@ -261,7 +285,7 @@ func TestMyGoE2E(t *testing.T) {
 	}
 	logf("daemon: HERE=%s listen=%s (isolated, mTLS)", HERE, l.Addr())
 
-	dl := time.Now().Add(14 * time.Minute)
+	dl := time.Now().Add(26 * time.Minute)
 	for time.Now().Before(dl) {
 		if _, err := os.Stat(filepath.Join(dir, "client.done")); err == nil {
 			logf("client.done seen after %d turn(s), shutting down", played.Load())
@@ -270,4 +294,41 @@ func TestMyGoE2E(t *testing.T) {
 		time.Sleep(200 * time.Millisecond)
 	}
 	t.Fatal("the script never wrote client.done")
+}
+
+// guestChunk is the stand-in for the guest's answer to ReadFileChunk.
+func guestChunk(ws string, q *pb.GuestReadChunkReq) (*pb.GuestChunk, error) {
+	root, err := os.OpenRoot(ws)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	f, err := root.Open(q.GetPath())
+	if err != nil {
+		return nil, errors.New("read " + q.GetPath() + ": no such file or directory")
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	id := fmt.Sprintf("%x", sha256.Sum256(fmt.Appendf(nil, "%s %d %d", q.GetPath(), st.Size(), st.ModTime().UnixNano())))[:readChunkIDLen]
+	if q.GetIdentity() != "" && q.GetIdentity() != id {
+		return nil, errors.New("file changed while it was being read")
+	}
+	head := make([]byte, min(st.Size(), readChunkHeadSize))
+	data := make([]byte, max(0, readChunkSpan(q.GetOffset(), q.GetLength(), st.Size())))
+	if _, err := f.ReadAt(head, 0); err != nil {
+		return nil, err
+	}
+	if len(data) > 0 {
+		if _, err := f.ReadAt(data, q.GetOffset()); err != nil {
+			return nil, err
+		}
+	}
+	mime, err := readChunkSniff(head)
+	if err != nil {
+		return nil, err
+	}
+	return &pb.GuestChunk{Mime: mime, Data: data, Offset: q.GetOffset(), Total: st.Size(), Mtime: st.ModTime().Unix(), Identity: id, Head: head}, nil
 }
