@@ -357,8 +357,7 @@ func stateDirTrusted(fi os.FileInfo, me *user.User) error {
 }
 
 // seedStateDir creates the state tree and fills it from the clone: creds and
-// fcassets are moved in (or built there), prompts are copied with a .dist
-// marker so a later upgrade can tell an edited prompt from an untouched one.
+// fcassets are moved in (or built there), prompts are copied.
 func seedStateDir(o installOpts, me *user.User) error {
 	u := o.ui
 	if fi, err := os.Lstat(o.stateDir); err != nil {
@@ -416,75 +415,10 @@ func seedStateDir(o installOpts, me *user.User) error {
 	// An install with no PKI is expected — the unit is enabled but stopped,
 	// and `koto setup` mints before the first start.
 
-	// prompts: harness-controlled content, refreshed on upgrade unless the
-	// operator has edited it. The .dist copy is how we tell those apart.
-	srcPrompts := filepath.Join(o.root, "prompts")
-	dstPrompts := filepath.Join(o.stateDir, "prompts")
-	//
-	// Every failure in here used to be discarded (audit 2026-09-11 L61): an
-	// unreadable source directory, an unreadable file, a failed write. The
-	// daemon then composed its system prompt from whatever survived, and a
-	// MISSING global.md is indistinguishable from an empty one on that path —
-	// so an install could report success and hand every group a turn with no
-	// harness policy at all. Copying a file is not a best-effort nicety here;
-	// global.md is the policy every guest runs under.
-	entries, err := os.ReadDir(srcPrompts)
-	if err != nil {
-		return fmt.Errorf("read %s: %w", srcPrompts, err)
-	}
-	for _, e := range entries {
-		if e.IsDir() {
-			continue
-		}
-		src := filepath.Join(srcPrompts, e.Name())
-		dst := filepath.Join(dstPrompts, e.Name())
-		dist := dst + ".dist"
-		// global.md is the harness policy; the rest are advisory, so only it
-		// is fatal. The others warn, which is at least visible.
-		required := e.Name() == "global.md"
-		fail := func(format string, a ...any) error {
-			if required {
-				return fmt.Errorf(format, a...)
-			}
-			u.warn(format, a...)
-			return nil
-		}
-		newContent, err := os.ReadFile(src)
-		if err != nil {
-			if ferr := fail("read %s: %v", src, err); ferr != nil {
-				return ferr
-			}
-			continue
-		}
-		cur, curErr := os.ReadFile(dst)
-		prev, prevErr := os.ReadFile(dist)
-		var werr error
-		switch {
-		case curErr != nil: // first install
-			werr = os.WriteFile(dst, newContent, 0o644)
-		case prevErr == nil && string(cur) == string(prev):
-			// untouched since the last install — safe to refresh
-			werr = os.WriteFile(dst, newContent, 0o644)
-		case string(cur) != string(newContent):
-			u.warn("%s differs from the shipped version — keeping yours (compare with %s)",
-				dst, filepath.Base(dist))
-		}
-		if werr != nil {
-			if ferr := fail("write %s: %v", dst, werr); ferr != nil {
-				return ferr
-			}
-			continue
-		}
-		if err := os.WriteFile(dist, newContent, 0o644); err != nil {
-			// The .dist copy only decides whether a later upgrade may refresh
-			// the file; losing it costs an unnecessary "differs" warning, not
-			// a policy.
-			u.warn("write %s: %v", dist, err)
-		}
-	}
-	if !exists(filepath.Join(dstPrompts, "global.md")) {
-		return fmt.Errorf("%s is missing after the prompt copy — refusing to report a successful install "+
-			"(the daemon would run every group with no harness policy)", filepath.Join(dstPrompts, "global.md"))
+	// prompts: global.md is koto's and always refreshed, operator.md is the
+	// operator's and never written over (prompts_install.go).
+	if err := seedPrompts(u, filepath.Join(o.root, "prompts"), filepath.Join(o.stateDir, "prompts")); err != nil {
+		return err
 	}
 
 	// fcassets: bring the big three in from the clone — copied when absent,
