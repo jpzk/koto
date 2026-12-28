@@ -256,6 +256,7 @@ emit() {
   echo "koto-web pairing QR end"
 }
 trap emit HUP
+trap 'echo "koto-web sessions logged out: 3"' USR1
 trap 'exit 0' TERM
 emit
 echo "koto-web listening on http://$2"
@@ -308,6 +309,9 @@ func TestWebSupervisorLifecycle(t *testing.T) {
 	code, err := webPairRequest(webPairSockPath(st), "code", 5*time.Second)
 	if err != nil || len(code) != 1 || !strings.HasPrefix(code[0], "FAKECODE") {
 		t.Fatalf("pair code: %v %q", err, code)
+	}
+	if n, err := webPairRequest(webPairSockPath(st), "logout", 5*time.Second); err != nil || len(n) != 1 || n[0] != "3" {
+		t.Fatalf("logout-all: %v %q", err, n)
 	}
 	if fi, err := os.Stat(webPairSockPath(st)); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Fatalf("pair socket mode: %v %v", fi, err)

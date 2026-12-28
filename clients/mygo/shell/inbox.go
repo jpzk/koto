@@ -408,12 +408,11 @@ func (a *App) inboxCard(c *ui.Context, card ui.Element, k string, it backend.Inb
 				l := ui.Text(c, where).FontSize(txtS).TextColor(info).SingleLine().Shrink(1).Cursor(ui.CursorPointer).
 					Tooltip("open this session")
 				if a.inboxTap(c, k, "session", l) {
-					a.Select(ref) // leaves the inbox
-					a.inboxBack = true
-					if a.mobile {
-						a.OpenChat()
-					}
+					a.inboxVisit(ref)
 				}
+			}
+			if from := noteSource(it); from != "" {
+				ui.Text(c, from).FontSize(txtS).TextColor(t.TextMuted).NoWrap().Shrink(0)
 			}
 			ui.Spacer(c)
 			if note && it.TS > 0 {
@@ -428,6 +427,9 @@ func (a *App) inboxCard(c *ui.Context, card ui.Element, k string, it backend.Inb
 			a.inboxTool(c, k, it, hmin)
 		} else if it.Body != "" {
 			a.prose(c, a.sel(ui.RichText(c.Key("body")).FontSize(m.sub).TextColor(t.TextMuted)), it.Body)
+		}
+		if it.Kind == "plan" {
+			a.inboxPlan(c, k, it, hmin)
 		}
 		switch it.Kind {
 		case "approval":
@@ -496,6 +498,51 @@ func (a *App) inboxCard(c *ui.Context, card ui.Element, k string, it backend.Inb
 			ui.Text(c, "Answer the older tool call of this session first").FontSize(txtS).TextColor(t.TextMuted).MinWidth(0)
 		}
 		a.inboxStatus(c, st)
+	})
+}
+
+// inboxVisit leaves the inbox for ref; back returns to it.
+func (a *App) inboxVisit(ref Ref) {
+	a.Select(ref)
+	a.inboxBack = true
+	if a.mobile {
+		a.OpenChat()
+	}
+}
+
+// noteSource says who raised a note: what the agent wrote must not pass for
+// an alert of koto's. "" where the daemon does not know.
+func noteSource(it backend.InboxItem) string {
+	switch {
+	case it.Kind != "note":
+		return ""
+	case it.Source == "guest":
+		return "from the agent"
+	case it.Source == "daemon":
+		return "from koto"
+	}
+	return ""
+}
+
+// inboxPlan is what a plan card cannot show, and where it is: the card has
+// the goal and its criteria, the agent wrote the plan into its session.
+func (a *App) inboxPlan(c *ui.Context, k string, it backend.InboxItem, hmin float32) {
+	t := c.Theme()
+	var runs []string
+	if it.Mode != "" {
+		runs = append(runs, modeTip(it.Mode))
+	}
+	if it.MaxIter > 0 {
+		runs = append(runs, fmt.Sprintf("at most %d iterations", it.MaxIter))
+	}
+	if len(runs) > 0 {
+		ui.Text(c, "Runs as "+strings.Join(runs, " · ")).FontSize(txtS).TextColor(t.TextMuted).MinWidth(0)
+	}
+	ui.Text(c, "This is the goal. The plan itself is in the goal's session.").FontSize(txtS).TextColor(t.TextMuted).MinWidth(0)
+	ui.Row(c).Children(func() {
+		if a.inboxTap(c, k, "plan", ui.Button(c.Key("plan"), "Read the plan").Label("Read the plan").MinHeight(hmin)) {
+			a.inboxVisit(Ref{Group: it.Group, Session: it.Session})
+		}
 	})
 }
 

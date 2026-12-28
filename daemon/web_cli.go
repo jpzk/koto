@@ -19,17 +19,26 @@ import (
 
 func webCliUsage() {
 	fmt.Fprintln(os.Stderr, `usage: koto web pair [--code] [--state DIR]
+       koto web logout-all [--state DIR]
 
-Rotates koto web's one-time login code and prints a pairing QR code here:
+pair: rotates koto web's one-time login code and prints a pairing QR code here:
 scan it with a phone and the browser opens koto web logged in. Any earlier
 code stops working. Needs a daemon started with --web and --web-pair-url.
-Run it as the daemon's user (it is an admin action).
 
-  --code       print the login code instead of a QR code
+logout-all: logs every browser out of koto web at once; open pages, guest shells
+and videos end too, and an unused login code dies. For a lost device.
+
+Run both as the daemon's user (they are admin actions).
+
+  --code       (pair) print the login code instead of a QR code
   --state DIR  daemon state dir (default $KOTO_HOME, else /var/lib/koto)`)
 }
 
 func webCliMain(args []string) {
+	if len(args) > 0 && args[0] == "logout-all" {
+		webLogoutAllMain(args[1:])
+		return
+	}
 	if len(args) == 0 || args[0] != "pair" {
 		webCliUsage()
 		os.Exit(2)
@@ -113,4 +122,23 @@ func webPairRequest(sock, kind string, timeout time.Duration) ([]string, error) 
 		return nil, fmt.Errorf("empty answer from the daemon")
 	}
 	return rows, nil
+}
+
+// `koto web logout-all`: every koto web login ends now, on every device. Same
+// socket and same gates as pair; the answer is how many sessions there were.
+func webLogoutAllMain(args []string) {
+	fs := flag.NewFlagSet("web logout-all", flag.ExitOnError)
+	fs.Usage = webCliUsage
+	state := fs.String("state", "", "daemon state dir")
+	_ = fs.Parse(args)
+	if fs.NArg() > 0 {
+		webCliUsage()
+		os.Exit(2)
+	}
+	rows, err := webPairRequest(webPairSockPath(webCliStateDir(*state)), "logout", 15*time.Second)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "koto web logout-all: %v\n", err)
+		os.Exit(1)
+	}
+	fmt.Printf("%s koto web sessions logged out\n", rows[0])
 }

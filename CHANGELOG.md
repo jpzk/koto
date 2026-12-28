@@ -3,6 +3,12 @@
 ## Unreleased
 
 ### Added
+- koto web hardening. `koto web logout-all` drops every browser session. The end
+  of a login (logout, expiry, eviction, logout-all) closes its open sockets,
+  videos and files. `/file`, `/video` and `/ws` refuse requests from other
+  origins, a guest port on the same hostname included. Notes say whether the
+  agent or koto sent them, and a guest cannot push out a daemon notice.
+  Approval text spells out hidden characters and marks line breaks.
 - Decisions from any session. `cs-ask` (ctl `ask`) works in the default
   chat, named sessions and goal turns, not only goal work turns.
   - The decision stays in the operator inbox when the asking turn ends. A

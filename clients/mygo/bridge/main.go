@@ -7,6 +7,7 @@ package main
 
 import (
 	"flag"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -68,6 +69,13 @@ func main() {
 		}
 	}
 	printCode(auth.rotate())
+	usr1 := make(chan os.Signal, 1)
+	signal.Notify(usr1, syscall.SIGUSR1)
+	go func() {
+		for range usr1 {
+			logoutAll(auth, func(l string) { fmt.Println(l) })
+		}
+	}()
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP)
 	go func() {
@@ -106,6 +114,7 @@ func main() {
 		Addr:              plan.Addr,
 		Handler:           srv.handler(),
 		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       2 * time.Minute, // a kept-alive connection between requests
 		MaxHeaderBytes:    64 << 10,
 		TLSConfig:         plan.TLS,
 	}

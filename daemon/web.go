@@ -446,7 +446,9 @@ const (
 	webMarkCode    = "koto-web login code"
 	webMarkQRBegin = "koto-web pairing QR begin"
 	webMarkQREnd   = "koto-web pairing QR end"
-	webQRMaxLines  = 200 // a version-40 QR is 185 rows at 2 per line: ~97
+	// Not a secret: the answer to `koto web logout-all` (bridge/live.go).
+	webMarkLogout = "koto-web sessions logged out"
+	webQRMaxLines = 200 // a version-40 QR is 185 rows at 2 per line: ~97
 )
 
 // webFilter turns koto-web's output into daemon log lines with the login
@@ -456,7 +458,7 @@ const (
 // stream's lines spliced into a block.
 type webFilter struct {
 	log     func(string)
-	deliver func(kind string, payload []string) bool // kind "qr" | "code"
+	deliver func(kind string, payload []string) bool // kind "qr", "code" or "logout"
 	inQR    bool
 	qr      []string
 }
@@ -499,6 +501,12 @@ func (f *webFilter) line(s string) {
 		} else {
 			f.log(webMarkCode + ": <redacted>")
 		}
+	case strings.Contains(s, webMarkLogout+": "):
+		_, n, _ := strings.Cut(s, webMarkLogout+": ")
+		if f.deliver != nil {
+			f.deliver("logout", []string{strings.TrimSpace(n)})
+		}
+		f.log(s)
 	default:
 		f.log(s)
 	}
@@ -789,8 +797,10 @@ func (s *webSupervisor) offer(kind string, rows []string) bool {
 	}
 }
 
-// pair rotates koto-web's code (SIGHUP) and returns the new QR rows (kind
-// "qr") or the code (kind "code").
+// pair asks the running koto-web for something and waits for the line it
+// prints. It rotates the code (SIGHUP) and returns the new QR rows (kind
+// "qr") or the code (kind "code"), or drops every login session (SIGUSR1, kind
+// "logout") and returns how many there were.
 func (s *webSupervisor) pair(kind string, timeout time.Duration) ([]string, error) {
 	if kind == "qr" && s.cfg.PairURL == "" {
 		return nil, errors.New("the daemon runs koto web without --web-pair-url, so there is no QR to show (use `koto web pair --code`)")
@@ -807,13 +817,20 @@ func (s *webSupervisor) pair(kind string, timeout time.Duration) ([]string, erro
 	s.waiter, s.waitFor = ch, kind
 	s.mu.Unlock()
 	defer func() { s.mu.Lock(); s.waiter = nil; s.mu.Unlock() }()
-	if err := cmd.Process.Signal(syscall.SIGHUP); err != nil {
+	sig := syscall.SIGHUP
+	if kind == "logout" {
+		sig = syscall.SIGUSR1
+	}
+	if err := cmd.Process.Signal(sig); err != nil {
 		return nil, fmt.Errorf("signal koto-web: %v", err)
 	}
 	select {
 	case p := <-ch:
 		return p.rows, nil
 	case <-time.After(timeout):
+		if kind == "logout" {
+			return nil, errors.New("koto-web did not confirm the logout: sessions may still be valid (see the daemon log)")
+		}
 		return nil, errors.New("koto-web did not print a new code in time")
 	}
 }
@@ -823,7 +840,7 @@ func (s *webSupervisor) pair(kind string, timeout time.Duration) ([]string, erro
 func webPairSockPath(stateDir string) string { return filepath.Join(stateDir, "run", "web-pair.sock") }
 
 // servePair listens on <state>/run/web-pair.sock (mode 0600 in a 0700 dir)
-// for `koto web pair`. Admin-only: the peer must be the daemon's own uid
+// for `koto web pair` and `koto web logout-all`. Admin-only: the peer must be the daemon's own uid
 // (SO_PEERCRED): the account that owns creds/ and so already holds the
 // admin token; the file modes are the first gate, this is the second.
 func (s *webSupervisor) servePair() error {
@@ -879,7 +896,7 @@ func (s *webSupervisor) handlePair(c *net.UnixConn) {
 	_ = c.SetDeadline(time.Now().Add(20 * time.Second))
 	uid, err := webPeerUID(c)
 	if err != nil || uid != os.Getuid() {
-		emitLogf("web", "error", "koto web pair: refused peer uid %d (not the daemon's)", uid)
+		emitLogf("web", "error", "koto web: refused peer uid %d (not the daemon's)", uid)
 		audit(auditEvent{Verb: "web_pair", Group: auditDaemonGroup, Outcome: AuditRefused,
 			Args: map[string]string{"uid": strconv.Itoa(uid)}})
 		fmt.Fprintf(c, "ERR permission denied: run as the daemon's user\n")
@@ -891,18 +908,24 @@ func (s *webSupervisor) handlePair(c *net.UnixConn) {
 		return
 	}
 	kind := strings.TrimSpace(req)
-	if kind != "qr" && kind != "code" {
+	if kind != "qr" && kind != "code" && kind != "logout" {
 		fmt.Fprintf(c, "ERR bad request\n")
 		return
 	}
+	verb, args := "web_pair", map[string]string{"kind": kind}
+	if kind == "logout" {
+		verb, args = "web_logout_all", nil
+	}
 	rows, err := s.pair(kind, 10*time.Second)
-	audit(auditEvent{Verb: "web_pair", Group: auditDaemonGroup, Outcome: map[bool]string{true: AuditAllowed, false: AuditError}[err == nil],
-		Args: map[string]string{"kind": kind}})
+	audit(auditEvent{Verb: verb, Group: auditDaemonGroup, Outcome: map[bool]string{true: AuditAllowed, false: AuditError}[err == nil],
+		Args: args})
 	if err != nil {
 		fmt.Fprintf(c, "ERR %v\n", err)
 		return
 	}
-	emitLogf("web", "info", "koto web pair: new %s delivered to the caller's terminal", kind)
+	if kind != "logout" {
+		emitLogf("web", "info", "koto web pair: new %s delivered to the caller's terminal", kind)
+	}
 	w := bufio.NewWriter(c)
 	fmt.Fprintf(w, "OK %s\n", kind)
 	for _, r := range rows {

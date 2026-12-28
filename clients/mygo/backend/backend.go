@@ -230,6 +230,12 @@ type InboxItem struct {
 	Severity string   `json:"severity,omitempty"`
 	TS       float64  `json:"ts"`
 	Deadline float64  `json:"deadline,omitempty"`
+	// Source is who raised a note: "guest" (the group's own agent), "daemon"
+	// (koto) or "" (not known). Mode and MaxIter are a plan's permission mode
+	// and iteration cap; "" and 0 if the daemon did not say.
+	Source  string `json:"source,omitempty"`
+	Mode    string `json:"mode,omitempty"`
+	MaxIter int    `json:"max_iter,omitempty"`
 	// Input is an approval's whole tool input, the JSON the agent wrote;
 	// Body is only its short summary.
 	Input string `json:"input,omitempty"`

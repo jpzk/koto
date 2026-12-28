@@ -92,6 +92,7 @@ func main() {
 	case "web":
 		// koto web (the browser client) served by the daemon (web.go):
 		// `koto web pair` shows a pairing QR in this terminal.
+		// `koto web logout-all` ends every browser login.
 		webCliMain(os.Args[2:])
 	case "version":
 		fmt.Println(kotoVersion)

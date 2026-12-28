@@ -116,9 +116,9 @@ func ownedPrivate(name string, fi os.FileInfo, deny os.FileMode) error {
 
 // saveLocked writes the store to its file (0600, atomic rename); caller
 // holds mu. A write error is logged: the sessions stay valid in memory.
-func (a *authStore) saveLocked() {
+func (a *authStore) saveLocked() error {
 	if a.path == "" {
-		return
+		return nil
 	}
 	m := make(map[string]int64, len(a.sessions))
 	for k, t := range a.sessions {
@@ -144,4 +144,5 @@ func (a *authStore) saveLocked() {
 	if err != nil {
 		log.Printf("koto-web: saving sessions: %v", err)
 	}
+	return err
 }

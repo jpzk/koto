@@ -435,6 +435,7 @@ func TestToolInput(t *testing.T) {
 		{`not json`, "", "not json"},
 		{`{"command":"ls ` + "\\u202e" + `gpj.exe"}`, "", `command: ls \u202egpj.exe`},
 		{`{"command":"a\u0000b\tc"}`, "", "command: a\\u0000b\tc"},
+		{"{\"command\":\"a\u200bb\u3164c\"}", "", `command: a\u200bb\u3164c`},
 	} {
 		if got := toolInput(v.in, v.sum); got != v.want {
 			t.Errorf("toolInput(%q, %q) = %q, want %q", v.in, v.sum, got, v.want)
@@ -527,6 +528,46 @@ func TestInboxPlanUpAgain(t *testing.T) {
 			if a := nextAct(t, g.acts); !a.Allow || a.Text != "" || a.ID != "gl" {
 				t.Errorf("sent %+v", a)
 			}
+		}
+	}
+}
+
+// A note says who raised it: the agent's words must not pass for koto's.
+func TestInboxNoteSource(t *testing.T) {
+	for _, sz := range inboxSizes {
+		h, _ := gateHarness(t, sz[0], sz[1])
+		for src, want := range map[string]string{"guest": "from the agent", "daemon": "from koto", "": ""} {
+			h.push([]backend.InboxItem{{Kind: "note", ID: "n" + src, Group: "researcher", Title: "disk almost full", TS: 1, Source: src}})
+			for _, s := range []string{"from the agent", "from koto"} {
+				if got := h.tt.HasText(s); got != (s == want) {
+					t.Errorf("%v: source %q: %q shown %v", sz, src, s, got)
+				}
+			}
+		}
+	}
+}
+
+// The plan card has the goal, not the plan: it says so, how the goal would
+// run, and leads to the session with the plan. Reading it answers nothing.
+func TestInboxPlanLeadsToItsSession(t *testing.T) {
+	for _, sz := range inboxSizes {
+		h, g := gateHarness(t, sz[0], sz[1])
+		plan := backend.InboxItem{Kind: "plan", ID: "gl", Group: "researcher", Session: "btc-signal", Title: "the goal", TS: 1, Mode: "yolo", MaxIter: 8}
+		h.push([]backend.InboxItem{plan})
+		h.want("This is the goal. The plan itself is in the goal's session.")
+		h.want("Runs as yolo: tools run without asking · at most 8 iterations")
+		h.tap(plan, "plan")
+		h.frames(2)
+		if h.app.inboxOpen || h.app.selected != (Ref{"researcher", "btc-signal"}) {
+			t.Fatalf("%v: inbox open %v, selected %v", sz, h.app.inboxOpen, h.app.selected)
+		}
+		wantNoAct(t, "read the plan", g.acts)
+		h.app.OpenInbox()
+		h.frames(2)
+		plan.Mode, plan.MaxIter = "", 0
+		h.push([]backend.InboxItem{plan})
+		if h.tt.HasText("Runs as") {
+			t.Errorf("%v: says how it runs, and does not know", sz)
 		}
 	}
 }

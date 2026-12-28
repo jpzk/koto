@@ -35,19 +35,20 @@ type authStore struct {
 	now      func() time.Time
 	code     string
 	issued   time.Time
-	wrong    int                   // wrong codes since rotate; maxCodeTries kills the code
-	compare  func(x, y []byte) int // constant time; a test counts the calls
-	sessions map[string]time.Time  // sessKey(session) -> issue time
-	path     string                // -session-file: the sessions survive a restart (hashes only)
-	ttl      time.Duration         // session lifetime; <= 0 means defaultSessionTTL
-	maxLive  int                   // live-session cap; <= 0 means maxSessions
+	wrong    int                          // wrong codes since rotate; maxCodeTries kills the code
+	compare  func(x, y []byte) int        // constant time; a test counts the calls
+	sessions map[string]time.Time         // sessKey(session) -> issue time
+	path     string                       // -session-file: the sessions survive a restart (hashes only)
+	ttl      time.Duration                // session lifetime; <= 0 means defaultSessionTTL
+	maxLive  int                          // live-session cap; <= 0 means maxSessions
+	live     map[string]map[*liveReq]bool // sessKey -> its open requests (live.go)
 }
 
 func newAuthStore(now func() time.Time) *authStore {
 	if now == nil {
 		now = time.Now
 	}
-	return &authStore{now: now, compare: subtle.ConstantTimeCompare, sessions: map[string]time.Time{}, ttl: defaultSessionTTL, maxLive: maxSessions}
+	return &authStore{now: now, compare: subtle.ConstantTimeCompare, sessions: map[string]time.Time{}, live: map[string]map[*liveReq]bool{}, ttl: defaultSessionTTL, maxLive: maxSessions}
 }
 
 // sessionTTL returns the effective session lifetime.
@@ -69,7 +70,7 @@ func (a *authStore) expiredLocked(t time.Time) bool {
 func (a *authStore) pruneLocked() {
 	for s, t := range a.sessions {
 		if a.expiredLocked(t) {
-			delete(a.sessions, s)
+			a.dropLocked(s)
 		}
 	}
 }
@@ -119,7 +120,7 @@ func (a *authStore) revoke(s string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	_, ok := a.sessions[sessKey(s)]
-	delete(a.sessions, sessKey(s))
+	a.dropLocked(sessKey(s))
 	a.saveLocked()
 	return ok
 }
@@ -188,7 +189,7 @@ func (a *authStore) valid(s string) bool {
 		return false
 	}
 	if a.expiredLocked(t) {
-		delete(a.sessions, sessKey(s))
+		a.dropLocked(sessKey(s))
 		return false
 	}
 	return true
@@ -219,11 +220,14 @@ type server struct {
 	// noAuth (-no-auth) skips the login: every request counts as logged
 	// in. Origin==Host still holds. Development only.
 	noAuth bool
+
+	vmu  sync.Mutex
+	open map[string]int // open /video answers per session (live.go)
 }
 
 func newServer(auth *authStore, staticDir string, ws http.Handler) *server {
 	hosts, _ := newHostAllow(defaultAddr, nil) // defaultAddr is a valid host:port
-	return &server{auth: auth, static: newStaticHandler(staticDir), ws: ws, hosts: hosts}
+	return &server{auth: auth, static: newStaticHandler(staticDir), ws: ws, hosts: hosts, open: map[string]int{}}
 }
 
 func (s *server) hasSession(r *http.Request) bool {
@@ -299,15 +303,15 @@ func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/auth", s.handleAuth)
 	mux.Handle("/logout", s.requireAuth(true, http.HandlerFunc(s.handleLogout)))
-	mux.Handle("/file", s.requireAuth(false, http.HandlerFunc(s.handleFile)))
-	mux.Handle("/video", s.requireAuth(false, http.HandlerFunc(s.handleVideo)))
-	mux.Handle("/ws", s.requireAuth(true, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("/file", ownPage(true, s.requireAuth(false, s.whileSession(cutAnswer(s.handleFile)))))
+	mux.Handle("/video", ownPage(true, s.requireAuth(false, s.whileSession(cutAnswer(s.handleVideo)))))
+	mux.Handle("/ws", ownPage(false, s.requireAuth(true, s.whileSession(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.ws == nil {
 			http.Error(w, "ws not available", http.StatusServiceUnavailable)
 			return
 		}
 		s.ws.ServeHTTP(w, r)
-	})))
+	})))))
 	// Static UI is public (it must load to show the code prompt); no
 	// secrets live there. Mutating methods are refused.
 	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -317,9 +321,10 @@ func (s *server) handler() http.Handler {
 		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
 		s.static.ServeHTTP(w, r)
 	}))
-	return s.hosts.wrap(mux)
+	return limitBody(s.hosts.wrap(mux))
 }
 
 // evictOldestLocked drops the longest-issued session; caller holds mu.
@@ -331,5 +336,5 @@ func (a *authStore) evictOldestLocked() {
 			oldest, ot = k, t
 		}
 	}
-	delete(a.sessions, oldest)
+	a.dropLocked(oldest)
 }

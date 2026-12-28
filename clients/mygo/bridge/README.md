@@ -30,6 +30,10 @@ expires after 10 minutes and dies after 5 wrong tries, whoever sent them;
 link follows, with the code to type under it. Codes go to stdout only, never
 to the log (stderr); do not send stdout to a file.
 
+`kill -USR1 <pid>` logs every browser out: all sessions and an unused code are
+dropped, and open sockets and videos end. Under the daemon use
+`koto web logout-all`.
+
 ### Flags
 
 - `-addr` (default `127.0.0.1:7414`): listen address, an IP literal
@@ -80,6 +84,12 @@ Then open `https://<machine>.<tailnet>.ts.net:8444/`. tailscale serve keeps
 the client Host header, so the Origin == Host check holds behind it, and
 that Host must be listed with `-allow-host` or every request gets 421.
 
+Never publish a guest port on the hostname browsers use for koto-web, on any
+port number. Browsers do not separate cookies by port, so opening
+`https://<machine>.<tailnet>.ts.net:8443/` (or `http://localhost:8080/` next to
+`http://localhost:7414/`) sends the koto-web login cookie to the guest behind
+it, and `SameSite=Strict` does not stop that. Give guest apps another name.
+
 ## Security model
 
 - Loopback bind by default; TLS and identity come from tailscale serve.
@@ -99,6 +109,18 @@ that Host must be listed with `-allow-host` or every request gets 421.
   32 are live at once, a new login past that evicts the oldest.
 - `POST /logout` (cookie + same Origin required) deletes the session
   server-side and expires the cookie; the UI's status line Menu has Log out.
+- The end of a session (logout, expiry, eviction, SIGUSR1) also closes what it
+  has open: WebSockets with their guest shells and subscriptions, `/video` and
+  `/file` answers. Other sessions keep running.
+- `/file`, `/video` and `/ws` refuse (403) a `Sec-Fetch-Site` that is not
+  `same-origin`; `none`, a link opened by hand, is fine for `/file` and
+  `/video`. This stops a page on another port of this hostname, which
+  `SameSite` lets through. No header (old browser, script): the other checks
+  decide. These two and the static files carry
+  `Cross-Origin-Resource-Policy: same-origin`.
+- One session has at most 4 `/video` answers open, 429 above that.
+- A request body has 10 s to arrive and an idle connection is closed after
+  2 min.
 - `Origin` must equal `Host` on `/auth`, `/ws` and any non-GET request
   (missing or `null` Origin refused): blocks cross-site WebSocket hijacking.
 - Per-socket token bucket (20 frames/s, burst 40) and a 12 MiB max frame
