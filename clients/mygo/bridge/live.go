@@ -1,0 +1,173 @@
+package main
+
+// What a login session holds open. Ending the session (logout, expiry,
+// eviction, logout-all) ends these requests too: the cookie is checked when a
+// request starts, and a WebSocket or a video lasts far longer than that check.
+
+import (
+	"context"
+	"log"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// maxSessionVideos caps the /video answers one session has open. The app plays
+// one at a time; a seek overlaps the old request with the new for a moment.
+const maxSessionVideos = 4
+
+// liveReq is one open request of a session.
+type liveReq struct{ cancel context.CancelFunc }
+
+// attach ties a request to session s: the returned context ends with the
+// session, at its expiry at the latest. ok is false when s is no live session.
+// Checked and recorded under one lock, so no logout falls in between.
+func (a *authStore) attach(parent context.Context, s string) (ctx context.Context, leave func(), ok bool) {
+	k := sessKey(s)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	t, found := a.sessions[k]
+	if !found || a.expiredLocked(t) {
+		return nil, nil, false
+	}
+	ctx, cancel := context.WithTimeout(parent, a.sessionTTL()-a.now().Sub(t))
+	q := &liveReq{cancel}
+	if a.live[k] == nil {
+		a.live[k] = map[*liveReq]bool{}
+	}
+	a.live[k][q] = true
+	return ctx, func() {
+		cancel()
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if delete(a.live[k], q); len(a.live[k]) == 0 {
+			delete(a.live, k)
+		}
+	}, true
+}
+
+// dropLocked is the one way a session leaves the store: it also ends what the
+// session holds open. Caller holds mu.
+func (a *authStore) dropLocked(k string) {
+	delete(a.sessions, k)
+	for q := range a.live[k] {
+		q.cancel()
+	}
+}
+
+// revokeAll drops every session, and the pairing code: whoever has to log all
+// browsers out cannot be sure who saw it. Returns how many sessions there were.
+// An error means the session file still has them, and a restart would too.
+func (a *authStore) revokeAll() (int, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	n := len(a.sessions)
+	for k := range a.sessions {
+		a.dropLocked(k)
+	}
+	a.code = ""
+	return n, a.saveLocked()
+}
+
+// whileSession runs h with a context that ends with the login session.
+func (s *server) whileSession(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.noAuth {
+			h.ServeHTTP(w, r)
+			return
+		}
+		c, err := r.Cookie(cookieName)
+		if err != nil {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		ctx, leave, ok := s.auth.attach(r.Context(), c.Value)
+		if !ok {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		defer leave()
+		h.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+// cutAnswer ends the answer at once when the request's context ends, also when
+// h waits in a write to a browser that takes nothing.
+func cutAnswer(h http.HandlerFunc) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rc := http.NewResponseController(w)
+		stop := context.AfterFunc(r.Context(), func() { _ = rc.SetWriteDeadline(time.Now()) })
+		defer stop()
+		h(w, r)
+		if !stop() {
+			panic(http.ErrAbortHandler) // the deadline is spent: this connection serves nothing more
+		}
+	})
+}
+
+// takeVideo counts one open /video of the request's session, false at the cap.
+// With -no-auth all browsers share one count.
+func (s *server) takeVideo(r *http.Request) (release func(), ok bool) {
+	k := ""
+	if c, err := r.Cookie(cookieName); err == nil && !s.noAuth {
+		k = sessKey(c.Value)
+	}
+	s.vmu.Lock()
+	defer s.vmu.Unlock()
+	if s.open[k] >= maxSessionVideos {
+		return nil, false
+	}
+	s.open[k]++
+	return func() {
+		s.vmu.Lock()
+		defer s.vmu.Unlock()
+		if s.open[k]--; s.open[k] == 0 {
+			delete(s.open, k)
+		}
+	}, true
+}
+
+// ownPage refuses a request that a page of another origin made. A guest port
+// on this hostname is another origin but the same site, so SameSite=Strict
+// lets the cookie through. Browsers send Sec-Fetch-Site and pages cannot set
+// it; without it (old browser, no browser) the other checks decide. none is a
+// link the operator typed or opened himself, which no WebSocket is.
+func ownPage(allowNone bool, h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if v := r.Header.Values("Sec-Fetch-Site"); len(v) > 0 {
+			site := strings.Join(v, ",")
+			if site != "same-origin" && !(allowNone && site == "none") {
+				http.Error(w, "cross-origin request refused", http.StatusForbidden)
+				return
+			}
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
+// bodyTimeout is how long a client may take to send a request body. The only
+// body koto-web wants is the login code.
+var bodyTimeout = 10 * time.Second
+
+// limitBody sets that deadline ahead of every handler: net/http also reads a
+// body the handler left alone.
+func limitBody(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ContentLength != 0 {
+			_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(bodyTimeout))
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
+// logoutAll serves SIGUSR1. The line on stdout is what `koto web logout-all`
+// waits for (daemon/web.go webMarkLogout), so it is printed on success only.
+func logoutAll(a *authStore, print func(string)) {
+	n, err := a.revokeAll()
+	if err != nil {
+		log.Printf("koto-web: %d sessions logged out, but the session file still has them: %v", n, err)
+		return
+	}
+	print("koto-web sessions logged out: " + strconv.Itoa(n))
+}

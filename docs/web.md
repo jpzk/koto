@@ -92,3 +92,24 @@ QR (or code) goes to your terminal only, never to a file or the log; any
 earlier code stops working. `--state DIR` picks a non-default state dir
 (default `$KOTO_HOME`, else /var/lib/koto). Each request is an audit record
 (`web_pair`).
+
+## Logging every browser out: `koto web logout-all`
+
+    koto web logout-all      # prints how many sessions there were
+
+For a lost phone or a login you do not recognise. Every koto web session ends
+at once, with its open pages, guest shells and videos, and a login code that
+nobody used yet dies. The browsers then show the login screen; pair the ones
+you keep again. It uses the same socket and the same checks as `pair` (the
+daemon sends koto-web SIGUSR1) and is an audit record (`web_logout_all`). If
+koto-web does not confirm, the command fails and says so: treat the sessions
+as still valid.
+
+## Guest ports and the koto web hostname
+
+Never publish a guest port on the hostname browsers use for koto web, on any
+port number: browsers send a cookie to every port of a host, so opening the
+guest's page hands the guest your koto web login. That covers a second
+`tailscale serve` on the same machine name, and `http://localhost:<port>` in
+the browser that also uses koto web on `localhost`. Give guest apps another
+name, for example their own tailnet node.

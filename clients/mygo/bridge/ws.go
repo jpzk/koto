@@ -577,11 +577,17 @@ func (h *wsHandler) serve(ws *websocket.Conn) {
 			}
 		}()
 	}
+	// The login session ended: fail the read below, and a write that waits.
+	stop := context.AfterFunc(ctx, func() { _ = ws.SetDeadline(time.Now()) })
+	defer stop()
 	var b bucket
 	sb := bucket{rate: shellRatePerSec, burst: shellRateBurst}
 	for {
 		var raw []byte
 		err := websocket.Message.Receive(ws, &raw)
+		if ctx.Err() != nil {
+			return // also when a frame was already buffered
+		}
 		if errors.Is(err, websocket.ErrFrameTooLarge) {
 			// Never buffered: the library reads only the header and
 			// discards the payload on the next Receive. Counts against
