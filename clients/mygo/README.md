@@ -15,7 +15,12 @@ In the browser it talks to the koto-web bridge that served the page
                     frame), re-sends sub + history + list on every reconnect,
                     ignores unknown "t". Transports: browser WebSocket
                     (syscall/js) and golang.org/x/net/websocket (native, tests).
-                    `LoggedIn`/`Login` probe /file (401 = no cookie) and POST /auth.
+                    `secret.go` keeps the login secret (localStorage, or memory
+                    when that is blocked) and sends it as the first frame;
+                    `auth.go` logs in and out and probes /file (401 = logged
+                    out); `video.go` gets the tickets for /video.
+- `player/`         plays a chat video: renews a refused ticket and goes on at
+                    the same position
 - `shell/`          the UI: group > session > goals/jobs tree (fold/unfold),
                     chat pane (messages, streaming text, collapsed tool output),
                     message bar, usage line and card (`usage.go`), status line; `login.go` the
@@ -29,7 +34,8 @@ In the browser it talks to the koto-web bridge that served the page
 - `web/sw.js`       hand-written service worker: caches the app shell
                     (index.html, hashed wasm_exec/app.wasm, manifest, icons)
                     in a cache named by the content-hash version; NEVER
-                    intercepts `/ws`, `/auth`, `/file` or `/video` (always network)
+                    intercepts `/ws`, `/auth`, `/logout`, `/file` or `/video`
+                    (always network)
 - `web/manifest.webmanifest` PWA manifest (standalone, theme #1e1e2e)
 - `cmd/genicons`    writes the PWA icons with image/png (no external tools):
                     icon-192, icon-512, icon-maskable-512, apple-touch-icon
@@ -140,14 +146,15 @@ wasm + a JSON WebSocket, and talks to the daemon with the existing mTLS
 creds dir like koto-tui. Remote access only through `tailscale serve`
 (never Funnel, no public port). Contract: `goal/mygo-plan/contract.md`
 (one-time code -> HttpOnly/Secure/SameSite=Strict cookie, Origin == Host
-check on /ws and POSTs).
+check on /ws and POSTs). Since then a login also has a secret next to the
+cookie: `bridge/README.md`, "Login: cookie and secret".
 - + daemon unchanged; mTLS creds stay in the bridge process, never in the
   browser.
 - + loopback bind + tailnet ACLs give network-level auth before the
   cookie check; the bridge can be killed without touching the daemon.
 - - one more process to ship/sign; the bridge is a confused-deputy
-  target (CSRF / DNS rebinding), mitigated by Origin/Host checks and the
-  cookie.
+  target (CSRF / DNS rebinding), mitigated by Origin/Host checks, the
+  cookie and the login secret.
 - - anyone on the tailnet with ACL access reaches the login page; the
   one-time code (6 hex digits, dead after 5 wrong tries) is the remaining
   secret.

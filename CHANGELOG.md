@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Security
+- koto web: the login cookie alone opens nothing any more. Browsers send it to
+  every port of a hostname, so a guest's page on the same hostname received a
+  full login. A login now also needs a secret that the browser keeps for koto
+  web's own address.
+  - **Every browser has to pair once more after this update** (`koto web pair`).
+  - A guest port on the same hostname still receives the cookie and can log you
+    out, so keep guest apps on another name. Script running in the koto web page
+    itself could read the secret. See [docs/web.md](docs/web.md).
+
 ### Added
 - koto web hardening. `koto web logout-all` drops every browser session. The end
   of a login (logout, expiry, eviction, logout-all) closes its open sockets,
