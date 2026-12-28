@@ -135,7 +135,7 @@ func (p *videoElement) state() shell.VideoState {
 	ready := el.Get("readyState").Int()
 	playing := !el.Get("paused").Bool()
 	return shell.VideoState{
-		Ready: ready >= 1, Playing: playing, Waiting: playing && ready < 3,
+		Ready: ready >= 1, Playing: playing, Waiting: playing && ready < 3, Seeking: el.Get("seeking").Bool(),
 		Ended: el.Get("ended").Bool(), Muted: el.Get("muted").Bool(),
 		Pos: secs(el.Get("currentTime").Float()), Dur: secs(dur), Failed: p.fail,
 	}
