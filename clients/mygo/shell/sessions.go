@@ -389,7 +389,7 @@ func (a *App) moreButton(c *ui.Context) {
 		if a.deletable(ref) && m.Item("Delete session").Danger().Chosen() {
 			a.AskDelete(ref)
 		}
-	}, ui.PopoverMenuButtonOptions{At: ui.AnchorBottomEnd, Self: ui.AnchorTopEnd})
+	}, ui.PopoverMenuButtonOptions{At: ui.AnchorBottomEnd, Self: ui.AnchorTopEnd, Open: &a.sessMenu})
 }
 
 // deleteRow is the panel's last row, for a session that can go.

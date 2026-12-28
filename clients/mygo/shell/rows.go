@@ -17,6 +17,9 @@ import (
 func (a *App) sessionList(c *ui.Context) {
 	m := a.metrics()
 	a.listPressed = false
+	if s := a.HistoryNote(); s != "" {
+		ui.Text(c, s).FontSize(m.sub).TextColor(c.Theme().TextMuted).Padding(sp2, rowPad)
+	}
 	if strings.TrimSpace(a.search) != "" {
 		cards := a.cards()
 		if len(cards) == 0 {

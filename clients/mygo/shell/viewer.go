@@ -13,6 +13,7 @@ import (
 // fileView is the in-app viewer of a guest /workspace file.
 type fileView struct {
 	group, path string
+	again       func() // opens it once more (history forward)
 	loading     bool
 	mime        string
 	text        string
@@ -49,7 +50,7 @@ func (a *App) OpenPath(path string) {
 	if !a.hasSel {
 		return
 	}
-	v := &fileView{group: a.selected.Group, path: path, loading: true}
+	v := &fileView{group: a.selected.Group, path: path, loading: true, again: func() { a.OpenPath(path) }}
 	a.view, a.viewOpen = v, true
 	fr, ok := a.be.(backend.FileReader)
 	if !ok {
@@ -148,7 +149,7 @@ func (a *App) mobileViewer(c *ui.Context) {
 	v := a.view
 	header(c, func() {
 		if ui.Button(c.Key("m/vback"), "‹ Back").Label("Back").MinHeight(TouchTarget).MinWidth(TouchTarget).Clicked() {
-			a.closeViewer()
+			a.Back()
 		}
 		ui.Text(c, v.path).Font(mono).Bold().Grow(1).Shrink(1).NoWrap()
 	})

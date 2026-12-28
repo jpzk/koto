@@ -217,7 +217,7 @@ func (a *App) thumbView(c *ui.Context, it *item) {
 // openImage shows a sent image full size in the viewer, decoded again
 // from its bytes (the thumbnail's pixels are gone).
 func (a *App) openImage(it *item) {
-	v := &fileView{path: "image", loading: true}
+	v := &fileView{path: "image", loading: true, again: func() { a.openImage(it) }}
 	a.view, a.viewOpen = v, true
 	data := it.thumb.img
 	go func() {

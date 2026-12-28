@@ -44,6 +44,7 @@ type Snapshot struct {
 	Place      string                `json:"place"` // the location chip: "asking", why there is none, or the place as it goes
 	AttachErr  string                `json:"attach_error"`
 	Error      string                `json:"error"`
+	NavNote    string                `json:"nav_note"` // over the list: an address that leads nowhere
 	Usage      map[string]any        `json:"usage,omitempty"`
 	Status     string                `json:"status"`      // the selected session's header status (state.go rule)
 	StatusNeed float32               `json:"status_need"` // the width the desktop header's status needs
@@ -164,7 +165,7 @@ type SnapCard struct {
 func (a *App) Snapshot() Snapshot {
 	s := Snapshot{Rects: a.rects, Layout: a.Layout(), Width: a.width, Zoom: a.zoom.Value(), Link: a.link, Loaded: a.loaded, Running: a.running(),
 		Draft: a.draft, Thumbs: a.ThumbCount(), Viewer: a.ViewerState(), Attached: a.Attached(), Place: a.placeState(),
-		AttachErr: a.attachErr, Error: a.errText, Composer: [4]float32{a.composerBox.X, a.composerBox.Y, a.composerBox.W, a.composerBox.H}}
+		AttachErr: a.attachErr, Error: a.errText, NavNote: a.HistoryNote(), Composer: [4]float32{a.composerBox.X, a.composerBox.Y, a.composerBox.W, a.composerBox.H}}
 	s.UsageLine = append(s.UsageLine, a.usageLine...)
 	s.Links = append(s.Links, a.links...)
 	if a.inboxOpen {

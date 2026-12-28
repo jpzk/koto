@@ -56,16 +56,6 @@ func (a *App) OpenChat() {
 	}
 }
 
-// Back leaves the inbox for the screen it was opened from, else the chat
-// for the list.
-func (a *App) Back() {
-	if a.inboxOpen {
-		a.CloseInbox()
-		return
-	}
-	a.mobileChat, a.mSheet = false, false
-}
-
 // mobileView is one screen at a time: a file, the inbox, a session's thread,
 // or the list screen with its tabs.
 func (a *App) mobileView(c *ui.Context) {
@@ -234,11 +224,11 @@ func header(c *ui.Context, fn func()) {
 
 // threadHeader is the thread screen's top: back, the title over one short
 // muted line, "group · status", then the buttons of right.
-func (a *App) threadHeader(c *ui.Context, back func(), right func()) {
+func (a *App) threadHeader(c *ui.Context, right func()) {
 	t := c.Theme()
 	ui.Row(c).Height(56).PaddingX(phoneIconEnd).Gap(sp2).AlignItems(ui.Center).Children(func() {
 		if iconButtonMin(c, "m/back", "Back", "Back to the sessions", icBack, false, TouchTarget) {
-			back()
+			a.Back()
 		}
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Children(func() {
 			a.mark("top/title", ui.Text(c, a.sessionTitle(a.selected)).FontSize(txtL).Bold().SingleLine().Shrink(1))
@@ -260,7 +250,7 @@ func (a *App) threadHeader(c *ui.Context, back func(), right func()) {
 func (a *App) mobileChatPane(c *ui.Context) {
 	t := c.Theme()
 	ch := a.current()
-	a.threadHeader(c, a.Back, func() {
+	a.threadHeader(c, func() {
 		a.mark("m/actions", ui.Row(c.Key("m/actions")).Shrink(0).AlignItems(ui.Center)).Children(func() {
 			if a.CanShell() && iconButtonMin(c, "m/term", "Terminal", "The shared terminal", icTerminal, a.termOpen, TouchTarget) {
 				a.ToggleShell()
@@ -303,7 +293,7 @@ func (a *App) mobileChatPane(c *ui.Context) {
 // opening a goal's session from the lineage shows that thread.
 func (a *App) mobileSheet(c *ui.Context) {
 	sel := a.selected
-	a.threadHeader(c, func() { a.mSheet = false }, nil)
+	a.threadHeader(c, nil)
 	ui.Scroll(c.Key("m/sheet")).Grow(1).PaddingX(listInset).PaddingY(sp2).Gap(sp4).AlignItems(ui.Stretch).Children(func() {
 		a.contextCard(c)
 		a.usageCard(c, "usagecard", "Usage", a.current())

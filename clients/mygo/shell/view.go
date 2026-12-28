@@ -31,9 +31,18 @@ func (a *App) View(c *ui.Context) {
 	if (!a.termOpen || a.inboxOpen) && !a.dialogOpen() && c.Shortcut(ui.Ctrl, ui.KeyO) {
 		a.NextSession()
 	}
-	if a.inboxOpen && !a.dialogOpen() && c.Shortcut(0, ui.KeyEscape) {
-		a.CloseInbox()
+	// Escape is back (nav.go). What the library draws over the window, a
+	// dialog or a menu, closes on it by itself; an open terminal keeps it.
+	over := a.dialogOpen() || a.sessMenu || a.view != nil && !a.mobile || a.termOpen && !a.inboxOpen
+	if a.canBack() && !over && c.Shortcut(0, ui.KeyEscape) {
+		a.Back()
 	}
+	defer func() {
+		a.navSync()
+		if a.nav.move != nil {
+			c.After(navTimeout)
+		}
+	}()
 	w, h := c.Size()
 	a.width = w
 	a.keyboard.frame(w, h, c.FocusTakesText())

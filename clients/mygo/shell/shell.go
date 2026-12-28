@@ -214,6 +214,9 @@ type App struct {
 	mSearch   bool
 	mSheet    bool
 
+	nav      navState // the browser's history (nav.go)
+	sessMenu bool     // the desktop header's session menu is open
+
 	rects      map[string][4]float32 // layout marks of the last frame (MeasureLayout, layout.go)
 	statusNeed float32               // the width the desktop header's status needs (Snapshot)
 }
@@ -221,7 +224,9 @@ type App struct {
 // New returns the UI state for be. post must run fn on the UI thread and
 // then redraw.
 func New(be backend.Backend, post func(func())) *App {
-	return &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: sidebarWidth, link: "mock backend", chatScroll: dragScroll{follow: true}, deskChat: dragScroll{follow: true}, zoom: NewZoom(nil), termSplit: 50, termSplitM: 45, activity: map[string]actInfo{}, imgFrame: 1, settle: time.After}
+	a := &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: sidebarWidth, link: "mock backend", chatScroll: dragScroll{follow: true}, deskChat: dragScroll{follow: true}, zoom: NewZoom(nil), termSplit: 50, termSplitM: 45, activity: map[string]actInfo{}, imgFrame: 1, settle: time.After}
+	a.SetHistory(newMemHistory())
+	return a
 }
 
 // SetZoom has the app use z, shared with the login screen and kept in its
@@ -250,7 +255,8 @@ func (a *App) zoomAnchor(x, y, from, to float32) {
 	}
 }
 
-// Start loads the tree in the background and selects the first session.
+// Start loads the tree in the background and selects the session the address
+// names, else the first one.
 // Cancelling ctx ends every subscription.
 func (a *App) Start(ctx context.Context) {
 	a.ctx = ctx
@@ -263,7 +269,7 @@ func (a *App) Start(ctx context.Context) {
 			}
 			a.setGroups(groups)
 			if !a.hasSel && len(a.groups) > 0 && len(a.groups[0].sessions) > 0 {
-				a.show(a.groups[0].sessions[0].ref)
+				a.show(a.firstRef())
 			}
 		})
 	}()
@@ -304,6 +310,7 @@ func (a *App) setGroups(groups []backend.Group) {
 func (a *App) Select(ref Ref) {
 	a.CloseInbox()
 	a.inboxBack = false
+	a.nav.step, a.nav.hop, a.nav.note = navPush, false, ""
 	a.show(ref)
 }
 
@@ -505,7 +512,8 @@ func (a *App) Sessions() []Ref {
 }
 
 // NextSession selects the session after the selected one in that order,
-// wrapping around, as ctrl+o does in koto-tui. UI thread only.
+// wrapping around, as ctrl+o does in koto-tui. Going on within hopWindow is
+// one step of the history: back returns to where the walk began. UI thread only.
 func (a *App) NextSession() {
 	all := a.Sessions()
 	if len(all) == 0 {
@@ -520,7 +528,13 @@ func (a *App) NextSession() {
 			}
 		}
 	}
+	n, now := &a.nav, a.now()
+	on := n.ready && n.hopIdx >= 0 && n.hopIdx == n.cur-len(n.entries[n.cur].layers) && now.Sub(n.hopAt) < hopWindow
 	a.Select(next)
+	n.hop, n.hopAt = true, now
+	if on {
+		n.step = navBurst
+	}
 }
 
 func (a *App) groupNode(name string) *groupNode {

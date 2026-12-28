@@ -66,6 +66,17 @@ type groupConf struct {
 	modelsErr           string
 	restart             bool // saved before, the restart it needs is still to come
 	err, errAt          string
+	pick                map[string]*bool // the lists of values, by field: open or not
+}
+
+// picking is the field whose list of values is open, "" for none.
+func (f *groupConf) picking() string {
+	for _, d := range confFields {
+		if p := f.pick[d.key]; p != nil && *p {
+			return d.key
+		}
+	}
+	return ""
 }
 
 func (a *App) configBackend() backend.ConfigBackend {
@@ -79,7 +90,7 @@ func (a *App) EditGroup(group string) {
 	if cb == nil || a.group(group) == nil {
 		return
 	}
-	f := &groupConf{open: true, loading: true, group: group, val: map[string]*string{}}
+	f := &groupConf{open: true, loading: true, group: group, val: map[string]*string{}, pick: map[string]*bool{}}
 	for _, d := range confFields {
 		f.val[d.key] = new(string)
 	}
@@ -503,7 +514,10 @@ func (a *App) confSelect(c *ui.Context, f *groupConf, d confField, v *string, op
 	t, m := c.Theme(), a.metrics()
 	_, winH := c.Size()
 	h := max(btnH, a.touchMin())
-	sel := ui.SelectBase(c.Key("sel/"+d.key), v)
+	if f.pick[d.key] == nil {
+		f.pick[d.key] = new(bool)
+	}
+	sel := ui.SelectBaseOpen(c.Key("sel/"+d.key), v, f.pick[d.key])
 	b := sel.Trigger
 	text := f.optionText(d.key, *v)
 	b.Label(d.label + ": " + text).Grow(1).Shrink(1).MinWidth(0).MinHeight(h).PaddingX(sp3).Gap(sp2).Radius(radS).

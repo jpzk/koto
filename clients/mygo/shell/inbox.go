@@ -139,7 +139,7 @@ func (a *App) inboxClear(c *ui.Context) {
 // inboxBar is the desktop top bar's content while the inbox shows.
 func (a *App) inboxBar(c *ui.Context) {
 	if iconButton(c, "top/inboxback", "Back", "Back to the chat (Esc)", icBack, false) {
-		a.CloseInbox()
+		a.Back()
 	}
 	ui.Text(c, "Inbox").FontSize(txtL).Bold().NoWrap()
 	ui.Text(c, a.inboxSummary()).FontSize(txtS).TextColor(c.Theme().TextMuted).SingleLine().Shrink(1).MinWidth(0)
@@ -161,7 +161,7 @@ func (a *App) mobileInbox(c *ui.Context) {
 		// The bar of the thread screen (threadHeader).
 		ui.Row(c).Height(56).PaddingX(phoneIconEnd).Gap(sp2).AlignItems(ui.Center).Children(func() {
 			if iconButtonMin(c, "m/inboxback", "Back", "Back to where you were", icBack, false, TouchTarget) {
-				a.CloseInbox()
+				a.Back()
 			}
 			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Children(func() {
 				ui.Text(c, "Inbox").FontSize(txtL).Bold().NoWrap()
