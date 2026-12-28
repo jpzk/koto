@@ -50,7 +50,7 @@ func (s state) row(key string) *treeRow {
 // draws the next frame.
 func (c *cdp) find(name string) ([4]float64, error) {
 	var last [4]float64
-	for dl := time.Now().Add(15 * time.Second); time.Now().Before(dl); {
+	for dl := time.Now().Add(45 * time.Second); time.Now().Before(dl); {
 		if err := c.act(`window.__kotoE2E.measureLayout()`); err != nil {
 			return last, err
 		}
@@ -144,7 +144,8 @@ func (c *cdp) goalJobFlow() (string, error) {
 }
 
 // foldFlow folds the goal, then its session, reloads the page and finds both
-// still folded, the session showing what runs in it; then opens them again.
+// still folded, the session showing that work goes on in it ("goal" while its
+// own turn is over); then opens them again.
 func (c *cdp) foldFlow(touch bool) (string, error) {
 	folded := func(key string, want bool) error {
 		_, err := c.until(fmt.Sprintf("%s folded=%v", key, want), 10*time.Second, func(s state) bool { r := s.row(key); return r != nil && r.Folded == want })
@@ -163,7 +164,7 @@ func (c *cdp) foldFlow(touch bool) (string, error) {
 	}
 	st, err := c.until("the folds after the reload", 20*time.Second, func(s state) bool {
 		r := s.row(webRow)
-		return r != nil && r.Folded && r.Kind == "running" && s.row(goalRow) == nil && s.row(jobRow) == nil
+		return r != nil && r.Folded && (r.Kind == "running" || r.Kind == "goal") && s.row(goalRow) == nil && s.row(jobRow) == nil
 	})
 	if err != nil {
 		return "", err

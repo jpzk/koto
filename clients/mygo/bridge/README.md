@@ -110,6 +110,11 @@ that Host must be listed with `-allow-host` or every request gets 421.
   inbound and normalized.
 - `usage` is sent after `turn idle` only when the daemon has a usage sample
   for that session (no fake zeros).
+- `config_get`, `config_models` and `config_set` read and change a group's
+  configuration, the keys of the TUI's edit dialog (`bridge/config.go`). A set
+  with any other key or a bad value is refused before the daemon sees it. The
+  daemon's ACL has the last word: network, size, root, autostart, kvm, ports
+  and allow need an admin credential (`config_posture`).
 - `delta` frames share their `id` with the final assistant `msg`, so the
   client replaces the streamed text by id.
 

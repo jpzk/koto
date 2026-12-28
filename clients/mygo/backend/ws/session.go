@@ -19,10 +19,13 @@ type sessionAck struct {
 	Mode    string `json:"mode"`
 	Notice  string `json:"notice"`
 	Error   string `json:"error"`
+
+	Provider string `json:"provider"` // config_ack of "models": whose
+	raw      []byte // the whole frame
 }
 
 // sessionOp names one call on the socket; the ack repeats it.
-type sessionOp struct{ op, group, session string }
+type sessionOp struct{ op, group, session, provider string }
 
 type sessionResult struct {
 	ack sessionAck
@@ -37,17 +40,19 @@ var ErrAckLost = errors.New("the connection dropped before the answer; the list 
 
 // CreateSession implements backend.SessionBackend.
 func (c *Client) CreateSession(ctx context.Context, group, session string) (backend.Created, error) {
-	a, err := c.sessionCall(ctx, sessionOp{"create", group, session})
+	a, err := c.sessionCall(ctx, sessionOp{op: "create", group: group, session: session}, frame{T: "session_create"})
 	return backend.Created{Mode: a.Mode, Notice: a.Notice}, err
 }
 
 // DeleteSession implements backend.SessionBackend.
 func (c *Client) DeleteSession(ctx context.Context, group, session string) error {
-	_, err := c.sessionCall(ctx, sessionOp{"delete", group, session})
+	_, err := c.sessionCall(ctx, sessionOp{op: "delete", group: group, session: session}, frame{T: "session_delete"})
 	return err
 }
 
-func (c *Client) sessionCall(ctx context.Context, op sessionOp) (sessionAck, error) {
+// sessionCall sends f for op and waits for the ack that names op.
+func (c *Client) sessionCall(ctx context.Context, op sessionOp, f frame) (sessionAck, error) {
+	f.Group, f.Session, f.Provider = op.group, op.session, op.provider
 	w := make(chan sessionResult, 1)
 	c.mu.Lock()
 	if c.conn == nil {
@@ -71,7 +76,7 @@ func (c *Client) sessionCall(ctx context.Context, op sessionOp) (sessionAck, err
 		}
 		c.mu.Unlock()
 	}()
-	if err := c.writeOn(conn, frame{T: "session_" + op.op, Group: op.group, Session: op.session}); err != nil {
+	if err := c.writeOn(conn, f); err != nil {
 		return sessionAck{}, err
 	}
 	select {
@@ -90,13 +95,14 @@ func (c *Client) sessionAcked(raw []byte) {
 	if json.Unmarshal(raw, &a) != nil {
 		return
 	}
+	a.raw = raw
 	r := sessionResult{ack: a}
 	if !a.OK {
 		if r.err = errors.New(a.Error); a.Error == "" {
 			r.err = errors.New("the bridge refused it")
 		}
 	}
-	op := sessionOp{a.Op, a.Group, a.Session}
+	op := sessionOp{a.Op, a.Group, a.Session, a.Provider}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if w := c.sessOps[op]; w != nil {

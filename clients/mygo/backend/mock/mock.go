@@ -32,6 +32,9 @@ type Options struct {
 	// OnSession, when set, sees every CreateSession ("create") and
 	// DeleteSession ("delete") first; its error is the answer. It may block.
 	OnSession func(op, group, session string) error
+	// OnConfig, when set, sees every SetGroupConfig first; its error is the
+	// answer. It may block.
+	OnConfig func(group string, set map[string]string, restart bool) error
 	// LongInbox starts the inbox with LongInbox instead of the short
 	// fixtures (layout checks, ?mock=1&inbox=long).
 	LongInbox bool
@@ -64,7 +67,8 @@ type Mock struct {
 	nextID int
 	subID  int
 	inbox  []backend.InboxItem
-	live   []backend.Event // sent to every subscriber after its replay (seedLayout)
+	live   []backend.Event              // sent to every subscriber after its replay (seedLayout)
+	conf   map[string]map[string]string // changed group configurations (config.go)
 }
 
 var (

@@ -62,6 +62,10 @@ type inFrame struct {
 	IDs    []string `json:"ids"`
 	Allow  bool     `json:"allow"`
 	Option int32    `json:"option"`
+	// config_set, config_models
+	Set      map[string]string `json:"set"`
+	Restart  bool              `json:"restart"`
+	Provider string            `json:"provider"`
 }
 
 // Outgoing frames. Field names follow contract.md exactly.
@@ -453,6 +457,8 @@ type wsHandler struct {
 	recent recentCache
 	// deleting are the groups with a delete under way (sessverbs.go).
 	deleting sync.Map
+	// configuring are the groups with a config_set under way (config.go).
+	configuring sync.Map
 }
 
 func newWSHandler(api daemonAPI) http.Handler { return newWSHandlerReload(api, nil) }
@@ -589,6 +595,8 @@ func (c *conn) handle(raw []byte) {
 		c.sessionCreate(f.Group, f.Session)
 	case "session_delete":
 		go c.sessionDelete(f.Group, f.Session)
+	case "config_get", "config_models", "config_set":
+		go c.configFrame(strings.TrimPrefix(f.T, "config_"), f)
 	case "interrupt":
 		ctx, cancel := context.WithTimeout(c.ctx, rpcTimeout)
 		defer cancel()

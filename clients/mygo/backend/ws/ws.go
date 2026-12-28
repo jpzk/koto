@@ -75,7 +75,7 @@ type Client struct {
 	sh    *wsShell                 // the open shared terminal (shell.go)
 	acts  map[string]backend.Event // every group's live phase, replayed to a new sub
 	inbox *backend.Event           // the latest inbox snapshot, replayed to a new sub
-	// sessOps are the session creates and deletes waiting for their ack.
+	// sessOps are the session and config calls waiting for their ack.
 	sessOps map[sessionOp]chan sessionResult
 }
 
@@ -236,7 +236,7 @@ func (c *Client) dispatch(raw []byte) {
 		c.shellFrame(ev.T, raw)
 		return
 	}
-	if ev.T == evSessionAck {
+	if ev.T == evSessionAck || ev.T == evConfigAck {
 		c.sessionAcked(raw)
 		return
 	}
@@ -306,6 +306,10 @@ type frame struct {
 	IDs       []string `json:"ids,omitempty"`
 	Allow     bool     `json:"allow,omitempty"`
 	Option    int      `json:"option,omitempty"`
+	// config_set, config_models
+	Set      map[string]string `json:"set,omitempty"`
+	Restart  bool              `json:"restart,omitempty"`
+	Provider string            `json:"provider,omitempty"`
 }
 
 func (c *Client) writeOn(conn Conn, f frame) error {

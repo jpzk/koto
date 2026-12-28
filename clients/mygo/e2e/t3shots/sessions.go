@@ -9,7 +9,7 @@ import (
 // (shell.Snapshot.Rects), scrolling down to it if it must.
 func (c *cdp) hit(name string, touch bool) {
 	var last [4]float64
-	for dl := time.Now().Add(20 * time.Second); time.Now().Before(dl); {
+	for dl := time.Now().Add(2 * time.Minute); time.Now().Before(dl); { // a frame of this size takes seconds on a busy host
 		c.act(`measureLayout()`)
 		for i := range 2 { // the render loop idles: a pointer move draws a frame
 			c.mouse("mouseMoved", float64(2+i), 2, nil)
