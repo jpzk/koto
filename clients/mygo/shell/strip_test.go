@@ -56,6 +56,21 @@ func wireHarness(t *testing.T) (*harness, chan string) {
 	return h, frames
 }
 
+// sentFrame waits for the next message sent.
+func sentFrame(t *testing.T, frames chan string) string {
+	t.Helper()
+	for {
+		select {
+		case raw := <-frames:
+			if strings.Contains(raw, `"t":"send"`) {
+				return raw
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("no send frame")
+		}
+	}
+}
+
 // Every way to attach an image, for every type: the frame the bridge gets
 // has none of the metadata, the same picture and its orientation, and what
 // the client keeps for the chat is that same file.
@@ -103,14 +118,7 @@ func TestSentImageHasNoMetadata(t *testing.T) {
 				if h.app.Attached() != "" {
 					t.Fatal("not sent")
 				}
-				var raw string
-				for !strings.Contains(raw, `"t":"send"`) {
-					select {
-					case raw = <-frames:
-					case <-time.After(5 * time.Second):
-						t.Fatal("no send frame")
-					}
-				}
+				raw := sentFrame(t, frames)
 				var m struct {
 					Image []byte `json:"image"` // base64
 					Mime  string `json:"image_mime"`
@@ -184,5 +192,43 @@ func TestPreviewOrientation(t *testing.T) {
 			t.Errorf("orientations %d and %d look the same", p, o)
 		}
 		seen[string(got)] = o
+	}
+}
+
+// Private by default (docs/DESIGN.md): a photo never carries where it was
+// taken, and a place goes out only when the user writes it, as written.
+func TestPrivateByDefault(t *testing.T) {
+	for _, text := range []string{"look at this", "I am at 48.1374, 11.5755"} {
+		for _, f := range dirtyimg.All(6) {
+			h, frames := wireHarness(t)
+			if err := h.app.Attach(f.Name, f.Data); err != nil {
+				t.Fatal(err)
+			}
+			h.app.draft = text
+			h.app.Submit()
+			var m map[string]any
+			if err := json.Unmarshal([]byte(sentFrame(t, frames)), &m); err != nil {
+				t.Fatal(err)
+			}
+			if m["text"] != text {
+				t.Errorf("%s: sent the text %q, want %q", f.Name, m["text"], text)
+			}
+			data, err := base64.StdEncoding.DecodeString(fmt.Sprint(m["image"]))
+			if err != nil || len(data) == 0 {
+				t.Fatalf("%s: no image sent (%v)", f.Name, err)
+			}
+			if left := f.Left(data); left != nil {
+				t.Errorf("%s: the photo carries %q", f.Name, left)
+			}
+			// A new field is a new way for a place to go out: it needs an
+			// explicit action of the user, and then a line here.
+			for k := range m {
+				switch k {
+				case "t", "group", "session", "text", "image", "image_mime":
+				default:
+					t.Errorf("%s: the message has an unexpected field %q", f.Name, k)
+				}
+			}
+		}
 	}
 }

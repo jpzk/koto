@@ -74,3 +74,12 @@ line height 1.5, bubbles at most 80 % of the column.
 ## Touch
 
 Everything tappable on the phone is at least 44 px tall, without spacer rows.
+
+## Privacy
+
+Private by default: photos never carry location. It is possible to share a
+location, but only explicitly: the user writes it in the message, or a later
+feature sends it as its own action, visible before it goes. It is never read
+from a photo and never added to one. `backend.NewImage` removes it with all
+other metadata (README, "Images are sent without metadata");
+`TestPrivateByDefault` holds the rule.
