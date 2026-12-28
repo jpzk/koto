@@ -392,10 +392,10 @@ func (a *App) deleteRow(c *ui.Context) {
 	if !a.deletable(a.selected) {
 		return
 	}
-	t := c.Theme()
+	t, m := c.Theme(), a.metrics()
 	b := ui.ButtonBase(c.Key("panel/delete")).Label("Delete session").PaddingX(rowPad).MinHeight(max(btnH, a.touchMin())).
 		Radius(radS).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "Delete session").FontSize(a.metrics().sub).TextColor(t.Danger)
+		ui.Text(c, "Delete session").FontSize(m.sub).TextColor(t.Danger)
 	})
 	if b.Hovered() {
 		b.Background(t.SurfaceHover)
