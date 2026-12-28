@@ -172,6 +172,26 @@ opens the viewer. Web addresses are never fetched, they stay links.
 - Only images on the screen or less than a screen away load, 3 at once, 12 per
   message; decoded pictures keep at most 64 MB.
 
+## Videos
+
+`![alt](path)` with a path that ends in .mp4, .m4v or .webm, or such a path
+alone on its line, shows a tile with a play button and the file name under it.
+Web addresses are never fetched, they stay links.
+
+- Nothing at all is asked for before the tap, not even the length. The tap opens
+  the bridge's `GET /video` and plays it in the tile, never full screen.
+- One video is open at a time: opening another closes the first.
+- The tile is 16:9 with the controls below the picture, inside it. It keeps this
+  size while it loads, plays or fails, so the text never moves.
+- The picture is a browser's video element over the canvas (`video_js.go`). It
+  takes no input. Each frame places it where the canvas paints the tile, cut to
+  the log. It hides and stops when it is scrolled away or under a dialog, and is
+  removed when its message, session or screen goes.
+- The seek bar seeks when it is let go: every step would be a read in the guest.
+- A failure is one line in the tile: the reason and Retry.
+- `ui/video` of the library is not used: it starts a frame after the tap, where
+  an iPhone has no sound, and draws the whole chat for every video frame.
+
 ## Links
 
 A web address, a workspace path and `[text](either)` are links in every text

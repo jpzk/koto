@@ -197,6 +197,8 @@ func TestVideoRanges(t *testing.T) {
 // headers are out: the client must see a broken body, never a complete one,
 // and never a byte of the second version.
 func TestVideoStopsMidway(t *testing.T) {
+	defer func(w time.Duration) { videoRetryWait = w }(videoRetryWait)
+	videoRetryWait = time.Millisecond
 	old := videoBytes(6 << 20)
 	for name, f := range map[string]*fakeVideo{
 		"replaced": {on: func(f *fakeVideo, _ context.Context, n int) error {
@@ -212,7 +214,7 @@ func TestVideoStopsMidway(t *testing.T) {
 			return nil
 		}},
 		"vm stopped": {on: func(_ *fakeVideo, _ context.Context, n int) error {
-			if n == 3 {
+			if n >= 3 {
 				return status.Error(codes.Unavailable, "group not running")
 			}
 			return nil
@@ -258,7 +260,11 @@ func TestVideoStopsMidway(t *testing.T) {
 			if len(body) != firstVideoChunk || !bytes.Equal(body, old[:len(body)]) {
 				t.Fatalf("%d bytes reached the client", len(body))
 			}
-			if n := len(f.seen()); n != 3 {
+			want := 3
+			if name == "vm stopped" {
+				want += videoRetries
+			}
+			if n := len(f.seen()); n != want {
 				t.Fatalf("%d calls, want no more after the failure", n)
 			}
 		})
@@ -442,5 +448,29 @@ func TestVideoOldDaemon(t *testing.T) {
 	body, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != 501 || !strings.Contains(string(body), "this koto daemon cannot stream video") {
 		t.Fatalf("%d %q", resp.StatusCode, body)
+	}
+}
+
+// A guest that misses an answer or two does not end the video.
+func TestVideoLateAnswer(t *testing.T) {
+	defer func(w time.Duration) { videoRetryWait = w }(videoRetryWait)
+	videoRetryWait = time.Millisecond
+	f := &fakeVideo{data: videoBytes(6 << 20), id: vidA, on: func(_ *fakeVideo, _ context.Context, n int) error {
+		switch n {
+		case 3, 4:
+			return status.Error(codes.Unavailable, "agent response: i/o timeout")
+		case 6:
+			return status.Error(codes.ResourceExhausted, "too many concurrent video reads; retry shortly")
+		}
+		return nil
+	}}
+	req, c := videoServer(t, f)
+	resp, err := c.Do(req("GET", "a.mp4"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if body, err := io.ReadAll(resp.Body); err != nil || !bytes.Equal(body, f.data) {
+		t.Fatalf("%d of %d bytes, %v", len(body), len(f.data), err)
 	}
 }
