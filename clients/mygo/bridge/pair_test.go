@@ -89,11 +89,18 @@ func TestCodeDiesAfterWrongTries(t *testing.T) {
 			t.Fatalf("right code after %d wrong ones: %d %q, want the 401 of a wrong code", maxCodeTries, w.Code, w.Body.String())
 		}
 	}
-	if n := strings.Count(logs.String(), "\n"); n != 1 {
-		t.Errorf("%d log lines, want 1:\n%s", n, logs)
+	// The log is the process's: a server of an earlier test may still write to it.
+	var said []string
+	for _, l := range strings.Split(logs.String(), "\n") {
+		if strings.Contains(l, "koto-web:") {
+			said = append(said, l)
+		}
+	}
+	if len(said) != 1 {
+		t.Errorf("%d log lines, want 1:\n%s", len(said), logs)
 	}
 	// Not the code, and not the guesses either: one is often a typo away.
-	if m := regexp.MustCompile(`(?i)[0-9a-f]{3}[ -]?[0-9a-f]{3}`).FindString(logs.String()); m != "" {
+	if m := regexp.MustCompile(`(?i)[0-9a-f]{3}[ -]?[0-9a-f]{3}`).FindString(strings.Join(said, "\n")); m != "" {
 		t.Errorf("the log shows a code %q:\n%s", m, logs)
 	}
 	if strings.Contains(logs.String(), code) || strings.Contains(logs.String(), showCode(code)) {
