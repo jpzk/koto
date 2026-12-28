@@ -144,7 +144,7 @@ func main() {
 		if !open {
 			break
 		}
-		if t := f.s("t"); t != "groups" && t != "err" && (f.s("group") != *group || f.s("session") != *session) {
+		if t := f.s("t"); t != "groups" && t != "inbox" && t != "err" && (f.s("group") != *group || f.s("session") != *session) {
 			fail("frame for the wrong group/session: %v", f)
 			continue
 		}

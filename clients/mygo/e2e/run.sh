@@ -15,7 +15,8 @@
 #   browser: chromedp/headless-shell (pinned digest), --shm-size 1g,
 #            SwiftShader WebGL, DevTools on 127.0.0.1:<random> with
 #            --remote-allow-origins=http://127.0.0.1.
-#   driver:  e2e/driver, a Go DevTools client: login with the code, tree has
+#   driver:  e2e/driver, a Go DevTools client: login by the QR code's link,
+#            then with a new code typed into the field + Enter; tree has
 #            tg, select, click the message box, Shift+Enter keeps a newline,
 #            type hello + a real CDP Enter -> assistant reply, png -> thumbnail,
 #            URL -> OpenExternal recorded, workspace png -> viewer image,
@@ -57,7 +58,7 @@ cleanup() {
   "$C" rm -f "$CNAME" >/dev/null 2>&1 || true
   [ -z "$BPID" ] || kill "$BPID" 2>/dev/null || true
   [ -z "$DPID" ] || kill "$DPID" 2>/dev/null || true
-  rm -f "$WORK/x/daemon.env"
+  rm -f "$WORK/x/daemon.env" "$WORK/bridge.out" "$WORK/bridge.codes"
   rm -rf "$WORK/bin" "$WORK/tree" "$MYGO/dist/e2e"
 }
 trap cleanup EXIT
@@ -120,18 +121,19 @@ done
 PORT=$((20000 + RANDOM % 20000))
 CDP=$((40000 + RANDOM % 20000))
 say "daemon ready; koto-web on 127.0.0.1:$PORT serving dist/e2e"
-( . "$X/daemon.env" && exec "$WORK/bin/koto-web" -addr "127.0.0.1:$PORT" -static "$DIST" -creds "$WORK/none" \
-) >"$WORK/bridge.log" 2>&1 &
+( . "$X/daemon.env" && exec "$WORK/bin/koto-web" -addr "127.0.0.1:$PORT" -static "$DIST" -creds "$WORK/none" -pair-url "http://127.0.0.1:$PORT/" \
+) >"$WORK/bridge.out" 2>"$WORK/bridge.log" & # stdout has the codes, stderr is the log
 BPID=$!
 CODE=
 for _ in $(seq 1 100); do
-  CODE=$(sed -n 's/^koto-web login code.*: \([0-9a-f]*\)$/\1/p' "$WORK/bridge.log" | head -n 1)
+  CODE=$(sed -n 's/^koto-web login code.*: \([0-9a-f]*\)$/\1/p' "$WORK/bridge.out" | head -n 1)
   [ -z "$CODE" ] || break
   kill -0 "$BPID" 2>/dev/null || { cat "$WORK/bridge.log" >>"$LOG"; die "koto-web exited early"; }
   sleep 0.1
 done
 [ -n "$CODE" ] || die "no login code on koto-web stdout"
-say "  ok   login code printed on stdout (${#CODE} hex chars)"
+[ "${#CODE}" -eq 6 ] || die "the login code has ${#CODE} characters, want 6"
+say "  ok   6 character login code printed on stdout"
 
 say "start headless Chromium (DevTools 127.0.0.1:$CDP)"
 "$C" run -d --rm --name "$CNAME" --network host --shm-size 1g --userns=keep-id --user "$(id -u):$(id -g)" \
@@ -142,9 +144,17 @@ say "start headless Chromium (DevTools 127.0.0.1:$CDP)"
 
 say "driver: flows"
 drc=0
-"$WORK/bin/driver" -cdp "http://127.0.0.1:$CDP" -url "http://127.0.0.1:$PORT/" -code "$CODE" -group tg \
+"$WORK/bin/driver" -cdp "http://127.0.0.1:$CDP" -url "http://127.0.0.1:$PORT/" -codes "$WORK/bridge.out" -pid "$BPID" -group tg \
   -out "$OUT" -received "$X/received.jsonl" >"$WORK/driver.log" 2>&1 || drc=$?
-sed "s/$CODE/<code>/g" "$WORK/driver.log" | tee -a "$LOG"
+# Every code of the run, plain and as shown; none may be in a log.
+sed -n 's/^koto-web login code.*: \([0-9a-f]\{3\}\)\([0-9a-f]\{3\}\)$/\1\2\n\1 \2/p' "$WORK/bridge.out" >"$WORK/bridge.codes"
+[ "$drc" -ne 0 ] || [ "$(wc -l <"$WORK/bridge.codes")" -eq 4 ] || die "want 2 codes from koto-web: one for the QR link, one to type"
+for f in "$WORK/driver.log" "$WORK/bridge.log" "$OUT/console.log"; do
+  lrc=0; grep -qFf "$WORK/bridge.codes" "$f" || lrc=$?
+  [ "$lrc" -eq 1 ] || die "a login code is in ${f##*/}, or it cannot be read (grep rc=$lrc)"
+done
+say "  ok   no login code in the koto-web log, the driver log or the browser console"
+tee -a "$LOG" <"$WORK/driver.log"
 "$C" logs --tail 40 "$CNAME" >"$WORK/chrome.log" 2>&1 || true
 
 : >"$X/client.done"
@@ -153,7 +163,7 @@ kill "$BPID" 2>/dev/null || true; wait "$BPID" 2>/dev/null || true; BPID=
 say "---- daemon half log"
 grep -v 'KOTO_TOKEN' "$WORK/daemon.log" >>"$LOG" || true
 say "---- koto-web log"
-sed "s/$CODE/<code>/g" "$WORK/bridge.log" >>"$LOG"
+cat "$WORK/bridge.log" >>"$LOG"
 say "---- chromium log (tail)"
 cat "$WORK/chrome.log" >>"$LOG"
 [ "$xrc" -eq 0 ] || die "daemon half rc=$xrc"
@@ -164,7 +174,7 @@ decide() {
   local f
   for f in inbox-$1-allow inbox-$1-deny {ask-option,ask-text,ask-decline,filter,plan-replan,plan-approve,goal-ask,elsewhere}-$1; do echo "$f"; done
 }
-for f in login tree select shift-enter hello list decision $(decide desktop) history png url viewer zoom-in zoom-reset mobile mobile-enter $(decide mobile) screenshots layout; do
+for f in login-qr login tree select shift-enter hello list decision $(decide desktop) history png url viewer zoom-in zoom-reset mobile mobile-enter $(decide mobile) screenshots layout; do
   grep -q "^FLOW $f: PASS" "$WORK/driver.log" || die "flow $f did not pass"
 done
 for s in desktop.png desktop-inbox.png mobile-inbox.png zoom-100.png zoom-125.png mobile.png; do
