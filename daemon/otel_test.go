@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"os"
+	"os/exec"
 	"runtime"
 	"strings"
 	"testing"
@@ -61,9 +62,27 @@ func socketFDs(t *testing.T) int {
 	return n
 }
 
+const otelOffChildEnv = "KOTO_TEST_OTEL_OFF_CHILD"
+
 // TestOtelOffByDefault: no endpoint => no pipeline, no exporter, no socket,
 // no goroutine, and an empty traceparent (so the guest emits no spans).
+//
+// The counts are process-wide, so they are taken in a re-exec of this test
+// binary: here, exporters of earlier tests outlive their bounded shutdown and
+// open and close sockets and goroutines whenever a retry fires.
 func TestOtelOffByDefault(t *testing.T) {
+	if os.Getenv(otelOffChildEnv) != "1" {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestOtelOffByDefault$", "-test.v")
+		cmd.Env = append(os.Environ(), otelOffChildEnv+"=1")
+		out, err := cmd.CombinedOutput()
+		if err == nil && strings.Contains(string(out), "--- SKIP: TestOtelOffByDefault") {
+			t.Skipf("child skipped:\n%s", out)
+		}
+		if err != nil || !strings.Contains(string(out), "--- PASS: TestOtelOffByDefault") {
+			t.Fatalf("child: %v\n%s", err, out)
+		}
+		return
+	}
 	for _, k := range []string{"OTEL_EXPORTER_OTLP_ENDPOINT", "KOTO_OTEL_ENDPOINT",
 		"OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT"} {
 		t.Setenv(k, "")

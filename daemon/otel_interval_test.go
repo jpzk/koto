@@ -47,11 +47,13 @@ func TestOtelMetricIntervalFromEnv(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = s.shutdown(context.Background()) })
 	s.reqCount.Add(context.Background(), 1)
-	deadline := time.Now().Add(5 * time.Second)
+	// 20s: the loop ends at the 2nd export (~400ms), so the slack is free, and
+	// koto's own 30s default would need 60s for two, still a failure.
+	deadline := time.Now().Add(20 * time.Second)
 	for rcv.MetricsBatches() < 2 && time.Now().Before(deadline) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	if n := rcv.MetricsBatches(); n < 2 {
-		t.Fatalf("%d metric exports in 5s with a 200ms interval; the env var was not honored", n)
+		t.Fatalf("%d metric exports in 20s with a 200ms interval; the env var was not honored", n)
 	}
 }
