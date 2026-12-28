@@ -15,11 +15,11 @@ const testOrigin = "http://127.0.0.1:7414"
 
 // wsReq builds an authenticated same-origin /ws request (the stub WS handler
 // answers 418 when auth passes).
-func wsReq(c *http.Cookie) *http.Request {
+func wsReq(c loggedIn) *http.Request {
 	r := httptest.NewRequest(http.MethodGet, testOrigin+"/ws", nil)
 	r.Header.Set("Origin", testOrigin)
-	if c != nil {
-		r.AddCookie(c)
+	if c.Cookie != nil {
+		c.on(r)
 	}
 	return r
 }
@@ -86,7 +86,7 @@ func TestPruneDropsExpired(t *testing.T) {
 func TestSessionCapEvictsOldest(t *testing.T) {
 	clk := &fakeClock{t: time.Unix(1_800_000_000, 0)}
 	a := newAuthStore(clk.now)
-	var issued []string
+	var issued []cred
 	for i := 0; i < maxSessions+3; i++ {
 		clk.t = clk.t.Add(time.Second)
 		a.rotate()
@@ -107,13 +107,13 @@ func TestSessionCapEvictsOldest(t *testing.T) {
 	}
 }
 
-func logoutReq(c *http.Cookie, origin string) *http.Request {
+func logoutReq(c loggedIn, origin string) *http.Request {
 	r := httptest.NewRequest(http.MethodPost, testOrigin+"/logout", nil)
 	if origin != "" {
 		r.Header.Set("Origin", origin)
 	}
-	if c != nil {
-		r.AddCookie(c)
+	if c.Cookie != nil {
+		c.on(r)
 	}
 	return r
 }
@@ -123,7 +123,7 @@ func TestLogoutInvalidatesCookie(t *testing.T) {
 	h := s.handler()
 	c := login(t, h, code)
 	// No cookie: 401. Cross-origin: 403. GET: 405. None of them log out.
-	if w := do(h, logoutReq(nil, testOrigin)); w.Code != http.StatusUnauthorized {
+	if w := do(h, logoutReq(loggedIn{}, testOrigin)); w.Code != http.StatusUnauthorized {
 		t.Fatalf("logout no cookie: got %d want 401", w.Code)
 	}
 	if w := do(h, logoutReq(c, "https://evil.example")); w.Code != http.StatusForbidden {
@@ -134,7 +134,7 @@ func TestLogoutInvalidatesCookie(t *testing.T) {
 	}
 	g := httptest.NewRequest(http.MethodGet, testOrigin+"/logout", nil)
 	g.Header.Set("Origin", testOrigin)
-	g.AddCookie(c)
+	c.on(g)
 	if w := do(h, g); w.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("logout GET: got %d want 405", w.Code)
 	}
@@ -178,8 +178,8 @@ func TestSessionFileSurvivesRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(b), s) {
-		t.Fatal("the file holds the cookie value")
+	if strings.Contains(string(b), s.cookie) || strings.Contains(string(b), s.secret) {
+		t.Fatal("the file holds the cookie or the secret")
 	}
 	if fi, _ := os.Stat(p); fi.Mode().Perm() != 0o600 {
 		t.Fatalf("mode %v, want 0600", fi.Mode().Perm())
@@ -191,7 +191,7 @@ func TestSessionFileSurvivesRestart(t *testing.T) {
 	if !b2.valid(s) {
 		t.Fatal("session lost across restart")
 	}
-	if !b2.revoke(s) {
+	if !b2.revoke(s.cookie) {
 		t.Fatal("revoke")
 	}
 	b3 := newAuthStore(nil)
@@ -228,7 +228,7 @@ func TestSessionFileRefusesForgeable(t *testing.T) {
 	if err := os.Chmod(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	future, past := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	future, past := strings.Repeat("a", 128), strings.Repeat("b", 128)
 	now := time.Now()
 	body := fmt.Sprintf(`{%q:%d,%q:%d,"zz":%d}`, future, now.Add(50*365*24*time.Hour).Unix(), past, now.Add(-time.Hour).Unix(), now.Unix())
 	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
@@ -238,10 +238,10 @@ func TestSessionFileRefusesForgeable(t *testing.T) {
 	if err := a.loadSessions(p); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := a.sessions[future]; ok {
+	if _, ok := a.sessions[future[:64]]; ok {
 		t.Fatal("future-dated session loaded")
 	}
-	if _, ok := a.sessions[past]; !ok || len(a.sessions) != 1 {
+	if _, ok := a.sessions[past[:64]]; !ok || len(a.sessions) != 1 {
 		t.Fatalf("sessions after load: %v", a.sessions)
 	}
 	if !a.expiredLocked(now.Add(time.Hour)) {

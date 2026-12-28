@@ -55,7 +55,7 @@ func TestFileReadFile(t *testing.T) {
 	get := func(path, method string) *httptest.ResponseRecorder {
 		q := url.Values{"group": {"main"}, "session": {"default"}, "path": {path}}
 		r := httptest.NewRequest(method, "http://127.0.0.1:7414/file?"+q.Encode(), nil)
-		r.AddCookie(c)
+		c.on(r)
 		return do(h, r)
 	}
 	w := get("goal/y/shot.png", http.MethodGet)
@@ -91,7 +91,7 @@ func TestFileReadFile(t *testing.T) {
 	}
 	r := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:7414/file?group=main&path=a.png", nil)
 	r.Header.Set("Origin", "http://127.0.0.1:7414")
-	r.AddCookie(c)
+	c.on(r)
 	if w := do(h, r); w.Code != http.StatusMethodNotAllowed {
 		t.Errorf("post: %d", w.Code)
 	}

@@ -1,8 +1,11 @@
 package main
 
 // Sessions on disk (-session-file), so a koto-web restart does not log
-// every browser out. The file holds SHA-256 hashes of the cookie values,
-// never the values: reading it does not let anyone log in.
+// every browser out. The file holds SHA-256 hashes of the cookie values
+// and of the secrets that go with them, never the values: reading it does not
+// let anyone log in. An entry is "<hash of cookie><hash of secret>": issue time.
+// Up to 1.19.0 the key was the first hash alone. Each version skips the entries
+// of the other, so neither an update nor going back stops koto-web.
 
 import (
 	"crypto/sha256"
@@ -17,14 +20,15 @@ import (
 	"time"
 )
 
-// sessKey is what the store keeps for a session cookie value.
+// sessKey is what the store keeps for a cookie value or a secret.
 func sessKey(s string) string {
 	h := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(h[:])
 }
 
-// loadSessions reads path into the store, dropping expired entries; a
-// missing file is an empty store. Later changes are written back to path.
+// loadSessions reads path into the store, dropping expired entries and logins
+// from before the secret; a missing or damaged file is an empty store. Later
+// changes are written back to path.
 func (a *authStore) loadSessions(path string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -50,28 +54,45 @@ func (a *authStore) loadSessions(path string) error {
 		return err
 	}
 	var m map[string]int64
-	if err := json.Unmarshal(b, &m); err != nil {
-		return err
+	damaged := json.Unmarshal(b, &m) != nil
+	if damaged {
+		m = nil
 	}
+	old := 0
 	now := a.now()
 	for k, ts := range m {
 		t := time.Unix(ts, 0)
-		// a key is a sha256 hex; an issue time in the future would never
-		// expire nor be evicted, so it is dropped (1 minute of clock skew)
-		if !isHex64(k) || t.After(now.Add(time.Minute)) {
+		if isHex(k, 64) {
+			old++
 			continue
 		}
-		a.sessions[k] = t
+		// a key is two sha256 in hex; an issue time in the future would never
+		// expire nor be evicted, so it is dropped (1 minute of clock skew)
+		if !isHex(k, 128) || t.After(now.Add(time.Minute)) {
+			continue
+		}
+		a.sessions[k[:64]] = session{issued: t, secret: k[64:]}
 	}
 	a.pruneLocked()
 	for a.maxLive > 0 && len(a.sessions) > a.maxLive {
 		a.evictOldestLocked()
 	}
+	// Written back at once, so this is said once. No values, no parser message:
+	// that one quotes the file.
+	if damaged {
+		log.Print("koto-web: the session file is damaged: starting without sessions, every browser pairs again")
+	}
+	if old > 0 {
+		log.Printf("koto-web: dropped %d logins from before the second login secret: these browsers pair once more", old)
+	}
+	if damaged || old > 0 {
+		_ = a.saveLocked()
+	}
 	return nil
 }
 
-func isHex64(s string) bool {
-	if len(s) != 64 {
+func isHex(s string, n int) bool {
+	if len(s) != n {
 		return false
 	}
 	_, err := hex.DecodeString(s)
@@ -121,8 +142,8 @@ func (a *authStore) saveLocked() error {
 		return nil
 	}
 	m := make(map[string]int64, len(a.sessions))
-	for k, t := range a.sessions {
-		m[k] = t.Unix()
+	for k, s := range a.sessions {
+		m[k+s.secret] = s.issued.Unix()
 	}
 	b, _ := json.Marshal(m)
 	tmp, err := os.CreateTemp(filepath.Dir(a.path), ".sessions-*")

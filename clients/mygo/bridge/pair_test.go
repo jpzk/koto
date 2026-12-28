@@ -45,7 +45,8 @@ func TestCodeFormat(t *testing.T) {
 		t.Fatalf("%d different codes in 200", len(seen))
 	}
 	// the cookie session keeps its 256 bits
-	s, ok := a.redeem(a.code)
+	l, ok := a.redeem(a.code)
+	s := l.cookie
 	if !ok || !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(s) {
 		t.Fatalf("session %d chars, ok %v; want 64 hex digits", len(s), ok)
 	}
@@ -151,7 +152,7 @@ func TestParallelTriesAreLimited(t *testing.T) {
 			go func() {
 				defer wg.Done()
 				<-start
-				if do(h, authReq(c, testOrigin)).Code == http.StatusNoContent {
+				if do(h, authReq(c, testOrigin)).Code == http.StatusOK {
 					good.Add(1)
 				}
 			}()

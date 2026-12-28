@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -41,19 +42,44 @@ func do(h http.Handler, r *http.Request) *httptest.ResponseRecorder {
 	return w
 }
 
-func login(t *testing.T, h http.Handler, code string) *http.Cookie {
+// loggedIn is what a browser has after /auth.
+type loggedIn struct {
+	*http.Cookie
+	secret string
+}
+
+func (l loggedIn) cred() cred { return cred{l.Value, l.secret} }
+
+// on puts the login on a request, as the page does.
+func (l loggedIn) on(r *http.Request) {
+	r.AddCookie(l.Cookie)
+	r.Header.Set(secretHeader, l.secret)
+}
+
+// readLogin takes the login from an answer of /auth.
+func readLogin(t *testing.T, r *http.Response) (l loggedIn) {
 	t.Helper()
-	w := do(h, authReq(code, "http://127.0.0.1:7414"))
-	if w.Code != http.StatusNoContent {
-		t.Fatalf("auth: got %d want 204", w.Code)
+	defer r.Body.Close()
+	var a authAnswer
+	if err := json.NewDecoder(r.Body).Decode(&a); err != nil || len(a.Secret) != 64 || r.Header.Get("Cache-Control") != "no-store" {
+		t.Fatalf("auth answer: %v, secret of %d, headers %v", err, len(a.Secret), r.Header)
 	}
-	for _, c := range w.Result().Cookies() {
+	for _, c := range r.Cookies() {
 		if c.Name == cookieName {
-			return c
+			return loggedIn{c, a.Secret}
 		}
 	}
 	t.Fatal("no koto_web cookie")
-	return nil
+	return l
+}
+
+func login(t *testing.T, h http.Handler, code string) loggedIn {
+	t.Helper()
+	w := do(h, authReq(code, "http://127.0.0.1:7414"))
+	if w.Code != http.StatusOK {
+		t.Fatalf("auth: got %d want 200", w.Code)
+	}
+	return readLogin(t, w.Result())
 }
 
 func TestNoCookie401(t *testing.T) {
@@ -80,7 +106,7 @@ func TestCookieAttrsAndFile404(t *testing.T) {
 		t.Fatalf("cookie attrs: %+v", c)
 	}
 	r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:7414/file?group=g&path=a.png", nil)
-	r.AddCookie(c)
+	c.on(r)
 	if w := do(h, r); w.Code != http.StatusNotImplemented {
 		t.Fatalf("/file with cookie, no ReadFile: got %d want 501", w.Code)
 
@@ -124,7 +150,7 @@ func TestWrongOrigin(t *testing.T) {
 	c := login(t, h, code)
 	for _, o := range []string{"", "https://evil.example"} {
 		r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:7414/ws", nil)
-		r.AddCookie(c)
+		c.on(r)
 		if o != "" {
 			r.Header.Set("Origin", o)
 		}
@@ -133,7 +159,7 @@ func TestWrongOrigin(t *testing.T) {
 		}
 	}
 	r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:7414/ws", nil)
-	r.AddCookie(c)
+	c.on(r)
 	r.Header.Set("Origin", "http://127.0.0.1:7414")
 	if w := do(h, r); w.Code != http.StatusTeapot {
 		t.Fatalf("ws same origin + cookie: got %d want handler", w.Code)

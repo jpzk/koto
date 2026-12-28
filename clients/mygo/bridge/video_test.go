@@ -84,9 +84,10 @@ func videoServer(t *testing.T, rpc videoReader) (get func(method, path string, h
 	ts.Start()
 	t.Cleanup(ts.Close)
 	return func(method, path string, hdr ...string) *http.Request {
-		q := url.Values{"group": {"main"}, "session": {"s1"}, "path": {path}}
+		q := url.Values{"group": {"main"}, "session": {"s1"}, "path": {path},
+			"ticket": {freshTicket(s, cookie.Value, videoRef{"main", "s1", path})}}
 		r, _ := http.NewRequest(method, ts.URL+"/video?"+q.Encode(), nil)
-		r.AddCookie(cookie)
+		cookie.on(r)
 		for i := 0; i < len(hdr); i += 2 {
 			r.Header.Add(hdr[i], hdr[i+1])
 		}

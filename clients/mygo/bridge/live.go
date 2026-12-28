@@ -1,7 +1,7 @@
 package main
 
 // What a login session holds open. Ending the session (logout, expiry,
-// eviction, logout-all) ends these requests too: the cookie is checked when a
+// eviction, logout-all) ends these requests too: the login is checked when a
 // request starts, and a WebSocket or a video lasts far longer than that check.
 
 import (
@@ -20,18 +20,16 @@ const maxSessionVideos = 4
 // liveReq is one open request of a session.
 type liveReq struct{ cancel context.CancelFunc }
 
-// attach ties a request to session s: the returned context ends with the
-// session, at its expiry at the latest. ok is false when s is no live session.
-// Checked and recorded under one lock, so no logout falls in between.
-func (a *authStore) attach(parent context.Context, s string) (ctx context.Context, leave func(), ok bool) {
-	k := sessKey(s)
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	t, found := a.sessions[k]
-	if !found || a.expiredLocked(t) {
+// attachLocked ties a request to the session k: the returned context ends with the
+// session, at its expiry at the latest. ok is false when k is no live session.
+// The caller checks the login and records the request under one lock, so no
+// logout falls in between.
+func (a *authStore) attachLocked(parent context.Context, k string) (ctx context.Context, leave func(), ok bool) {
+	s, found := a.sessions[k]
+	if !found || a.expiredLocked(s.issued) {
 		return nil, nil, false
 	}
-	ctx, cancel := context.WithTimeout(parent, a.sessionTTL()-a.now().Sub(t))
+	ctx, cancel := context.WithTimeout(parent, a.sessionTTL()-a.now().Sub(s.issued))
 	q := &liveReq{cancel}
 	if a.live[k] == nil {
 		a.live[k] = map[*liveReq]bool{}
@@ -70,19 +68,15 @@ func (a *authStore) revokeAll() (int, error) {
 	return n, a.saveLocked()
 }
 
-// whileSession runs h with a context that ends with the login session.
+// whileSession runs h with a context that ends with the login session. The
+// request must carry the cookie and the secret.
 func (s *server) whileSession(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.noAuth {
 			h.ServeHTTP(w, r)
 			return
 		}
-		c, err := r.Cookie(cookieName)
-		if err != nil {
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
-			return
-		}
-		ctx, leave, ok := s.auth.attach(r.Context(), c.Value)
+		ctx, leave, ok := s.auth.attach(r.Context(), credOf(r))
 		if !ok {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
