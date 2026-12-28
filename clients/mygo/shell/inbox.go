@@ -244,8 +244,8 @@ func (a *App) inboxList(c *ui.Context, padX, padY float32) {
 	}
 	if a.errText != "" || a.inboxNotice != "" {
 		ui.Column(c.Key("inbox/notice")).MaxWidth(colW).FillWidth().AlignSelf(ui.Center).PaddingX(padX).PaddingY(sp2).Gap(sp1).Shrink(0).Children(func() {
-			if a.inboxNotice != "" {
-				ui.Text(c, a.inboxNotice).FontSize(a.metrics().sub).MinWidth(0)
+			if m := a.metrics(); a.inboxNotice != "" {
+				ui.Text(c, a.inboxNotice).FontSize(m.sub).MinWidth(0)
 			}
 			a.errLine(c)
 		})
@@ -521,8 +521,9 @@ func (a *App) inboxWait(it backend.InboxItem) string {
 // inboxTool is a tool call: its summary, which the daemon cuts at 256 bytes,
 // and the whole input on request.
 func (a *App) inboxTool(c *ui.Context, k string, it backend.InboxItem, hmin float32) {
+	m := a.metrics()
 	code := func(s string) {
-		a.sel(ui.Text(c, s).FontSize(a.metrics().sub).TextColor(c.Theme().TextMuted)).Font(mono).Padding(sp2).Radius(radS).Background(termBg)
+		a.sel(ui.Text(c, s).FontSize(m.sub).TextColor(c.Theme().TextMuted)).Font(mono).Padding(sp2).Radius(radS).Background(termBg)
 	}
 	full := toolInput(it.Input, it.Body)
 	if it.Body != "" {

@@ -150,11 +150,12 @@ func (a *App) inboxElsewhere(c *ui.Context, padX, h float32) {
 		return
 	}
 	t := c.Theme()
+	m := a.metrics()
 	txt := plural(n, "decision") + " in other groups"
 	b := ui.ButtonBase(c.Key("inbox/elsewhere")).Label(txt).Tooltip("Show all groups").MinHeight(h).PaddingX(padX).Gap(sp2).
 		AlignItems(ui.Center).Children(func() {
 		ui.Box(c).Width(8).Height(8).Radius(4).Shrink(0).Background(t.Warning)
-		ui.Text(c, txt).FontSize(a.metrics().sub).TextColor(t.TextMuted).NoWrap()
+		ui.Text(c, txt).FontSize(m.sub).TextColor(t.TextMuted).NoWrap()
 	})
 	a.chipHit("elsewhere", b)
 	if b.Clicked() {
