@@ -1792,17 +1792,24 @@ func fcAgentOpen(g string, req *pb.AgentRequest, timeout time.Duration) (net.Con
 // The response frame is bounded by fcFrameMaxGuest before it is read — the
 // guest agent authors it, and exec output rides inside.
 func fcAgentCall(g string, req *pb.AgentRequest, timeout time.Duration) (*pb.AgentResponse, error) {
+	return fcAgentCallCtx(context.Background(), g, req, timeout, fcFrameMaxGuest)
+}
+
+// fcAgentCallCtx is fcAgentCall for a caller that may give up (ctx closes the
+// connection) or that knows a tighter bound for the response frame.
+func fcAgentCallCtx(ctx context.Context, g string, req *pb.AgentRequest, timeout time.Duration, maxFrame uint32) (*pb.AgentResponse, error) {
 	c, err := fcHostDial(g, fcPortAgent, timeout)
 	if err != nil {
 		return nil, err
 	}
 	defer c.Close()
+	defer context.AfterFunc(ctx, func() { c.Close() })()
 	_ = c.SetDeadline(time.Now().Add(timeout))
 	if err := fcWriteFrame(c, req); err != nil {
 		return nil, err
 	}
 	resp := &pb.AgentResponse{}
-	if err := fcReadFrame(c, fcFrameMaxGuest, resp); err != nil {
+	if err := fcReadFrame(c, maxFrame, resp); err != nil {
 		return nil, fmt.Errorf("agent response: %w", err)
 	}
 	if !resp.Ok {
