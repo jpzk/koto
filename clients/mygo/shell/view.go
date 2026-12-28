@@ -19,6 +19,8 @@ func (a *App) View(c *ui.Context) {
 	clear(a.rects)
 	a.links = a.links[:0]
 	a.watchTaps(c.Root())
+
+	clear(a.inboxChips)
 	t := c.Theme()
 	// The zoom first: what follows is laid out at the content's size, so
 	// a high zoom on a narrow window switches to the mobile layout.

@@ -61,6 +61,26 @@ Title, then one short muted status. The group shows in the desktop header only
 when the sidebar is hidden (the selected row has it otherwise). tok/s moved to
 the Usage card. The inbox count overlaps its icon.
 
+## Inbox
+
+- Decisions first, the one that waits longest on top, then the notes. A card has
+  its group and session, how long it waits and its deadline, the whole question
+  and every option: long ones wrap, nothing is cut. A tool call opens its full
+  input on request.
+- An answer is sent once. The card locks and says "Sending", then what was
+  decided; a failure says why, unlocks and keeps the typed text. If the TUI or
+  another browser was first, it says what was decided there. Nothing is resent
+  after a reconnect.
+- A card that is new or has just moved ignores taps for 0.6 s, so a list that
+  changes never puts another card's button under the finger. Notices go below
+  the list for the same reason.
+- Chips filter by group, "All" first, then groups with an open decision (amber
+  dot), then by name; each has its count. Hidden while one group has items.
+  They scroll sideways inside their row. While filtered, a line counts the
+  decisions of other groups, and the badge on the inbox button always counts
+  everything. Opening the inbox starts at All.
+- Clearing takes the notes shown and says so ("Clear 3 in home"), never a decision.
+
 ## Info card
 
 Group and VM state, then session, turn, model and mode. Values do not

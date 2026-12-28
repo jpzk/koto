@@ -212,7 +212,7 @@ type Stats struct {
 
 // InboxItem is one inbox entry. Kind: "approval" (a tool call waiting in a
 // confirm session), "ask" (a decision with Options), "plan" (a goal plan
-// to approve; ID is the goal name) or "note" (a notification).
+// to approve; ID is the goal's id) or "note" (a notification).
 type InboxItem struct {
 	Kind     string   `json:"kind"`
 	ID       string   `json:"id"`
@@ -224,6 +224,9 @@ type InboxItem struct {
 	Severity string   `json:"severity,omitempty"`
 	TS       float64  `json:"ts"`
 	Deadline float64  `json:"deadline,omitempty"`
+	// Input is an approval's whole tool input, the JSON the agent wrote;
+	// Body is only its short summary.
+	Input string `json:"input,omitempty"`
 }
 
 // InboxAct answers an inbox item: Allow (approval, plan), Option (ask,
@@ -237,7 +240,17 @@ type InboxAct struct {
 	Text                     string
 }
 
-// InboxBackend is a Backend with the operator inbox.
+// AnsweredError is InboxAct's error when an earlier answer stands: the TUI,
+// another browser or the deadline was first, and nothing changed. Decision
+// is that answer: "allow", "deny", "timeout", for a plan also "replan" and
+// "cancel".
+type AnsweredError struct{ Decision string }
+
+func (e AnsweredError) Error() string { return "already answered (" + e.Decision + ")" }
+
+// InboxBackend is a Backend with the operator inbox. InboxAct returns once
+// the daemon took the answer; an error says why it did not. An answer is
+// sent at most once: a dropped connection is an error, never a resend.
 type InboxBackend interface {
 	InboxAct(ctx context.Context, act InboxAct) error
 }

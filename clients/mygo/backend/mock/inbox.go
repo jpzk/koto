@@ -14,9 +14,9 @@ func (m *Mock) inboxFixtures() []backend.InboxItem {
 	now := float64(m.opt.Now().Unix())
 	return []backend.InboxItem{
 		{Kind: "approval", ID: "ap1", Group: "main", Session: "triage", Title: "bash",
-			Body: "rm -rf /workspace/.cache/old-builds", TS: now - 90, Deadline: now + 510},
+			Body: "rm -rf /workspace/.cache/old-builds", TS: now - 300, Deadline: now + 510, Input: `{"command":"rm -rf /workspace/.cache/old-builds","description":"free the disk"}`},
 		{Kind: "ask", ID: "ask1", Group: "researcher", Session: "btc-signal", Title: "which environment?",
-			Options: []string{"staging", "production"}, TS: now - 300},
+			Options: []string{"staging", "production"}, TS: now - 90},
 		{Kind: "note", ID: "n1", Group: "builder", Title: "build broken", Body: "main red since 14:02",
 			Severity: "high", TS: now - 600},
 	}

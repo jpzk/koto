@@ -24,9 +24,12 @@
 #            URL -> OpenExternal recorded, workspace png -> viewer image,
 #            ctrl+= twice -> app zoom 1.25 (screenshot differs), ctrl+0 -> 1,
 #            390x844 -> mobile layout, tap the message box, Shift+Enter
-#            newline, type + CDP Enter sends; a real tool approval answered in
-#            the inbox view, by click (desktop, allow) and by tap (390x844,
-#            deny), the draft kept; screenshots after fixed delays.
+#            newline, type + CDP Enter sends; real decisions in
+#            the inbox view, by click and by tap (390x844): a tool call
+#            allowed and denied, an ask answered by option, by typed text and
+#            declined, a goal plan sent back and approved, an ask from a goal
+#            session, the group filter; each time what the asking side got is
+#            compared (received.jsonl); screenshots after fixed delays.
 #            An agent message with ![..](e2e/picture.png) shows the image,
 #            read through the daemon, live and after a reload; a click or a
 #            tap opens it; the deleted file is a line, Retry loads it again.
@@ -95,6 +98,7 @@ step() {
 
 git -C "$REPO" archive HEAD go.work Makefile daemon protocol fcguest tui tools | tar -x -C "$WORK/tree"
 cp "$HERE/daemon_half_test.go.txt" "$WORK/tree/daemon/mygo_e2e_test.go"
+cp "$HERE/daemon_inbox_test.go.txt" "$WORK/tree/daemon/mygo_e2e_inbox_test.go"
 step "build 1/4: daemon e2e test binary (scratch tree)" \
   gorun "$WORK/tree" daemon /src/go.work go test -c -o /out/daemon-e2e.test .
 step "build 2/4: koto-web (GOWORK=off)" \
@@ -113,7 +117,7 @@ cp "$DIST/icon-192.png" "$X/ws/e2e/chart.png"
 say "tg workspace: e2e/chart.png $(wc -c <"$X/ws/e2e/chart.png") bytes"
 say "start daemon half (host, isolated)"
 ( cd "$WORK" && TMPDIR=$WORK KOTO_MYGO_E2E=1 KOTO_MYGO_DIR=$X \
-    exec "$WORK/bin/daemon-e2e.test" -test.run '^TestMyGoE2E$' -test.v -test.count=1 -test.timeout 10m \
+    exec "$WORK/bin/daemon-e2e.test" -test.run '^TestMyGoE2E$' -test.v -test.count=1 -test.timeout 16m \
 ) >"$WORK/daemon.log" 2>&1 &
 DPID=$!
 i=0
@@ -151,7 +155,7 @@ say "start headless Chromium (DevTools 127.0.0.1:$CDP)"
 say "driver: flows"
 drc=0
 "$WORK/bin/driver" -cdp "http://127.0.0.1:$CDP" -url "http://127.0.0.1:$PORT/" -codes "$WORK/bridge.out" -pid "$BPID" -group tg -ws "$X/ws" \
-  -out "$OUT" >"$WORK/driver.log" 2>&1 || drc=$?
+  -out "$OUT" -received "$X/received.jsonl" >"$WORK/driver.log" 2>&1 || drc=$?
 # Every code of the run, plain and as shown; none may be in a log.
 sed -n 's/^koto-web login code.*: \([0-9a-f]\{3\}\)\([0-9a-f]\{3\}\)$/\1\2\n\1 \2/p' "$WORK/bridge.out" >"$WORK/bridge.codes"
 [ "$drc" -ne 0 ] || [ "$(wc -l <"$WORK/bridge.codes")" -eq 4 ] || die "want 2 codes from koto-web: one for the QR link, one to type"
@@ -175,7 +179,12 @@ cat "$WORK/chrome.log" >>"$LOG"
 [ "$xrc" -eq 0 ] || die "daemon half rc=$xrc"
 [ "$drc" -eq 0 ] || die "driver rc=$drc"
 grep -q '^DRIVER PASS$' "$WORK/driver.log" || die "driver did not print DRIVER PASS"
-for f in login-qr login tree select shift-enter hello list decision inbox-desktop history png metadata url viewer zoom-in zoom-reset image-live image-open image-reload image-gone image-retry mobile mobile-enter inbox-mobile image-mobile screenshots layout keyboard links-desktop links-mobile links-fit; do
+# decide <size>: the flows of e2e/driver/inbox.go, and the tool calls.
+decide() {
+  local f
+  for f in inbox-$1-allow inbox-$1-deny {ask-option,ask-text,ask-decline,filter,plan-replan,plan-approve,goal-ask,elsewhere}-$1; do echo "$f"; done
+}
+for f in login-qr login tree select shift-enter hello list decision $(decide desktop) history png metadata url viewer zoom-in zoom-reset image-live image-open image-reload image-gone image-retry mobile mobile-enter $(decide mobile) image-mobile screenshots layout keyboard links-desktop links-mobile links-fit; do
   grep -q "^FLOW $f: PASS" "$WORK/driver.log" || die "flow $f did not pass"
 done
 for s in desktop.png desktop-inbox.png mobile-inbox.png zoom-100.png zoom-125.png mobile.png desktop-image.png desktop-image-reload.png desktop-image-gone.png mobile-image.png; do

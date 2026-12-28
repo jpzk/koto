@@ -127,7 +127,7 @@ under their session in the list; finished ones stay in the panel.
 ## 5. Global actions
 
 - Operator inbox (approvals Allow/Deny, asks with options + typed answer + Decline, goal plan
-  Approve/Re-plan/Dismiss, notes; count badge)  D: top bar inbox icon, a view in the center column. M: inbox button
+  Approve/Re-plan with a comment, notes; filter by group; count badge)  D: top bar inbox icon, a view in the center column. M: inbox button
   in the "Sessions" title row and in the thread action pill, a full screen view with Back.
 - Shared terminal (tmux attach, fit, keyboard incl. ctrl keys, Reattach, phone key row, split
   drag)  D: top bar terminal icon, opens below the chat. M: action pill terminal button.

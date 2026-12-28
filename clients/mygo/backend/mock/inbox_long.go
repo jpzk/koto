@@ -19,8 +19,9 @@ func LongInbox(now time.Time) []backend.InboxItem {
 		"so the wasm build in CI and the local build no longer produce the same artifact hash."
 	items := []backend.InboxItem{
 		{Kind: "approval", ID: "lap1", Group: "main", Session: "triage", Title: "bash",
-			Body: "find /workspace/koto-wt/inbox-mobile/clients/mygo/dist/web/assets/very/deeply/nested/build/output/directory/that/never/ends -name '*.wasm' -delete && sha256sum " + hash,
-			TS:   ts - 90, Deadline: ts + 510},
+			Body:  "find /workspace/koto-wt/inbox-mobile/clients/mygo/dist/web/assets/very/deeply/nested/build/output/directory/that/never/ends -name '*.wasm' -delete && sha256sum " + hash,
+			Input: `{"command":"find /workspace -name '*.wasm' -delete && sha256sum ` + hash + `","description":"` + para + `","timeout":120000}`,
+			TS:    ts - 420, Deadline: ts + 510},
 		{Kind: "ask", ID: "lask1", Group: "researcher", Session: "btc-signal-backtest-2026-q4-funding-rate-divergence",
 			Title:   "which environment should the funding-rate divergence backtest run against before the next iteration?",
 			Body:    para + "\n\n" + para + "\n\nReply with an option or type a free-form answer.",
@@ -28,7 +29,7 @@ func LongInbox(now time.Time) []backend.InboxItem {
 		{Kind: "plan", ID: "inbox-mobile-layout-overflow-regression-fix", Group: "builder", Session: "goal-inbox-mobile-layout-overflow-regression-fix",
 			Title: "goal plan: inbox-mobile-layout-overflow-regression-fix",
 			Body:  "1. reproduce at 390x844 with long notices\n2. clamp the dialog to the viewport\n3. wrap unbroken tokens such as " + url + "\n\n" + para,
-			TS:    ts - 420},
+			TS:    ts - 90},
 		{Kind: "note", ID: "ln1", Group: "builder", Title: "build broken: " + url, Body: "main red since 14:02, see " + url,
 			Severity: "high", TS: ts - 600},
 	}

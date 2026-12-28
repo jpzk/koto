@@ -35,9 +35,9 @@ func (h *harness) at(label string) (x, y float32) {
 	return r.X + r.W/2, r.Y + r.H/2
 }
 
-// tap taps label with a finger and returns whether the keyboard was open
+// kbTap taps label with a finger and returns whether the keyboard was open
 // while the finger was down and after it.
-func (h *harness) tap(label string) (down, up bool) {
+func (h *harness) kbTap(label string) (down, up bool) {
 	h.t.Helper()
 	x, y := h.at(label)
 	h.tt.FingerDown(x, y)
@@ -52,7 +52,7 @@ func (h *harness) tap(label string) (down, up bool) {
 // typing opens the keyboard on the message box and types s.
 func (h *harness) typing(s string) {
 	h.t.Helper()
-	if _, up := h.tap("Message"); !up {
+	if _, up := h.kbTap("Message"); !up {
 		h.t.Fatal("a tap on the message box does not open the keyboard")
 	}
 	h.tt.SetSize(phoneW, phoneKbH)
@@ -67,7 +67,7 @@ func (h *harness) typing(s string) {
 // keeps taps label and fails if the keyboard closed at any point.
 func (h *harness) keeps(label string) {
 	h.t.Helper()
-	if down, up := h.tap(label); !down || !up {
+	if down, up := h.kbTap(label); !down || !up {
 		h.t.Errorf("tap on %s: keyboard open while pressed %v, after %v; want both", label, down, up)
 	}
 	if !h.tt.Focused("Message") {
@@ -185,7 +185,7 @@ func TestTapOutsideClosesKeyboard(t *testing.T) {
 	for _, label := range []string{"Context", "Back"} {
 		h, _ := phone(t, mock.Options{})
 		h.typing("draft")
-		if _, up := h.tap(label); up {
+		if _, up := h.kbTap(label); up {
 			t.Errorf("%s left the keyboard open", label)
 		}
 	}

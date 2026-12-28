@@ -75,6 +75,9 @@ type Client struct {
 	sh    *wsShell                 // the open shared terminal (shell.go)
 	acts  map[string]backend.Event // every group's live phase, replayed to a new sub
 	inbox *backend.Event           // the latest inbox snapshot, replayed to a new sub
+	// InboxAct calls waiting for their inbox_result, by req (inbox.go).
+	actWait map[int]chan error
+	actSeq  int
 }
 
 var _ backend.Backend = (*Client)(nil)
@@ -195,6 +198,7 @@ func (c *Client) serve(conn Conn) (gotFrame bool) {
 			}
 		}
 		c.acts = nil
+		c.dropActs()
 		c.mu.Unlock()
 		c.dropShell()
 		_ = conn.Close()
@@ -231,6 +235,10 @@ func (c *Client) dispatch(raw []byte) {
 	}
 	if ev.T == evShellData || ev.T == evShellEnd {
 		c.shellFrame(ev.T, raw)
+		return
+	}
+	if ev.T == evInboxResult {
+		c.inboxResult(raw)
 		return
 	}
 	if ev.T == EvReload {
@@ -299,6 +307,7 @@ type frame struct {
 	IDs       []string `json:"ids,omitempty"`
 	Allow     bool     `json:"allow,omitempty"`
 	Option    int      `json:"option,omitempty"`
+	Req       int      `json:"req,omitempty"`
 }
 
 func (c *Client) writeOn(conn Conn, f frame) error {
@@ -478,10 +487,4 @@ func (s *subscription) pump() {
 			return
 		}
 	}
-}
-
-// InboxAct answers an inbox item (inbox_act); the new snapshot follows.
-func (c *Client) InboxAct(_ context.Context, a backend.InboxAct) error {
-	return c.write(frame{T: "inbox_act", Kind: a.Kind, ID: a.ID, IDs: a.IDs, Group: a.Group, Session: a.Session,
-		Allow: a.Allow, Option: a.Option, Text: a.Text})
 }

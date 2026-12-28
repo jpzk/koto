@@ -62,6 +62,7 @@ type inFrame struct {
 	IDs    []string `json:"ids"`
 	Allow  bool     `json:"allow"`
 	Option int32    `json:"option"`
+	Req    int      `json:"req"` // echoed in inbox_result
 }
 
 // Outgoing frames. Field names follow contract.md exactly.
@@ -582,11 +583,22 @@ func (h *wsHandler) serve(ws *websocket.Conn) {
 			lim = &sb
 		}
 		if !lim.allow(time.Now()) {
-			c.errf("rate limited")
+			c.rateLimited(raw)
 			continue
 		}
 		c.handle(raw)
 	}
+}
+
+// rateLimited refuses a frame. An inbox answer hears it on its own card:
+// without a result it would wait for one until it times out.
+func (c *conn) rateLimited(raw []byte) {
+	var f inFrame
+	if json.Unmarshal(raw, &f) == nil && f.T == "inbox_act" && f.Req != 0 {
+		_ = c.send(inboxResult{T: "inbox_result", Req: f.Req, Msg: "rate limited, nothing was sent"})
+		return
+	}
+	c.errf("rate limited")
 }
 
 // handle dispatches one client frame. Bad JSON gets an err frame; an

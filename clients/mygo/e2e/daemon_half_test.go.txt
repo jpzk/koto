@@ -33,6 +33,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -66,9 +67,9 @@ func TestMyGoE2E(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	turns := 0
+	var played atomic.Int32 // groups play their turns side by side
 	prev := setTurnFn(func(g, sess, msg string) error {
-		turns++
+		turns := played.Add(1)
 		logf("turn %d: group=%s session=%q msg=%q", turns, g, sess, msg)
 		// What the daemon stored for this Send, for the driver to look at:
 		// the prompt names the file as "[image: .cs/uploads/..]".
@@ -167,6 +168,19 @@ func TestMyGoE2E(t *testing.T) {
 				pause time.Duration
 			}{&pb.TurnFrame{Kind: &pb.TurnFrame_TurnEnd{TurnEnd: true}}, 0})
 		}
+		if play := inboxGuest(t, dir, g, sess, msg); play != nil {
+			// An inbox flow (daemon_inbox_test.go.txt): the turn stays open
+			// while its guest waits for the operator.
+			go func() { _, _ = io.Copy(io.Discard, guest) }()
+			if err := w(steps[0].f); err != nil {
+				guest.Close()
+				return err
+			}
+			said, end := steps[1], steps[len(steps)-1]
+			said.f = &pb.TurnFrame{Kind: &pb.TurnFrame_Text{Text: []byte(play() + "\n")}}
+			said.pause = 300 * time.Millisecond
+			steps = append(steps[:0:0], said, end)
+		}
 		for _, s := range steps {
 			if err := w(s.f); err != nil {
 				guest.Close()
@@ -247,10 +261,10 @@ func TestMyGoE2E(t *testing.T) {
 	}
 	logf("daemon: HERE=%s listen=%s (isolated, mTLS)", HERE, l.Addr())
 
-	dl := time.Now().Add(8 * time.Minute)
+	dl := time.Now().Add(14 * time.Minute)
 	for time.Now().Before(dl) {
 		if _, err := os.Stat(filepath.Join(dir, "client.done")); err == nil {
-			logf("client.done seen after %d turn(s), shutting down", turns)
+			logf("client.done seen after %d turn(s), shutting down", played.Load())
 			return
 		}
 		time.Sleep(200 * time.Millisecond)
