@@ -66,11 +66,12 @@ type activityHub struct {
 	mu       sync.Mutex
 	watching map[string]bool
 	cur      map[string]activityFrame
+	turns    map[string]*groupTurns // turns.go
 	subs     map[chan activityFrame]struct{}
 }
 
 func newActivityHub(api daemonAPI) *activityHub {
-	return &activityHub{api: api, watching: map[string]bool{}, cur: map[string]activityFrame{},
+	return &activityHub{api: api, watching: map[string]bool{}, cur: map[string]activityFrame{}, turns: map[string]*groupTurns{},
 		subs: map[chan activityFrame]struct{}{}}
 }
 
@@ -92,11 +93,16 @@ func (h *activityHub) follow(g string) {
 		st, err := h.api.SubscribeGroup(context.Background(), &pb.SubscribeReq{Group: g})
 		if err == nil {
 			wait = time.Second
+			// Headers come once the subscriber is registered (conn.sub).
+			if _, err := st.Header(); err == nil {
+				h.turnReset(g, true)
+			}
 			for {
 				ev, err := st.Recv()
 				if err != nil {
 					break
 				}
+				h.turnEvent(g, ev)
 				if ev.GetEvent() != "activity" || ev.GetHistorical() {
 					continue
 				}
@@ -108,6 +114,7 @@ func (h *activityHub) follow(g string) {
 		}
 		// The stream dropped (daemon restart, group gone): it was idle as
 		// far as anyone can tell until it comes back.
+		h.turnReset(g, false)
 		h.set(activityFrame{T: "activity", Group: g})
 		time.Sleep(wait)
 		if wait < 30*time.Second {

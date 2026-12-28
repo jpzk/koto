@@ -69,6 +69,9 @@ type Session struct {
 	// run unasked). Pending counts the open tool approvals.
 	Mode    string `json:"mode,omitempty"`
 	Pending int    `json:"pending,omitempty"`
+	// Gone: the daemon does not list this session (its goal finished, it was
+	// removed); it is here only for the goals and jobs that name it.
+	Gone bool `json:"gone,omitempty"`
 }
 
 // Group is a koto group (one guest VM) with its sessions.
