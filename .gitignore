@@ -36,6 +36,7 @@ fcguest/koto-fcagent
 # installed koto. Guest assets in it are hardlinks to fcassets/.
 /.dev
 .koto-fetch.*/
+/web-assets/
 
 # personal todo list, never part of the project
 todo.txt

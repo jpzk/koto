@@ -45,7 +45,8 @@ an install without changing anything.
 To upgrade an installed koto: `koto update --check` says whether a newer release
 exists, and `koto update` installs it. It verifies the release the same way the
 installer does, stops the daemon (and every running agent VM) with your OK,
-replaces the binaries and guest images, and starts it again.
+replaces the binaries, the guest images and an installed web client
+([docs/web.md](docs/web.md)), and starts it again.
 
 To install or roll back to a specific release, pass `--version`, for example
 `curl -fsSL https://kotovm.com/install.sh | sh -s -- --version 1.17.0` or

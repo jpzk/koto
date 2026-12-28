@@ -243,6 +243,20 @@ func runInstall(o installOpts) error {
 	}
 	u.blank()
 
+	oldUnit, _ := os.ReadFile(unitPath)
+	web := o.web
+	if web == nil && !o.noWeb {
+		// An upgrade keeps koto web as configured (web_install.go).
+		if web = webFromUnit(string(oldUnit)); web != nil {
+			u.info("keeping koto web from the installed unit: %s", strings.Join(web.daemonArgs(), " "))
+		}
+	}
+	// The web client's files, checked while nothing has changed yet.
+	webNew, err := planWebUpdate(o.root, webLibDir, string(oldUnit), web, kotoVersion)
+	if err != nil {
+		return fmt.Errorf("web client: %w; nothing was changed", err)
+	}
+
 	// 0. Nothing below may run under a live daemon: it replaces the binary the
 	// service execs and the guest images every VM boots from (see
 	// installStopDaemon).
@@ -270,6 +284,24 @@ func runInstall(o installOpts) error {
 		}
 	} else {
 		u.warn("koto-tui not built (run `make tui-build`) — installing without the TUI")
+	}
+
+	// 2a. The web client, when one is installed and install.sh brought its
+	// successor (web_assets.go). A failure puts the old one back and is
+	// reported at the end: it must not leave the fleet stopped.
+	var webErr error
+	if webNew.dir != "" {
+		run := func(args ...string) error { return sudoRun(u, args...) }
+		if webErr = swapWeb(run, webNew.dir, webLibDir); webErr == nil {
+			u.ok("web client updated in %s", webLibDir)
+			if !web.enabled() {
+				u.warn("the daemon does not run koto-web on this host: restart yours to use it")
+			}
+		}
+	}
+	// Gone = dealt with; install.sh warns when it is still there.
+	if err := os.RemoveAll(filepath.Join(o.root, webHandover)); err != nil {
+		u.warn("%v", err)
 	}
 
 	// 2b. The AppArmor profile, if the operator accepted it at the gate. It
@@ -307,15 +339,6 @@ func runInstall(o installOpts) error {
 	// From o.stateDir, not $KOTO_HOME: a `make dev` shell exports KOTO_HOME
 	// to the clone's .dev/, and the unit used to render its sandbox from
 	// that while koto.env named /var/lib/koto (audit L8).
-	web := o.web
-	if web == nil && !o.noWeb {
-		// An upgrade keeps koto web as configured (web_install.go).
-		if cur, rerr := os.ReadFile(unitPath); rerr == nil {
-			if web = webFromUnit(string(cur)); web != nil {
-				u.info("keeping koto web from the installed unit: %s", strings.Join(web.daemonArgs(), " "))
-			}
-		}
-	}
 	unit, err := renderUnit(me, o.stateDir, claude, web)
 	if err != nil {
 		return fmt.Errorf("unit: %w", err)
@@ -364,6 +387,16 @@ func runInstall(o installOpts) error {
 		u.blank()
 		u.info("installed, not yet configured — run `koto setup` to mint the TLS")
 		u.info("identities, connect your Anthropic credentials and start the daemon.")
+	}
+	if len(webNew.notes) > 0 {
+		u.blank()
+		for _, n := range webNew.notes {
+			u.warn("%s", n)
+		}
+		u.blank()
+	}
+	if webErr != nil {
+		return fmt.Errorf("koto itself is installed, but the web client was not updated: %w", webErr)
 	}
 	return nil
 }

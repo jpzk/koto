@@ -54,6 +54,7 @@ The verification order (header comment of `install.sh`, section "WHAT THIS VERIF
 2. Verify the detached signature on `SHA256SUMS` and require the `VALIDSIG` line to name that fingerprint.
 3. Take the asset names from the signed `SHA256SUMS`.
 4. Check every asset before decompressing it, and stage everything beside the destination until the whole set has passed.
+5. With a web client installed, do the same for the two web assets ([web.md](web.md)).
 
 The pinned fingerprint is `A6E69ED6BC4779F3281721484CC1AFDE15B64EA3`
 (`install.sh` `KEY_FPR`; Makefile `RELEASE_KEY_FPR`). The env overrides
