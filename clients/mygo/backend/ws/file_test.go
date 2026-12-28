@@ -36,6 +36,12 @@ func TestReadFile(t *testing.T) {
 			http.Error(w, "no ReadFile", http.StatusNotImplemented)
 		case "down.png":
 			http.Error(w, "vm stopped", http.StatusServiceUnavailable)
+		case "large.png":
+			http.Error(w, "large", http.StatusRequestEntityTooLarge)
+		case "type.png":
+			http.Error(w, "type", http.StatusUnsupportedMediaType)
+		case "px.png":
+			http.Error(w, "pixels", http.StatusUnprocessableEntity)
 		case "nope.txt":
 			http.NotFound(w, r)
 		default:
@@ -57,6 +63,12 @@ func TestReadFile(t *testing.T) {
 	}
 	if _, err := ReadFile(ctx, HTTPFetcher(srv.Client()), srv.URL, "g1", "old.txt"); !errors.Is(err, backend.ErrFileUnavailable) {
 		t.Errorf("501: %v, want ErrFileUnavailable", err)
+	}
+	for p, want := range map[string]error{"down.png": backend.ErrVMStopped, "large.png": backend.ErrFileTooLarge, "big.txt": backend.ErrFileTooLarge,
+		"type.png": backend.ErrFileType, "evil.html": backend.ErrFileType, "px.png": backend.ErrFilePixels} {
+		if _, err := ReadFile(ctx, HTTPFetcher(srv.Client()), srv.URL, "g1", p); !errors.Is(err, want) {
+			t.Errorf("%s: %v, want %v", p, err, want)
+		}
 	}
 	for _, p := range []string{"evil.html", "big.txt", "down.png", "other"} {
 		if _, err := ReadFile(ctx, HTTPFetcher(srv.Client()), srv.URL, "g1", p); err == nil || errors.Is(err, backend.ErrFileUnavailable) {

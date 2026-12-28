@@ -27,6 +27,8 @@ type Options struct {
 	Now func() time.Time
 	// Files are what ReadFile serves, keyed "group/path".
 	Files map[string]backend.File
+	// OnReadFile, when set, answers ReadFile instead of Files.
+	OnReadFile func(ctx context.Context, group, path string) (backend.File, error)
 	// OnSend, when set, sees every Send (tests check what was sent).
 	OnSend func(group, session, text string, img *backend.Image)
 	// LongInbox starts the inbox with LongInbox instead of the short
@@ -414,6 +416,9 @@ func (m *Mock) turn(sd *sessionData, stop <-chan struct{}, group, session, reply
 func (m *Mock) ReadFile(ctx context.Context, group, path string) (backend.File, error) {
 	if err := ctx.Err(); err != nil {
 		return backend.File{}, err
+	}
+	if m.opt.OnReadFile != nil {
+		return m.opt.OnReadFile(ctx, group, path)
 	}
 	if f, ok := m.opt.Files[group+"/"+path]; ok {
 		return f, nil

@@ -50,7 +50,8 @@ type groupNode struct {
 type item struct {
 	backend.Event
 	toolOpen bool
-	thumb    *thumb // a sent image, for a user msg with image_mime
+	thumb    *thumb     // a sent image, for a user msg with image_mime
+	slots    []*picSlot // an agent message's images, in order (chatimage.go)
 }
 
 type chat struct {
@@ -123,6 +124,18 @@ type App struct {
 	inboxAnchorY float32
 	inboxText    map[string]*string // ask cards: the typed answer per item key
 
+	// Images of agent messages (chatimage.go): the pictures that hold
+	// pixels and their bytes, the loads under way, the ones near the screen
+	// in this frame, the frame's number; when the log opened and what it
+	// held last frame.
+	imgShown  []*picture
+	imgBytes  int
+	imgBusy   int
+	imgNear   []*picture
+	imgFrame  uint64
+	logOpened time.Time
+	logStep   [2]int
+
 	// Hooks for the e2e driver and tests: a link click for the next frame
 	// (ClickLink), a confirmed http URL to open, the last frame's width.
 	pendingLink *LinkSpan
@@ -172,7 +185,7 @@ type App struct {
 // New returns the UI state for be. post must run fn on the UI thread and
 // then redraw.
 func New(be backend.Backend, post func(func())) *App {
-	return &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: sidebarWidth, link: "mock backend", chatScroll: dragScroll{follow: true}, deskChat: dragScroll{follow: true}, zoom: NewZoom(nil), termSplit: 50, termSplitM: 45, activity: map[string]actInfo{}}
+	return &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: sidebarWidth, link: "mock backend", chatScroll: dragScroll{follow: true}, deskChat: dragScroll{follow: true}, zoom: NewZoom(nil), termSplit: 50, termSplitM: 45, activity: map[string]actInfo{}, imgFrame: 1}
 }
 
 // SetZoom has the app use z, shared with the login screen and kept in its

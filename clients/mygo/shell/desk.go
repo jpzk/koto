@@ -354,6 +354,7 @@ func (a *App) sessionWorking(ref Ref) bool {
 func (a *App) centerPane(c *ui.Context) {
 	ch := a.current()
 	col := ui.Column(c).Grow(1).Shrink(1).Children(func() {
+		a.settleImages(c, ch, &a.deskChat)
 		a.deskChat.beforeLog(logSig(ch))
 		a.deskChat.track(ui.Scroll(c.Key("chat")).Grow(1).Children(func() {
 			ui.Column(c).MaxWidth(colW).FillWidth().AlignSelf(ui.Center).PaddingX(sp6).PaddingY(sp4).Gap(sp4).
@@ -408,7 +409,7 @@ func (a *App) turnLog(c *ui.Context, ch *chat) {
 			if it.ID == ch.streamID {
 				body += Cursor
 			}
-			ui.Column(k).Gap(sp3).Children(func() { a.markdown(k, body) })
+			ui.Column(k).Gap(sp3).Children(func() { a.blocks(k, ParseChat(body), it) })
 		default:
 			a.sel(ui.Text(k, shownText(it)).FontSize(txtS).TextColor(t.TextMuted))
 		}
@@ -418,6 +419,7 @@ func (a *App) turnLog(c *ui.Context, ch *chat) {
 		end = -1
 	}
 	flush(end)
+	a.loadImages()
 	if a.running() {
 		a.liveLine(c)
 	}

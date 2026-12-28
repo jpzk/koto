@@ -2,6 +2,7 @@ package shell
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -76,7 +77,11 @@ func (a *App) OpenPath(path string) {
 		var img *ui.Bitmap
 		if err == nil && strings.HasPrefix(f.Mime, "image/") {
 			// Size, type and header dimensions first; only then decode.
-			if _, _, err = CheckImage(f.Data, f.Mime); err == nil {
+			var w, h int
+			if w, h, err = CheckImage(f.Data, f.Mime); err == nil && w*h > MaxViewPixels {
+				err = fmt.Errorf("image is %dx%d, too many pixels to show", w, h)
+			}
+			if err == nil {
 				img, err = ui.DecodeBitmap(f.Data)
 			}
 		} else if err == nil && len(f.Data) > MaxImageBytes {

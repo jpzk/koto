@@ -74,3 +74,20 @@ line height 1.5, bubbles at most 80 % of the column.
 ## Touch
 
 Everything tappable on the phone is at least 44 px tall, without spacer rows.
+
+## Images
+
+An agent message shows a workspace image for `![alt](path)`, or for an image
+path alone on its line. It fits the column and is at most 320 high (240 on the
+phone), never scaled up; the alt text or file name is under it in 12 px. A tap
+opens the viewer. Web addresses are never fetched, they stay links.
+
+- Its size is unknown until it is there, so its place starts at the largest
+  height. A smaller picture, or the one failure line, keeps that room while it
+  is on the screen: a loading image never moves the text being read. It takes
+  its real height once it is off the screen, when a new entry or the turn's end
+  moves the log anyway, in the first 2 seconds after the log opens, or after a
+  tap on Retry (`settleImages`).
+- A failure is one line: the reason, the path as a link, Retry.
+- Only images on the screen or less than a screen away load, 3 at once, 12 per
+  message; decoded pictures keep at most 64 MB.
