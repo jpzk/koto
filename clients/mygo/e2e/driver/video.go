@@ -65,6 +65,7 @@ type element struct {
 	Visible    bool
 	Clip       string
 	Paused     bool
+	Seeking    bool // the picture is still the one before the jump
 	Muted      bool
 	At         float64
 	Controls   bool
@@ -77,7 +78,7 @@ func (c *cdp) element() (e element, err error) {
 	v, err := c.eval(`(() => { const all = document.querySelectorAll('video'), v = all[all.length-1], o = {N: all.length,
 		PageWidth: document.documentElement.scrollWidth, Full: !!document.fullscreenElement};
 		if (v) { const r = v.getBoundingClientRect(), s = getComputedStyle(v); Object.assign(o, {X: r.x, Y: r.y, W: r.width, H: r.height,
-			Visible: s.visibility === 'visible', Clip: s.clipPath, Paused: v.paused, Muted: v.muted, At: v.currentTime, Controls: v.controls, Inline: v.playsInline}); }
+			Visible: s.visibility === 'visible', Clip: s.clipPath, Paused: v.paused, Seeking: v.seeking, Muted: v.muted, At: v.currentTime, Controls: v.controls, Inline: v.playsInline}); }
 		return JSON.stringify(o); })()`)
 	if err != nil {
 		return e, err
@@ -224,6 +225,23 @@ func (r *videoRun) second(shot string, box [4]float64) (int, error) {
 // shows takes a screenshot of the paused video and compares its pixels with
 // the position the app shows.
 func (r *videoRun) shows(path, shot string) (int, error) {
+	// The position jumps at once, the picture only when the browser has
+	// loaded and decoded it.
+	begin := time.Now()
+	for {
+		e, err := r.c.element()
+		if err != nil {
+			return 0, err
+		}
+		if !e.Seeking {
+			break
+		}
+		if time.Since(begin) > 45*time.Second {
+			return 0, fmt.Errorf("still seeking to %.2f s after 45 s", e.At)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	fmt.Printf("%s: picture there after %.1f s\n", shot, time.Since(begin).Seconds())
 	if _, err := r.c.shot(shot, 1200*time.Millisecond); err != nil {
 		return 0, err
 	}
