@@ -75,5 +75,6 @@ func TestNoteOfDeletedSessionIsNoLink(t *testing.T) {
 	h.push([]backend.InboxItem{note("no-such", "n1"), note("triage", "n2")})
 	a.OpenInbox()
 	h.frames(2)
-	h.wantDrawn("main/no-such (deleted)", "main/triage")
+	h.want("main/no-such (deleted)")
+	h.want("main/triage")
 }
