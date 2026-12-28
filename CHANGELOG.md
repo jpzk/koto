@@ -3,6 +3,16 @@
 ## Unreleased
 
 ### Added
+- `<state>/prompts/operator.md`: the operator's own system prompt for all groups,
+  sent after `global.md`. Optional, and install never writes over it.
+  - `global.md` belongs to koto now and every `koto install` refreshes it. Before,
+    one edit kept its old text through every later upgrade.
+  - **Check once** after the upgrade if you edited `global.md`: install saves your
+    version as `global.md.backup-<time>` and moves your additions to
+    `operator.md`. When it cannot tell your text from koto's it prints
+    `ACTION NEEDED`, and you copy your text over by hand.
+  - A `/prompt` template named `operator.md` has to be renamed.
+- `global.md` tells agents how to show images and videos in the chat.
 - koto web hardening. `koto web logout-all` drops every browser session. The end
   of a login (logout, expiry, eviction, logout-all) closes its open sockets,
   videos and files. `/file`, `/video` and `/ws` refuse requests from other

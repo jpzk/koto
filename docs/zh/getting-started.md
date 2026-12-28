@@ -199,7 +199,7 @@ usage 文本说 install "starts the service"。代码只在升级时启动它。
 3. 拒绝 root：``run as your normal user, not root — the daemon runs as you (sudo is used only for the system files)``。
 4. 运行主机要求检查（`preflightGate`，§5）。
 5. 停止运行中的 daemon（`installStopDaemon`）。
-6. 初始化状态目录（`seedStateDir`）。目录不存在时用 `sudo install -d -o <uid> -g <gid> -m 0750` 创建。已存在的目录必须通过 `stateDirTrusted`：不能是符号链接、必须是目录、必须归你所有、不能有 group/other 写位。失败信息是 ``<dir>: <reason> — remove it or choose another -state``。随后 install 创建 `groups/`、`creds/`、`fcassets/`、`prompts/` 和 `run/`（模式 0750），链接 `.claude -> creds`，并从克隆仓库迁移 `groups/`、`groups.json`、`schedules.json`、`goals.json` 和 `metrics.jsonl`。它从不覆盖已有文件（`migrateState`）。
+6. 初始化状态目录（`seedStateDir`）。目录不存在时用 `sudo install -d -o <uid> -g <gid> -m 0750` 创建。已存在的目录必须通过 `stateDirTrusted`：不能是符号链接、必须是目录、必须归你所有、不能有 group/other 写位。失败信息是 ``<dir>: <reason> — remove it or choose another -state``。随后 install 创建 `groups/`、`creds/`、`fcassets/`、`prompts/` 和 `run/`（模式 0750），链接 `.claude -> creds`，并从克隆仓库迁移 `groups/`、`groups.json`、`schedules.json`、`goals.json` 和 `metrics.jsonl`。它从不覆盖已有文件（`migrateState`）。`prompts/` 中的提示词有两个所有者。`global.md` 属于 koto，每次 install 都会更新它。`operator.md` 属于你：把你自己的系统提示词写在这里，install 绝不会覆盖它。被编辑过的 `global.md` 会先备份（`global.md.backup-<time>`），你添加的内容会移到 `operator.md`；如果 install 输出 `ACTION NEEDED`，请从备份中手动复制你的文本（`seedPrompts`）。
 7. 安装二进制：`sudo install -m 0755 <self> /usr/local/bin/koto`，以及把 `koto-tui` 装到 `/usr/local/bin/koto-tui`。`koto-tui` 缺失时只警告。
 8. 如果 AppArmor 限制 userns 且运维者接受了提议（或已存在 koto profile），则安装或刷新 AppArmor profile（`installAppArmorProfile`）。
 9. 解析 `claude` CLI（`installClaudeBin`）并写入 `/etc/koto/koto.env`（`writeEnvFile`；键见 [configuration.md](configuration.md)）。
