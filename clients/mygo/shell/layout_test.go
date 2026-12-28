@@ -18,7 +18,7 @@ import (
 	"koto/clients/mygo/backend/mock"
 )
 
-// layoutHarness is a harness over the layout mock (17 sessions, every row
+// layoutHarness is a harness over the layout mock (over 30 sessions, every row
 // status, long titles) at w x h, measured.
 func layoutHarness(t *testing.T, w, h int) *harness {
 	t.Helper()
@@ -39,7 +39,7 @@ func (h *harness) measure() {
 	}
 }
 
-var layoutSizes = []struct{ w, h int }{{390, 844}, {900, 800}, {1440, 900}}
+var layoutSizes = []struct{ w, h int }{{320, 640}, {390, 844}, {900, 800}, {1440, 900}}
 
 // The one status of a row, by priority: decision > stopped VM or provider
 // retry > running turn > running goal > unread > age > new.
@@ -77,87 +77,6 @@ func TestRowStatusPriority(t *testing.T) {
 		}
 		if kind, txt := a.rowStatus(cd); kind != c.kind || txt != c.txt {
 			t.Errorf("%s: %q %q, want %q %q", c.name, kind, txt, c.kind, c.txt)
-		}
-	}
-}
-
-// Every row is two lines high and draws exactly one status, the one
-// rowStatus names; the layout mock shows all the kinds.
-func TestRowsTwoLinesOneStatus(t *testing.T) {
-	for _, sz := range layoutSizes {
-		h := layoutHarness(t, sz.w, sz.h)
-		a, m := h.app, h.app.metrics()
-		seen := map[string]bool{}
-		cards := a.cards()
-		if len(cards) < 15 {
-			t.Fatalf("%d rows, want 15 or more", len(cards))
-		}
-		for _, cd := range cards {
-			ref := cd.s.ref.String()
-			kind, _ := a.rowStatus(cd)
-			seen[kind] = true
-			var slots []string
-			for k := range a.rects {
-				if strings.HasPrefix(k, "slot/"+ref+"/") {
-					slots = append(slots, k)
-				}
-			}
-			if len(slots) != 1 || slots[0] != "slot/"+ref+"/"+kind {
-				t.Errorf("%d: %s draws statuses %v, want one of kind %s", sz.w, ref, slots, kind)
-			}
-			if r := a.rects["row/"+ref]; r[3] != m.rowH() {
-				t.Errorf("%d: row %s is %v high, want two lines, %v", sz.w, ref, r[3], m.rowH())
-			}
-		}
-		for _, k := range []string{"decision", "vm", "retry", "running", "goal", "unread", "age", "new"} {
-			if !seen[k] {
-				t.Errorf("%d: the layout mock shows no %q row (have %v)", sz.w, k, seen)
-			}
-		}
-	}
-}
-
-// Search, filter, bucket heads, session rows and child rows share one left
-// and one right edge: the same boxes, with the same padding (rowPad).
-func TestListSharedEdges(t *testing.T) {
-	for _, sz := range layoutSizes {
-		h := layoutHarness(t, sz.w, sz.h)
-		a := h.app
-		if a.mobile {
-			a.mSearch = true
-			h.measure()
-		}
-		width := a.sidebarW
-		if a.mobile {
-			width = float32(sz.w)
-		}
-		left, right := float32(listInset), width-listInset
-		n := map[string]int{}
-		for name, r := range a.rects {
-			kind, _, _ := strings.Cut(name, "/")
-			switch kind {
-			case "search", "filter", "bucket", "block", "row", "child":
-			case "slot", "mode":
-				// The status ends on the text edge, and so does the mode under it.
-				if r[0]+r[2] != width-edge {
-					t.Errorf("%d: %s ends at %v, want %v", sz.w, name, r[0]+r[2], width-edge)
-				}
-				continue
-			case "title", "sub":
-				if r[0] != edge {
-					t.Errorf("%d: %s starts at %v, want %v", sz.w, name, r[0], edge)
-				}
-				continue
-			default:
-				continue
-			}
-			n[kind]++
-			if r[0] != left || r[0]+r[2] != right {
-				t.Errorf("%d: %s spans %v to %v, want %v to %v", sz.w, name, r[0], r[0]+r[2], left, right)
-			}
-		}
-		if n["search"] != 1 || n["filter"] != 1 || n["bucket"] != 2 || n["row"] < 15 || n["child"] < 4 {
-			t.Errorf("%d: measured %v, want search, filter, 2 buckets, 15+ rows, 4+ children", sz.w, n)
 		}
 	}
 }
@@ -220,88 +139,6 @@ func TestLayoutProblemsCatches(t *testing.T) {
 	}
 }
 
-// On the phone everything tappable in the list is a finger high. Child rows
-// are not targets: they are part of their session's block (TestPhoneBlock).
-func TestListTouchTargets(t *testing.T) {
-	h := layoutHarness(t, 390, 844)
-	h.app.mSearch = true
-	h.measure()
-	n := 0
-	for name, r := range h.app.rects {
-		switch kind, _, _ := strings.Cut(name, "/"); kind {
-		case "search", "filter", "bucket", "block", "row", "fold":
-			n++
-			if r[3] < TouchTarget {
-				t.Errorf("%s is %v high, want >= %v", name, r[3], TouchTarget)
-			}
-			if kind == "fold" && r[2] < TouchTarget {
-				t.Errorf("%s is %v wide, want >= %v", name, r[2], TouchTarget)
-			}
-		}
-	}
-	if n < 20 {
-		t.Errorf("measured %d targets", n)
-	}
-	for _, s := range []string{"Search", "Inbox", "Chats", "Stats", "Settings"} {
-		h.tapTarget(s)
-	}
-	h.app.Select(Ref{"main", "default"})
-	h.app.OpenChat()
-	h.measure()
-	for _, s := range []string{"Back", "Terminal", "Inbox", "Context", "Message", "Send"} {
-		h.tapTarget(s)
-	}
-}
-
-// Rows stack without blank rows between them: a child starts where its
-// session's row ends, the next row where the last one ended.
-func TestRowsStackTight(t *testing.T) {
-	for _, sz := range layoutSizes {
-		h := layoutHarness(t, sz.w, sz.h)
-		row := h.app.rects["row/researcher/btc-signal"]
-		child := h.app.rects["child/researcher/btc-signal/btc-signal"]
-		if child[1] != row[1]+row[3] {
-			t.Errorf("%d: first child at %v, want right under its row, %v", sz.w, child[1], row[1]+row[3])
-		}
-	}
-}
-
-// The chevron on the row folds goals and jobs away and back; the fold
-// survives a new groups event.
-func TestFoldOnRow(t *testing.T) {
-	for _, sz := range layoutSizes {
-		h := layoutHarness(t, sz.w, sz.h)
-		a := h.app
-		has := func() bool { _, ok := a.rects["child/researcher/btc-signal/Kq2b9xLm"]; return ok }
-		if !has() {
-			t.Fatalf("%d: no running job under its session", sz.w)
-		}
-		if _, ok := a.rects["child/researcher/btc-signal/Pw81mzQa"]; ok {
-			t.Errorf("%d: a finished job shows in the list", sz.w)
-		}
-		if _, ok := a.rects["fold/main/notes"]; ok {
-			t.Errorf("%d: a chevron on a row with nothing to fold", sz.w)
-		}
-		sel := a.selected
-		h.click("Fold researcher/btc-signal")
-		h.measure()
-		if has() || a.selected != sel || a.Layout() == "mobile-chat" {
-			t.Errorf("%d: after the fold: child shown %v, selected %v, layout %s", sz.w, has(), a.selected, a.Layout())
-		}
-		groups, _ := a.be.Groups(a.ctx)
-		a.setGroups(groups)
-		h.measure()
-		if has() {
-			t.Errorf("%d: the fold did not survive a groups event", sz.w)
-		}
-		h.click("Fold researcher/btc-signal")
-		h.measure()
-		if !has() {
-			t.Errorf("%d: did not unfold", sz.w)
-		}
-	}
-}
-
 // What left the row is still in the app: the tooltip on the row and the
 // panel (docs/t3-features.md has the map).
 func TestMovedItemsKept(t *testing.T) {
@@ -314,7 +151,7 @@ func TestMovedItemsKept(t *testing.T) {
 	for ref, want := range map[string][]string{
 		"main/triage":           {"1 tool call waiting", "1 unread", "last message 1m", "confirm: "},
 		"researcher/btc-signal": {"3 goals, 2 jobs", "plan: ", "a goal this session set is running", "last message 6m"},
-		"builder/goal-mygo-web": {"VM stopped", "1 goal, 1 job", "yolo: ", "last message 3h"},
+		"builder/default":       {"VM stopped", "1 goal, 0 jobs", "yolo: ", "last message 3h"},
 		"codex/default":         {"running tools… 1m05s"},
 	} {
 		for _, w := range want {

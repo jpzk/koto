@@ -34,7 +34,8 @@ type Snapshot struct {
 	Usage      map[string]any `json:"usage,omitempty"`
 	Status     string         `json:"status"`      // the selected session's header status (state.go rule)
 	StatusNeed float32        `json:"status_need"` // the width the desktop header's status needs
-	Cards      []SnapCard     `json:"cards"`       // the sidebar / mobile list rows as drawn
+	Cards      []SnapCard     `json:"cards"`       // every session, whatever is folded
+	Tree       []SnapRow      `json:"tree"`        // the list's rows, top down (empty while a search shows)
 	// Rects are the marked elements' boxes, x y w h in content DIPs, only
 	// after MeasureLayout (layout.go).
 	Rects map[string][4]float32 `json:"rects,omitempty"`
@@ -75,7 +76,18 @@ type SnapMessage struct {
 	Thumb     bool   `json:"thumb,omitempty"`
 }
 
-// SnapCard is one list row: its bucket, right-column chip and open
+// SnapRow is a row of the list's tree that shows: its key (g/group,
+// s/group/session, o/group/goal, j/group/session, job/<parent key>/<id>), how
+// deep it is, its status and whether it is folded.
+type SnapRow struct {
+	Key    string `json:"key"`
+	Depth  int    `json:"depth"`
+	Kind   string `json:"kind,omitempty"`
+	Chip   string `json:"chip,omitempty"`
+	Folded bool   `json:"folded,omitempty"`
+}
+
+// SnapCard is one session, in a row or not: its bucket, status and open
 // decisions.
 type SnapCard struct {
 	Ref     string `json:"ref"`
@@ -133,6 +145,7 @@ func (a *App) Snapshot() Snapshot {
 		s.Cards = append(s.Cards, SnapCard{Ref: cd.s.ref.String(), Title: cd.title, Bucket: b, Kind: kind, Chip: txt, Pending: cd.st.Pending,
 			Meta: ModelEffort(a.group(cd.s.ref.Group))})
 	}
+	s.Tree = a.shownRows()
 	if ch := a.current(); ch != nil {
 		for _, it := range ch.items {
 			m := SnapMessage{T: it.T, Role: it.Role, Text: shownText(it), ImageMime: it.ImageMime,

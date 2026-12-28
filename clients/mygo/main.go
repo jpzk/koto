@@ -53,7 +53,8 @@ type link interface {
 
 func main() {
 	l := newLink()
-	r := &root{zoom: shell.NewZoom(newStore())}
+	store := newStore()
+	r := &root{zoom: shell.NewZoom(store)}
 	mygo.App.WhenReady(func() {
 		var win *mygo.Window
 		ready := make(chan struct{})
@@ -72,6 +73,7 @@ func main() {
 			})
 			app := shell.New(be, post)
 			app.SetZoom(r.zoom)
+			app.SetStore(store)
 			app.SetPicker(pickImage)
 			app.SetCamera(pickCamera)
 			app.SetLogout(func() {

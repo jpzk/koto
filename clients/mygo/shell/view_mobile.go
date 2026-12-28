@@ -1,8 +1,8 @@
 package shell
 
 // view_mobile.go: the phone layout, after T3 Code's: a list screen (big
-// title, search, the group filter, the Working / Settled
-// buckets, a floating tab bar) and a thread screen (back, the
+// title, search, the session tree,
+// a floating tab bar) and a thread screen (back, the
 // title over "group · status", the actions, the chat and a pill
 // composer). Only data the backend has shows (docs/t3-features.md).
 
@@ -109,7 +109,7 @@ func screenTitle(c *ui.Context, title string, right func()) {
 	})
 }
 
-// mobileList is the chats tab: the sessions in their buckets.
+// mobileList is the chats tab: the session tree.
 func (a *App) mobileList(c *ui.Context) {
 	t := c.Theme()
 	screenTitle(c, "Sessions", func() {
@@ -124,20 +124,15 @@ func (a *App) mobileList(c *ui.Context) {
 	if a.mSearch {
 		a.searchField(c, "m/search")
 	}
-	a.groupFilter(c, "m/")
 	a.treeScroll.before()
 	sc := ui.Scroll(c.Key("m/tree")).Grow(1).PaddingX(listInset).PaddingBottom(sp2).AlignItems(ui.Stretch).Children(func() {
 		if !a.loaded {
 			ui.Text(c, "loading groups").FontSize(txtM).TextColor(t.TextMuted).Padding(sp3, rowPad)
 			return
 		}
-		cards := a.cards()
-		if len(cards) == 0 {
-			ui.Text(c, "no sessions").FontSize(txtM).TextColor(t.TextMuted).Padding(sp3, rowPad)
-		}
-		a.buckets(c, cards, true)
+		a.sessionList(c)
 	})
-	a.treeScroll.attach(c, sc)
+	a.holdList(c, a.treeScroll.attach(c, sc))
 }
 
 // tabBar is T3's floating pill of tabs at the bottom of the list screens.

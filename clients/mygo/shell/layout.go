@@ -28,6 +28,7 @@ const (
 	txtL  = 16 // header titles; body and row titles on the phone
 	txtXL = 24 // screen titles
 
+	wtNormal = 400 // goal and job rows
 	wtMedium = 500 // row titles
 	wtBold   = 700 // an unread row, header titles
 
@@ -41,15 +42,15 @@ const (
 	radL = 16 // bubbles, composer
 )
 
-// The list's edges. Search, filter, bucket heads, session rows, child rows
-// and the footer have the same box, listInset from the panel's edges, and
+// The list's edges. Search, group heads, session, goal and job rows and the
+// footer have the same box, listInset from the panel's edges, and
 // the same padding in it: text starts and ends edge from the panel's.
 const (
-	listInset   = sp2
-	rowPad      = sp3
-	edge        = listInset + rowPad
-	childIndent = sp4 // a goal's or job's content, inside the same box
-	slotGap     = sp3 // least room between a title and the status
+	listInset = sp2
+	rowPad    = sp3
+	edge      = listInset + rowPad
+	maxDepth  = 3   // rows deeper than this are drawn at it, a job one step in
+	slotGap   = sp3 // least room between a title and the status
 )
 
 const (
@@ -68,8 +69,10 @@ type metrics struct {
 	title, sub     float32 // type: a row's first and second line
 	titleH, subH   float32 // their boxes
 	padY           float32 // above and below them
-	ctl            float32 // height of a control: filter, search, bucket head
-	child          float32 // height of a goal or job row in the list
+	ctl            float32 // height of a control: search, group head
+	child          float32 // height of a goal row in the list
+	job            float32 // height of a job row in the list, which is no target
+	step           float32 // a level's indent, inside the same box
 	panelChild     float32 // the same in the panel, where a goal is tapped
 	body           float32 // chat text
 	chatPad        float32 // the chat's side padding
@@ -77,9 +80,9 @@ type metrics struct {
 }
 
 var (
-	deskMetrics = metrics{title: txtM, sub: txtS, titleH: 20, subH: 16, padY: sp2, ctl: 32, child: 28, panelChild: 28,
+	deskMetrics = metrics{title: txtM, sub: txtS, titleH: 20, subH: 16, padY: sp2, ctl: 32, child: 28, job: 28, step: sp4, panelChild: 28,
 		body: txtM, chatPad: sp6, foldW: 28, foldBot: 2}
-	phoneMetrics = metrics{title: txtL, sub: txtM, titleH: 24, subH: 20, padY: sp3, ctl: TouchTarget, child: 32, panelChild: TouchTarget,
+	phoneMetrics = metrics{title: txtL, sub: txtM, titleH: 24, subH: 20, padY: sp3, ctl: TouchTarget, child: TouchTarget, job: 32, step: sp3, panelChild: TouchTarget,
 		body: txtL, chatPad: sp4, foldW: TouchTarget, foldBot: 0}
 )
 
@@ -121,7 +124,7 @@ func LayoutProblems(s Snapshot) []string {
 		kind, ref, _ := strings.Cut(name, "/")
 		lo, hi := float32(0), s.Width
 		switch kind {
-		case "search", "filter", "bucket", "block", "row", "child", "fold":
+		case "search", "group", "row", "line", "job", "tally", "fold":
 			lo, hi = listInset, col-listInset
 		case "title", "sub", "slot", "mode":
 			lo, hi = edge, col-edge

@@ -23,13 +23,13 @@ func TestModelEffort(t *testing.T) {
 	}
 }
 
-// The session rows show the group's model and effort, desktop and phone;
-// a group with no effort shows its model alone.
+// The session rows show the group's model and effort, desktop and phone:
+// TestModelEffort has the group without an effort.
 func TestRowsShowModelEffort(t *testing.T) {
 	h := newHarness(t, 0)
 	check := func(where string) {
 		t.Helper()
-		for _, s := range []string{"· claude-opus-5 · high", "· claude-opus-5 · medium", "builder · claude-opus-5"} {
+		for _, s := range []string{"default · claude-opus-5 · high", "claude-opus-5 · medium"} {
 			if !h.tt.HasText(s) {
 				t.Errorf("%s: no row text %q; texts %q", where, s, h.tt.Texts())
 			}
