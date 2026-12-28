@@ -737,7 +737,7 @@ func realVideoFlows(c *cdp, sess string) error {
 		err := c.viewport(r.w, r.h, r.dpr, r.touch)
 		if err == nil && i > 0 {
 			// The same history again on the phone, nothing open.
-			err = c.reload(*group+"/default", sess)
+			err = c.reloadTo(*group+"/default", sess)
 		}
 		mark := c.netMark()
 		if err == nil && i == 0 {
@@ -753,7 +753,7 @@ func realVideoFlows(c *cdp, sess string) error {
 		}
 		var got []string
 		if err == nil {
-			got, err = c.asked(mark)
+			got, err = c.videoAsked(mark)
 		}
 		if err == nil && len(got) > 0 {
 			err = fmt.Errorf("asked for before the tap: %v", got)
