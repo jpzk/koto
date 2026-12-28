@@ -246,8 +246,10 @@ func TestOtelUnreachableReceiverNeverBlocks(t *testing.T) {
 			// record, log bridge), which touches no disk. A call that waits
 			// on export waits for that export to end: blackholed and stalled
 			// receivers hold it for the 10s OTLP default timeout; a refused
-			// receiver is retried and the first backoff is 5s x (1 +/- 0.5).
-			// So a blocked call costs >= 2.5s. A non-blocked one is in-memory
+			// receiver is retried and the first backoff is 5s x (1 +/- 0.5),
+			// except by the HTTP metric exporter, which gives up in under 1ms:
+			// http/refused alone cannot show a synchronous metric export.
+			// Otherwise a blocked call costs >= 2.5s. A non-blocked one is in-memory
 			// work whose worst seen CI time was 139ms of pure descheduling
 			// (one 100ms CFS quota period plus GC assist). 1s sits 2.5x under
 			// the blocking floor and 7x over the scheduler noise.
