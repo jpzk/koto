@@ -35,6 +35,14 @@ type chatImage struct {
 	Retry  [4]float64 `json:"retry"`
 }
 
+// drawn is the picture's size in its slot: as wide as the column unless the
+// slot's height, less the caption line, is reached first. The slot can be
+// higher than the picture, since it keeps the room it reserved.
+func (p chatImage) drawn() (w, h float64) {
+	w = min(p.Box[2], (p.Box[3]-20)*picW/picH)
+	return w, w * picH / picW
+}
+
 // picturePNG is four coloured quarters, wider than the chat column.
 func picturePNG() []byte {
 	img := image.NewRGBA(image.Rect(0, 0, picW, picH))
@@ -186,9 +194,7 @@ func imageFlows(c *cdp, ref, sess string) error {
 		if p, err = c.picture("shown"); err != nil {
 			return
 		}
-		// Its height without the caption line; the ratio gives the width.
-		h = p.Box[3] - 20
-		w = h * picW / picH
+		w, h = p.drawn()
 		if h > 320 || w > 1280 {
 			err = fmt.Errorf("shown %.0fx%.0f, over the limit", w, h)
 			return
@@ -300,13 +306,13 @@ func imageMobileFlow(c *cdp) error {
 			}
 		}
 	}
-	h := p.Box[3] - 20
+	w, h := p.drawn()
 	if err == nil {
-		err = quarters("mobile-image.png", p.Box, h*picW/picH, h, 2)
+		err = quarters("mobile-image.png", p.Box, w, h, 2)
 	}
 	if err == nil {
 		err = c.openPicture(p, "mobile-image-viewer.png", true)
 	}
-	flow("image-mobile", err, fmt.Sprintf("390x844: shown at %.0fx%.0f, box %v, tap -> viewer", h*picW/picH, h, p.Box))
+	flow("image-mobile", err, fmt.Sprintf("390x844: shown at %.0fx%.0f, box %v, tap -> viewer", w, h, p.Box))
 	return err
 }
