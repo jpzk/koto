@@ -22,6 +22,7 @@ import (
 type openSite struct {
 	t    *testing.T
 	auth *authStore
+	srv  *server
 	host string
 }
 
@@ -40,7 +41,7 @@ func newOpenSite(t *testing.T, ttl time.Duration) *openSite {
 	ts.Config.Handler = s.handler()
 	ts.Start()
 	t.Cleanup(ts.Close)
-	return &openSite{t, a, ts.Listener.Addr().String()}
+	return &openSite{t, a, s, ts.Listener.Addr().String()}
 }
 
 // stuckFile is a daemon that answers ReadFile only when the call is cancelled.
@@ -51,7 +52,7 @@ func (stuckFile) ReadFile(ctx context.Context, _ *pb.ReadFileReq, _ ...grpc.Call
 	return nil, ctx.Err()
 }
 
-func (o *openSite) session() string {
+func (o *openSite) session() cred {
 	o.t.Helper()
 	v, ok := o.auth.redeem(o.auth.rotate())
 	if !ok {
@@ -60,22 +61,37 @@ func (o *openSite) session() string {
 	return v
 }
 
-// get sends a GET on its own connection and returns it. The answer is unread.
-func (o *openSite) get(sess, path string) net.Conn {
+// get sends a GET on its own connection and returns it, a /video with a ticket.
+// The answer is unread.
+func (o *openSite) get(sess cred, path string) net.Conn {
 	o.t.Helper()
+	if path == videoPath {
+		path += "&ticket=" + freshTicket(o.srv, sess.cookie, videoRef{Group: "g", Path: "a.mp4"})
+	}
 	c, err := net.Dial("tcp", o.host)
 	if err != nil {
 		o.t.Fatal(err)
 	}
 	o.t.Cleanup(func() { c.Close() })
-	io.WriteString(c, "GET "+path+" HTTP/1.1\r\nHost: "+o.host+"\r\nCookie: "+cookieName+"="+sess+"\r\n\r\n")
+	io.WriteString(c, "GET "+path+" HTTP/1.1\r\nHost: "+o.host+"\r\nCookie: "+cookieName+"="+sess.cookie+"\r\n"+secretHeader+": "+sess.secret+"\r\n\r\n")
 	return c
 }
 
-func (o *openSite) ws(sess string) *websocket.Conn {
+// ws opens a socket and proves the secret.
+func (o *openSite) ws(sess cred) *websocket.Conn {
+	o.t.Helper()
+	ws := o.rawWS(sess.cookie)
+	if !prove(ws, sess.secret) {
+		o.t.Fatal("the socket was refused")
+	}
+	return ws
+}
+
+// rawWS opens a socket with the cookie only.
+func (o *openSite) rawWS(cookie string) *websocket.Conn {
 	o.t.Helper()
 	cfg, _ := websocket.NewConfig("ws://"+o.host+"/ws", "http://"+o.host)
-	cfg.Header = http.Header{"Cookie": {cookieName + "=" + sess}}
+	cfg.Header = http.Header{"Cookie": {cookieName + "=" + cookie}}
 	ws, err := websocket.DialConfig(cfg)
 	if err != nil {
 		o.t.Fatal(err)
@@ -98,10 +114,10 @@ func ends(c net.Conn) (int64, bool) {
 	return n, !(timeout && ne.Timeout())
 }
 
-func (a *authStore) openCount(sess string) int {
+func (a *authStore) openCount(sess cred) int {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return len(a.live[sessKey(sess)])
+	return len(a.live[sessKey(sess.cookie)])
 }
 
 const (
@@ -114,26 +130,26 @@ func TestSessionEndCutsOpenRequests(t *testing.T) {
 		name  string
 		ttl   time.Duration
 		other bool // the other session lives on
-		end   func(o *openSite, sess string)
+		end   func(o *openSite, sess cred)
 	}{
-		{"logout", time.Hour, true, func(o *openSite, sess string) {
+		{"logout", time.Hour, true, func(o *openSite, sess cred) {
 			r, _ := http.NewRequest(http.MethodPost, "http://"+o.host+"/logout", nil)
 			r.Header.Set("Origin", "http://"+o.host)
-			r.AddCookie(&http.Cookie{Name: cookieName, Value: sess})
+			loggedIn{&http.Cookie{Name: cookieName, Value: sess.cookie}, sess.secret}.on(r)
 			resp, err := http.DefaultClient.Do(r)
 			if err != nil || resp.StatusCode != http.StatusNoContent {
 				o.t.Fatalf("logout: %v %v", resp, err)
 			}
 			resp.Body.Close()
 		}},
-		{"eviction", time.Hour, true, func(o *openSite, _ string) {
+		{"eviction", time.Hour, true, func(o *openSite, _ cred) {
 			o.auth.mu.Lock()
 			o.auth.maxLive = 2
 			o.auth.mu.Unlock()
 			o.session()
 		}},
-		{"expiry", 1500 * time.Millisecond, false, func(*openSite, string) {}},
-		{"logout-all", time.Hour, false, func(o *openSite, _ string) {
+		{"expiry", 1500 * time.Millisecond, false, func(*openSite, cred) {}},
+		{"logout-all", time.Hour, false, func(o *openSite, _ cred) {
 			line := ""
 			logoutAll(o.auth, func(l string) { line = l })
 			if line != "koto-web sessions logged out: 2" {
@@ -218,8 +234,11 @@ func TestFetchSite(t *testing.T) {
 	h := s.handler()
 	ck := login(t, h, code)
 	get := func(path string, site ...string) *httptest.ResponseRecorder {
+		if path == videoPath {
+			path += "&ticket=" + freshTicket(s, ck.Value, videoRef{Group: "g", Path: "a.mp4"})
+		}
 		r := httptest.NewRequest(http.MethodGet, testOrigin+path, nil)
-		r.AddCookie(ck)
+		ck.on(r)
 		if path == "/ws" {
 			r.Header.Set("Origin", testOrigin)
 		}
@@ -260,7 +279,7 @@ func TestFetchSite(t *testing.T) {
 func TestVideosPerSession(t *testing.T) {
 	o := newOpenSite(t, time.Hour)
 	sess, other := o.session(), o.session()
-	status := func(sess string) (net.Conn, string) {
+	status := func(sess cred) (net.Conn, string) {
 		c := o.get(sess, videoPath)
 		_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
 		b := make([]byte, 12)

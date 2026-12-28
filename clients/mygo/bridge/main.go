@@ -27,7 +27,7 @@ func main() {
 	creds := flag.String("creds", "/koto-creds", "mTLS creds dir (ca.crt, client.crt, client.key); KOTO_CA/KOTO_CERT/KOTO_KEY override")
 	noAuth := flag.Bool("no-auth", false, "skip the one-time-code login: anyone who reaches koto-web is logged in (development only; Origin==Host and the Host allowlist still apply)")
 	shellOn := flag.Bool("shell", false, "allow the shared terminal (sh_* frames): a logged-in browser gets a shell in the guest VMs, as the TUI's /shell")
-	sessFile := flag.String("session-file", "", "keep login sessions in this file (0600, SHA-256 hashes of the cookies only) so a restart does not log browsers out")
+	sessFile := flag.String("session-file", "", "keep login sessions in this file (0600, SHA-256 hashes only) so a restart does not log browsers out")
 	pairURL := flag.String("pair-url", "", "the URL browsers open koto-web at, e.g. https://host.ts.net:8444/: the login code is also printed as a QR code of <pair-url>#pair=<code>, which logs the scanning browser in")
 	watchStatic := flag.Bool("watch-static", false, "poll the -static dir and tell connected UIs to reload when a new build lands there (development: no bridge restart, so no logout)")
 	sessionTTL := flag.Duration("session-ttl", defaultSessionTTL, "login session lifetime (cookie Max-Age); expired sessions are rejected and pruned")

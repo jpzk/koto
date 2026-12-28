@@ -222,10 +222,17 @@ func play(cdpURL, base, code, group, path string) error {
 	}
 	time.Sleep(time.Second)
 	var status int
-	if err := c.eval(fmt.Sprintf(`fetch('/auth', {method: 'POST', body: JSON.stringify({code: %q})}).then(r => r.status)`, code), &status); err != nil || status != 204 {
+	if err := c.eval(fmt.Sprintf(`fetch('/auth', {method: 'POST', body: JSON.stringify({code: %q})}).then(async r => {
+		if (r.ok) window.secret = (await r.json()).secret; return r.status; })`, code), &status); err != nil || status != 200 {
 		return fmt.Errorf("login: %d, %v", status, err)
 	}
-	src := "/video?" + url.Values{"group": {group}, "path": {path}}.Encode()
+	// One ticket is enough: it lasts longer than this takes.
+	var ticket string
+	if err := c.eval(fmt.Sprintf(`fetch('/video/ticket', {method: 'POST', headers: {'X-Koto-Secret': window.secret},
+		body: JSON.stringify({group: %q, path: %q})}).then(async r => r.ok ? (await r.json()).ticket : '')`, group, path), &ticket); err != nil || ticket == "" {
+		return fmt.Errorf("no video ticket: %v", err)
+	}
+	src := "/video?" + url.Values{"group": {group}, "path": {path}, "ticket": {ticket}}.Encode()
 	var info struct {
 		Duration, Width, Height float64
 		MP4                     string

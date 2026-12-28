@@ -203,6 +203,10 @@ Web addresses are never fetched, they stay links.
   drag ends when its video closes, scrolls away or is covered.
 - On the phone the bar is 44 px high and a drag on it does not scroll the chat.
   The left and right arrow keys move it by 5 seconds.
+- The address needs a ticket, which ends after minutes or with koto-web. When the
+  element is refused, `player` gets a new one and goes on at the same position,
+  playing or paused; the tile shows no jump. It waits some seconds for a
+  koto-web that restarts.
 - A failure is one line in the tile: the reason and Retry.
 - `ui/video` of the library is not used: it starts a frame after the tap, where
   an iPhone has no sound, and draws the whole chat for every video frame.

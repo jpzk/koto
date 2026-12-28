@@ -152,6 +152,10 @@ type (
 		T   string `json:"t"`
 		Msg string `json:"msg"`
 	}
+	// readyFrame tells the client that its login was accepted.
+	readyFrame struct {
+		T string `json:"t"`
+	}
 )
 
 // normSession maps the daemon's default-session aliases to "" (the name the
@@ -525,7 +529,7 @@ func newWSHandlerOpts(api daemonAPI, hub *reloadHub, shell, live bool) http.Hand
 	if live {
 		h.activity = newActivityHub(api)
 	}
-	// Origin==Host is enforced by requireAuth before the upgrade; the
+	// Origin==Host is enforced by wsGate before the upgrade; the
 	// library's default handshake check is replaced by a no-op.
 	return websocket.Server{
 		Handshake: func(*websocket.Config, *http.Request) error { return nil },
@@ -566,8 +570,14 @@ func (c *conn) send(v any) error {
 func (c *conn) errf(msg string) { _ = c.send(errFrame{T: "err", Msg: msg}) }
 
 func (h *wsHandler) serve(ws *websocket.Conn) {
+	// Nothing before this line may call the daemon or send.
+	session, leave, ok := passGate(ws)
+	if !ok {
+		return
+	}
+	defer leave()
 	ws.MaxPayloadBytes = maxFrameBytes
-	ctx, cancel := context.WithCancel(ws.Request().Context())
+	ctx, cancel := context.WithCancel(session)
 	defer cancel()
 	c := &conn{h: h, ws: ws, ctx: ctx, models: map[string]string{}}
 	c.out = func(v any) error { return websocket.JSON.Send(ws, v) }
@@ -646,6 +656,8 @@ func (c *conn) handle(raw []byte) {
 	}
 	f.Session = normSession(f.Session)
 	switch f.T {
+	case "auth": // proved already (passGate), or -no-auth
+		_ = c.send(readyFrame{T: "ready"})
 	case "list":
 		c.list()
 		c.startWatch()

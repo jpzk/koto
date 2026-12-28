@@ -23,8 +23,9 @@ repo Makefile (GOWORK=off, caches under /workspace/.cache/go-mygo).
 
 On start (and on every SIGHUP) it prints a one-time login code to stdout.
 The code is 6 hex digits (24 bits, `a3f 9c1` on a terminal): the UI takes any
-case, spaces and a dash in the middle. `POST /auth` trades it for the `koto_web`
-cookie (256 bits, HttpOnly, Secure, SameSite=Strict). The code is single use,
+case, spaces and a dash in the middle. `POST /auth` trades it for a login: the
+`koto_web` cookie (256 bits, HttpOnly, Secure, SameSite=Strict) and a secret
+(256 bits) in the answer's body, see "Login: cookie and secret". The code is single use,
 expires after 10 minutes and dies after 5 wrong tries, whoever sent them;
 `kill -HUP <pid>` prints a fresh one. With `-pair-url` a QR code of the login
 link follows, with the code to type under it. Codes go to stdout only, never
@@ -66,6 +67,8 @@ dropped, and open sockets and videos end. Under the daemon use
   Host gets `421 Misdirected Request` on every route. Behind
   `tailscale serve` pass the tailnet name, e.g.
   `-allow-host koto-vm-koto.burro-beaufort.ts.net`.
+- `-session-file` (default none): keep logins in this file (0600, hashes only),
+  so a restart does not log browsers out. The daemon sets it.
 - `-creds` (default `/koto-creds`): mTLS creds dir with `ca.crt`,
   `client.crt`, `client.key` (same as koto-tui).
 
@@ -84,11 +87,41 @@ Then open `https://<machine>.<tailnet>.ts.net:8444/`. tailscale serve keeps
 the client Host header, so the Origin == Host check holds behind it, and
 that Host must be listed with `-allow-host` or every request gets 421.
 
-Never publish a guest port on the hostname browsers use for koto-web, on any
+Do not publish a guest port on the hostname browsers use for koto-web, on any
 port number. Browsers do not separate cookies by port, so opening
 `https://<machine>.<tailnet>.ts.net:8443/` (or `http://localhost:8080/` next to
-`http://localhost:7414/`) sends the koto-web login cookie to the guest behind
-it, and `SameSite=Strict` does not stop that. Give guest apps another name.
+`http://localhost:7414/`) sends the koto-web cookie to the guest behind it, and
+`SameSite=Strict` does not stop that. The cookie alone opens nothing, but the
+guest can delete or replace it and so log you out. Give guest apps another name.
+
+## Login: cookie and secret
+
+A login has two halves of one session. Everything behind the login needs both. The
+page keeps the secret in localStorage, which belongs to one origin, port
+included. With storage blocked it stays in memory until the page is reloaded.
+
+- `POST /auth`: 200 with `{"secret":"<64 hex>"}`, `Cache-Control: no-store`,
+  and the cookie.
+- `/file`, `/logout`, `/video/ticket`: the secret in the header
+  `X-Koto-Secret`. 401 if a half is missing, wrong or of another session.
+- `/ws`: the first frame is `{"t":"auth","secret":"..."}`, at most 1 KiB, within
+  5 s. The bridge answers `{"t":"ready"}`; otherwise it closes the socket without
+  a frame. Before that it makes no daemon call and sends nothing. At most 8
+  sockets of a session may wait; one more closes the oldest.
+- `/video`: a media element cannot send a header and the secret must not be in a
+  URL. `POST /video/ticket` with `{"group","session","path"}` gives
+  `{"ticket":"..."}` for `/video?...&ticket=`, with the same three values. It
+  lasts 5 min and is checked when a request starts. It dies with the session and
+  with the koto-web process. 401 on `/video`: ask for a new one. 401 on
+  `/video/ticket`: logged out.
+
+`-session-file` holds SHA-256 hashes of both halves, never the values. Entries
+without a secret (koto-web 1.19.0 and older) are dropped at start with one log
+line, so every browser pairs once more after that update. A damaged file is
+replaced by an empty one. With `-no-auth` none of this is asked for.
+
+What this does not stop: a guest port on the same hostname still receives the
+cookie, and script running in the koto-web page itself could read the secret.
 
 ## Security model
 
@@ -104,10 +137,11 @@ it, and `SameSite=Strict` does not stop that. Give guest apps another name.
   has at most 5 in 2^24 per code made. The price: whoever reaches the login
   page can burn a code, and you make a new one. A wrong, used, expired and
   dead code get the same 401; only the log says that a code died.
-- One-time code -> session cookie; no cookie or an unknown one -> 401 on
-  `/ws`, `/file`, `/video` and `/logout`. Sessions expire after `-session-ttl`; at most
+- One-time code -> cookie and secret. A missing or unknown half, or halves of
+  two sessions -> 401 on `/file`, `/logout` and `/video/ticket`; `/ws` closes.
+  `/video` wants the cookie and a ticket. Sessions expire after `-session-ttl`; at most
   32 are live at once, a new login past that evicts the oldest.
-- `POST /logout` (cookie + same Origin required) deletes the session
+- `POST /logout` (cookie, secret and same Origin required) deletes the session
   server-side and expires the cookie; the UI's status line Menu has Log out.
 - The end of a session (logout, expiry, eviction, SIGUSR1) also closes what it
   has open: WebSockets with their guest shells and subscriptions, `/video` and
@@ -141,8 +175,9 @@ it, and `SameSite=Strict` does not stop that. Give guest apps another name.
   (mp4, webm, up to 512 MiB) for a video element, through the daemon's
   ReadFileChunk RPC. One chunk (at most 2 MiB) is in memory at a time: the
   browser's reading speed paces the RPCs and a closed connection ends them; a
-  browser that takes nothing for 10 minutes is dropped. Same cookie and Host
-  rules and the same three headers as `/file`. GET and HEAD.
+  browser that takes nothing for 10 minutes is dropped. It needs the cookie and
+  a ticket (above). Same Host rules and the same three headers as `/file`. GET
+  and HEAD.
   - One `Range` -> 206 with `Content-Range`, out of bounds -> 416. Several
     ranges, or a unit other than bytes, are ignored: 200 with the whole file.
   - The `ETag` is the file's identity. `If-Range` resumes only on that ETag;

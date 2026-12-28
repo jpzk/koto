@@ -86,7 +86,7 @@ func TestFileOverRealGRPC(t *testing.T) {
 	get := func(path string) *httptest.ResponseRecorder {
 		q := url.Values{"group": {"main"}, "path": {path}}
 		r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:7414/file?"+q.Encode(), nil)
-		r.AddCookie(c)
+		c.on(r)
 		return do(h, r)
 	}
 	for _, p := range []string{"e/small.png", "e/9mb.png", "e/max.png"} {

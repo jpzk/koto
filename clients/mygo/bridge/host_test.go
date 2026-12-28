@@ -34,7 +34,7 @@ func TestForeignHostRejected(t *testing.T) {
 			{http.MethodPost, "/logout", ""},
 		} {
 			r := hostReq(rt.method, rt.path, host, rt.body)
-			r.AddCookie(ck)
+			ck.on(r)
 			if rt.path == "/ws" {
 				r.Header.Set("Origin", "http://"+host)
 			}
@@ -44,7 +44,7 @@ func TestForeignHostRejected(t *testing.T) {
 		}
 	}
 	// the cookie survived: the foreign /logout never reached the handler
-	if !s.auth.valid(ck.Value) {
+	if !s.auth.valid(ck.cred()) {
 		t.Error("foreign-Host /logout revoked the session")
 	}
 }
@@ -85,7 +85,7 @@ func TestAllowHostAccepted(t *testing.T) {
 	}
 	// login over the allowed tailnet Host (Origin == Host) works end to end
 	r := hostReq(http.MethodPost, "/auth", ts+":8444", `{"code":"`+code+`"}`)
-	if w := do(h, r); w.Code != http.StatusNoContent {
+	if w := do(h, r); w.Code != http.StatusOK {
 		t.Fatalf("auth via allowed host: %d", w.Code)
 	}
 }

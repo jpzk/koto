@@ -1,7 +1,8 @@
 // Command client is the Go WebSocket test client of e2e.sh. It logs in with
-// the bridge's one-time code, checks the auth gate, then drives the contract:
-// list (groups must contain -group), sub + send (msg user, delta, msg
-// assistant with the deltas' id, turn running/idle, usage). Prints
+// the bridge's one-time code, checks the auth gate (the cookie alone must open
+// nothing), then drives the contract: list (groups must contain -group),
+// sub + send (msg user, delta, msg assistant with the deltas' id, turn
+// running/idle, usage). Prints
 // CLIENT PASS and exits 0, or prints FAIL lines and exits 1.
 package main
 
@@ -33,6 +34,13 @@ func main() {
 	fail := func(f string, a ...any) { bad++; fmt.Printf("FAIL: "+f+"\n", a...) }
 	ok := func(f string, a ...any) { fmt.Printf("ok   "+f+"\n", a...) }
 	die := func(f string, a ...any) { fmt.Printf("FAIL: "+f+"\n", a...); os.Exit(1) }
+	check := func(c bool, what string) {
+		if c {
+			ok("%s", what)
+		} else {
+			fail("%s", what)
+		}
+	}
 	hc := &http.Client{Timeout: 10 * time.Second}
 	wsURL := "ws" + strings.TrimPrefix(*base, "http") + "/ws"
 
@@ -43,27 +51,36 @@ func main() {
 		r.Body.Close()
 		ok("/file without cookie -> 401")
 	}
-	if _, err := dial(wsURL, *base, ""); err == nil {
+	if _, err := dial(wsURL, *base, "", ""); err == nil {
 		fail("/ws without cookie was accepted")
 	} else {
 		ok("/ws without cookie refused (%v)", err)
 	}
-	cookie := login(hc, *base, *code)
-	if cookie == "" {
+	cookie, secret := login(hc, *base, *code)
+	if cookie == "" || secret == "" {
 		die("login with the one-time code failed")
 	}
-	ok("POST /auth -> koto_web cookie")
-	if login(hc, *base, *code) != "" {
+	ok("POST /auth -> koto_web cookie and secret")
+	if c, s := login(hc, *base, *code); c != "" || s != "" {
 		fail("the one-time code worked twice")
 	} else {
 		ok("the one-time code is single use")
 	}
-	if _, err := dial(wsURL, "http://evil.example", cookie); err == nil {
+	if _, err := dial(wsURL, "http://evil.example", cookie, secret); err == nil {
 		fail("/ws with a foreign Origin was accepted")
 	} else {
 		ok("/ws with a foreign Origin refused")
 	}
-	ws, err := dial(wsURL, *base, cookie)
+	if _, err := dial(wsURL, *base, cookie, strings.Repeat("0", len(secret))); err == nil {
+		fail("/ws with the cookie and a wrong secret was accepted")
+	} else {
+		ok("/ws with the cookie and a wrong secret refused (%v)", err)
+	}
+	for s, want := range map[string]int{"": 401, secret: 400} { // 400: logged in, no path given
+		got := fileStatus(hc, *base, cookie, s)
+		check(got == want, fmt.Sprintf("/file with the cookie, secret %v -> %d, want %d", s != "", got, want))
+	}
+	ws, err := dial(wsURL, *base, cookie, secret)
 	if err != nil {
 		die("dial /ws: %v", err)
 	}
@@ -182,13 +199,6 @@ func main() {
 			fail("err frame: %s", f.s("msg"))
 		}
 	}
-	check := func(c bool, what string) {
-		if c {
-			ok("%s", what)
-		} else {
-			fail("%s", what)
-		}
-	}
 	check(userMsg, "msg role=user echoes the prompt")
 	check(running, "turn running")
 	check(deltas >= 1, fmt.Sprintf("delta frames while streaming (%d, text %q)", deltas, deltaText))
@@ -225,29 +235,47 @@ func status(r *http.Response) any {
 	return r.StatusCode
 }
 
-// login posts the code; returns "koto_web=<v>" or "" on any failure.
-func login(hc *http.Client, base, code string) string {
+// fileStatus is what GET /file without a path answers: 401 is no login.
+func fileStatus(hc *http.Client, base, cookie, secret string) int {
+	req, _ := http.NewRequest(http.MethodGet, base+"/file", nil)
+	req.Header.Set("Cookie", cookie)
+	if secret != "" {
+		req.Header.Set("X-Koto-Secret", secret)
+	}
+	r, err := hc.Do(req)
+	if err != nil {
+		return 0
+	}
+	r.Body.Close()
+	return r.StatusCode
+}
+
+// login posts the code; returns "koto_web=<v>" and the secret of the answer,
+// or "" for both on any failure.
+func login(hc *http.Client, base, code string) (cookie, secret string) {
 	body, _ := json.Marshal(map[string]string{"code": code})
 	req, _ := http.NewRequest(http.MethodPost, base+"/auth", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Origin", base)
 	r, err := hc.Do(req)
 	if err != nil {
-		return ""
+		return "", ""
 	}
-	r.Body.Close()
-	if r.StatusCode != http.StatusNoContent {
-		return ""
+	defer r.Body.Close()
+	var a struct{ Secret string }
+	if r.StatusCode != http.StatusOK || json.NewDecoder(r.Body).Decode(&a) != nil {
+		return "", ""
 	}
 	for _, c := range r.Cookies() {
 		if c.Name == "koto_web" && c.HttpOnly && c.Secure && c.SameSite == http.SameSiteStrictMode {
-			return c.Name + "=" + c.Value
+			return c.Name + "=" + c.Value, a.Secret
 		}
 	}
-	return ""
+	return "", ""
 }
 
-func dial(wsURL, origin, cookie string) (*websocket.Conn, error) {
+// dial opens a socket and proves the secret; the bridge answers "ready".
+func dial(wsURL, origin, cookie, secret string) (*websocket.Conn, error) {
 	cfg, err := websocket.NewConfig(wsURL, origin)
 	if err != nil {
 		return nil, err
@@ -255,5 +283,21 @@ func dial(wsURL, origin, cookie string) (*websocket.Conn, error) {
 	if cookie != "" {
 		cfg.Header.Set("Cookie", cookie)
 	}
-	return websocket.DialConfig(cfg)
+	ws, err := websocket.DialConfig(cfg)
+	if err != nil {
+		return nil, err
+	}
+	var f frame
+	_ = ws.SetDeadline(time.Now().Add(10 * time.Second))
+	if err = websocket.JSON.Send(ws, frame{"t": "auth", "secret": secret}); err == nil {
+		err = websocket.JSON.Receive(ws, &f)
+	}
+	if err == nil && f.s("t") != "ready" {
+		err = fmt.Errorf("the first frame is %q, want ready", f.s("t"))
+	}
+	if err != nil {
+		ws.Close()
+		return nil, err
+	}
+	return ws, ws.SetDeadline(time.Time{})
 }

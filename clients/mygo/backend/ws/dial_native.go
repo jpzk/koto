@@ -14,7 +14,8 @@ import (
 const maxFrame = 16 << 20
 
 // NativeDialer dials url (ws:// or wss://) with origin and extra headers,
-// e.g. the koto_web cookie. Used by native builds and tests.
+// e.g. the koto_web cookie. The bridge also wants the login secret before it
+// answers: wrap the Dialer in Site.Dial. Used by native builds and tests.
 func NativeDialer(url, origin string, header http.Header) Dialer {
 	return func(ctx context.Context) (Conn, error) {
 		cfg, err := websocket.NewConfig(url, origin)

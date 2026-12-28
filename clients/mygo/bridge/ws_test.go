@@ -174,16 +174,7 @@ func wsDial(t *testing.T, api daemonAPI) *websocket.Conn {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
-	var ck *http.Cookie
-	for _, c := range resp.Cookies() {
-		if c.Name == cookieName {
-			ck = c
-		}
-	}
-	if ck == nil {
-		t.Fatalf("auth status %d, no cookie", resp.StatusCode)
-	}
+	ck := readLogin(t, resp)
 	cfg, err := websocket.NewConfig("ws"+strings.TrimPrefix(ts.URL, "http")+"/ws", ts.URL)
 	if err != nil {
 		t.Fatal(err)
@@ -194,6 +185,9 @@ func wsDial(t *testing.T, api daemonAPI) *websocket.Conn {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { ws.Close() })
+	if !prove(ws, ck.secret) {
+		t.Fatal("the socket was refused")
+	}
 	_ = ws.SetDeadline(time.Now().Add(10 * time.Second))
 	return ws
 }

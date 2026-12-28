@@ -147,24 +147,18 @@ func TestTLSServe(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusNoContent || resp.TLS == nil {
+	if resp.StatusCode != http.StatusOK || resp.TLS == nil {
 		t.Fatalf("auth over tls: %d tls=%v", resp.StatusCode, resp.TLS != nil)
 	}
-	var ck *http.Cookie
-	for _, c := range resp.Cookies() {
-		if c.Name == cookieName {
-			ck = c
-		}
-	}
-	if ck == nil || !ck.Secure || !ck.HttpOnly {
+	ck := readLogin(t, resp)
+	if !ck.Secure || !ck.HttpOnly {
 		t.Fatalf("cookie: %+v", ck)
 	}
 	// Authenticated GET /file reaches the handler (404 until ReadFile), unauth is 401.
 	for _, withCookie := range []bool{false, true} {
 		r, _ := http.NewRequest(http.MethodGet, base+"/file?group=g&path=a.txt", nil)
 		if withCookie {
-			r.AddCookie(ck)
+			ck.on(r)
 		}
 		resp, err := cl.Do(r)
 		if err != nil {

@@ -136,8 +136,8 @@ earlier code stops working. `--state DIR` picks a non-default state dir
 
 For a lost phone or a login you do not recognise. Every koto web session ends
 at once, with its open pages, guest shells and videos, and a login code that
-nobody used yet dies. A page that is still open says "reconnecting": reload it
-for the login screen. Pair the browsers you keep again. It uses the same socket
+nobody used yet dies. A page that is still open goes to the login screen by
+itself. Pair the browsers you keep again. It uses the same socket
 and the same checks as `pair` (the daemon sends koto-web SIGUSR1) and is an
 audit record (`web_logout_all`). If
 koto-web does not confirm, the command fails and says so: treat the sessions
@@ -145,9 +145,21 @@ as still valid.
 
 ## Guest ports and the koto web hostname
 
-Never publish a guest port on the hostname browsers use for koto web, on any
-port number: browsers send a cookie to every port of a host, so opening the
-guest's page hands the guest your koto web login. That covers a second
-`tailscale serve` on the same machine name, and `http://localhost:<port>` in
-the browser that also uses koto web on `localhost`. Give guest apps another
-name, for example their own tailnet node.
+Do not publish a guest port on the hostname browsers use for koto web, on any
+port number. That covers a second `tailscale serve` on the same machine name,
+and `http://localhost:<port>` in the browser that also uses koto web on
+`localhost`. Give guest apps another name, for example their own tailnet node.
+
+Browsers send a cookie to every port of a host, so a guest's page there still
+receives your koto web cookie. A login therefore has two halves: the cookie, and
+a secret the browser keeps for koto web's own address, port included.
+
+- Protected: the cookie alone, or the secret alone, opens nothing. No chat, no
+  file, no video, no shell, and it cannot log you out.
+- Not protected: a guest page on the same hostname can delete or replace the
+  cookie, which logs you out. Script running inside the koto web page itself
+  could read the secret and act as you.
+
+**After the update that brings this, every browser has to pair once more.** Old
+logins have only the cookie and are dropped when koto-web starts. A browser that
+blocks site storage stays logged in until the page is reloaded.
