@@ -10,7 +10,7 @@ import (
 )
 
 // layoutFlow checks the layout with real fonts: the mock's layout sessions
-// (?mock=1&list=long: 17 sessions, every row status, long titles) at 390,
+// (?mock=1&list=long: over 30 sessions, every row status, long titles) at 320, 390,
 // 900 and 1440 wide. Every marked box must sit on its edges and no title
 // may reach the status beside it (shell.LayoutProblems), in the list and
 // with a thread and the panel open.
@@ -20,7 +20,7 @@ func (c *cdp) layoutFlow() (string, error) {
 	for _, v := range []struct {
 		w, h   int
 		mobile bool
-	}{{390, 844, true}, {900, 800, false}, {1440, 900, false}} {
+	}{{320, 640, true}, {390, 844, true}, {900, 800, false}, {1440, 900, false}} {
 		if err := c.viewport(v.w, v.h, 2, v.mobile); err != nil {
 			return "", err
 		}

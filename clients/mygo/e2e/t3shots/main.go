@@ -129,9 +129,12 @@ func (c *cdp) act(expr string) {
 type snap struct {
 	Screen string `json:"screen"`
 	App    *struct {
-		Layout    string     `json:"layout"`
-		Loaded    bool       `json:"loaded"`
-		Inbox     [4]float64 `json:"inbox"`
+		Layout    string                `json:"layout"`
+		Loaded    bool                  `json:"loaded"`
+		Rects     map[string][4]float64 `json:"rects"`
+		New       *struct{}             `json:"new"`
+		Delete    *struct{}             `json:"delete"`
+		Inbox     [4]float64            `json:"inbox"`
 		UsageLine []struct {
 			Text string     `json:"text"`
 			Box  [4]float64 `json:"box"`
@@ -242,6 +245,7 @@ func main() {
 
 	if *only {
 		layoutScenes(*base, url+"&list=long")
+		sessionScenes(*base, url+"&list=long")
 		fmt.Println("T3SHOTS PASS")
 		return
 	}

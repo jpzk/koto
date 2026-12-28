@@ -145,6 +145,14 @@ func (c *cdp) eval(expr string) (any, error) {
 	return v.Result.Value, nil
 }
 
+type message struct {
+	T         string `json:"t"`
+	Role      string `json:"role"`
+	Text      string `json:"text"`
+	ImageMime string `json:"image_mime"`
+	Thumb     bool   `json:"thumb"`
+}
+
 // state is window.__kotoState() decoded.
 type state struct {
 	Screen     string  `json:"screen"`
@@ -159,28 +167,26 @@ type state struct {
 			Name     string   `json:"name"`
 			Sessions []string `json:"sessions"`
 		} `json:"groups"`
-		Selected   string      `json:"selected"`
-		Running    bool        `json:"running"`
-		Draft      string      `json:"draft"`
-		Composer   [4]float64  `json:"composer"`
-		Inbox      [4]float64  `json:"inbox"`
-		InboxItems []inboxItem `json:"inbox_items"`
-		Messages   []struct {
-			T         string `json:"t"`
-			Role      string `json:"role"`
-			Text      string `json:"text"`
-			ImageMime string `json:"image_mime"`
-			Thumb     bool   `json:"thumb"`
-		} `json:"messages"`
-		Thumbs     int    `json:"thumbs"`
-		Viewer     string `json:"viewer"`
-		ViewerPath string `json:"viewer_path"`
-		ViewerMime string `json:"viewer_mime"`
-		Attached   string `json:"attached"`
-		AttachErr  string `json:"attach_error"`
-		Error      string `json:"error"`
-		Status     string `json:"status"`
-		Cards      []card `json:"cards"`
+		Selected   string                `json:"selected"`
+		Running    bool                  `json:"running"`
+		Draft      string                `json:"draft"`
+		Composer   [4]float64            `json:"composer"`
+		Inbox      [4]float64            `json:"inbox"`
+		InboxItems []inboxItem           `json:"inbox_items"`
+		Messages   []message             `json:"messages"`
+		Thumbs     int                   `json:"thumbs"`
+		New        *newForm              `json:"new"`
+		Delete     *deleteForm           `json:"delete"`
+		Tree       []treeRow             `json:"tree"`
+		Rects      map[string][4]float64 `json:"rects"`
+		Viewer     string                `json:"viewer"`
+		ViewerPath string                `json:"viewer_path"`
+		ViewerMime string                `json:"viewer_mime"`
+		Attached   string                `json:"attached"`
+		AttachErr  string                `json:"attach_error"`
+		Error      string                `json:"error"`
+		Status     string                `json:"status"`
+		Cards      []card                `json:"cards"`
 	} `json:"app"`
 	raw string
 }
@@ -704,6 +710,11 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 	flow("screenshots", err, fmt.Sprintf("desktop.png %d B %d colours, mobile.png %d B %d colours, distinct", desk.Bytes, desk.Colors, mob.Bytes, mob.Colors))
 	final, _ := c.state()
 	_ = os.WriteFile(filepath.Join(*outDir, "final-state.json"), []byte(final.raw+"\n"), 0o644)
+
+	// ---- the tree: goal > job, folds, create and delete a session --------------------
+	if err := c.treeFlows(); err != nil {
+		return err
+	}
 
 	// ---- layout with long titles, real fonts (mock data) ----------------------------
 	detail, err = c.layoutFlow()

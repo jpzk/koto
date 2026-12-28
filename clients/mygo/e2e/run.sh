@@ -24,7 +24,11 @@
 #            newline, type + CDP Enter sends; a real tool approval answered in
 #            the inbox view, by click (desktop, allow) and by tap (390x844,
 #            deny), the draft kept; screenshots after fixed delays.
-#            Last, the layout mock (?mock=1&list=long) at 390, 900 and 1440
+#            The tree, on the desktop and the phone: a goal set by a session and
+#            a job of its session nest under it, folds survive a reload, a
+#            session is created, written to, reloaded, deleted and reloaded;
+#            the daemon half then checks that nothing of it is left.
+#            Last, the layout mock (?mock=1&list=long) at 320, 390, 900 and 1440
 #            wide: no box off its edges, no title reaching its status.
 #
 # Usage: clients/mygo/e2e/run.sh [log file]
@@ -102,7 +106,7 @@ cp "$DIST/icon-192.png" "$X/ws/e2e/chart.png"
 say "tg workspace: e2e/chart.png $(wc -c <"$X/ws/e2e/chart.png") bytes"
 say "start daemon half (host, isolated)"
 ( cd "$WORK" && TMPDIR=$WORK KOTO_MYGO_E2E=1 KOTO_MYGO_DIR=$X \
-    exec "$WORK/bin/daemon-e2e.test" -test.run '^TestMyGoE2E$' -test.v -test.count=1 -test.timeout 10m \
+    exec "$WORK/bin/daemon-e2e.test" -test.run '^TestMyGoE2E$' -test.v -test.count=1 -test.timeout 16m \
 ) >"$WORK/daemon.log" 2>&1 &
 DPID=$!
 i=0
@@ -155,7 +159,7 @@ cat "$WORK/chrome.log" >>"$LOG"
 [ "$xrc" -eq 0 ] || die "daemon half rc=$xrc"
 [ "$drc" -eq 0 ] || die "driver rc=$drc"
 grep -q '^DRIVER PASS$' "$WORK/driver.log" || die "driver did not print DRIVER PASS"
-for f in login tree select shift-enter hello list decision inbox-desktop history png url viewer zoom-in zoom-reset mobile mobile-enter inbox-mobile screenshots layout; do
+for f in login tree select shift-enter hello list decision inbox-desktop history png url viewer zoom-in zoom-reset mobile mobile-enter inbox-mobile screenshots goal-job fold-desktop session-desktop fold-mobile session-mobile goal-over layout; do
   grep -q "^FLOW $f: PASS" "$WORK/driver.log" || die "flow $f did not pass"
 done
 for s in desktop.png desktop-inbox.png mobile-inbox.png zoom-100.png zoom-125.png mobile.png; do
