@@ -125,6 +125,7 @@ type SnapMessage struct {
 	Thumb     bool   `json:"thumb,omitempty"`
 	// Images are the message's images: loading, shown or failed.
 	Images []SnapImage `json:"images,omitempty"`
+	Videos []SnapVideo `json:"videos,omitempty"`
 }
 
 // SnapImage is an image of an agent message; Box is where it was last
@@ -146,6 +147,22 @@ type SnapRow struct {
 	Kind   string `json:"kind,omitempty"`
 	Chip   string `json:"chip,omitempty"`
 	Folded bool   `json:"folded,omitempty"`
+}
+
+// SnapVideo is a video of an agent message: idle, loading, playing, paused,
+// ended or failed. The boxes are x y w h in content DIPs, last frame.
+type SnapVideo struct {
+	Path   string     `json:"path"`
+	State  string     `json:"state"`
+	Reason string     `json:"reason,omitempty"`
+	Box    [4]float32 `json:"box"` // the tile, or the picture once open
+	Toggle [4]float32 `json:"toggle"`
+	Seek   [4]float32 `json:"seek"`
+	Mute   [4]float32 `json:"mute"`
+	Pos    float64    `json:"pos"`
+	Dur    float64    `json:"dur"`
+	Muted  bool       `json:"muted"`
+	Hidden bool       `json:"hidden"` // scrolled away or under a dialog
 }
 
 // SnapCard is one session, in a row or not: its bucket, status and open
@@ -245,6 +262,7 @@ func (a *App) Snapshot() Snapshot {
 				m.Text = it.Name + " " + it.Summary
 			}
 			m.Images = snapImages(it)
+			m.Videos = a.snapVideos(it)
 			s.Messages = append(s.Messages, m)
 		}
 		if ch.hasUse {

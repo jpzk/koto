@@ -41,6 +41,7 @@ type cdp struct {
 	id     int
 	wait   map[int]chan reply
 	events []string
+	net    []string // "req URL" and "STATUS CONTENT-RANGE URL", in order
 }
 
 type reply struct {
@@ -76,6 +77,8 @@ func (c *cdp) read() {
 		c.mu.Lock()
 		if m.Method != "" {
 			switch m.Method {
+			case "Network.requestWillBeSent", "Network.responseReceived":
+				c.net = append(c.net, netLine(m.Params))
 			case "Runtime.consoleAPICalled", "Runtime.exceptionThrown", "Log.entryAdded":
 				s := string(m.Params)
 				if len(s) > 800 {
@@ -93,6 +96,23 @@ func (c *cdp) read() {
 		}
 		c.mu.Unlock()
 	}
+}
+
+// netLine words a request or an answer of the page for cdp.net.
+func netLine(params json.RawMessage) string {
+	var p struct {
+		Request  struct{ URL string }
+		Response *struct {
+			URL     string
+			Status  int
+			Headers map[string]string
+		}
+	}
+	_ = json.Unmarshal(params, &p)
+	if r := p.Response; r != nil {
+		return fmt.Sprintf("%d %s %s", r.Status, r.Headers["Content-Range"], r.URL)
+	}
+	return "req " + p.Request.URL
 }
 
 func (c *cdp) call(method string, params any) (json.RawMessage, error) {
@@ -152,6 +172,7 @@ type message struct {
 	ImageMime string      `json:"image_mime"`
 	Thumb     bool        `json:"thumb"`
 	Images    []chatImage `json:"images"`
+	Videos    []chatVideo `json:"videos"`
 }
 
 // state is window.__kotoState() decoded.
@@ -225,6 +246,7 @@ var (
 	link    = flag.String("link", "https://example.com/koto-e2e", "https URL in the reply")
 	path    = flag.String("path", "e2e/chart.png", "workspace png path in the reply")
 	wsDir   = flag.String("ws", "", "the directory the daemon half serves as the group's /workspace")
+	only    = flag.String("only", "", "after login run only these flows: video")
 
 	kbDist  = flag.String("keyboard", "", "run only the keyboard flow, on the e2e build in this directory (no daemon)")
 	locDist = flag.String("location", "", "run only the location flows, on the e2e build in this directory (no daemon)")
@@ -421,7 +443,7 @@ func run() error {
 		c.mu.Unlock()
 		_ = os.WriteFile(filepath.Join(*outDir, "console.log"), []byte(ev+"\n"), 0o644)
 	}()
-	for _, m := range []string{"Page.bringToFront", "Runtime.enable", "Log.enable", "Page.enable"} {
+	for _, m := range []string{"Page.bringToFront", "Runtime.enable", "Log.enable", "Page.enable", "Network.enable"} {
 		if _, err := c.call(m, nil); err != nil {
 			return err
 		}
@@ -499,6 +521,10 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 	flow("select", err, "selected "+ref)
 	if err != nil {
 		return err
+	}
+
+	if *only == "video" {
+		return videoFlows(c, sess, "peer")
 	}
 
 	// ---- hello -> assistant reply, typed and sent with a real Enter ------------
@@ -785,6 +811,11 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 	flow("screenshots", err, fmt.Sprintf("desktop.png %d B %d colours, mobile.png %d B %d colours, distinct", desk.Bytes, desk.Colors, mob.Bytes, mob.Colors))
 	final, _ := c.state()
 	_ = os.WriteFile(filepath.Join(*outDir, "final-state.json"), []byte(final.raw+"\n"), 0o644)
+
+	// ---- videos of the agent in the chat (video.go) --------------------------------
+	if err := videoFlows(c, sess, "peer"); err != nil {
+		return err
+	}
 
 	// ---- the tree: goal > job, folds, create and delete a session --------------------
 	if err := c.treeFlows(); err != nil {
