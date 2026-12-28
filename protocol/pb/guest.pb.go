@@ -2300,6 +2300,170 @@ func (x *GuestFile) GetMtime() int64 {
 	return 0
 }
 
+// read_chunk: part of one video under /workspace for the ReadFileChunk RPC
+// (fcguest/readchunk.go). Stateless; all read_file path rules apply to every
+// call. head repeats the first bytes of the file with every chunk, so the
+// host sniffs the type itself each time instead of trusting mime.
+type GuestReadChunkReq struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Path          string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"` // relative to /workspace, already cleaned by the host
+	Offset        int64                  `protobuf:"varint,2,opt,name=offset,proto3" json:"offset,omitempty"`
+	Length        int64                  `protobuf:"varint,3,opt,name=length,proto3" json:"length,omitempty"`    // 0 = metadata only; the guest caps it again
+	Identity      string                 `protobuf:"bytes,4,opt,name=identity,proto3" json:"identity,omitempty"` // "" = any version
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GuestReadChunkReq) Reset() {
+	*x = GuestReadChunkReq{}
+	mi := &file_guest_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GuestReadChunkReq) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GuestReadChunkReq) ProtoMessage() {}
+
+func (x *GuestReadChunkReq) ProtoReflect() protoreflect.Message {
+	mi := &file_guest_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GuestReadChunkReq.ProtoReflect.Descriptor instead.
+func (*GuestReadChunkReq) Descriptor() ([]byte, []int) {
+	return file_guest_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *GuestReadChunkReq) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *GuestReadChunkReq) GetOffset() int64 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *GuestReadChunkReq) GetLength() int64 {
+	if x != nil {
+		return x.Length
+	}
+	return 0
+}
+
+func (x *GuestReadChunkReq) GetIdentity() string {
+	if x != nil {
+		return x.Identity
+	}
+	return ""
+}
+
+type GuestChunk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Mime          string                 `protobuf:"bytes,1,opt,name=mime,proto3" json:"mime,omitempty"`
+	Data          []byte                 `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
+	Offset        int64                  `protobuf:"varint,3,opt,name=offset,proto3" json:"offset,omitempty"`
+	Total         int64                  `protobuf:"varint,4,opt,name=total,proto3" json:"total,omitempty"`
+	Mtime         int64                  `protobuf:"varint,5,opt,name=mtime,proto3" json:"mtime,omitempty"` // unix seconds
+	Identity      string                 `protobuf:"bytes,6,opt,name=identity,proto3" json:"identity,omitempty"`
+	Head          []byte                 `protobuf:"bytes,7,opt,name=head,proto3" json:"head,omitempty"` // first min(total, 512) bytes of the file
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GuestChunk) Reset() {
+	*x = GuestChunk{}
+	mi := &file_guest_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GuestChunk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GuestChunk) ProtoMessage() {}
+
+func (x *GuestChunk) ProtoReflect() protoreflect.Message {
+	mi := &file_guest_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GuestChunk.ProtoReflect.Descriptor instead.
+func (*GuestChunk) Descriptor() ([]byte, []int) {
+	return file_guest_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *GuestChunk) GetMime() string {
+	if x != nil {
+		return x.Mime
+	}
+	return ""
+}
+
+func (x *GuestChunk) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+func (x *GuestChunk) GetOffset() int64 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *GuestChunk) GetTotal() int64 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
+func (x *GuestChunk) GetMtime() int64 {
+	if x != nil {
+		return x.Mtime
+	}
+	return 0
+}
+
+func (x *GuestChunk) GetIdentity() string {
+	if x != nil {
+		return x.Identity
+	}
+	return ""
+}
+
+func (x *GuestChunk) GetHead() []byte {
+	if x != nil {
+		return x.Head
+	}
+	return nil
+}
+
 type AgentRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Op:
@@ -2312,6 +2476,7 @@ type AgentRequest struct {
 	//	*AgentRequest_ShellAttach
 	//	*AgentRequest_Shutdown
 	//	*AgentRequest_ReadFile
+	//	*AgentRequest_ReadChunk
 	Op            isAgentRequest_Op `protobuf_oneof:"op"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2319,7 +2484,7 @@ type AgentRequest struct {
 
 func (x *AgentRequest) Reset() {
 	*x = AgentRequest{}
-	mi := &file_guest_proto_msgTypes[25]
+	mi := &file_guest_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2331,7 +2496,7 @@ func (x *AgentRequest) String() string {
 func (*AgentRequest) ProtoMessage() {}
 
 func (x *AgentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_guest_proto_msgTypes[25]
+	mi := &file_guest_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2344,7 +2509,7 @@ func (x *AgentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentRequest.ProtoReflect.Descriptor instead.
 func (*AgentRequest) Descriptor() ([]byte, []int) {
-	return file_guest_proto_rawDescGZIP(), []int{25}
+	return file_guest_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *AgentRequest) GetOp() isAgentRequest_Op {
@@ -2426,6 +2591,15 @@ func (x *AgentRequest) GetReadFile() *GuestReadFileReq {
 	return nil
 }
 
+func (x *AgentRequest) GetReadChunk() *GuestReadChunkReq {
+	if x != nil {
+		if x, ok := x.Op.(*AgentRequest_ReadChunk); ok {
+			return x.ReadChunk
+		}
+	}
+	return nil
+}
+
 type isAgentRequest_Op interface {
 	isAgentRequest_Op()
 }
@@ -2462,6 +2636,10 @@ type AgentRequest_ReadFile struct {
 	ReadFile *GuestReadFileReq `protobuf:"bytes,8,opt,name=read_file,json=readFile,proto3,oneof"`
 }
 
+type AgentRequest_ReadChunk struct {
+	ReadChunk *GuestReadChunkReq `protobuf:"bytes,9,opt,name=read_chunk,json=readChunk,proto3,oneof"` // an older guest image answers "unknown op"
+}
+
 func (*AgentRequest_Init) isAgentRequest_Op() {}
 
 func (*AgentRequest_Msg) isAgentRequest_Op() {}
@@ -2478,20 +2656,23 @@ func (*AgentRequest_Shutdown) isAgentRequest_Op() {}
 
 func (*AgentRequest_ReadFile) isAgentRequest_Op() {}
 
+func (*AgentRequest_ReadChunk) isAgentRequest_Op() {}
+
 type AgentResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
 	Error         string                 `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
-	Rc            int32                  `protobuf:"varint,3,opt,name=rc,proto3" json:"rc,omitempty"`    // exec
-	Out           []byte                 `protobuf:"bytes,4,opt,name=out,proto3" json:"out,omitempty"`   // exec: combined stdout+stderr
-	File          *GuestFile             `protobuf:"bytes,5,opt,name=file,proto3" json:"file,omitempty"` // read_file
+	Rc            int32                  `protobuf:"varint,3,opt,name=rc,proto3" json:"rc,omitempty"`      // exec
+	Out           []byte                 `protobuf:"bytes,4,opt,name=out,proto3" json:"out,omitempty"`     // exec: combined stdout+stderr
+	File          *GuestFile             `protobuf:"bytes,5,opt,name=file,proto3" json:"file,omitempty"`   // read_file
+	Chunk         *GuestChunk            `protobuf:"bytes,6,opt,name=chunk,proto3" json:"chunk,omitempty"` // read_chunk
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AgentResponse) Reset() {
 	*x = AgentResponse{}
-	mi := &file_guest_proto_msgTypes[26]
+	mi := &file_guest_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2503,7 +2684,7 @@ func (x *AgentResponse) String() string {
 func (*AgentResponse) ProtoMessage() {}
 
 func (x *AgentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_guest_proto_msgTypes[26]
+	mi := &file_guest_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2516,7 +2697,7 @@ func (x *AgentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentResponse.ProtoReflect.Descriptor instead.
 func (*AgentResponse) Descriptor() ([]byte, []int) {
-	return file_guest_proto_rawDescGZIP(), []int{26}
+	return file_guest_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *AgentResponse) GetOk() bool {
@@ -2554,6 +2735,13 @@ func (x *AgentResponse) GetFile() *GuestFile {
 	return nil
 }
 
+func (x *AgentResponse) GetChunk() *GuestChunk {
+	if x != nil {
+		return x.Chunk
+	}
+	return nil
+}
+
 // Stream frame for run_script (guest→host) and shell_attach (both ways).
 // A guest-side close does not surface as a host EOF on hybrid vsock, so
 // `end` is the explicit terminator.
@@ -2573,7 +2761,7 @@ type AgentFrame struct {
 
 func (x *AgentFrame) Reset() {
 	*x = AgentFrame{}
-	mi := &file_guest_proto_msgTypes[27]
+	mi := &file_guest_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2585,7 +2773,7 @@ func (x *AgentFrame) String() string {
 func (*AgentFrame) ProtoMessage() {}
 
 func (x *AgentFrame) ProtoReflect() protoreflect.Message {
-	mi := &file_guest_proto_msgTypes[27]
+	mi := &file_guest_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2598,7 +2786,7 @@ func (x *AgentFrame) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentFrame.ProtoReflect.Descriptor instead.
 func (*AgentFrame) Descriptor() ([]byte, []int) {
-	return file_guest_proto_rawDescGZIP(), []int{27}
+	return file_guest_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *AgentFrame) GetKind() isAgentFrame_Kind {
@@ -2707,7 +2895,7 @@ type TurnOpen struct {
 
 func (x *TurnOpen) Reset() {
 	*x = TurnOpen{}
-	mi := &file_guest_proto_msgTypes[28]
+	mi := &file_guest_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2719,7 +2907,7 @@ func (x *TurnOpen) String() string {
 func (*TurnOpen) ProtoMessage() {}
 
 func (x *TurnOpen) ProtoReflect() protoreflect.Message {
-	mi := &file_guest_proto_msgTypes[28]
+	mi := &file_guest_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2732,7 +2920,7 @@ func (x *TurnOpen) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TurnOpen.ProtoReflect.Descriptor instead.
 func (*TurnOpen) Descriptor() ([]byte, []int) {
-	return file_guest_proto_rawDescGZIP(), []int{28}
+	return file_guest_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *TurnOpen) GetSlot() int32 {
@@ -2752,7 +2940,7 @@ type ToolUse struct {
 
 func (x *ToolUse) Reset() {
 	*x = ToolUse{}
-	mi := &file_guest_proto_msgTypes[29]
+	mi := &file_guest_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2764,7 +2952,7 @@ func (x *ToolUse) String() string {
 func (*ToolUse) ProtoMessage() {}
 
 func (x *ToolUse) ProtoReflect() protoreflect.Message {
-	mi := &file_guest_proto_msgTypes[29]
+	mi := &file_guest_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2777,7 +2965,7 @@ func (x *ToolUse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolUse.ProtoReflect.Descriptor instead.
 func (*ToolUse) Descriptor() ([]byte, []int) {
-	return file_guest_proto_rawDescGZIP(), []int{29}
+	return file_guest_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *ToolUse) GetName() string {
@@ -2808,7 +2996,7 @@ type TurnUsage struct {
 
 func (x *TurnUsage) Reset() {
 	*x = TurnUsage{}
-	mi := &file_guest_proto_msgTypes[30]
+	mi := &file_guest_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2820,7 +3008,7 @@ func (x *TurnUsage) String() string {
 func (*TurnUsage) ProtoMessage() {}
 
 func (x *TurnUsage) ProtoReflect() protoreflect.Message {
-	mi := &file_guest_proto_msgTypes[30]
+	mi := &file_guest_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2833,7 +3021,7 @@ func (x *TurnUsage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TurnUsage.ProtoReflect.Descriptor instead.
 func (*TurnUsage) Descriptor() ([]byte, []int) {
-	return file_guest_proto_rawDescGZIP(), []int{30}
+	return file_guest_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *TurnUsage) GetInputTokens() int64 {
@@ -2883,7 +3071,7 @@ type GuestSpan struct {
 
 func (x *GuestSpan) Reset() {
 	*x = GuestSpan{}
-	mi := &file_guest_proto_msgTypes[31]
+	mi := &file_guest_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2895,7 +3083,7 @@ func (x *GuestSpan) String() string {
 func (*GuestSpan) ProtoMessage() {}
 
 func (x *GuestSpan) ProtoReflect() protoreflect.Message {
-	mi := &file_guest_proto_msgTypes[31]
+	mi := &file_guest_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2908,7 +3096,7 @@ func (x *GuestSpan) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GuestSpan.ProtoReflect.Descriptor instead.
 func (*GuestSpan) Descriptor() ([]byte, []int) {
-	return file_guest_proto_rawDescGZIP(), []int{31}
+	return file_guest_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *GuestSpan) GetSpanId() []byte {
@@ -2993,7 +3181,7 @@ type TurnFrame struct {
 
 func (x *TurnFrame) Reset() {
 	*x = TurnFrame{}
-	mi := &file_guest_proto_msgTypes[32]
+	mi := &file_guest_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3005,7 +3193,7 @@ func (x *TurnFrame) String() string {
 func (*TurnFrame) ProtoMessage() {}
 
 func (x *TurnFrame) ProtoReflect() protoreflect.Message {
-	mi := &file_guest_proto_msgTypes[32]
+	mi := &file_guest_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3018,7 +3206,7 @@ func (x *TurnFrame) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TurnFrame.ProtoReflect.Descriptor instead.
 func (*TurnFrame) Descriptor() ([]byte, []int) {
-	return file_guest_proto_rawDescGZIP(), []int{32}
+	return file_guest_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *TurnFrame) GetKind() isTurnFrame_Kind {
@@ -3280,7 +3468,7 @@ type CompactReq struct {
 
 func (x *CompactReq) Reset() {
 	*x = CompactReq{}
-	mi := &file_guest_proto_msgTypes[33]
+	mi := &file_guest_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3292,7 +3480,7 @@ func (x *CompactReq) String() string {
 func (*CompactReq) ProtoMessage() {}
 
 func (x *CompactReq) ProtoReflect() protoreflect.Message {
-	mi := &file_guest_proto_msgTypes[33]
+	mi := &file_guest_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3305,7 +3493,7 @@ func (x *CompactReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompactReq.ProtoReflect.Descriptor instead.
 func (*CompactReq) Descriptor() ([]byte, []int) {
-	return file_guest_proto_rawDescGZIP(), []int{33}
+	return file_guest_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *CompactReq) GetGroup() string {
@@ -3358,7 +3546,7 @@ type ApprovalRequest struct {
 
 func (x *ApprovalRequest) Reset() {
 	*x = ApprovalRequest{}
-	mi := &file_guest_proto_msgTypes[34]
+	mi := &file_guest_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3370,7 +3558,7 @@ func (x *ApprovalRequest) String() string {
 func (*ApprovalRequest) ProtoMessage() {}
 
 func (x *ApprovalRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_guest_proto_msgTypes[34]
+	mi := &file_guest_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3383,7 +3571,7 @@ func (x *ApprovalRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApprovalRequest.ProtoReflect.Descriptor instead.
 func (*ApprovalRequest) Descriptor() ([]byte, []int) {
-	return file_guest_proto_rawDescGZIP(), []int{34}
+	return file_guest_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *ApprovalRequest) GetId() string {
@@ -3446,7 +3634,7 @@ type ApprovalReply struct {
 
 func (x *ApprovalReply) Reset() {
 	*x = ApprovalReply{}
-	mi := &file_guest_proto_msgTypes[35]
+	mi := &file_guest_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3458,7 +3646,7 @@ func (x *ApprovalReply) String() string {
 func (*ApprovalReply) ProtoMessage() {}
 
 func (x *ApprovalReply) ProtoReflect() protoreflect.Message {
-	mi := &file_guest_proto_msgTypes[35]
+	mi := &file_guest_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3471,7 +3659,7 @@ func (x *ApprovalReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApprovalReply.ProtoReflect.Descriptor instead.
 func (*ApprovalReply) Descriptor() ([]byte, []int) {
-	return file_guest_proto_rawDescGZIP(), []int{35}
+	return file_guest_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *ApprovalReply) GetId() string {
@@ -3508,7 +3696,7 @@ type SteerNote struct {
 
 func (x *SteerNote) Reset() {
 	*x = SteerNote{}
-	mi := &file_guest_proto_msgTypes[36]
+	mi := &file_guest_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3520,7 +3708,7 @@ func (x *SteerNote) String() string {
 func (*SteerNote) ProtoMessage() {}
 
 func (x *SteerNote) ProtoReflect() protoreflect.Message {
-	mi := &file_guest_proto_msgTypes[36]
+	mi := &file_guest_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3533,7 +3721,7 @@ func (x *SteerNote) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SteerNote.ProtoReflect.Descriptor instead.
 func (*SteerNote) Descriptor() ([]byte, []int) {
-	return file_guest_proto_rawDescGZIP(), []int{36}
+	return file_guest_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *SteerNote) GetId() string {
@@ -3563,7 +3751,7 @@ type TurnReply struct {
 
 func (x *TurnReply) Reset() {
 	*x = TurnReply{}
-	mi := &file_guest_proto_msgTypes[37]
+	mi := &file_guest_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3575,7 +3763,7 @@ func (x *TurnReply) String() string {
 func (*TurnReply) ProtoMessage() {}
 
 func (x *TurnReply) ProtoReflect() protoreflect.Message {
-	mi := &file_guest_proto_msgTypes[37]
+	mi := &file_guest_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3588,7 +3776,7 @@ func (x *TurnReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TurnReply.ProtoReflect.Descriptor instead.
 func (*TurnReply) Descriptor() ([]byte, []int) {
-	return file_guest_proto_rawDescGZIP(), []int{37}
+	return file_guest_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *TurnReply) GetKind() isTurnReply_Kind {
@@ -3803,7 +3991,21 @@ const file_guest_proto_rawDesc = "" +
 	"\tGuestFile\x12\x12\n" +
 	"\x04mime\x18\x01 \x01(\tR\x04mime\x12\x12\n" +
 	"\x04data\x18\x02 \x01(\fR\x04data\x12\x14\n" +
-	"\x05mtime\x18\x03 \x01(\x03R\x05mtime\"\x92\x03\n" +
+	"\x05mtime\x18\x03 \x01(\x03R\x05mtime\"s\n" +
+	"\x11GuestReadChunkReq\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\x16\n" +
+	"\x06offset\x18\x02 \x01(\x03R\x06offset\x12\x16\n" +
+	"\x06length\x18\x03 \x01(\x03R\x06length\x12\x1a\n" +
+	"\bidentity\x18\x04 \x01(\tR\bidentity\"\xa8\x01\n" +
+	"\n" +
+	"GuestChunk\x12\x12\n" +
+	"\x04mime\x18\x01 \x01(\tR\x04mime\x12\x12\n" +
+	"\x04data\x18\x02 \x01(\fR\x04data\x12\x16\n" +
+	"\x06offset\x18\x03 \x01(\x03R\x06offset\x12\x14\n" +
+	"\x05total\x18\x04 \x01(\x03R\x05total\x12\x14\n" +
+	"\x05mtime\x18\x05 \x01(\x03R\x05mtime\x12\x1a\n" +
+	"\bidentity\x18\x06 \x01(\tR\bidentity\x12\x12\n" +
+	"\x04head\x18\a \x01(\fR\x04head\"\xcc\x03\n" +
 	"\fAgentRequest\x12#\n" +
 	"\x04init\x18\x01 \x01(\v2\r.koto.InitReqH\x00R\x04init\x12 \n" +
 	"\x03msg\x18\x02 \x01(\v2\f.koto.MsgReqH\x00R\x03msg\x12#\n" +
@@ -3814,14 +4016,17 @@ const file_guest_proto_rawDesc = "" +
 	"run_script\x18\x05 \x01(\v2\x14.koto.GuestScriptReqH\x00R\trunScript\x129\n" +
 	"\fshell_attach\x18\x06 \x01(\v2\x14.koto.ShellAttachReqH\x00R\vshellAttach\x12/\n" +
 	"\bshutdown\x18\a \x01(\v2\x11.koto.ShutdownReqH\x00R\bshutdown\x125\n" +
-	"\tread_file\x18\b \x01(\v2\x16.koto.GuestReadFileReqH\x00R\breadFileB\x04\n" +
-	"\x02op\"|\n" +
+	"\tread_file\x18\b \x01(\v2\x16.koto.GuestReadFileReqH\x00R\breadFile\x128\n" +
+	"\n" +
+	"read_chunk\x18\t \x01(\v2\x17.koto.GuestReadChunkReqH\x00R\treadChunkB\x04\n" +
+	"\x02op\"\xa4\x01\n" +
 	"\rAgentResponse\x12\x0e\n" +
 	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x14\n" +
 	"\x05error\x18\x02 \x01(\tR\x05error\x12\x0e\n" +
 	"\x02rc\x18\x03 \x01(\x05R\x02rc\x12\x10\n" +
 	"\x03out\x18\x04 \x01(\fR\x03out\x12#\n" +
-	"\x04file\x18\x05 \x01(\v2\x0f.koto.GuestFileR\x04file\"\x9b\x01\n" +
+	"\x04file\x18\x05 \x01(\v2\x0f.koto.GuestFileR\x04file\x12&\n" +
+	"\x05chunk\x18\x06 \x01(\v2\x10.koto.GuestChunkR\x05chunk\"\x9b\x01\n" +
 	"\n" +
 	"AgentFrame\x12\x14\n" +
 	"\x04data\x18\x01 \x01(\fH\x00R\x04data\x12\x12\n" +
@@ -3914,112 +4119,114 @@ func file_guest_proto_rawDescGZIP() []byte {
 	return file_guest_proto_rawDescData
 }
 
-var file_guest_proto_msgTypes = make([]protoimpl.MessageInfo, 40)
+var file_guest_proto_msgTypes = make([]protoimpl.MessageInfo, 42)
 var file_guest_proto_goTypes = []any{
-	(*CtlSendReq)(nil),       // 0: koto.CtlSendReq
-	(*CtlSteerReq)(nil),      // 1: koto.CtlSteerReq
-	(*CtlGoalSteerReq)(nil),  // 2: koto.CtlGoalSteerReq
-	(*CtlTailReq)(nil),       // 3: koto.CtlTailReq
-	(*JobDoneReq)(nil),       // 4: koto.JobDoneReq
-	(*NotifyReq)(nil),        // 5: koto.NotifyReq
-	(*ReportReq)(nil),        // 6: koto.ReportReq
-	(*GoalDoneReq)(nil),      // 7: koto.GoalDoneReq
-	(*GoalVerdictReq)(nil),   // 8: koto.GoalVerdictReq
-	(*AskReq)(nil),           // 9: koto.AskReq
-	(*AskResp)(nil),          // 10: koto.AskResp
-	(*CtlRequest)(nil),       // 11: koto.CtlRequest
-	(*CtlTailResp)(nil),      // 12: koto.CtlTailResp
-	(*CtlMcpViewReq)(nil),    // 13: koto.CtlMcpViewReq
-	(*CtlMcpViewResp)(nil),   // 14: koto.CtlMcpViewResp
-	(*CtlResponse)(nil),      // 15: koto.CtlResponse
-	(*InitReq)(nil),          // 16: koto.InitReq
-	(*MsgReq)(nil),           // 17: koto.MsgReq
-	(*ExecReq)(nil),          // 18: koto.ExecReq
-	(*ExecStreamReq)(nil),    // 19: koto.ExecStreamReq
-	(*GuestScriptReq)(nil),   // 20: koto.GuestScriptReq
-	(*ShellAttachReq)(nil),   // 21: koto.ShellAttachReq
-	(*ShutdownReq)(nil),      // 22: koto.ShutdownReq
-	(*GuestReadFileReq)(nil), // 23: koto.GuestReadFileReq
-	(*GuestFile)(nil),        // 24: koto.GuestFile
-	(*AgentRequest)(nil),     // 25: koto.AgentRequest
-	(*AgentResponse)(nil),    // 26: koto.AgentResponse
-	(*AgentFrame)(nil),       // 27: koto.AgentFrame
-	(*TurnOpen)(nil),         // 28: koto.TurnOpen
-	(*ToolUse)(nil),          // 29: koto.ToolUse
-	(*TurnUsage)(nil),        // 30: koto.TurnUsage
-	(*GuestSpan)(nil),        // 31: koto.GuestSpan
-	(*TurnFrame)(nil),        // 32: koto.TurnFrame
-	(*CompactReq)(nil),       // 33: koto.CompactReq
-	(*ApprovalRequest)(nil),  // 34: koto.ApprovalRequest
-	(*ApprovalReply)(nil),    // 35: koto.ApprovalReply
-	(*SteerNote)(nil),        // 36: koto.SteerNote
-	(*TurnReply)(nil),        // 37: koto.TurnReply
-	nil,                      // 38: koto.InitReq.EnvEntry
-	nil,                      // 39: koto.GuestSpan.AttrsEntry
-	(*SpawnReq)(nil),         // 40: koto.SpawnReq
-	(*GroupReq)(nil),         // 41: koto.GroupReq
-	(*ListReq)(nil),          // 42: koto.ListReq
-	(*ResourcesReq)(nil),     // 43: koto.ResourcesReq
-	(*ConfigReq)(nil),        // 44: koto.ConfigReq
-	(*GoalSetReq)(nil),       // 45: koto.GoalSetReq
-	(*GoalGroupReq)(nil),     // 46: koto.GoalGroupReq
-	(*GoalListReq)(nil),      // 47: koto.GoalListReq
-	(*SchedAddReq)(nil),      // 48: koto.SchedAddReq
-	(*SchedListReq)(nil),     // 49: koto.SchedListReq
-	(*SchedIDReq)(nil),       // 50: koto.SchedIDReq
-	(*SchedToggleReq)(nil),   // 51: koto.SchedToggleReq
-	(*structpb.Struct)(nil),  // 52: google.protobuf.Struct
-	(*ListResp)(nil),         // 53: koto.ListResp
-	(*ResourcesResp)(nil),    // 54: koto.ResourcesResp
-	(*ConfigResp)(nil),       // 55: koto.ConfigResp
-	(*GoalResp)(nil),         // 56: koto.GoalResp
-	(*GoalListResp)(nil),     // 57: koto.GoalListResp
-	(*SchedAddResp)(nil),     // 58: koto.SchedAddResp
-	(*SchedListResp)(nil),    // 59: koto.SchedListResp
-	(*ShellResize)(nil),      // 60: koto.ShellResize
+	(*CtlSendReq)(nil),        // 0: koto.CtlSendReq
+	(*CtlSteerReq)(nil),       // 1: koto.CtlSteerReq
+	(*CtlGoalSteerReq)(nil),   // 2: koto.CtlGoalSteerReq
+	(*CtlTailReq)(nil),        // 3: koto.CtlTailReq
+	(*JobDoneReq)(nil),        // 4: koto.JobDoneReq
+	(*NotifyReq)(nil),         // 5: koto.NotifyReq
+	(*ReportReq)(nil),         // 6: koto.ReportReq
+	(*GoalDoneReq)(nil),       // 7: koto.GoalDoneReq
+	(*GoalVerdictReq)(nil),    // 8: koto.GoalVerdictReq
+	(*AskReq)(nil),            // 9: koto.AskReq
+	(*AskResp)(nil),           // 10: koto.AskResp
+	(*CtlRequest)(nil),        // 11: koto.CtlRequest
+	(*CtlTailResp)(nil),       // 12: koto.CtlTailResp
+	(*CtlMcpViewReq)(nil),     // 13: koto.CtlMcpViewReq
+	(*CtlMcpViewResp)(nil),    // 14: koto.CtlMcpViewResp
+	(*CtlResponse)(nil),       // 15: koto.CtlResponse
+	(*InitReq)(nil),           // 16: koto.InitReq
+	(*MsgReq)(nil),            // 17: koto.MsgReq
+	(*ExecReq)(nil),           // 18: koto.ExecReq
+	(*ExecStreamReq)(nil),     // 19: koto.ExecStreamReq
+	(*GuestScriptReq)(nil),    // 20: koto.GuestScriptReq
+	(*ShellAttachReq)(nil),    // 21: koto.ShellAttachReq
+	(*ShutdownReq)(nil),       // 22: koto.ShutdownReq
+	(*GuestReadFileReq)(nil),  // 23: koto.GuestReadFileReq
+	(*GuestFile)(nil),         // 24: koto.GuestFile
+	(*GuestReadChunkReq)(nil), // 25: koto.GuestReadChunkReq
+	(*GuestChunk)(nil),        // 26: koto.GuestChunk
+	(*AgentRequest)(nil),      // 27: koto.AgentRequest
+	(*AgentResponse)(nil),     // 28: koto.AgentResponse
+	(*AgentFrame)(nil),        // 29: koto.AgentFrame
+	(*TurnOpen)(nil),          // 30: koto.TurnOpen
+	(*ToolUse)(nil),           // 31: koto.ToolUse
+	(*TurnUsage)(nil),         // 32: koto.TurnUsage
+	(*GuestSpan)(nil),         // 33: koto.GuestSpan
+	(*TurnFrame)(nil),         // 34: koto.TurnFrame
+	(*CompactReq)(nil),        // 35: koto.CompactReq
+	(*ApprovalRequest)(nil),   // 36: koto.ApprovalRequest
+	(*ApprovalReply)(nil),     // 37: koto.ApprovalReply
+	(*SteerNote)(nil),         // 38: koto.SteerNote
+	(*TurnReply)(nil),         // 39: koto.TurnReply
+	nil,                       // 40: koto.InitReq.EnvEntry
+	nil,                       // 41: koto.GuestSpan.AttrsEntry
+	(*SpawnReq)(nil),          // 42: koto.SpawnReq
+	(*GroupReq)(nil),          // 43: koto.GroupReq
+	(*ListReq)(nil),           // 44: koto.ListReq
+	(*ResourcesReq)(nil),      // 45: koto.ResourcesReq
+	(*ConfigReq)(nil),         // 46: koto.ConfigReq
+	(*GoalSetReq)(nil),        // 47: koto.GoalSetReq
+	(*GoalGroupReq)(nil),      // 48: koto.GoalGroupReq
+	(*GoalListReq)(nil),       // 49: koto.GoalListReq
+	(*SchedAddReq)(nil),       // 50: koto.SchedAddReq
+	(*SchedListReq)(nil),      // 51: koto.SchedListReq
+	(*SchedIDReq)(nil),        // 52: koto.SchedIDReq
+	(*SchedToggleReq)(nil),    // 53: koto.SchedToggleReq
+	(*structpb.Struct)(nil),   // 54: google.protobuf.Struct
+	(*ListResp)(nil),          // 55: koto.ListResp
+	(*ResourcesResp)(nil),     // 56: koto.ResourcesResp
+	(*ConfigResp)(nil),        // 57: koto.ConfigResp
+	(*GoalResp)(nil),          // 58: koto.GoalResp
+	(*GoalListResp)(nil),      // 59: koto.GoalListResp
+	(*SchedAddResp)(nil),      // 60: koto.SchedAddResp
+	(*SchedListResp)(nil),     // 61: koto.SchedListResp
+	(*ShellResize)(nil),       // 62: koto.ShellResize
 }
 var file_guest_proto_depIdxs = []int32{
-	40, // 0: koto.CtlRequest.spawn:type_name -> koto.SpawnReq
+	42, // 0: koto.CtlRequest.spawn:type_name -> koto.SpawnReq
 	0,  // 1: koto.CtlRequest.send:type_name -> koto.CtlSendReq
-	41, // 2: koto.CtlRequest.stop:type_name -> koto.GroupReq
-	42, // 3: koto.CtlRequest.list:type_name -> koto.ListReq
-	43, // 4: koto.CtlRequest.resources:type_name -> koto.ResourcesReq
-	44, // 5: koto.CtlRequest.config_set:type_name -> koto.ConfigReq
+	43, // 2: koto.CtlRequest.stop:type_name -> koto.GroupReq
+	44, // 3: koto.CtlRequest.list:type_name -> koto.ListReq
+	45, // 4: koto.CtlRequest.resources:type_name -> koto.ResourcesReq
+	46, // 5: koto.CtlRequest.config_set:type_name -> koto.ConfigReq
 	3,  // 6: koto.CtlRequest.tail:type_name -> koto.CtlTailReq
 	4,  // 7: koto.CtlRequest.job_done:type_name -> koto.JobDoneReq
 	5,  // 8: koto.CtlRequest.notify:type_name -> koto.NotifyReq
 	6,  // 9: koto.CtlRequest.report:type_name -> koto.ReportReq
 	7,  // 10: koto.CtlRequest.goal_done:type_name -> koto.GoalDoneReq
 	8,  // 11: koto.CtlRequest.goal_verdict:type_name -> koto.GoalVerdictReq
-	45, // 12: koto.CtlRequest.goal_set:type_name -> koto.GoalSetReq
-	46, // 13: koto.CtlRequest.goal_approve:type_name -> koto.GoalGroupReq
-	47, // 14: koto.CtlRequest.goal_status:type_name -> koto.GoalListReq
-	46, // 15: koto.CtlRequest.goal_pause:type_name -> koto.GoalGroupReq
-	46, // 16: koto.CtlRequest.goal_interrupt:type_name -> koto.GoalGroupReq
-	46, // 17: koto.CtlRequest.goal_resume:type_name -> koto.GoalGroupReq
-	46, // 18: koto.CtlRequest.goal_cancel:type_name -> koto.GoalGroupReq
-	48, // 19: koto.CtlRequest.sched_add:type_name -> koto.SchedAddReq
-	49, // 20: koto.CtlRequest.sched_list:type_name -> koto.SchedListReq
-	50, // 21: koto.CtlRequest.sched_del:type_name -> koto.SchedIDReq
-	51, // 22: koto.CtlRequest.sched_toggle:type_name -> koto.SchedToggleReq
-	50, // 23: koto.CtlRequest.sched_run:type_name -> koto.SchedIDReq
-	33, // 24: koto.CtlRequest.compact:type_name -> koto.CompactReq
+	47, // 12: koto.CtlRequest.goal_set:type_name -> koto.GoalSetReq
+	48, // 13: koto.CtlRequest.goal_approve:type_name -> koto.GoalGroupReq
+	49, // 14: koto.CtlRequest.goal_status:type_name -> koto.GoalListReq
+	48, // 15: koto.CtlRequest.goal_pause:type_name -> koto.GoalGroupReq
+	48, // 16: koto.CtlRequest.goal_interrupt:type_name -> koto.GoalGroupReq
+	48, // 17: koto.CtlRequest.goal_resume:type_name -> koto.GoalGroupReq
+	48, // 18: koto.CtlRequest.goal_cancel:type_name -> koto.GoalGroupReq
+	50, // 19: koto.CtlRequest.sched_add:type_name -> koto.SchedAddReq
+	51, // 20: koto.CtlRequest.sched_list:type_name -> koto.SchedListReq
+	52, // 21: koto.CtlRequest.sched_del:type_name -> koto.SchedIDReq
+	53, // 22: koto.CtlRequest.sched_toggle:type_name -> koto.SchedToggleReq
+	52, // 23: koto.CtlRequest.sched_run:type_name -> koto.SchedIDReq
+	35, // 24: koto.CtlRequest.compact:type_name -> koto.CompactReq
 	9,  // 25: koto.CtlRequest.ask:type_name -> koto.AskReq
 	1,  // 26: koto.CtlRequest.steer:type_name -> koto.CtlSteerReq
 	2,  // 27: koto.CtlRequest.goal_steer:type_name -> koto.CtlGoalSteerReq
 	13, // 28: koto.CtlRequest.mcp_view:type_name -> koto.CtlMcpViewReq
-	52, // 29: koto.CtlMcpViewResp.mcp:type_name -> google.protobuf.Struct
-	53, // 30: koto.CtlResponse.list:type_name -> koto.ListResp
-	54, // 31: koto.CtlResponse.resources:type_name -> koto.ResourcesResp
-	55, // 32: koto.CtlResponse.config:type_name -> koto.ConfigResp
+	54, // 29: koto.CtlMcpViewResp.mcp:type_name -> google.protobuf.Struct
+	55, // 30: koto.CtlResponse.list:type_name -> koto.ListResp
+	56, // 31: koto.CtlResponse.resources:type_name -> koto.ResourcesResp
+	57, // 32: koto.CtlResponse.config:type_name -> koto.ConfigResp
 	12, // 33: koto.CtlResponse.tail:type_name -> koto.CtlTailResp
-	56, // 34: koto.CtlResponse.goal:type_name -> koto.GoalResp
-	57, // 35: koto.CtlResponse.goals:type_name -> koto.GoalListResp
-	58, // 36: koto.CtlResponse.sched:type_name -> koto.SchedAddResp
-	59, // 37: koto.CtlResponse.scheds:type_name -> koto.SchedListResp
+	58, // 34: koto.CtlResponse.goal:type_name -> koto.GoalResp
+	59, // 35: koto.CtlResponse.goals:type_name -> koto.GoalListResp
+	60, // 36: koto.CtlResponse.sched:type_name -> koto.SchedAddResp
+	61, // 37: koto.CtlResponse.scheds:type_name -> koto.SchedListResp
 	10, // 38: koto.CtlResponse.ask:type_name -> koto.AskResp
 	14, // 39: koto.CtlResponse.mcp_view:type_name -> koto.CtlMcpViewResp
-	38, // 40: koto.InitReq.env:type_name -> koto.InitReq.EnvEntry
+	40, // 40: koto.InitReq.env:type_name -> koto.InitReq.EnvEntry
 	16, // 41: koto.AgentRequest.init:type_name -> koto.InitReq
 	17, // 42: koto.AgentRequest.msg:type_name -> koto.MsgReq
 	18, // 43: koto.AgentRequest.exec:type_name -> koto.ExecReq
@@ -4028,21 +4235,23 @@ var file_guest_proto_depIdxs = []int32{
 	21, // 46: koto.AgentRequest.shell_attach:type_name -> koto.ShellAttachReq
 	22, // 47: koto.AgentRequest.shutdown:type_name -> koto.ShutdownReq
 	23, // 48: koto.AgentRequest.read_file:type_name -> koto.GuestReadFileReq
-	24, // 49: koto.AgentResponse.file:type_name -> koto.GuestFile
-	60, // 50: koto.AgentFrame.resize:type_name -> koto.ShellResize
-	39, // 51: koto.GuestSpan.attrs:type_name -> koto.GuestSpan.AttrsEntry
-	28, // 52: koto.TurnFrame.open:type_name -> koto.TurnOpen
-	29, // 53: koto.TurnFrame.tool:type_name -> koto.ToolUse
-	31, // 54: koto.TurnFrame.span:type_name -> koto.GuestSpan
-	34, // 55: koto.TurnFrame.approval_request:type_name -> koto.ApprovalRequest
-	30, // 56: koto.TurnFrame.usage:type_name -> koto.TurnUsage
-	35, // 57: koto.TurnReply.approval:type_name -> koto.ApprovalReply
-	36, // 58: koto.TurnReply.note:type_name -> koto.SteerNote
-	59, // [59:59] is the sub-list for method output_type
-	59, // [59:59] is the sub-list for method input_type
-	59, // [59:59] is the sub-list for extension type_name
-	59, // [59:59] is the sub-list for extension extendee
-	0,  // [0:59] is the sub-list for field type_name
+	25, // 49: koto.AgentRequest.read_chunk:type_name -> koto.GuestReadChunkReq
+	24, // 50: koto.AgentResponse.file:type_name -> koto.GuestFile
+	26, // 51: koto.AgentResponse.chunk:type_name -> koto.GuestChunk
+	62, // 52: koto.AgentFrame.resize:type_name -> koto.ShellResize
+	41, // 53: koto.GuestSpan.attrs:type_name -> koto.GuestSpan.AttrsEntry
+	30, // 54: koto.TurnFrame.open:type_name -> koto.TurnOpen
+	31, // 55: koto.TurnFrame.tool:type_name -> koto.ToolUse
+	33, // 56: koto.TurnFrame.span:type_name -> koto.GuestSpan
+	36, // 57: koto.TurnFrame.approval_request:type_name -> koto.ApprovalRequest
+	32, // 58: koto.TurnFrame.usage:type_name -> koto.TurnUsage
+	37, // 59: koto.TurnReply.approval:type_name -> koto.ApprovalReply
+	38, // 60: koto.TurnReply.note:type_name -> koto.SteerNote
+	61, // [61:61] is the sub-list for method output_type
+	61, // [61:61] is the sub-list for method input_type
+	61, // [61:61] is the sub-list for extension type_name
+	61, // [61:61] is the sub-list for extension extendee
+	0,  // [0:61] is the sub-list for field type_name
 }
 
 func init() { file_guest_proto_init() }
@@ -4096,7 +4305,7 @@ func file_guest_proto_init() {
 		(*CtlResponse_Interrupted)(nil),
 		(*CtlResponse_McpView)(nil),
 	}
-	file_guest_proto_msgTypes[25].OneofWrappers = []any{
+	file_guest_proto_msgTypes[27].OneofWrappers = []any{
 		(*AgentRequest_Init)(nil),
 		(*AgentRequest_Msg)(nil),
 		(*AgentRequest_Exec)(nil),
@@ -4105,15 +4314,16 @@ func file_guest_proto_init() {
 		(*AgentRequest_ShellAttach)(nil),
 		(*AgentRequest_Shutdown)(nil),
 		(*AgentRequest_ReadFile)(nil),
+		(*AgentRequest_ReadChunk)(nil),
 	}
-	file_guest_proto_msgTypes[27].OneofWrappers = []any{
+	file_guest_proto_msgTypes[29].OneofWrappers = []any{
 		(*AgentFrame_Data)(nil),
 		(*AgentFrame_End)(nil),
 		(*AgentFrame_Error)(nil),
 		(*AgentFrame_Input)(nil),
 		(*AgentFrame_Resize)(nil),
 	}
-	file_guest_proto_msgTypes[32].OneofWrappers = []any{
+	file_guest_proto_msgTypes[34].OneofWrappers = []any{
 		(*TurnFrame_Open)(nil),
 		(*TurnFrame_Text)(nil),
 		(*TurnFrame_ThinkBegin)(nil),
@@ -4130,7 +4340,7 @@ func file_guest_proto_init() {
 		(*TurnFrame_NoteDelivered)(nil),
 		(*TurnFrame_Usage)(nil),
 	}
-	file_guest_proto_msgTypes[37].OneofWrappers = []any{
+	file_guest_proto_msgTypes[39].OneofWrappers = []any{
 		(*TurnReply_Approval)(nil),
 		(*TurnReply_Note)(nil),
 	}
@@ -4140,7 +4350,7 @@ func file_guest_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_guest_proto_rawDesc), len(file_guest_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   40,
+			NumMessages:   42,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

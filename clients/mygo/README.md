@@ -28,7 +28,7 @@ In the browser it talks to the koto-web bridge that served the page
 - `web/sw.js`       hand-written service worker: caches the app shell
                     (index.html, hashed wasm_exec/app.wasm, manifest, icons)
                     in a cache named by the content-hash version; NEVER
-                    intercepts `/ws`, `/auth` or `/file` (always network)
+                    intercepts `/ws`, `/auth`, `/file` or `/video` (always network)
 - `web/manifest.webmanifest` PWA manifest (standalone, theme #1e1e2e)
 - `cmd/genicons`    writes the PWA icons with image/png (no external tools):
                     icon-192, icon-512, icon-maskable-512, apple-touch-icon
@@ -209,3 +209,9 @@ OpenExternal (window.open recorded), workspace png -> viewer image (GET
 /file -> ReadFile), ctrl+= twice -> zoom 1.25 (screenshot differs, the
 page itself not zoomed), ctrl+0 -> 1, 390x844 -> mobile layout. Screenshots after fixed
 delays go to `$E2E_OUT`. Release builds contain none of the e2e hooks.
+
+    E2E_FCASSETS=DIR clients/mygo/e2e/video.sh  # needs /dev/kvm; ends with E2E PASS
+
+Video transport only, with a real Firecracker guest: a WebM made inside the
+VM is read back through the daemon and `/video` (sha256, ranges, peak memory,
+file replaced midway, old guest image), then played and seeked in Chromium.

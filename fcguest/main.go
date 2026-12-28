@@ -794,6 +794,8 @@ func agentHandle(c *vconn) {
 		handleShellAttach(c, r, op.ShellAttach)
 	case *pb.AgentRequest_ReadFile:
 		handleReadFile(c, op.ReadFile)
+	case *pb.AgentRequest_ReadChunk:
+		handleReadChunk(c, op.ReadChunk)
 	case *pb.AgentRequest_Shutdown:
 		replyOK(c)
 		c.Close()

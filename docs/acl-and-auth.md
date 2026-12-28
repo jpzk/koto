@@ -245,7 +245,8 @@ The full verb set, derived mechanically from the RPCs (so names like `goal_list`
 - **Lifecycle:** `spawn`, `send`, `list`, `stop`, `interrupt`, `destroy`,
   `restart`, `history`, `config`, `metrics`, `clear`, `drain`
 - **Jobs:** `jobs`, `job_logs`, `job_tail`
-- **Files:** `read_file`
+- **Files:** `read_file` (also covers the ReadFileChunk RPC, `fileVerb` in
+  `daemon/auth.go`; there is no `read_file_chunk` verb to grant)
 - **Schedules:** `sched_add`, `sched_list`, `sched_del`, `sched_toggle`,
   `sched_run`
 - **Goals:** `goal_set`, `goal_list`, `goal_approve`, `goal_pause`,
@@ -306,6 +307,7 @@ Targeted request types, with the RPCs that use them:
 - `JobLogsReq`: JobLogs
 - `JobTailReq`: JobTail
 - `ReadFileReq`: ReadFile
+- `ReadFileChunkReq`: ReadFileChunk (as `read_file`)
 - `SchedAddReq`: SchedAdd
 - `SchedListReq`: SchedList
 - `GoalSetReq`: GoalSet

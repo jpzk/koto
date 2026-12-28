@@ -64,7 +64,7 @@ func (h *hostAllow) ok(r *http.Request) bool {
 }
 
 // wrap rejects a foreign Host with 421 Misdirected Request before any
-// handler (static, /auth, /ws, /file, /logout) runs.
+// handler (static, /auth, /ws, /file, /video, /logout) runs.
 func (h *hostAllow) wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !h.ok(r) {
