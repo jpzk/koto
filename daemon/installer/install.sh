@@ -56,6 +56,11 @@
 #      artifacts.sha256, whose checksums arrive over git rather than with the
 #      assets.
 #
+#   5. With a web client installed, the two web assets go through the same
+#      checks (their hashes are the "# web:" lines of the signed SHA256SUMS)
+#      and are handed to `koto install` in web-assets/. Without one they are
+#      not even downloaded.
+#
 # WHAT IT DOES NOT PROVE. That the release is what the koto authors intended —
 # only that it was signed by the key this script names. The source clone is
 # fetched over HTTPS from the repository and is not signature-checked, so it
@@ -78,6 +83,10 @@ DEST="${KOTO_DEST:-}"
 # KOTO_RELEASE_PUBKEY=<file> skips the keyserver (air-gapped hosts). The
 # fingerprint check still applies, so it is a delivery choice, not a bypass.
 PUBKEY="${KOTO_RELEASE_PUBKEY:-}"
+# Where an installed web client is looked for (`koto install` does the
+# installing and has these paths fixed: overriding them here is for tests).
+UNIT="${KOTO_UNIT_FILE:-/etc/systemd/system/koto.service}"
+WEB_LIB="${KOTO_WEB_LIB:-/usr/local/lib/koto}"
 MANIFEST=""
 NEXT=""
 DO_INSTALL=1
@@ -236,7 +245,7 @@ if [ "$DO_INSTALL" -eq 1 ]; then
 	# trust anchors (creds/ca.key, server.key, clients.allow, tokens.json,
 	# acl.json) or standing orders (schedules.json, goals.json) for a fresh
 	# install to adopt. Nothing legitimate ships them, so remove them outright.
-	( cd "$DEST" && rm -rf -- creds groups groups*.json schedules.json goals.json metrics.jsonl ) ||
+	( cd "$DEST" && rm -rf -- creds groups groups*.json schedules.json goals.json metrics.jsonl web-assets ) ||
 		die "could not scrub daemon state from the clone"
 fi
 [ -n "$DEST" ] || DEST="$PWD"
@@ -342,10 +351,41 @@ case "$have" in
 *" rootfs.img "*) ;;
 *) die "SHA256SUMS has no guest.img asset — a release is all five, nothing was installed" ;;
 esac
-n=$(echo "$assets" | wc -w)
+
+# The web client (docs/web.md) is optional, so its two assets are "# web:"
+# comment lines, which older installers skip. They are fetched only for a host
+# that has a web client, and held to the same rules as the rest: exactly these
+# two names, at this release's version, or nothing is installed at all.
+web_installed() {
+	grep -Eq '^[[:space:]]*ExecStart=.*[[:space:]]--?web([[:space:]=]|$)' "$UNIT" 2>/dev/null ||
+		[ -e "$WEB_LIB/koto-web" ] || [ -e "$WEB_LIB/web" ]
+}
+web_bin="koto-web_${VER}_$ARCH.zst"
+web_tar="koto-web-static_$VER.tar"
+web_assets=""
+# web_sums FILE NAME NAME: the two "# web:" entries of FILE as sha256sum(1)
+# lines; fails unless they are exactly these names, once each.
+web_sums() {
+	[ "$(grep -c '^# web:' "$1")" -eq 2 ] || return 1
+	sed -n 's/^# web: \([0-9a-f]\{64\}  [^ ]*\)$/\1/p' "$1" |
+		awk -v a="$2" -v b="$3" '{ print; if ($2 == a) na++; else if ($2 == b) nb++ }
+			END { exit !(NR == 2 && na == 1 && nb == 1) }'
+}
+if [ "$DO_INSTALL" -eq 1 ] && web_installed; then
+	if grep -q '^# web:' "$STAGE/SHA256SUMS"; then
+		web_sums "$STAGE/SHA256SUMS" "$web_bin" "$web_tar.zst" >"$STAGE/SHA256SUMS.web" ||
+			die "the '# web:' lines of SHA256SUMS are not exactly $web_bin and $web_tar.zst — nothing was installed"
+		web_assets="$web_bin $web_tar.zst"
+		echo "    web client installed here: updating it too"
+	else
+		echo "    koto $VER lists no web client: the installed one will be left as it is"
+	fi
+fi
+
+n=$(echo "$assets $web_assets" | wc -w)
 step "downloading $n assets"
 i=0
-for a in $assets; do
+for a in $assets $web_assets; do
 	i=$((i + 1))
 	echo "    ($i/$n) $a"
 	getp "$BASE/$a" "$STAGE/$a"
@@ -355,6 +395,8 @@ done
 step "checking the assets against the signed SHA256SUMS"
 (cd "$STAGE" && sha256sum -c SHA256SUMS.body >/dev/null) ||
 	die "an asset does not match the signed SHA256SUMS — nothing was installed"
+[ -z "$web_assets" ] || (cd "$STAGE" && sha256sum -c SHA256SUMS.web >/dev/null) ||
+	die "a web client asset does not match the signed SHA256SUMS — nothing was installed"
 echo "    all $n match"
 
 step "unpacking into $DEST"
@@ -372,13 +414,26 @@ for a in $assets; do
 	zstd -qdf --sparse "$STAGE/$a" -o "$STAGE/out/$rel" || die "could not decompress $a"
 	outs="$outs $rel"
 done
+if [ -n "$web_assets" ]; then
+	echo "    web-assets"
+	mkdir "$STAGE/out/web-assets"
+	zstd -qdf "$STAGE/$web_bin" -o "$STAGE/out/web-assets/koto-web" || die "could not decompress $web_bin"
+	zstd -qdf "$STAGE/$web_tar.zst" -o "$STAGE/out/web-assets/$web_tar" || die "could not decompress $web_tar.zst"
+fi
 chmod +x "$STAGE/out/koto" "$STAGE/out/koto-tui" \
 	"$STAGE/out/fcassets/firecracker" "$STAGE/out/fcassets/vmlinux" 2>/dev/null || true
 if [ -n "$MANIFEST" ]; then
 	grep -qv '^#' "$MANIFEST" ||
 		die "$(basename "$MANIFEST") at $VERSION has no entries — that is not a published release, nothing was installed"
-	(cd "$STAGE/out" && sha256sum -c "$MANIFEST" >/dev/null) ||
+	# Comments out first: not every sha256sum skips them.
+	grep -v '^#' "$MANIFEST" >"$STAGE/manifest.body"
+	(cd "$STAGE/out" && sha256sum -c "$STAGE/manifest.body" >/dev/null) ||
 		die "the unpacked artifacts do not match $MANIFEST — nothing was installed"
+	if [ -n "$web_assets" ] && grep -q '^# web:' "$MANIFEST"; then
+		web_sums "$MANIFEST" koto-web "$web_tar" >"$STAGE/manifest.web" &&
+			(cd "$STAGE/out/web-assets" && sha256sum -c "$STAGE/manifest.web" >/dev/null) ||
+			die "the unpacked web client does not match $MANIFEST — nothing was installed"
+	fi
 	echo "    unpacked bytes match $(basename "$MANIFEST")"
 fi
 
@@ -389,6 +444,11 @@ mkdir -p "$DEST/fcassets"
 for rel in $outs; do
 	mv -f "$STAGE/out/$rel" "$DEST/$rel"
 done
+# `koto install` picks these up (daemon/web_assets.go), under fixed names.
+if [ -n "$web_assets" ]; then
+	mv "$STAGE/out/web-assets/$web_tar" "$STAGE/out/web-assets/koto-web-static.tar"
+	mv "$STAGE/out/web-assets" "$DEST/web-assets"
+fi
 rm -rf "$STAGE"
 echo "verified and unpacked $n artifacts into $DEST"
 
@@ -399,9 +459,17 @@ fi
 
 # --- install, configure, attach --------------------------------------------
 cd "$DEST"
+# `koto install` removes web-assets/ once it has dealt with it. Still there: a
+# release (1.19.0 or older) whose own installer does not know the web client.
+web_check() {
+	[ -d "$DEST/web-assets" ] || return 0
+	echo "!! koto $VER does not install the web client itself: the installed one was left as it was." >&2
+	echo "!! To install the one of $VER by hand: $REPO_URL/blob/HEAD/docs/web.md" >&2
+}
 if [ "$HAVE_TTY" -eq 0 ]; then
 	step "koto install (it echoes each sudo command before running it)"
 	./koto install $YES </dev/null
+	web_check
 	echo
 	echo "no terminal, so stopping here. To finish:"
 	echo "  koto setup     # mint TLS identities, connect credentials, start the daemon"
@@ -411,6 +479,7 @@ fi
 
 step "koto install (it echoes each sudo command before running it)"
 ./koto install $YES </dev/tty
+web_check
 
 # Everything the install needed from the clone is now in the state dir and on
 # PATH, so drop the clone before handing over — the last stage replaces this

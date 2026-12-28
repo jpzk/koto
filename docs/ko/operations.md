@@ -180,7 +180,7 @@ Day-2 참조 문서: 로그가 어디로 가는지, 자원 모니터링과 알�
 (`daemon/update.go`)
 
 ```
-usage: koto update [--check] [--version X] [-y]
+usage: koto update [--check] [--version X] [--reinstall] [-y]
 ```
 
 플래그(`updateMain`):
@@ -189,6 +189,8 @@ usage: koto update [--check] [--version X] [-y]
   종료합니다(`updateExitAvailable`).
 - `--version X`: 최신 대신 릴리스 X를 설치합니다. 다운그레이드는 이
   방식으로 버전을 지명할 때만 허용됩니다.
+- `--reinstall`: 이미 설치된 버전과 같아도 릴리스를 다시 설치합니다
+  (`updateReinstall`).
 - `-y`: 데몬을 중지하라는 것을 포함해 프롬프트를 수락합니다. 설치
   프로그램에는 `--yes`로 전달됩니다.
 
