@@ -170,6 +170,10 @@ func TestSessionEndCutsOpenRequests(t *testing.T) {
 			if tc.other && !alive(ws2) {
 				t.Error("the other session's socket was closed too")
 			}
+			// The client can see the end before the handler has returned.
+			for i := 0; o.auth.openCount(sess) > 0 && i < 600; i++ {
+				time.Sleep(5 * time.Millisecond)
+			}
 			if n := o.auth.openCount(sess); n != 0 {
 				t.Errorf("%d requests still recorded", n)
 			}
