@@ -22,9 +22,13 @@ repo Makefile (GOWORK=off, caches under /workspace/.cache/go-mygo).
     ./koto-web -creds /path/to/koto-creds -static /path/to/dist/web
 
 On start (and on every SIGHUP) it prints a one-time login code to stdout.
-Open the UI, enter the code: `POST /auth` trades it for the `koto_web`
-cookie (HttpOnly, Secure, SameSite=Strict). The code is single use and
-expires after 10 minutes; `kill -HUP <pid>` prints a fresh one.
+The code is 6 hex digits (24 bits, `a3f 9c1` on a terminal): the UI takes any
+case, spaces and a dash in the middle. `POST /auth` trades it for the `koto_web`
+cookie (256 bits, HttpOnly, Secure, SameSite=Strict). The code is single use,
+expires after 10 minutes and dies after 5 wrong tries, whoever sent them;
+`kill -HUP <pid>` prints a fresh one. With `-pair-url` a QR code of the login
+link follows, with the code to type under it. Codes go to stdout only, never
+to the log (stderr); do not send stdout to a file.
 
 ### Flags
 
@@ -85,6 +89,11 @@ that Host must be listed with `-allow-host` or every request gets 421.
   domain that rebinds to 127.0.0.1 still sends its own Host, so it gets 421
   before any route runs, static UI and `/auth` included. Allowed: loopback
   names on the listen port plus `-allow-host` entries.
+- 5 wrong codes kill the pairing code (counted under the lock of the compare,
+  across all clients; malformed input is refused and not counted), so a guesser
+  has at most 5 in 2^24 per code made. The price: whoever reaches the login
+  page can burn a code, and you make a new one. A wrong, used, expired and
+  dead code get the same 401; only the log says that a code died.
 - One-time code -> session cookie; no cookie or an unknown one -> 401 on
   `/ws`, `/file` and `/logout`. Sessions expire after `-session-ttl`; at most
   32 are live at once, a new login past that evicts the oldest.

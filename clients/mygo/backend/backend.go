@@ -7,7 +7,14 @@
 // decode frames straight into it.
 package backend
 
-import "context"
+import (
+	"context"
+	"errors"
+)
+
+// ErrBadCode: the bridge refused the pairing code. It does not say why, so a
+// guesser cannot tell a wrong code from a dead one.
+var ErrBadCode = errors.New("code refused (wrong, used or expired)")
 
 // Event kinds, the "t" of a bridge frame. Unknown kinds must be ignored.
 const (

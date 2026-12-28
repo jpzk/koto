@@ -148,7 +148,8 @@ check on /ws and POSTs).
   target (CSRF / DNS rebinding), mitigated by Origin/Host checks and the
   cookie.
 - - anyone on the tailnet with ACL access reaches the login page; the
-  one-time code is the remaining secret.
+  one-time code (6 hex digits, dead after 5 wrong tries) is the remaining
+  secret.
 
 **C. Other: SSH tunnel / tailscale to the TUI host, or WebTransport.**
 - SSH port forward to a host-local bridge: strong auth, but not usable
@@ -200,9 +201,10 @@ KOTO_OUT=dist/e2e build-web.sh), and headless Chromium (pinned
 chromedp/headless-shell, SwiftShader) driven by `e2e/driver` over the
 DevTools protocol. The driver asserts on `window.__kotoState()` (the
 `shell.Snapshot` JSON; no OCR) and acts through `window.__kotoE2E` (each
-action does what its widget does): login with the code, tree has tg,
-select, hello -> assistant reply, png -> thumbnail, one image per type full of
-metadata -> the files the daemon stored have none, https URL ->
+action does what its widget does): login by the QR link, then with a typed
+code, tree has tg,
+select, hello -> assistant reply, png -> thumbnail, one image per type
+full of metadata -> the files the daemon stored have none, https URL ->
 OpenExternal (window.open recorded), workspace png -> viewer image (GET
 /file -> ReadFile), ctrl+= twice -> zoom 1.25 (screenshot differs, the
 page itself not zoomed), ctrl+0 -> 1, 390x844 -> mobile layout. Screenshots after fixed

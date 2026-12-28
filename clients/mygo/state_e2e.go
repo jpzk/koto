@@ -33,6 +33,8 @@ func exposeState(app func() *shell.App, login func() *shell.Login, zoom *shell.Z
 		out := map[string]any{"screen": "connecting", "zoom": zoom.Value()}
 		if l := login(); l != nil {
 			out["screen"], out["login_busy"], out["login_error"] = "login", l.Busy(), l.Err()
+			r := l.Field()
+			out["login_field"] = [4]float32{r.X, r.Y, r.W, r.H}
 		}
 		if a := app(); a != nil {
 			out["screen"] = "app"

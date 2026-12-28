@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
@@ -26,24 +27,27 @@ const (
 )
 
 // authStore holds the one-time login code and the issued cookie sessions.
-// The code is single use and expires after codeTTL; rotate() (SIGHUP) issues
+// The code is single use, expires after codeTTL and dies after maxCodeTries
+// wrong ones; rotate() (SIGHUP) issues
 // a fresh one. now is injectable for tests.
 type authStore struct {
 	mu       sync.Mutex
 	now      func() time.Time
 	code     string
 	issued   time.Time
-	sessions map[string]time.Time // sessKey(session) -> issue time
-	path     string               // -session-file: the sessions survive a restart (hashes only)
-	ttl      time.Duration        // session lifetime; <= 0 means defaultSessionTTL
-	maxLive  int                  // live-session cap; <= 0 means maxSessions
+	wrong    int                   // wrong codes since rotate; maxCodeTries kills the code
+	compare  func(x, y []byte) int // constant time; a test counts the calls
+	sessions map[string]time.Time  // sessKey(session) -> issue time
+	path     string                // -session-file: the sessions survive a restart (hashes only)
+	ttl      time.Duration         // session lifetime; <= 0 means defaultSessionTTL
+	maxLive  int                   // live-session cap; <= 0 means maxSessions
 }
 
 func newAuthStore(now func() time.Time) *authStore {
 	if now == nil {
 		now = time.Now
 	}
-	return &authStore{now: now, sessions: map[string]time.Time{}, ttl: defaultSessionTTL, maxLive: maxSessions}
+	return &authStore{now: now, compare: subtle.ConstantTimeCompare, sessions: map[string]time.Time{}, ttl: defaultSessionTTL, maxLive: maxSessions}
 }
 
 // sessionTTL returns the effective session lifetime.
@@ -128,28 +132,41 @@ func randHex(n int) string {
 	return hex.EncodeToString(b)
 }
 
-// rotate issues a new one-time code, invalidating any previous one.
+// rotate issues a new one-time code with a full set of tries, invalidating
+// any previous one.
 func (a *authStore) rotate() string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.code = randHex(32)
+	a.code = randHex(codeLen / 2)
 	a.issued = a.now()
+	a.wrong = 0
 	return a.code
 }
 
-// redeem consumes the code. On success it returns a new session value.
-// A wrong guess does not burn the code; a correct one does (single use).
-func (a *authStore) redeem(code string) (string, bool) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.code == "" || code == "" {
+// redeem trades the code for a new session value. The right code works once;
+// maxCodeTries wrong ones kill it, counted under the lock that covers the
+// compare, so parallel requests get no extra tries. Input that is no code at
+// all is refused without a compare and does not count.
+func (a *authStore) redeem(input string) (string, bool) {
+	code, ok := parseCode(input)
+	if !ok {
 		return "", false
 	}
-	if subtle.ConstantTimeCompare([]byte(code), []byte(a.code)) != 1 {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.code == "" {
 		return "", false
 	}
 	if a.now().Sub(a.issued) > codeTTL {
 		a.code = ""
+		return "", false
+	}
+	if a.compare([]byte(code), []byte(a.code)) != 1 {
+		a.wrong++
+		if a.wrong >= maxCodeTries {
+			a.code = ""
+			log.Printf("koto-web: pairing stopped after %d wrong codes; make a new code (koto web pair, or SIGHUP)", maxCodeTries)
+		}
 		return "", false
 	}
 	a.code = ""
@@ -246,7 +263,7 @@ func (s *server) handleAuth(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	sess, ok := s.auth.redeem(strings.TrimSpace(body.Code))
+	sess, ok := s.auth.redeem(body.Code)
 	if !ok {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
