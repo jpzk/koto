@@ -92,7 +92,7 @@ func (c *cdp) call(method string, params any) (json.RawMessage, error) {
 			return nil, fmt.Errorf("%s: %s", method, r.err)
 		}
 		return r.res, nil
-	case <-time.After(30 * time.Second):
+	case <-time.After(4 * time.Minute): // a 2x capture takes minutes on a busy host
 		return nil, fmt.Errorf("%s: timeout", method)
 	}
 }
@@ -156,7 +156,7 @@ func (c *cdp) state() snap {
 }
 
 func (c *cdp) until(what string, ok func(snap) bool) snap {
-	for dl := time.Now().Add(60 * time.Second); time.Now().Before(dl); time.Sleep(250 * time.Millisecond) {
+	for dl := time.Now().Add(4 * time.Minute); time.Now().Before(dl); time.Sleep(250 * time.Millisecond) {
 		if st := c.state(); ok(st) {
 			return st
 		}

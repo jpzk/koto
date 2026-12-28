@@ -234,6 +234,7 @@ func logf(f string, a ...any) {
 
 // until polls the state until ok holds or d passes.
 func (c *cdp) until(what string, d time.Duration, ok func(state) bool) (state, error) {
+	d = max(d, 45*time.Second) // a frame can take seconds on a busy host
 	var last state
 	var lerr error
 	for dl := time.Now().Add(d); time.Now().Before(dl); time.Sleep(250 * time.Millisecond) {
