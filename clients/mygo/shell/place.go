@@ -191,12 +191,12 @@ func placeAge(d time.Duration) string {
 // map address, after the dialog: it hands the place to the map's makers.
 // Nothing of the map is loaded before.
 func (a *App) placeBlock(c *ui.Context, l placeLine) {
-	t := c.Theme()
+	t, m := c.Theme(), a.metrics()
 	b := ui.ButtonBase(c.Key("place")).Label("Location " + l.where()).Role(ui.RoleLink).Cursor(ui.CursorPointer).MinHeight(max(btnH, a.touchMin())).
 		Gap(sp2).AlignItems(ui.Center).Justify(ui.Start).Children(func() {
 		ui.Icon(c, icPlace).Width(iconS).Height(iconS).Shrink(0).TextColor(info)
 		ui.Column(c).Shrink(1).MinWidth(0).Children(func() {
-			ui.Text(c, l.where()).FontSize(a.metrics().sub).TextColor(info).Underline()
+			ui.Text(c, l.where()).FontSize(m.sub).TextColor(info).Underline()
 			ui.Text(c, "Read at "+msgClock(a.now(), float64(l.at.Unix()))).FontSize(txtS).TextColor(t.TextMuted)
 		})
 	})

@@ -51,8 +51,9 @@ func TestApproximateLeaksNothing(t *testing.T) {
 	r := rand.New(rand.NewPCG(1, 2))
 	for range 20000 {
 		lat, lon := math.Round(r.Float64()*17800-8900)/100, math.Round(r.Float64()*35800-17900)/100
-		mid := newPlaceLine(Position{lat, lon, 20, readAt}, true)
-		p := Position{lat + (r.Float64()-0.5)*0.00999, lon + (r.Float64()-0.5)*0.00999, 1 + r.Float64()*200, readAt}
+		acc := 1 + r.Float64()*3000
+		mid := newPlaceLine(Position{lat, lon, acc, readAt}, true)
+		p := Position{lat + (r.Float64()-0.5)*0.00999, lon + (r.Float64()-0.5)*0.00999, acc, readAt}
 		l := newPlaceLine(p, true)
 		if l.String() != mid.String() || !shape.MatchString(l.String()) {
 			t.Fatalf("%+v: %q, the middle of its square %q", p, l, mid)
