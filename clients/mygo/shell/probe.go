@@ -36,6 +36,7 @@ type Snapshot struct {
 	ConfirmBtn [4]float32            `json:"confirm_btn"` // its Open button
 	Links      []SnapLink            `json:"links"`       // the links drawn, x y w h in content DIPs (last frame)
 	Attached   string                `json:"attached"`
+	Place      string                `json:"place"` // the location chip: "asking", why there is none, or the place as it goes
 	AttachErr  string                `json:"attach_error"`
 	Error      string                `json:"error"`
 	Usage      map[string]any        `json:"usage,omitempty"`
@@ -117,7 +118,7 @@ type SnapCard struct {
 // Snapshot returns the state the last frame showed. UI thread.
 func (a *App) Snapshot() Snapshot {
 	s := Snapshot{Rects: a.rects, Layout: a.Layout(), Width: a.width, Zoom: a.zoom.Value(), Link: a.link, Loaded: a.loaded, Running: a.running(),
-		Draft: a.draft, Thumbs: a.ThumbCount(), Viewer: a.ViewerState(), Attached: a.Attached(),
+		Draft: a.draft, Thumbs: a.ThumbCount(), Viewer: a.ViewerState(), Attached: a.Attached(), Place: a.placeState(),
 		AttachErr: a.attachErr, Error: a.errText, Composer: [4]float32{a.composerBox.X, a.composerBox.Y, a.composerBox.W, a.composerBox.H}}
 	s.UsageLine = append(s.UsageLine, a.usageLine...)
 	s.Links = append(s.Links, a.links...)

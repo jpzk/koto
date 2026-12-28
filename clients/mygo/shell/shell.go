@@ -123,7 +123,9 @@ type App struct {
 	attachErr     string
 	picker        Picker
 	camera        Picker                        // phone: "Camera" next to the file picker
-	attachMenu    bool                          // the paperclip's file / camera choice is open
+	attachMenu    bool                          // the attach menu is open: file, camera, location
+	place         *place                        // the place in the composer (place.go)
+	locate        Locator                       // nil: no location in the attach menu
 	inbox         []backend.InboxItem           // the operator inbox (EvInbox)
 	inboxOpen     bool                          // the inbox view shows (center column, or the phone's screen)
 	inboxBox      ui.Rect                       // the inbox view last frame (Snapshot, layout tests)
@@ -308,6 +310,8 @@ func (a *App) show(ref Ref) {
 		// An open terminal follows: the next frame attaches the new
 		// session's tmux session, as koto-tui's /shell chases the cursor.
 		a.detachShell()
+		// A place is for the session it was asked in, and so is a late answer.
+		a.place = nil
 	}
 	a.selected, a.hasSel = ref, true
 	if sn := a.node(ref); sn != nil {
@@ -406,14 +410,14 @@ func (a *App) submit() {
 
 // canSubmit reports whether the composer has something to send.
 func (a *App) canSubmit() bool {
-	return a.hasSel && (strings.TrimSpace(a.draft) != "" || a.attach != nil)
+	return a.hasSel && (strings.TrimSpace(a.draft) != "" || a.attach != nil || a.placeReady())
 }
 
-// submitText sends text with the attached image, or steers the running
-// turn with text; it reports whether it went. An image cannot steer, so
-// while a turn runs it stays attached. UI thread.
+// submitText sends text with the attached image and place, or steers the
+// running turn with text and place; it reports whether it went. An image
+// cannot steer, so while a turn runs it stays attached. UI thread.
 func (a *App) submitText(text string) bool {
-	if !a.hasSel || (strings.TrimSpace(text) == "" && a.attach == nil) {
+	if !a.hasSel || (strings.TrimSpace(text) == "" && a.attach == nil && !a.placeReady()) {
 		return false
 	}
 	ref := a.selected
@@ -434,20 +438,26 @@ func (a *App) submitText(text string) bool {
 		if ch := a.chats[ref]; ch != nil {
 			ch.sentImgs = append(ch.sentImgs, im)
 		}
-	} else if strings.TrimSpace(text) == "" {
-		return false
 	}
+	// The place goes as the last line of the text; one still asked for stays
+	// behind, and its late answer is dropped.
+	body, pl := text, (*place)(nil)
+	if a.placeReady() {
+		pl = a.place
+		body = withPlace(text, newPlaceLine(pl.pos, pl.approx))
+	}
+	a.place = nil
 	go func() {
 		var err error
 		if running {
-			err = a.be.Steer(a.ctx, ref.Group, ref.Session, text)
+			err = a.be.Steer(a.ctx, ref.Group, ref.Session, body)
 		} else {
-			err = a.be.Send(a.ctx, ref.Group, ref.Session, text, img)
+			err = a.be.Send(a.ctx, ref.Group, ref.Session, body, img)
 		}
 		if err != nil {
 			a.post(func() {
 				a.errText = err.Error()
-				a.unsend(ref, text, at)
+				a.unsend(ref, text, at, pl)
 			})
 		}
 	}()
@@ -456,12 +466,12 @@ func (a *App) submitText(text string) bool {
 
 // unsend puts what failed to go to ref back in the message box, unless
 // something new is begun there. UI thread.
-func (a *App) unsend(ref Ref, text string, at *attachment) {
+func (a *App) unsend(ref Ref, text string, at *attachment, pl *place) {
 	if ch := a.chats[ref]; ch != nil && at != nil {
 		ch.sentImgs = slices.DeleteFunc(ch.sentImgs, func(im backend.Image) bool { return &im.Data()[0] == &at.img.Data()[0] })
 	}
-	if a.selected == ref && a.draft == "" && a.attach == nil {
-		a.draft, a.attach, a.caretEnd = text, at, true
+	if a.selected == ref && a.draft == "" && a.attach == nil && a.place == nil {
+		a.draft, a.attach, a.place, a.caretEnd = text, at, pl, true
 	}
 }
 

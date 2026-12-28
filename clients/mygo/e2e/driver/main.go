@@ -182,6 +182,7 @@ type state struct {
 		ViewerPath string     `json:"viewer_path"`
 		ViewerMime string     `json:"viewer_mime"`
 		Attached   string     `json:"attached"`
+		Place      string     `json:"place"`
 		AttachErr  string     `json:"attach_error"`
 		Error      string     `json:"error"`
 		Status     string     `json:"status"`
@@ -219,7 +220,8 @@ var (
 	path    = flag.String("path", "e2e/chart.png", "workspace png path in the reply")
 	wsDir   = flag.String("ws", "", "the directory the daemon half serves as the group's /workspace")
 
-	kbDist = flag.String("keyboard", "", "run only the keyboard flow, on the e2e build in this directory (no daemon)")
+	kbDist  = flag.String("keyboard", "", "run only the keyboard flow, on the e2e build in this directory (no daemon)")
+	locDist = flag.String("location", "", "run only the location flows, on the e2e build in this directory (no daemon)")
 )
 
 var failed bool
@@ -385,6 +387,9 @@ func run() error {
 	}
 	if *kbDist != "" {
 		return keyboardOnly(*kbDist)
+	}
+	if *locDist != "" {
+		return locationOnly(*locDist)
 	}
 	c, err := newPage(*cdpBase)
 	if err != nil {
@@ -637,6 +642,15 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 		return err
 	}
 
+	// ---- a place -> the guest gets the line (location.go) ------------------------
+	detail, err = locationDaemonFlow(c)
+	flow("location", err, detail)
+	if err != nil {
+		_, _ = c.shot("fail-location.png", 0)
+		return err
+	}
+	_, _ = c.shot("desktop-location.png", time.Second)
+
 	// ---- URL -> OpenExternal ------------------------------------------------------
 	err = nil
 	if !strings.Contains(st.raw, *link) {
@@ -764,6 +778,10 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 	_, _ = c.call("Page.bringToFront", nil)
 	detail, err = c.linkFitFlow()
 	flow("links-fit", err, detail)
+
+	// ---- location by real mouse and touch, emulated position (mock data) ------------
+	locationFlows()
+	_, _ = c.call("Page.bringToFront", nil)
 
 	// ---- the phone's keyboard stays while its user sends (mock data) ----------------
 	detail, err = c.keyboardFlow()

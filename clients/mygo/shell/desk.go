@@ -440,7 +440,13 @@ func (a *App) bubble(c *ui.Context, it *item) {
 				if it.ImageMime != "" {
 					a.thumbView(c, it)
 				}
-				a.prose(c, a.sel(ui.RichText(c).FontSize(a.metrics().body).LineHeight(bodyLine)), shownText(it))
+				text, at, placed := splitPlace(shownText(it))
+				if text != "" || !placed {
+					a.prose(c, a.sel(ui.RichText(c).FontSize(a.metrics().body).LineHeight(bodyLine)), text)
+				}
+				if placed {
+					a.placeBlock(c, at)
+				}
 			})
 		})
 		// The phone shows when it was sent under it, as T3's thread does.
@@ -541,6 +547,7 @@ func (a *App) composerCard(c *ui.Context) {
 	t := c.Theme()
 	running := a.running()
 	a.attachChip(c, false)
+	a.placeChip(c)
 	if a.mobile {
 		a.composerPill(c, running)
 		return
@@ -602,25 +609,36 @@ func (a *App) draftBox(c *ui.Context, running bool) ui.Element {
 	return ta
 }
 
-// attachMenuRow is the phone's file-or-camera choice once "attach" is hit.
+// hasAttachMenu: "attach" has more to offer than the file dialog.
+func (a *App) hasAttachMenu() bool { return a.locate != nil || a.camera != nil && a.mobile }
+
+// attachMenuRow is the choice of file, camera (phone) or location once
+// "attach" is hit.
 func (a *App) attachMenuRow(c *ui.Context) {
-	if !a.attachMenu || a.camera == nil {
+	if !a.attachMenu || !a.hasAttachMenu() {
 		return
 	}
-	ui.Row(c).Gap(sp2).Padding(sp1, sp2, 0, sp2).Children(func() {
-		if a.keepKeyboard(c, "file", ui.Button(c.Key("att/file"), "Photo or file").Label("Photo or file").MinHeight(a.touchMin())).Clicked() {
+	ui.Row(c).Gap(sp2).Wrap().Padding(sp1, sp2, 0, sp2).Children(func() {
+		if a.picker != nil && a.keepKeyboard(c, "file", ui.Button(c.Key("att/file"), "Photo or file").Label("Photo or file").MinHeight(a.touchMin())).Clicked() {
 			a.pickWith(a.picker)
 		}
-		if a.keepKeyboard(c, "camera", ui.Button(c.Key("att/cam"), "Camera").Label("Camera").MinHeight(a.touchMin())).Clicked() {
+		if a.camera != nil && a.mobile && a.keepKeyboard(c, "camera", ui.Button(c.Key("att/cam"), "Camera").Label("Camera").MinHeight(a.touchMin())).Clicked() {
 			a.pickWith(a.camera)
+		}
+		if a.locate != nil && a.keepKeyboard(c, "location", ui.Button(c.Key("att/loc"), "Location").Label("Location").MinHeight(a.touchMin())).Clicked() {
+			a.askPlace()
 		}
 	})
 }
 
 func (a *App) attachButton(c *ui.Context, ic *ui.SVG) {
-	if a.picker != nil && a.hasSel && a.keepKeyboard(c, "attach", iconButtonEl(c, "attach", "Attach", "Attach an image", ic, false, a.touchMin())).Clicked() {
-		if a.camera != nil && a.mobile {
-			a.attachMenu = !a.attachMenu // file or camera
+	tip := "Attach an image"
+	if a.locate != nil {
+		tip = "Attach an image or your location"
+	}
+	if (a.picker != nil || a.locate != nil) && a.hasSel && a.keepKeyboard(c, "attach", iconButtonEl(c, "attach", "Attach", tip, ic, false, a.touchMin())).Clicked() {
+		if a.hasAttachMenu() {
+			a.attachMenu = !a.attachMenu
 		} else {
 			a.pick()
 		}

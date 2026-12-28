@@ -71,6 +71,11 @@ func TestMyGoE2E(t *testing.T) {
 	prev := setTurnFn(func(g, sess, msg string) error {
 		turns := played.Add(1)
 		logf("turn %d: group=%s session=%q msg=%q", turns, g, sess, msg)
+		// A place the user shared: the prompt as the guest reads it, for the
+		// driver to compare with what it tapped.
+		if name, _, ok := strings.Cut(msg, "\n[location: "); ok {
+			inboxReceive(t, dir, inboxReceived{What: "location", Name: name, Group: g, Session: sess, OK: true, Got: msg})
+		}
 		// What the daemon stored for this Send, for the driver to look at:
 		// the prompt names the file as "[image: .cs/uploads/..]".
 		if _, rel, ok := strings.Cut(msg, "[image: "); ok {
