@@ -407,7 +407,7 @@ func (a *App) apply(ch *chat, ev backend.Event) {
 	case backend.EvFleet:
 		a.applyFleet(ev)
 	case backend.EvUsage:
-		ch.usage, ch.hasUse, ch.usageAt, ch.ctxStats = ev, true, a.now(), false
+		ch.usage, ch.hasUse, ch.usageAt, ch.ctxStats = ev, true, a.arrival(), false
 	case backend.EvTurn:
 		ch.turn = ev.State
 		if ev.State != backend.TurnRunning {
@@ -601,10 +601,13 @@ func CtxChip(u backend.Event) string {
 	return fmt.Sprintf("ctx %.0f%% | in %s out %s", u.CtxPct, kTokens(u.TokensIn), kTokens(u.TokensOut))
 }
 
+// linkLost is the link state of a dropped connection.
+const linkLost = "reconnecting"
+
 // SetLink sets the backend/connection part of the status line, such as
 // "bridge connected" or "reconnecting". UI thread only.
 func (a *App) SetLink(s string) {
-	if s == "reconnecting" {
+	if s == linkLost {
 		a.loseStats()
 	}
 	a.link = s

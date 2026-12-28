@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -17,10 +18,15 @@ type fleetAPI struct {
 	*fakeAPI
 	tokS map[string]float64
 	down bool
+	slow time.Duration // of a List
 }
 
 func (f *fleetAPI) List(context.Context, *pb.ListReq, ...grpc.CallOption) (*pb.ListResp, error) {
 	f.call("List")
+	f.mu.Lock()
+	slow := f.slow
+	f.mu.Unlock()
+	time.Sleep(slow)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.down {
@@ -145,6 +151,52 @@ func TestStatsWatchBounds(t *testing.T) {
 		synctest.Wait()
 		if f := frames(); len(f) != 1 || len(f[0]["sessions"].([]any)) != maxWatched || api.count("Metrics") != maxWatched {
 			t.Errorf("%d frames, %d Metrics calls, want 1 and %d", len(f), api.count("Metrics"), maxWatched)
+		}
+	})
+}
+
+// Sockets that wait for a slow daemon share its answer instead of asking
+// again one after the other. In real time: synctest's clock stands still
+// while a mutex is waited for.
+func TestSlowFleetIsShared(t *testing.T) {
+	api := &fleetAPI{fakeAPI: &fakeAPI{}, tokS: map[string]float64{"a": 7}, slow: fleetFor + 100*time.Millisecond}
+	c, _ := recConn(api)
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			if f, ok := c.h.fleetNow(t.Context()); !ok || f.tokS != 7 {
+				t.Errorf("got %v %v", f.tokS, ok)
+			}
+		})
+	}
+	wg.Wait()
+	if l, r := api.count("List"), api.count("Resources"); l != 1 || r != 1 {
+		t.Errorf("%d List and %d Resources calls, want 1 of each", l, r)
+	}
+}
+
+// A tick that ran into rpcTimeout sends nothing, its numbers are old; the
+// next one that is quick again does.
+func TestTimedOutTickIsSkipped(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		api := &fleetAPI{fakeAPI: &fakeAPI{}, tokS: map[string]float64{"a": 7}, slow: rpcTimeout + time.Second}
+		c, frames := recConn(api)
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		c.ctx = ctx
+		c.watchStats([]refIn{{Group: "a"}})
+		time.Sleep(rpcTimeout)
+		api.mu.Lock()
+		api.slow = 0
+		api.mu.Unlock()
+		time.Sleep(time.Second / 2)
+		if n := len(frames()); n != 0 {
+			t.Errorf("%d frames of a tick that timed out", n)
+		}
+		time.Sleep(2 * statsEvery)
+		synctest.Wait()
+		if len(frames()) == 0 {
+			t.Error("the watch did not go on")
 		}
 	})
 }

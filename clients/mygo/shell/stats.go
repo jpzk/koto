@@ -30,12 +30,21 @@ type fleet struct {
 	at   time.Time
 }
 
-func (a *App) setFleet(tokS float64) { a.fleet = fleet{tokS, true, a.now()} }
+func (a *App) setFleet(tokS float64) { a.fleet = fleet{tokS, true, a.arrival()} }
+
+// arrival is the time of a number that comes now: none while the connection
+// is lost, for that one was still under way when it dropped.
+func (a *App) arrival() time.Time {
+	if a.link == linkLost {
+		return time.Time{}
+	}
+	return a.now()
+}
 
 // setStats takes a session's stats as the newest. UI thread.
 func (a *App) setStats(ch *chat, s backend.Stats) {
 	now := a.now()
-	ch.stats, ch.hasStats, ch.statsAt = s, true, now
+	ch.stats, ch.hasStats, ch.statsAt = s, true, a.arrival()
 	ch.ctxStats = s.Ctx >= 0
 	if d := now.Sub(ch.speedAt); d >= 0 && d < speedEvery {
 		return

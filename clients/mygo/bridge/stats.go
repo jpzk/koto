@@ -194,12 +194,13 @@ func (c *conn) startActivity() {
 // wide, so every session's stats, on every socket, come out of the same one:
 // one call of each per tick, however many cards are shown.
 type fleetCache struct {
-	mu sync.Mutex // held over the calls: who comes meanwhile takes their answer
+	mu   sync.Mutex // held over the calls: who comes meanwhile takes their answer
+	done time.Time  // when that came
 	fleet
 }
 
 type fleet struct {
-	at     time.Time
+	at     time.Time // when it was asked for
 	groups map[string]*pb.GroupInfo
 	vms    map[string]*pb.GroupResources
 	tokS   float64 // all groups' output tokens/s
@@ -213,10 +214,10 @@ const fleetFor = statsEvery - 500*time.Millisecond
 // did not answer, and there is nothing to send. An old or made-up number
 // would look live.
 func (h *wsHandler) fleetNow(ctx context.Context) (fleet, bool) {
-	f := &h.fleet
+	came, f := time.Now(), &h.fleet
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.at.IsZero() || time.Since(f.at) >= fleetFor {
+	if f.done.Before(came) && time.Since(f.at) >= fleetFor {
 		at := time.Now()
 		l, err := h.api.List(ctx, &pb.ListReq{})
 		if err != nil || !l.GetOk() {
@@ -233,6 +234,7 @@ func (h *wsHandler) fleetNow(ctx context.Context) (fleet, bool) {
 				}
 			}
 		}
+		f.done = time.Now()
 	}
 	return f.fleet, true // its maps are never written again
 }
@@ -261,7 +263,7 @@ func (c *conn) statsLoop(ctx context.Context, group, session string) {
 			return ctx.Err()
 		}
 		s := c.stats(rc, fl, group, session)
-		if ctx.Err() != nil {
+		if rc.Err() != nil { // closed meanwhile, or so slow that it is old: skip the tick
 			return ctx.Err()
 		}
 		return c.send(statsFrame{T: "stats", Group: group, Session: session, Stats: s})
@@ -321,8 +323,8 @@ func (c *conn) watchStats(refs []refIn) {
 				out.Sessions = append(out.Sessions, sessionStats{r.Group, s, c.stats(rc, fl, r.Group, s)})
 			}
 		}
-		if ctx.Err() != nil {
-			return ctx.Err() // closed meanwhile
+		if rc.Err() != nil { // closed meanwhile, or so slow that it is old: skip the tick
+			return ctx.Err()
 		}
 		return c.send(out)
 	})

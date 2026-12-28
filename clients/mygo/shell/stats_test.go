@@ -126,6 +126,7 @@ func TestStatsOld(t *testing.T) {
 		t.Errorf("%d marks after a new value, want %d", n, fresh)
 	}
 	h.app.SetLink("reconnecting")
+	h.sendFleet(41, 0.11) // was under way when it dropped
 	h.tt.Frame()
 	if n := h.olds(); n != fresh+2 {
 		t.Errorf("%d marks with the connection lost, want %d", n, fresh+2)
