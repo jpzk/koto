@@ -134,8 +134,10 @@ Background jobs show nowhere for now (`showJobs` in shell/tree.go).
 - Sidebar hide/show  D: collapse icon next to "koto web", show icon in the top bar.
 - Connection state + log out  D: sidebar footer [dot + state] [log out icon]. M: Settings tab
   (connection, Log out, zoom hint text); moved off the old list footer.
-- Stats (NEW tab, T3 stats)  M: Stats tab = fleet tok/s + the usage card per session, only
-  from EvStats the bridge sent ("no stats yet" otherwise). D: the usage card in the right
+- Stats (NEW tab, T3 stats)  M: Stats tab = fleet tok/s + a usage card per group, opened before
+  or not, and per other session that sent stats (`stats.go`). While the tab is on screen the
+  bridge sends all of them in one message every 3 s (`stats_watch`, `fleet`). A number without a
+  new value for 15 s, or from before a lost connection, says "old". D: the usage card in the right
   panel (M: also the context sheet). Under the composer one line: "76% context", plus at most
   two metrics at 80% or more (TestUsageLine); it opens the panel.
 - Mobile tab bar (T3 floating pill)  M: Chats / Stats / Settings (TestMobileTabs). No branches

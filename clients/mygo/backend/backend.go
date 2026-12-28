@@ -31,6 +31,8 @@ const (
 	EvStats    = "stats"
 	// EvInbox is the operator inbox (Items), a full snapshot on each change.
 	EvInbox = "inbox"
+	// EvFleet is what WatchStats asked for: TokS and Cards, one per tick.
+	EvFleet = "fleet"
 )
 
 // Roles of a Msg.
@@ -136,6 +138,9 @@ type Event struct {
 	Since     float64     `json:"since,omitempty"`
 	Stats     *Stats      `json:"stats,omitempty"`
 	Items     []InboxItem `json:"items,omitempty"` // EvInbox: the whole inbox
+	// EvFleet: every group's output tokens/s, and the sessions asked for
+	TokS  float64        `json:"tok_s,omitempty"`
+	Cards []SessionStats `json:"sessions,omitempty"`
 }
 
 // AsMsg returns the Msg of a "msg" event.

@@ -67,14 +67,16 @@ type Client struct {
 	stop context.CancelFunc
 	done chan struct{}
 
-	wmu   sync.Mutex // serialises Conn.Write
-	mu    sync.Mutex
-	conn  Conn
-	sub   *subscription
-	want  []chan []backend.Group   // Groups calls waiting for the next "groups"
-	sh    *wsShell                 // the open shared terminal (shell.go)
-	acts  map[string]backend.Event // every group's live phase, replayed to a new sub
-	inbox *backend.Event           // the latest inbox snapshot, replayed to a new sub
+	wmu     sync.Mutex // serialises Conn.Write
+	watchMu sync.Mutex // orders the stats_watch frames
+	mu      sync.Mutex
+	conn    Conn
+	sub     *subscription
+	want    []chan []backend.Group   // Groups calls waiting for the next "groups"
+	sh      *wsShell                 // the open shared terminal (shell.go)
+	acts    map[string]backend.Event // every group's live phase, replayed to a new sub
+	inbox   *backend.Event           // the latest inbox snapshot, replayed to a new sub
+	watch   []backend.SessionRef     // what WatchStats last asked for (stats.go)
 	// InboxAct calls waiting for their inbox_result, by req (inbox.go).
 	actWait map[int]chan error
 	actSeq  int
@@ -219,6 +221,12 @@ func (c *Client) serve(conn Conn) (gotFrame bool) {
 	if c.writeOn(conn, frame{T: "list"}) != nil {
 		return false
 	}
+	c.mu.Lock()
+	watching := len(c.watch) > 0
+	c.mu.Unlock()
+	if watching {
+		c.sendWatch()
+	}
 	for {
 		raw, err := conn.Read()
 		if err != nil {
@@ -286,7 +294,7 @@ func (c *Client) dispatch(raw []byte) {
 		if c.sub != nil {
 			c.sub.push(ev)
 		}
-	case backend.EvErr:
+	case backend.EvErr, backend.EvFleet:
 		if c.sub != nil {
 			c.sub.push(ev)
 		}
@@ -316,9 +324,10 @@ type frame struct {
 	Option    int      `json:"option,omitempty"`
 	Req       int      `json:"req,omitempty"`
 	// config_set, config_models
-	Set      map[string]string `json:"set,omitempty"`
-	Restart  bool              `json:"restart,omitempty"`
-	Provider string            `json:"provider,omitempty"`
+	Set      map[string]string    `json:"set,omitempty"`
+	Restart  bool                 `json:"restart,omitempty"`
+	Provider string               `json:"provider,omitempty"`
+	Refs     []backend.SessionRef `json:"refs,omitempty"` // stats_watch
 }
 
 func (c *Client) writeOn(conn Conn, f frame) error {

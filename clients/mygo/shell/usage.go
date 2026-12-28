@@ -39,10 +39,11 @@ func percent(frac float64) int {
 	return int(math.Round(frac * 100))
 }
 
-// ctxPercent is the context fill: the last usage event's, else the stats'.
+// ctxPercent is the context fill, the newer one of the last usage event's, which
+// comes at a turn's end, and the stats'.
 func (ch *chat) ctxPercent() int {
 	switch {
-	case ch.hasUse:
+	case ch.hasUse && !ch.ctxStats:
 		return percent(ch.usage.CtxPct / 100)
 	case ch.hasStats:
 		return percent(ch.stats.Ctx)
@@ -177,6 +178,10 @@ func (a *App) usageStrip(c *ui.Context) {
 	for _, p := range parts {
 		all = append(all, p.text+p.note)
 	}
+	old := a.old(c, ch.numbersAt())
+	if old {
+		all = append(all, "old")
+	}
 	width := func(s string) float32 {
 		w, _ := c.MeasureText(0, ui.Span{Text: s, Size: txtS})
 		return w
@@ -190,7 +195,11 @@ func (a *App) usageStrip(c *ui.Context) {
 	row.Children(func() {
 		b := ui.ButtonBase(c.Key("usage/open")).Label("Usage: " + strings.Join(all, ", ")).
 			Tooltip("Show all usage").Gap(gap).AlignItems(ui.Center).Children(func() {
-			for i, p := range fitUsage(parts, room, width("·")+2*gap, width) {
+			sep, left := width("·")+2*gap, room
+			if old { // the mark always stays
+				left -= width("old") + sep
+			}
+			for i, p := range fitUsage(parts, left, sep, width) {
 				if i > 0 {
 					ui.Text(c, "·").FontSize(txtS).TextColor(t.TextMuted).NoWrap()
 				}
@@ -198,6 +207,10 @@ func (a *App) usageStrip(c *ui.Context) {
 				el := ui.Text(c.Key("usage/"+p.text), s).FontSize(txtS).TextColor(usageColor(t, p.pct, t.TextMuted)).NoWrap()
 				r := el.Bounds()
 				a.usageLine = append(a.usageLine, SnapText{Text: s, Box: [4]float32{r.X, r.Y, r.W, r.H}, Need: width(s)})
+			}
+			if old {
+				ui.Text(c, "·").FontSize(txtS).TextColor(t.TextMuted).NoWrap()
+				oldMark(c)
 			}
 		})
 		if b.Clicked() {
@@ -222,7 +235,13 @@ func (a *App) usageCard(c *ui.Context, key, title string, ch *chat) {
 		s = backend.Stats{Cache: -1, RL5h: -1, RL7d: -1, CPU: -1, Mem: -1, Space: -1}
 	}
 	a.mark("panel/"+key, ui.Column(c.Key(key)).Gap(sp4).Padding(rowPad).Radius(radM).Background(t.Surface).Children(func() {
-		ui.Text(c, title).FontSize(txtM).Bold().SingleLine().Shrink(1)
+		ui.Row(c).Gap(sp2).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, title).FontSize(txtM).Bold().SingleLine().Shrink(1)
+			ui.Spacer(c)
+			if a.old(c, ch.numbersAt()) {
+				oldMark(c)
+			}
+		})
 		usageGroup(c, "Context", ch.hasUse || ch.ctxPercent() >= 0 || s.Cache >= 0, func() {
 			usageBar(c, "filled", ch.ctxPercent(), true)
 			if ch.hasUse {
@@ -250,7 +269,7 @@ func (a *App) usageCard(c *ui.Context, key, title string, ch *chat) {
 				sparkline(c, "use/speed", 48, 16, ch.tokHist, 10, t.TextMuted).Tooltip("this group's output tokens/s, last 2 minutes")
 				ui.Text(c, fmt.Sprintf("%.0f tok/s", s.TokS)).FontSize(txtS).NoWrap()
 			})
-			usageText(c, "all groups", fmt.Sprintf("%.0f tok/s", s.TokSAll))
+			usageText(c, "all groups", fmt.Sprintf("%.0f tok/s", a.fleet.tokS))
 		})
 	}))
 }

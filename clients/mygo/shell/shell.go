@@ -65,6 +65,10 @@ type chat struct {
 	stats    backend.Stats   // live indicators (EvStats)
 	tokHist  []float64       // the group's tok/s, one sample per stats frame
 	hasStats bool
+	statsAt  time.Time // when stats came; zero: before the connection dropped
+	usageAt  time.Time // the same of usage
+	ctxStats bool      // the context fill of stats is newer than usage's
+	speedAt  time.Time // of the last tokHist sample
 }
 
 // App is the UI state.
@@ -89,6 +93,8 @@ type App struct {
 	// was laid out for.
 	usageLine []SnapText
 	usageW    float32
+	fleet     fleet                // stats.go
+	watched   []backend.SessionRef // what the Stats view asked for
 	errText   string
 	sidebarW  float32
 
@@ -336,11 +342,7 @@ func (a *App) show(ref Ref) {
 	if sn := a.node(ref); sn != nil {
 		sn.s.Unread = 0
 	}
-	ch, ok := a.chats[ref]
-	if !ok {
-		ch = &chat{byID: map[string]*item{}}
-		a.chats[ref] = ch
-	}
+	ch := a.chatOf(ref)
 	if a.subCancel != nil {
 		if a.subRef == ref {
 			return
@@ -399,14 +401,13 @@ func (a *App) apply(ch *chat, ev backend.Event) {
 		a.applyActivity(ev)
 	case backend.EvStats:
 		if ev.Stats != nil {
-			ch.stats, ch.hasStats = *ev.Stats, true
-			ch.tokHist = append(ch.tokHist, ev.Stats.TokS)
-			if len(ch.tokHist) > 40 {
-				ch.tokHist = ch.tokHist[len(ch.tokHist)-40:]
-			}
+			a.setFleet(ev.Stats.TokSAll)
+			a.setStats(ch, *ev.Stats)
 		}
+	case backend.EvFleet:
+		a.applyFleet(ev)
 	case backend.EvUsage:
-		ch.usage, ch.hasUse = ev, true
+		ch.usage, ch.hasUse, ch.usageAt, ch.ctxStats = ev, true, a.now(), false
 	case backend.EvTurn:
 		ch.turn = ev.State
 		if ev.State != backend.TurnRunning {
@@ -602,7 +603,12 @@ func CtxChip(u backend.Event) string {
 
 // SetLink sets the backend/connection part of the status line, such as
 // "bridge connected" or "reconnecting". UI thread only.
-func (a *App) SetLink(s string) { a.link = s }
+func (a *App) SetLink(s string) {
+	if s == "reconnecting" {
+		a.loseStats()
+	}
+	a.link = s
+}
 
 // SetLogout installs the status line menu's "Log out" action (POST /logout
 // and back to the login screen). nil hides the menu. UI thread only.

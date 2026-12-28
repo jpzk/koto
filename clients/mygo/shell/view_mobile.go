@@ -7,9 +7,6 @@ package shell
 // composer). Only data the backend has shows (docs/t3-features.md).
 
 import (
-	"fmt"
-	"sort"
-
 	"github.com/egoist/mygo/ui"
 )
 
@@ -160,36 +157,6 @@ func (a *App) tabBar(c *ui.Context) {
 			tab("stats", "Stats", icStats)
 			tab("settings", "Settings", icSettings)
 		})
-	})
-}
-
-// mobileStats is the stats tab: the fleet's and each group's output
-// tokens/s and the usage card of the numbers the bridge last sent (EvStats).
-func (a *App) mobileStats(c *ui.Context) {
-	t := c.Theme()
-	screenTitle(c, "Stats", nil)
-	var refs []Ref
-	fleet := -1.0
-	for r, ch := range a.chats {
-		if ch.hasStats {
-			refs = append(refs, r)
-			fleet = max(fleet, ch.stats.TokSAll)
-		}
-	}
-	sort.Slice(refs, func(i, j int) bool { return refs[i].String() < refs[j].String() })
-	ui.Scroll(c.Key("m/stats")).Grow(1).PaddingX(listInset).PaddingY(sp1).Gap(sp2).AlignItems(ui.Stretch).Children(func() {
-		if len(refs) == 0 {
-			ui.Text(c, "no stats yet: open a session").TextColor(t.TextMuted).Padding(sp3, rowPad)
-			return
-		}
-		ui.Column(c.Key("m/fleet")).Padding(rowPad).Radius(radM).Background(t.Surface).Gap(sp1).Children(func() {
-			ui.Text(c, "Fleet").FontSize(txtS).TextColor(t.TextMuted)
-			ui.Text(c, fmt.Sprintf("%.0f tok/s", fleet)).FontSize(txtXL).Bold().Font(mono).TextColor(t.Success)
-		})
-		for _, r := range refs {
-			ch := a.chats[r]
-			a.usageCard(c, "m/st/"+r.String(), r.String(), ch)
-		}
 	})
 }
 

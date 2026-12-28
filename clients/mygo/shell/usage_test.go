@@ -25,7 +25,7 @@ func usageHarness(t *testing.T, w int, ctx float64, s backend.Stats) *harness {
 	h.app.clock = func() time.Time { return now }
 	s.RL5hEnds = now.Add(72*time.Minute + 5*time.Second).Unix()
 	ch := h.app.current()
-	ch.usage.CtxPct, ch.stats, ch.hasStats = ctx, s, true
+	ch.usage.CtxPct, ch.stats, ch.hasStats, ch.ctxStats = ctx, s, true, false
 	size := map[int]int{390: 844, 1440: 900}
 	h.tt.SetSize(w, size[w])
 	h.app.OpenChat()
