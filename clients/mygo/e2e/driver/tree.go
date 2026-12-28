@@ -119,64 +119,85 @@ func (c *cdp) reload() error {
 // The rows of the goal the session web sets (daemon half, "SETGOAL").
 const (
 	goalRow = "o/tg/ship"
-	jobRow  = "job/o/tg/ship/e2ejob1"
 	webRow  = "s/tg/web"
 )
 
-// goalJobFlow: a session's agent sets a goal, the goal's session starts a
-// job in the guest: the daemon's own lists put group > session > goal > job
-// in the tree. Clicking (or tapping) the goal opens its session.
+// noJob fails if a row of the tree is a background job's: the client hides
+// them (shell showJobs).
+func (s state) noJob() error {
+	for _, r := range s.App.Tree {
+		if strings.HasPrefix(r.Key, "job/") {
+			return fmt.Errorf("the tree shows the job %s", r.Key)
+		}
+	}
+	return nil
+}
+
+// goalJobFlow: a session's agent sets a goal, the goal's session starts a job
+// in the guest. A fresh browser shows the groups only; opened by the chevrons
+// the tree has group > session > goal, and the job nowhere.
 func (c *cdp) goalJobFlow() (string, error) {
+	if st, err := c.state(); err != nil {
+		return "", err
+	} else if st.App == nil || st.row("g/tg") == nil || !st.row("g/tg").Folded || st.row(webRow) != nil {
+		return "", fmt.Errorf("a fresh browser does not come with tg folded")
+	}
 	if err := c.act(`window.__kotoE2E.send("SETGOAL please")`); err != nil {
 		return "", err
 	}
-	st, err := c.until("the goal's job in the tree", 60*time.Second, func(s state) bool { return s.row(jobRow) != nil })
+	if err := c.hit("fold/g/tg", false); err != nil {
+		return "", err
+	}
+	if _, err := c.until("web with something under it", 60*time.Second, func(s state) bool { r := s.row(webRow); return r != nil && r.Folded }); err != nil {
+		return "", err
+	}
+	if err := c.hit("fold/"+webRow, false); err != nil {
+		return "", err
+	}
+	st, err := c.until("the goal in the tree", 60*time.Second, func(s state) bool { return s.row(goalRow) != nil })
 	if err != nil {
 		return "", err
 	}
 	var path []string
-	for i, key := range []string{"g/tg", webRow, goalRow, jobRow} {
+	for i, key := range []string{"g/tg", webRow, goalRow} {
 		r := st.row(key)
 		if r == nil || r.Depth != i {
 			return "", fmt.Errorf("row %s is %+v, want depth %d; tree %+v", key, r, i, st.App.Tree)
 		}
 		path = append(path, key)
 	}
-	n := 0
 	for _, r := range st.App.Tree {
-		if strings.HasPrefix(r.Key, "job/") || strings.Contains(r.Key, "goal-ship") {
-			n++
+		if strings.Contains(r.Key, "goal-ship") {
+			return "", fmt.Errorf("the goal's session has a row elsewhere too: %+v", st.App.Tree)
 		}
 	}
-	if n != 1 {
-		return "", fmt.Errorf("the job or the goal's session has a row elsewhere too: %+v", st.App.Tree)
-	}
-	return strings.Join(path, " > "), nil
+	return strings.Join(path, " > "), st.noJob()
 }
 
-// foldFlow folds the goal, then its session, reloads the page and finds both
-// still folded, the session showing that work goes on in it ("goal" while its
-// own turn is over); then opens them again.
+// foldFlow folds the session that set the goal, reloads the page and finds it
+// still folded, showing that work goes on in it ("goal" while its own turn is
+// over); then opens it, reloads and finds it still open.
 func (c *cdp) foldFlow(touch bool) (string, error) {
-	folded := func(key string, want bool) error {
-		_, err := c.until(fmt.Sprintf("%s folded=%v", key, want), 10*time.Second, func(s state) bool { r := s.row(key); return r != nil && r.Folded == want })
-		return err
-	}
-	for _, key := range []string{goalRow, webRow} {
-		if err := c.hit("fold/"+key, touch); err != nil {
-			return "", err
+	toggle := func(want bool) (state, error) {
+		if err := c.hit("fold/"+webRow, touch); err != nil {
+			return state{}, err
 		}
-		if err := folded(key, true); err != nil {
-			return "", err
+		is := func(s state) bool {
+			r := s.row(webRow)
+			return r != nil && r.Folded == want && (s.row(goalRow) == nil) == want
 		}
+		what := fmt.Sprintf("%s folded=%v", webRow, want)
+		if _, err := c.until(what, 10*time.Second, is); err != nil {
+			return state{}, err
+		}
+		if err := c.reload(); err != nil {
+			return state{}, err
+		}
+		return c.until(what+" after the reload", 20*time.Second, func(s state) bool {
+			return is(s) && (!want || s.row(webRow).Kind == "running" || s.row(webRow).Kind == "goal")
+		})
 	}
-	if err := c.reload(); err != nil {
-		return "", err
-	}
-	st, err := c.until("the folds after the reload", 20*time.Second, func(s state) bool {
-		r := s.row(webRow)
-		return r != nil && r.Folded && (r.Kind == "running" || r.Kind == "goal") && s.row(goalRow) == nil && s.row(jobRow) == nil
-	})
+	st, err := toggle(true)
 	if err != nil {
 		return "", err
 	}
@@ -184,16 +205,10 @@ func (c *cdp) foldFlow(touch bool) (string, error) {
 	if _, err := c.shot(map[bool]string{false: "desktop", true: "mobile"}[touch]+"-folded.png", time.Second); err != nil {
 		return "", err
 	}
-	if err := c.hit("fold/"+webRow, touch); err != nil {
+	if st, err = toggle(false); err != nil {
 		return "", err
 	}
-	if err := folded(goalRow, true); err != nil { // its own fold was kept too
-		return "", err
-	}
-	if err := c.hit("fold/"+goalRow, touch); err != nil {
-		return "", err
-	}
-	if _, err := c.until("the job back in the tree", 10*time.Second, func(s state) bool { return s.row(jobRow) != nil }); err != nil {
+	if err := st.noJob(); err != nil {
 		return "", err
 	}
 	if err := c.hit("line/"+goalRow, touch); err != nil {
@@ -208,7 +223,7 @@ func (c *cdp) foldFlow(touch bool) (string, error) {
 			return "", err
 		}
 	}
-	return fmt.Sprintf("goal and session folded, reloaded, still folded with %q on the session; opened again; the goal's row opens tg/goal-ship", chip), nil
+	return fmt.Sprintf("session folded, reloaded, still folded with %q; opened, reloaded, still open; the goal's row opens tg/goal-ship", chip), nil
 }
 
 // sessionFlow creates session name from the "+" on the group's row, writes
@@ -457,8 +472,7 @@ func (c *cdp) treeFlows() error {
 	if err != nil {
 		return err
 	}
-	// The goal's turn ends, and with its one iteration the goal: the job is
-	// still under it.
+	// The goal's turn ends, and with its one iteration the goal: its row stays.
 	step("goal-over", func() (string, error) {
 		if err := c.act(`window.__kotoE2E.select("tg","web")`); err != nil {
 			return "", err
@@ -466,14 +480,14 @@ func (c *cdp) treeFlows() error {
 		if err := c.act(`window.__kotoE2E.send("RELEASE the goal")`); err != nil {
 			return "", err
 		}
-		st, err := c.until("the goal exhausted, its job still under it", 60*time.Second, func(s state) bool {
+		st, err := c.until("the goal exhausted", 60*time.Second, func(s state) bool {
 			r := s.row(goalRow)
-			return r != nil && r.Chip == "exhausted" && s.row(jobRow) != nil
+			return r != nil && r.Chip == "exhausted"
 		})
 		if err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("goal %s, its running job still under it: %+v", st.row(goalRow).Chip, *st.row(jobRow)), nil
+		return "goal " + st.row(goalRow).Chip + ", its running job not shown", st.noJob()
 	})
 	return err
 }

@@ -54,12 +54,12 @@ func (n *treeNode) textRef() string {
 	return n.key
 }
 
-// The list draws groups with their sessions, goals and jobs under them.
+// The list, opened, draws groups with their sessions and goals under them.
 func TestTreeRender(t *testing.T) {
 	h := newHarness(t, 0)
 	for _, s := range []string{
 		"default · claude-opus-5 · high", "claude-opus-5 · high", "claude-opus-5 · medium",
-		"sup, what is running right now?", "triage [1]", "goal btc-signal", "job Kq2b9xLm", "1 done", "main", "researcher", "builder",
+		"sup, what is running right now?", "triage [1]", "goal btc-signal", "main", "researcher", "builder",
 		"mock backend",
 	} {
 		h.want(s)
@@ -71,13 +71,13 @@ func TestTreeRender(t *testing.T) {
 	h.wantNot("main/default · ")
 	if got, want := h.rowKeys(), []string{
 		"g/main", "s/main/triage", "s/main/default",
-		"g/researcher", "s/researcher/btc-signal", "job/s/researcher/btc-signal/Kq2b9xLm", "o/researcher/btc-signal",
+		"g/researcher", "s/researcher/btc-signal", "o/researcher/btc-signal",
 		"g/builder", "o/builder/mygo-web",
 	}; !slices.Equal(got, want) {
 		t.Errorf("rows\n%q, want\n%q", got, want)
 	}
 	h.selectSession("btc-signal", Ref{"researcher", "btc-signal"})
-	h.wantNot("Goals & jobs")
+	h.wantNot("Goals")
 }
 
 func (h *harness) rowKeys() (keys []string) {
@@ -160,6 +160,7 @@ func TestStoppedOnGroupOnly(t *testing.T) {
 // All rows share one box and its padding: the texts start one step in per
 // level, the statuses and modes end on one edge, the chevrons under them.
 func TestListSharedEdges(t *testing.T) {
+	withJobs(t)
 	for _, sz := range layoutSizes {
 		h := layoutHarness(t, sz.w, sz.h)
 		a := h.app
@@ -275,6 +276,7 @@ func TestRowsStackTight(t *testing.T) {
 // goal set by a goal, has 55 % of the screen left of its status, and so
 // have the goals above it.
 func TestDeepestTitleRoom(t *testing.T) {
+	withJobs(t)
 	h := layoutHarness(t, 390, 844)
 	a := h.app
 	for _, key := range []string{"o/researcher/btc-signal", "o/researcher/slippage-model"} {
@@ -318,7 +320,7 @@ func TestListTouchTargets(t *testing.T) {
 				t.Errorf("%d: %s is %v high, want >= %v", w, name, r[3], TouchTarget)
 			}
 		}
-		if n["fold"] < 9 || n["row"] < 30 || n["line"] < 6 {
+		if n["fold"] < 8 || n["row"] < 30 || n["line"] < 6 {
 			t.Errorf("%d: measured %v", w, n)
 		}
 		for _, rs := range [][][4]float32{folds, rows} {
@@ -345,6 +347,7 @@ func TestListTouchTargets(t *testing.T) {
 // A goal's row opens the goal's session, a judge's row the judge's, a job's
 // row nothing, on the desktop and on the phone.
 func TestGoalRowOpensGoal(t *testing.T) {
+	withJobs(t)
 	for _, sz := range layoutSizes {
 		h := layoutHarness(t, sz.w, sz.h)
 		a := h.app
@@ -381,11 +384,13 @@ func TestGoalRowOpensGoal(t *testing.T) {
 // folded row still shows what it hides; a new groups event and a reload
 // change no fold.
 func TestFoldEveryLevel(t *testing.T) {
+	withJobs(t)
 	for _, sz := range layoutSizes {
 		h := layoutHarness(t, sz.w, sz.h)
 		a := h.app
 		store := MemStore{}
 		a.SetStore(store)
+		a.OpenAll()
 		sel := a.selected
 		for _, c := range []struct{ label, key, hides, chip string }{
 			{"Fold goal slippage-model", "o/researcher/slippage-model", "job/o/researcher/slippage-model/Hd5rWq1c", "2/6"},
@@ -414,7 +419,7 @@ func TestFoldEveryLevel(t *testing.T) {
 			}
 			b := treeApp(groups...) // the reload
 			b.SetStore(store)
-			if !b.folded(c.key) {
+			if !b.folded(c.key) || strings.Contains(store[OpenedKey], `"`+c.key+`"`) {
 				t.Errorf("%d: %s: the fold did not survive a reload", sz.w, c.key)
 			}
 			h.reveal("fold/" + c.key)
@@ -476,6 +481,7 @@ func TestListHeldUnderPointer(t *testing.T) {
 // 30 sessions with the longest names, every one with a goal and a job, at
 // every width: nothing runs out of its box.
 func TestManyLongNamesFit(t *testing.T) {
+	withJobs(t)
 	long := func(p string, i int) string { return (fmt.Sprintf("%s%02d-", p, i) + strings.Repeat("Wm", 16))[:32] }
 	g := backend.Group{Name: long("group", 1), Running: true, Model: "claude-opus-5-with-a-long-model-name", Effort: "high"}
 	for i := range 30 {
@@ -488,6 +494,7 @@ func TestManyLongNamesFit(t *testing.T) {
 	for _, sz := range layoutSizes {
 		h := layoutHarness(t, sz.w, sz.h)
 		h.app.setGroups([]backend.Group{g})
+		h.app.OpenAll()
 		h.measure()
 		n := 0
 		for name := range h.app.rects {

@@ -61,7 +61,7 @@ func TestStatusRule(t *testing.T) {
 	h.want(txt)
 	h.want("VM running")
 	h.want("goal running")
-	h.want("2 running") // the panel counts the goal and the job
+	h.want("1 running") // the goal; jobs are not shown
 }
 
 // On builder's stopped VM the mock's stale "running" goal and job read

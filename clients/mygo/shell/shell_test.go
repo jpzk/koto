@@ -42,6 +42,8 @@ func newHarnessWith(t *testing.T, opt mock.Options) *harness {
 		ch := h.app.current()
 		return h.app.loaded && ch != nil && ch.hasUse && ch.turn != ""
 	})
+	h.app.OpenAll()
+	h.tt.Frame()
 	return h
 }
 
@@ -219,4 +221,12 @@ func (h *harness) wantNoLabel(s string) {
 	if _, ok := h.tt.Find(s); ok {
 		h.t.Errorf("unexpected element %q; texts %q", s, h.tt.Texts())
 	}
+}
+
+// withJobs turns the hidden job rows on for one test, so that their code
+// keeps working until they come back.
+func withJobs(t *testing.T) {
+	t.Helper()
+	showJobs = true
+	t.Cleanup(func() { showJobs = false })
 }

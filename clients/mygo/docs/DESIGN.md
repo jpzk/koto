@@ -35,19 +35,21 @@ of a phone's width (`TestDeepestTitleRoom`).
 
     group             name, count, one status, chevron, "+"
       session         two lines
-        job           one line, while it runs
-        3 done        the finished ones, counted; the panel lists them
         goal          one line, opens the goal's session
-          job
           judge       the session its judge reviews in
           goal        one set from that goal's session
 
+- Background jobs are hidden for now, everywhere: rows, counts, tooltips and the
+  statuses that only a job gives. `showJobs` (`tree.go`) is the one switch; on,
+  running jobs are rows under what started them and the finished ones a count.
+  The warnings before a VM restart and before a delete still name them.
 - A job or goal is under what started it (`buildTree`). Where that is not in the
   list any more, the group takes it: nothing vanishes and no origin is guessed.
-- Every row that holds others folds with its chevron; all but it opens the
-  session. Folds are kept in the Store (`koto.folds`, 256 rows at most, what
-  cannot be read is no fold, rows that are gone drop out at the next fold). Only
-  a tap on a chevron changes one, no update does.
+- Every row that holds others comes folded, so a fresh browser lists the groups.
+  Its chevron opens it; all but the chevron opens the session. The opened rows are
+  kept in the Store (`koto.opened`, 256 rows at most, what cannot be read opens
+  nothing, rows that are gone drop out at the next tap). Only a tap on a chevron
+  changes a fold, no update does.
 - A folded row shows the most urgent status of what it hides, if that is more
   urgent than its own: decision > error > running > unread. Decisions and unread
   messages add up.

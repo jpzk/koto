@@ -27,3 +27,72 @@ func (m *Mock) stats(group, session string, usage backend.Event) backend.Event {
 	}
 	return backend.Event{T: backend.EvStats, Group: group, Session: session, Stats: &s}
 }
+
+var _ backend.StatsBackend = (*Mock)(nil)
+
+// sessionStats is the EvStats of a session. Caller holds mu.
+func (m *Mock) sessionStats(group, session string, sd *sessionData) backend.Event {
+	ev := m.stats(group, session, sd.usage)
+	if sd.stats != nil {
+		ev.Stats = sd.stats
+	}
+	return ev
+}
+
+// WatchStats implements backend.StatsBackend.
+func (m *Mock) WatchStats(refs []backend.SessionRef) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.unwatch != nil {
+		m.unwatch()
+		m.unwatch = nil
+	}
+	if len(refs) == 0 {
+		return
+	}
+	stop := make(chan struct{})
+	m.unwatch = func() { close(stop) }
+	send := func() { // holds mu
+		ev := backend.Event{T: backend.EvFleet}
+		for _, r := range refs {
+			if sd := m.sess[key{r.Group, r.Session}]; sd != nil {
+				s := *m.sessionStats(r.Group, r.Session, sd).Stats
+				ev.TokS = s.TokSAll
+				ev.Cards = append(ev.Cards, backend.SessionStats{SessionRef: r, Stats: s})
+			}
+		}
+		for _, sd := range m.sess {
+			for _, ch := range sd.subs {
+				select {
+				case ch <- ev:
+				default:
+				}
+			}
+		}
+	}
+	send()
+	go m.everyStats(stop, send)
+}
+
+// everyStats runs send, with mu held, every StatsEvery until stop.
+func (m *Mock) everyStats(stop <-chan struct{}, send func()) {
+	if m.opt.StatsEvery <= 0 {
+		return
+	}
+	t := time.NewTicker(m.opt.StatsEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-t.C:
+		}
+		m.mu.Lock()
+		select {
+		case <-stop:
+		default:
+			send()
+		}
+		m.mu.Unlock()
+	}
+}

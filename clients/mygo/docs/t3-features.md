@@ -6,7 +6,7 @@ copy: labels and shapes follow koto. Breakpoint moves from 700 to 900 DIPs (zoom
 width). "D" = desktop (>= 900, 3 columns), "M" = mobile (< 900).
 Concept map (T3 -> koto, as shown on screen): thread -> session ("Sessions" title);
 project badge -> group badge; machine -> the group's VM;
-Lineage -> "Goals & jobs" of the session; Approval chip -> "Decision N" (pending operator
+Lineage -> "Goals" of the session; Approval chip -> "Decision N" (pending operator
 decision: open tool approvals, Session.Pending); project list -> the tree of groups.
 
 
@@ -28,7 +28,7 @@ those first (the tree has its own order, DESIGN.md).
 One status, same priority everywhere (rows: rowStatus, headers: statusText):
 decision N > "VM stopped" or provider "retrying" > running turn with its clock > running
 goal > unread (rows only) > age. A header says "idle · 3m" where a row says "3m". The right
-panel shows the VM (card title), the turn (row "turn") and the goals ("Goals & jobs · N
+panel shows the VM (card title), the turn (row "turn") and the goals ("Goals · N
 running") apart.
 
 ## 0a. What left the session row (layout rework), and where it lives now
@@ -47,7 +47,7 @@ The row is two lines with one status (docs/DESIGN.md). Nothing left the app
 - provider retry (only a clock colour before) -> the one status "retrying" (coral); header; phase in the live line, tooltip and panel row "turn"
 - mode pill -> a letter at the end of line 2, Y, C or P; the word in the tooltip and the panel row "mode"
 - agent icon -> panel row "model", before the name
-- goal count, job count -> tooltip ("3 goals, 2 jobs"); panel "Goals & jobs" lists them all
+- goal count -> tooltip ("3 goals"); panel "Goals" lists them all (jobs are hidden, showJobs)
 - check icon (settled) -> gone with the buckets; the status says it
 - "Goals N" heading and its fold -> the chevron at the end of the row's second line, same fold state
 
@@ -56,8 +56,8 @@ sidebar is hidden, always on the phone), the header's spinner and phase detail
 (live line in the chat, panel row "turn"), tok/s with its sparkline and the
 fleet's sum (Usage card, "Output"; phone also the Stats tab), the phone header's
 session name (panel row "session"), the panel's "vm" row (it repeated the card
-title) and "goal" row (the "Goals & jobs" list under it). New: running jobs show
-under what started them in the list; finished ones are counted there and listed in the panel.
+title) and "goal" row (the "Goals" list under it).
+Background jobs show nowhere for now (`showJobs` in shell/tree.go).
 
 ## 1. Session list / navigation
 
@@ -69,8 +69,8 @@ under what started them in the list; finished ones are counted there and listed 
   without messages goes by its group) and one status (section 0, TestRowStatusPriority).
 - Row line 2: session, model, effort, and the permission mode as a letter, Y, C or P
   (TestModeLetter). What else the row had: section 0a.
-- Goals and jobs under what started them; a goal opens its goal-<name> session, on the phone too
-  (TestGoalRowOpensGoal). Folds: TestFoldEveryLevel. Finished jobs are counted, the panel has them.
+- Goals under what started them; a goal opens its goal-<name> session, on the phone too
+  (TestGoalRowOpensGoal). Folds: TestFoldEveryLevel. Rows come folded: TestFreshShowsGroupsOnly. No jobs: TestNoJobAnywhere.
 - New session: "+" on the group's row. Delete session: header menu (D), panel (D), context
   sheet (M). TestCreateSession, TestDeleteSession, TestDeleteBlocked.
 - Configure group (the TUI's ctrl+e): same places as delete. All ten fields of the TUI;
@@ -118,8 +118,8 @@ under what started them in the list; finished ones are counted there and listed 
 
 - Context card (T3 machine card): group and its VM, session, turn, model, mode, pending
   decisions. Usage card under it: context, limits, VM, output. No branch/commit/changes/open-in-editor (no git data in koto).
-- "Goals & jobs · N running" (T3 Lineage): the session's goals (status, i/max, opens the goal
-  session) and jobs (id, status, cmd tooltip). No per-child elapsed time (pending operator).
+- "Goals · N running" (T3 Lineage): the session's goals (status, i/max, opens the goal
+  session). No per-child elapsed time (pending operator).
 - Panel starts hidden (chat keeps the width). D: top bar icons [inbox] [terminal] [context
   panel] (TestRightPanelToggle). M: thread action pill [terminal] [inbox] [Context] -> full
   screen sheet with the same content (TestMobileThread).
@@ -134,8 +134,10 @@ under what started them in the list; finished ones are counted there and listed 
 - Sidebar hide/show  D: collapse icon next to "koto web", show icon in the top bar.
 - Connection state + log out  D: sidebar footer [dot + state] [log out icon]. M: Settings tab
   (connection, Log out, zoom hint text); moved off the old list footer.
-- Stats (NEW tab, T3 stats)  M: Stats tab = fleet tok/s + the usage card per session, only
-  from EvStats the bridge sent ("no stats yet" otherwise). D: the usage card in the right
+- Stats (NEW tab, T3 stats)  M: Stats tab = fleet tok/s + a usage card per group, opened before
+  or not, and per other session that sent stats (`stats.go`). While the tab is on screen the
+  bridge sends all of them in one message every 3 s (`stats_watch`, `fleet`). A number without a
+  new value for 15 s, or from before a lost connection, says "old". D: the usage card in the right
   panel (M: also the context sheet). Under the composer one line: "76% context", plus at most
   two metrics at 80% or more (TestUsageLine); it opens the panel.
 - Mobile tab bar (T3 floating pill)  M: Chats / Stats / Settings (TestMobileTabs). No branches
@@ -161,5 +163,5 @@ T3-only, no koto concept -> dropped, no placeholders:
 Pending operator answer -> omitted for now, layout slots left easy to add:
 1. Copy under the user message: no clipboard path in the client (slot: the M time row).
 2. Model switch: contract is read-only (slot: the model label in the composer).
-3. Per-child elapsed time in "Goals & jobs": goals/jobs carry no start time (slot: the row's
+3. Per-child elapsed time in "Goals": goals carry no start time (slot: the row's
    right side, now status + i/max).

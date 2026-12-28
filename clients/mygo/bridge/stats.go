@@ -8,6 +8,9 @@ package main
 //	stats     {group, session, stats:{...}}           every statsEvery for
 //	          the subscribed session: tok/s, ctx, cache, 5h/7d rate limits,
 //	          the group VM's cpu/mem/space
+//	fleet     {tok_s, sessions:[{group, session, stats}]}  every statsEvery
+//	          while the client's Stats view is open (stats_watch {refs}): all
+//	          its cards in one message
 
 import (
 	"context"
@@ -187,17 +190,60 @@ func (c *conn) startActivity() {
 	}()
 }
 
-// statsLoop sends the subscribed session's stats now and every statsEvery
-// until ctx (the subscription) ends.
-func (c *conn) statsLoop(ctx context.Context, group, session string) {
-	t := time.NewTicker(statsEvery)
-	defer t.Stop()
-	for {
-		if f, ok := c.stats(ctx, group, session); ok {
-			if c.send(f) != nil {
-				return
+// fleetCache is the daemon's last List and Resources answer. Both are fleet
+// wide, so every session's stats, on every socket, come out of the same one:
+// one call of each per tick, however many cards are shown.
+type fleetCache struct {
+	mu   sync.Mutex // held over the calls: who comes meanwhile takes their answer
+	done time.Time  // when that came
+	fleet
+}
+
+type fleet struct {
+	at     time.Time // when it was asked for
+	groups map[string]*pb.GroupInfo
+	vms    map[string]*pb.GroupResources
+	tokS   float64 // all groups' output tokens/s
+}
+
+// fleetFor is how long an answer serves: a bit under a tick, so that a loop
+// never gets its own previous one.
+const fleetFor = statsEvery - 500*time.Millisecond
+
+// fleetNow is the fleet as of now, at most fleetFor old. false: the daemon
+// did not answer, and there is nothing to send. An old or made-up number
+// would look live.
+func (h *wsHandler) fleetNow(ctx context.Context) (fleet, bool) {
+	came, f := time.Now(), &h.fleet
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.done.Before(came) && time.Since(f.at) >= fleetFor {
+		at := time.Now()
+		l, err := h.api.List(ctx, &pb.ListReq{})
+		if err != nil || !l.GetOk() {
+			return fleet{}, false
+		}
+		f.at, f.groups, f.vms, f.tokS = at, l.GetGroups(), map[string]*pb.GroupResources{}, 0
+		for _, gi := range f.groups {
+			f.tokS += gi.GetTokPerSec()
+		}
+		if ra, ok := h.api.(resourcesAPI); ok {
+			if r, err := ra.Resources(ctx, &pb.ResourcesReq{}); err == nil && r.GetOk() {
+				for _, g := range r.GetGroups() {
+					f.vms[g.GetGroup()] = g
+				}
 			}
 		}
+		f.done = time.Now()
+	}
+	return f.fleet, true // its maps are never written again
+}
+
+// everyTick runs send now and every statsEvery until ctx ends or it fails.
+func everyTick(ctx context.Context, send func() error) {
+	t := time.NewTicker(statsEvery)
+	defer t.Stop()
+	for send() == nil {
 		select {
 		case <-ctx.Done():
 			return
@@ -206,25 +252,93 @@ func (c *conn) statsLoop(ctx context.Context, group, session string) {
 	}
 }
 
-func (c *conn) stats(ctx context.Context, group, session string) (statsFrame, bool) {
-	ctx, cancel := context.WithTimeout(ctx, rpcTimeout)
-	defer cancel()
-	s := statsOut{Ctx: -1, Cache: -1, RL5h: -1, RL7d: -1, CPU: -1, Mem: -1, Space: -1}
-	model := ""
-	if l, err := c.h.api.List(ctx, &pb.ListReq{}); err == nil && l.GetOk() {
-		for n, gi := range l.GetGroups() {
-			s.TokSAll += gi.GetTokPerSec()
-			if n == group {
-				s.TokS, model = gi.GetTokPerSec(), gi.GetModel()
+// statsLoop sends the subscribed session's stats until ctx (the
+// subscription) ends.
+func (c *conn) statsLoop(ctx context.Context, group, session string) {
+	everyTick(ctx, func() error {
+		rc, cancel := context.WithTimeout(ctx, rpcTimeout)
+		defer cancel()
+		fl, ok := c.h.fleetNow(rc)
+		if !ok {
+			return ctx.Err()
+		}
+		s := c.stats(rc, fl, group, session)
+		if rc.Err() != nil { // closed meanwhile, or so slow that it is old: skip the tick
+			return ctx.Err()
+		}
+		return c.send(statsFrame{T: "stats", Group: group, Session: session, Stats: s})
+	})
+}
+
+// maxWatched bounds the sessions of a stats_watch: each costs one Metrics
+// call per tick.
+const maxWatched = 32
+
+// refIn names a session in a client frame.
+type refIn struct {
+	Group   string `json:"group"`
+	Session string `json:"session"`
+}
+
+type sessionStats struct {
+	Group   string   `json:"group"`
+	Session string   `json:"session"`
+	Stats   statsOut `json:"stats"`
+}
+
+type fleetFrame struct {
+	T        string         `json:"t"`
+	TokS     float64        `json:"tok_s"` // all groups' output tokens/s
+	Sessions []sessionStats `json:"sessions"`
+}
+
+// watchStats sends one fleet frame per tick with the stats of refs, the
+// cards of the open Stats view, until the next stats_watch. One without refs
+// is the view closing. Sessions of groups the daemon does not know are left
+// out.
+func (c *conn) watchStats(refs []refIn) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.watchCan != nil {
+		c.watchCan()
+		c.watchCan = nil
+	}
+	if len(refs) == 0 {
+		return
+	}
+	refs = refs[:min(len(refs), maxWatched)]
+	ctx, cancel := context.WithCancel(c.ctx)
+	c.watchCan = cancel
+	go everyTick(ctx, func() error {
+		rc, cancel := context.WithTimeout(ctx, rpcTimeout)
+		defer cancel()
+		fl, ok := c.h.fleetNow(rc)
+		if !ok {
+			return ctx.Err()
+		}
+		out := fleetFrame{T: "fleet", TokS: fl.tokS, Sessions: []sessionStats{}}
+		for _, r := range refs {
+			if fl.groups[r.Group] != nil && rc.Err() == nil {
+				s := normSession(r.Session)
+				out.Sessions = append(out.Sessions, sessionStats{r.Group, s, c.stats(rc, fl, r.Group, s)})
 			}
 		}
-	} else if ctx.Err() != nil {
-		return statsFrame{}, false
-	}
+		if rc.Err() != nil { // closed meanwhile, or so slow that it is old: skip the tick
+			return ctx.Err()
+		}
+		return c.send(out)
+	})
+}
+
+// stats is a session's indicators: its group's part of fl, and what only
+// Metrics knows of the session itself.
+func (c *conn) stats(ctx context.Context, fl fleet, group, session string) statsOut {
+	gi := fl.groups[group]
+	s := statsOut{TokS: gi.GetTokPerSec(), TokSAll: fl.tokS, Ctx: -1, Cache: -1, RL5h: -1, RL7d: -1, CPU: -1, Mem: -1, Space: -1}
 	if r, err := c.h.api.Metrics(ctx, &pb.MetricsReq{Group: group, Session: session}); err == nil && r.GetOk() {
 		if m := r.GetMetric(); m != nil {
 			mm := m.AsMap()
-			if u, ok := usageFromMetric(group, session, model, mm); ok {
+			if u, ok := usageFromMetric(group, session, gi.GetModel(), mm); ok {
 				s.Ctx = u.CtxPct / 100
 			}
 			s.Cache = cacheHit(mm)
@@ -238,16 +352,10 @@ func (c *conn) stats(ctx context.Context, group, session string) (statsFrame, bo
 			}
 		}
 	}
-	if ra, ok := c.h.api.(resourcesAPI); ok {
-		if r, err := ra.Resources(ctx, &pb.ResourcesReq{}); err == nil && r.GetOk() {
-			for _, g := range r.GetGroups() {
-				if g.GetGroup() == group {
-					s.CPU, s.Mem, s.Space = vmUsage(g)
-				}
-			}
-		}
+	if vm := fl.vms[group]; vm != nil {
+		s.CPU, s.Mem, s.Space = vmUsage(vm)
 	}
-	return statsFrame{T: "stats", Group: group, Session: session, Stats: s}, true
+	return s
 }
 
 // vmUsage is the TUI's cpu/mem/space: cpu over the whole vcpu allotment,

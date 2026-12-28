@@ -166,6 +166,11 @@ it, and `SameSite=Strict` does not stop that. Give guest apps another name.
   with any other key or a bad value is refused before the daemon sees it. The
   daemon's ACL has the last word: network, size, root, autostart, kvm, ports
   and allow need an admin credential (`config_posture`).
+- `stats_watch {refs:[{group, session}]}` asks for one `fleet` frame every 3 s
+  with the stats of all these sessions (at most 32), until the next
+  `stats_watch`; one without refs ends it. However many sessions and sockets,
+  the daemon gets one `List` and one `Resources` call per tick. When it does
+  not answer nothing is sent, so the client can tell that its numbers are old.
 - `delta` frames share their `id` with the final assistant `msg`, so the
   client replaces the streamed text by id.
 
