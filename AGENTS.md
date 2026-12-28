@@ -160,7 +160,10 @@ the only readers.
   any daemon still serves the state dir — `runningKotoDaemon`), then writes
   binaries, `/etc/koto/koto.env` (operator edits preserved), the unit, and
   replaces guest assets when they differ (`filesEqual`, `.new`+rename).
-  `prompts/` refreshes only if untouched (`.dist` copy). A fresh install is
+  `prompts/global.md` is koto's and always refreshed; `prompts/operator.md` is
+  the operator's and never written over (an edited `global.md` is backed up and
+  migrated, `prompts_install.go`). Other prompts refresh only if untouched
+  (`.dist` copy). A fresh install is
   **enabled but not started** (no `server.crt` yet); the wizard's service step
   starts it. Upgrades restart at the end.
 - **`koto uninstall`** inverts stage 2 only: stop service FIRST (guests get
@@ -212,7 +215,8 @@ sidecar/        guest scripts baked into the rootfs: venice_stream.js,
                 stream_filter.js (cs-subagent only), cs-job, cs-notify, cs-subagent
                 (cs-subagent inherits the turn's system prompt by default, M76)
 tui/            Bubble Tea TUI module
-prompts/        global.md — harness system prompt delivered to every group
+prompts/        global.md — koto's system prompt, delivered to every group;
+                <state>/prompts/operator.md — the operator's, not in the repo
 scripts/        POSIX scripts for the TUI's /runscript
 docs/           firecracker-vsock.md (authoritative), history/ (audits)
 tools/hooks/    pre-commit
@@ -418,7 +422,7 @@ types.
   `ensureTail`/`ensureSlotTail` position the file before returning so the
   `[[session]]` marker is never missed). The TUI needs no FS access.
 - **Per-group prompts are host-side** (`composeSystemPrompt`: global.md +
-  `groups/<g>/prompt.md` + memory, pushed one-way per turn).
+  operator.md + `groups/<g>/prompt.md` + memory, pushed one-way per turn).
 - **Guests run as `node` (uid 1000)** — `claude --dangerously-skip-permissions`
   refuses root.
 - **`creds/` is dedicated, not `~/.claude`** — a daemon compromise steals only
