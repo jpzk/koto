@@ -108,20 +108,32 @@ type App struct {
 
 	// Images: the attachment in the composer, its last error, and the
 	// file picker (nil where there is none).
-	attach       *attachment
-	attachErr    string
-	picker       Picker
-	camera       Picker                        // phone: "Camera" next to the file picker
-	attachMenu   bool                          // the paperclip's file / camera choice is open
-	inbox        []backend.InboxItem           // the operator inbox (EvInbox)
-	inboxOpen    bool                          // the inbox view shows (center column, or the phone's screen)
-	inboxBox     ui.Rect                       // the inbox view last frame (Snapshot, layout tests)
-	inboxHits    map[string]map[string]ui.Rect // its cards' buttons last frame (Snapshot)
-	inboxScroll  dragScroll                    // the list's scroll, kept while the view is closed
-	inboxOrder   []string                      // the cards as last drawn, and the one held in place (inboxHold)
-	inboxAnchor  string
-	inboxAnchorY float32
-	inboxText    map[string]*string // ask cards: the typed answer per item key
+	attach        *attachment
+	attachErr     string
+	picker        Picker
+	camera        Picker                        // phone: "Camera" next to the file picker
+	attachMenu    bool                          // the paperclip's file / camera choice is open
+	inbox         []backend.InboxItem           // the operator inbox (EvInbox)
+	inboxOpen     bool                          // the inbox view shows (center column, or the phone's screen)
+	inboxBox      ui.Rect                       // the inbox view last frame (Snapshot, layout tests)
+	inboxHits     map[string]map[string]ui.Rect // its cards' buttons last frame (Snapshot)
+	inboxScroll   dragScroll                    // the list's scroll, kept while the view is closed
+	inboxOrder    []string                      // the cards as last drawn, and the one held in place (inboxHold)
+	inboxAnchor   string
+	inboxAnchorY  float32
+	inboxText     map[string]*string    // typed text per item key (askDraft)
+	inboxSent     map[string]*inboxSent // answers under way, by item key (inbox_answer.go)
+	inboxFull     map[string]bool       // tool inputs opened in full
+	inboxNotice   string                // about an item that is gone, below the list
+	inboxAt       map[string]cardAt     // where each card was last frame (inboxWatch); nil until laid out
+	inboxAtNext   map[string]cardAt
+	inboxListY    float32
+	inboxOnly     string // the group filter, "" all (inbox_filter.go)
+	inboxBack     bool   // a session was opened out of the inbox: coming back keeps the filter
+	inboxClearing bool
+	inboxChips    map[string]ui.Rect // the chips, the other-groups line and Clear last frame (Snapshot)
+	inboxChipX    ui.ScrollState
+	inboxChipAt   time.Time // when the chips were last dragged
 
 	// Hooks for the e2e driver and tests: a link click for the next frame
 	// (ClickLink), a confirmed http URL to open, the last frame's width.
@@ -223,9 +235,11 @@ func (a *App) Start(ctx context.Context) {
 // setGroups replaces the tree, keeping what the user folded. UI thread.
 func (a *App) setGroups(groups []backend.Group) {
 	oldG := map[string]bool{}
+	had := map[string]bool{}
 	oldS := map[Ref]bool{}
 	for _, g := range a.groups {
 		oldG[g.g.Name] = g.open
+		had[g.g.Name] = true
 		for _, s := range g.sessions {
 			oldS[s.ref] = s.open
 		}
@@ -248,6 +262,7 @@ func (a *App) setGroups(groups []backend.Group) {
 	// main first, as koto-tui roots its tree at main with the peers below.
 	sort.SliceStable(nodes, func(i, j int) bool { return nodes[i].g.Name == "main" && nodes[j].g.Name != "main" })
 	a.groups, a.loaded = nodes, true
+	a.inboxFilterGone(had)
 }
 
 // Select shows a session in the chat pane and makes it the subscription.
@@ -257,6 +272,7 @@ func (a *App) setGroups(groups []backend.Group) {
 // leaves the inbox view. UI thread only.
 func (a *App) Select(ref Ref) {
 	a.CloseInbox()
+	a.inboxBack = false
 	a.show(ref)
 }
 
@@ -332,7 +348,7 @@ func (a *App) apply(ch *chat, ev backend.Event) {
 		ch.byID[ev.ID] = it
 		ch.streamID = ev.ID
 	case backend.EvInbox:
-		a.inbox = ev.Items
+		a.setInbox(ev.Items)
 	case backend.EvActivity:
 		a.applyActivity(ev)
 	case backend.EvStats:

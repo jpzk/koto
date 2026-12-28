@@ -67,6 +67,8 @@ func (h *harness) wantLayout(what, layout string) {
 func (h *harness) push(items []backend.InboxItem) {
 	h.app.apply(h.app.current(), backend.Event{T: backend.EvInbox, Items: items})
 	h.frames(3)
+	h.tt.Advance(inboxSettle + time.Millisecond) // the cards moved: a tap now is meant for them
+	h.frames(1)
 }
 
 // With long notices (unbroken paths, hashes and URLs, multi-paragraph
@@ -114,11 +116,7 @@ func TestInboxViewLongNotices(t *testing.T) {
 			if buttons < 24 {
 				t.Errorf("%d buttons drawn for 24 items", buttons)
 			}
-			for _, l := range h.tt.Texts() {
-				if r, ok := h.tt.Find(l); ok && r.X+r.W > float32(v.w)+0.5 {
-					t.Errorf("text %.60q ends at x=%.0f, past %d", l, r.X+r.W, v.w)
-				}
-			}
+			h.wantInside(v.box[0], float32(v.w))
 			if st := h.app.inboxScroll.st; st.MaxY <= 0 {
 				t.Errorf("24 long items do not scroll: %+v", st)
 			}
@@ -337,6 +335,7 @@ func TestInboxViewActions(t *testing.T) {
 			{plan, "Re-plan", backend.InboxAct{Text: "re-plan requested from koto web"}},
 			{note, "Dismiss", backend.InboxAct{}},
 		} {
+			h.push(nil) // the last answer's item goes
 			h.push([]backend.InboxItem{v.it})
 			h.click(v.click)
 			got := nextAct(t, acts)
@@ -384,5 +383,29 @@ func TestInboxViewSwipeOnButton(t *testing.T) {
 	case a := <-acts:
 		t.Fatalf("a swipe answered: %+v", a)
 	case <-time.After(200 * time.Millisecond):
+	}
+}
+
+// wantInside fails for every text drawn past the inbox's edges. The chips
+// scroll inside their strip, so there the strip has to fit.
+func (h *harness) wantInside(left, right float32) {
+	h.t.Helper()
+	strip := h.app.inboxChips["strip"]
+	if strip.W > 0 && (strip.X < left-0.5 || strip.X+strip.W > right+0.5) {
+		h.t.Errorf("the chips' strip %+v is outside %v to %v", strip, left, right)
+	}
+	n := 0
+	for _, l := range h.tt.Texts() {
+		r, ok := h.tt.Find(l)
+		if !ok || (strip.H > 0 && r.Y >= strip.Y && r.Y+r.H <= strip.Y+strip.H) {
+			continue
+		}
+		n++
+		if r.X+r.W > right+0.5 {
+			h.t.Errorf("text %.60q ends at x=%.0f, past %.0f", l, r.X+r.W, right)
+		}
+	}
+	if n == 0 {
+		h.t.Error("no text checked")
 	}
 }

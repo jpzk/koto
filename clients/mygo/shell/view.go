@@ -17,6 +17,7 @@ const mono = "ui-monospace, SF Mono, Menlo, monospace"
 func (a *App) View(c *ui.Context) {
 	c.SetTheme(theme)
 	clear(a.rects)
+	clear(a.inboxChips)
 	t := c.Theme()
 	// The zoom first: what follows is laid out at the content's size, so
 	// a high zoom on a narrow window switches to the mobile layout.

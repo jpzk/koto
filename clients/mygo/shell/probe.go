@@ -9,32 +9,37 @@ import (
 // Snapshot is the UI state as the e2e driver reads it (window.__kotoState
 // under the e2e build tag) and tests assert it: no OCR of the canvas.
 type Snapshot struct {
-	Layout     string         `json:"layout"`
-	Width      float32        `json:"width"`
-	Zoom       float32        `json:"zoom"`
-	Link       string         `json:"link"`
-	Loaded     bool           `json:"loaded"`
-	Groups     []SnapGroup    `json:"groups"`
-	Selected   string         `json:"selected"`
-	Running    bool           `json:"running"`
-	Draft      string         `json:"draft"`
-	Composer   [4]float32     `json:"composer"`    // the message box, x y w h in window DIPs (last frame)
-	Inbox      [4]float32     `json:"inbox"`       // the inbox view, x y w h in window DIPs (last frame); zero when closed
-	InboxItems []SnapInbox    `json:"inbox_items"` // what the inbox holds, open or not
-	UsageLine  []SnapText     `json:"usage_line"`  // the texts under the message box
-	Messages   []SnapMessage  `json:"messages"`
-	Thumbs     int            `json:"thumbs"`
-	Viewer     string         `json:"viewer"`
-	ViewerPath string         `json:"viewer_path"`
-	ViewerMime string         `json:"viewer_mime"`
-	Confirm    string         `json:"confirm"`
-	Attached   string         `json:"attached"`
-	AttachErr  string         `json:"attach_error"`
-	Error      string         `json:"error"`
-	Usage      map[string]any `json:"usage,omitempty"`
-	Status     string         `json:"status"`      // the selected session's header status (state.go rule)
-	StatusNeed float32        `json:"status_need"` // the width the desktop header's status needs
-	Cards      []SnapCard     `json:"cards"`       // the sidebar / mobile list rows as drawn
+	Layout     string      `json:"layout"`
+	Width      float32     `json:"width"`
+	Zoom       float32     `json:"zoom"`
+	Link       string      `json:"link"`
+	Loaded     bool        `json:"loaded"`
+	Groups     []SnapGroup `json:"groups"`
+	Selected   string      `json:"selected"`
+	Running    bool        `json:"running"`
+	Draft      string      `json:"draft"`
+	Composer   [4]float32  `json:"composer"`    // the message box, x y w h in window DIPs (last frame)
+	Inbox      [4]float32  `json:"inbox"`       // the inbox view, x y w h in window DIPs (last frame); zero when closed
+	InboxItems []SnapInbox `json:"inbox_items"` // what the inbox holds, open or not
+	InboxOnly  string      `json:"inbox_only"`  // the inbox's group filter, "" all
+	InboxNote  string      `json:"inbox_note"`  // the notice under its list
+	// InboxChips is where the filter's controls were last frame: "group/"
+	// (All), "group/<name>", "elsewhere" and "clear".
+	InboxChips map[string][4]float32 `json:"inbox_chips,omitempty"`
+	UsageLine  []SnapText            `json:"usage_line"` // the texts under the message box
+	Messages   []SnapMessage         `json:"messages"`
+	Thumbs     int                   `json:"thumbs"`
+	Viewer     string                `json:"viewer"`
+	ViewerPath string                `json:"viewer_path"`
+	ViewerMime string                `json:"viewer_mime"`
+	Confirm    string                `json:"confirm"`
+	Attached   string                `json:"attached"`
+	AttachErr  string                `json:"attach_error"`
+	Error      string                `json:"error"`
+	Usage      map[string]any        `json:"usage,omitempty"`
+	Status     string                `json:"status"`      // the selected session's header status (state.go rule)
+	StatusNeed float32               `json:"status_need"` // the width the desktop header's status needs
+	Cards      []SnapCard            `json:"cards"`       // the sidebar / mobile list rows as drawn
 	// Rects are the marked elements' boxes, x y w h in content DIPs, only
 	// after MeasureLayout (layout.go).
 	Rects map[string][4]float32 `json:"rects,omitempty"`
@@ -49,6 +54,7 @@ type SnapInbox struct {
 	Group   string                `json:"group"`
 	Session string                `json:"session"`
 	Title   string                `json:"title"`
+	Status  string                `json:"status,omitempty"` // of an answer: "sending", what was decided, or "failed: why"
 	Buttons map[string][4]float32 `json:"buttons,omitempty"`
 }
 
@@ -95,9 +101,23 @@ func (a *App) Snapshot() Snapshot {
 	s.UsageLine = append(s.UsageLine, a.usageLine...)
 	if a.inboxOpen {
 		s.Inbox = [4]float32{a.inboxBox.X, a.inboxBox.Y, a.inboxBox.W, a.inboxBox.H}
+		s.InboxOnly, s.InboxNote, s.InboxChips = a.inboxOnly, a.inboxNotice, map[string][4]float32{}
+		for name, r := range a.inboxChips {
+			s.InboxChips[name] = [4]float32{r.X, r.Y, r.W, r.H}
+		}
 	}
 	for _, it := range a.inbox {
 		si := SnapInbox{Kind: it.Kind, ID: it.ID, Group: it.Group, Session: it.Session, Title: it.Title}
+		if st := a.inboxSent[inboxKey(it)]; st != nil {
+			switch {
+			case st.busy:
+				si.Status = "sending"
+			case st.err != "":
+				si.Status = "failed: " + st.err
+			default:
+				si.Status = st.done
+			}
+		}
 		if a.inboxOpen {
 			si.Buttons = map[string][4]float32{}
 			for name, r := range a.inboxHits[inboxKey(it)] {
