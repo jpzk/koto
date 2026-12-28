@@ -43,6 +43,8 @@ type Options struct {
 	// Pictures adds sessions whose messages show images, with their files
 	// (?mock=1&images=1).
 	Pictures bool
+	// Links adds sessions and inbox items with links (?mock=1&links=1).
+	Links bool
 }
 
 type key struct{ group, session string }
@@ -92,6 +94,10 @@ func New(opt Options) *Mock {
 		m.seedPictures()
 	}
 	m.inbox = m.inboxFixtures()
+	if opt.Links {
+		m.seedLinks()
+		m.inbox = m.linkInbox()
+	}
 	if opt.LongInbox {
 		m.inbox = LongInbox(opt.Now())
 	}

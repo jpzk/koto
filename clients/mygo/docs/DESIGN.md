@@ -91,3 +91,26 @@ opens the viewer. Web addresses are never fetched, they stay links.
 - A failure is one line: the reason, the path as a link, Retry.
 - Only images on the screen or less than a screen away load, 3 at once, 12 per
   message; decoded pictures keep at most 64 MB.
+
+## Links
+
+A web address, a workspace path and `[text](either)` are links in every text
+from people and agents: messages, headings, lists, tables, notices, inbox
+cards and files in the viewer. Code blocks, tool output and commands to
+approve have whole `http://` and `https://` addresses only, never a path by
+guess. Text inside a button (a fold's summary, a row of the inbox list) has
+none.
+
+- Accent colour, underlined, a hand cursor and the address as a tooltip on the
+  desktop. Right click or long press copies the address. Long ones wrap.
+- A link is as high as its line, not 44 px: more would cover the lines above
+  and below it. On the phone a finger that lands beside it takes the nearest
+  link within 14 px (`touchReach` in the library), so neighbours never overlap.
+- A click or tap opens a new tab inside the browser's own click event
+  (`linkTap`, `open_js.go`); Safari blocks it a frame later. A drag, a scroll
+  and a press that stops a fling open nothing.
+- Only http and https open, anything else stays text. A dialog with the real
+  address comes first when the text shows another host than the target, or the
+  address is http, has a name or password, letters that can look like others,
+  or hidden characters (`linkReasons`).
+- Nothing is fetched for a link.

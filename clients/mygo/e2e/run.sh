@@ -30,6 +30,9 @@
 #            tap opens it; the deleted file is a line, Retry loads it again.
 #            Last, the layout mock (?mock=1&list=long) at 390, 900 and 1440
 #            wide: no box off its edges, no title reaching its status.
+#            Links (?mock=1&links=1) by raw mouse at 1440x900 and touch at
+#            390x844: each opens a real tab inside the click event, a drag
+#            or swipe over one does not; long ones fit at 320, 390 and 1440.
 #
 # Usage: clients/mygo/e2e/run.sh [log file]
 # Env:   CONTAINER (default podman), GO_IMAGE (default: the Makefile's pin),
@@ -168,7 +171,7 @@ cat "$WORK/chrome.log" >>"$LOG"
 [ "$xrc" -eq 0 ] || die "daemon half rc=$xrc"
 [ "$drc" -eq 0 ] || die "driver rc=$drc"
 grep -q '^DRIVER PASS$' "$WORK/driver.log" || die "driver did not print DRIVER PASS"
-for f in login-qr login tree select shift-enter hello list decision inbox-desktop history png url viewer zoom-in zoom-reset image-live image-open image-reload image-gone image-retry mobile mobile-enter inbox-mobile image-mobile screenshots layout; do
+for f in login-qr login tree select shift-enter hello list decision inbox-desktop history png url viewer zoom-in zoom-reset image-live image-open image-reload image-gone image-retry mobile mobile-enter inbox-mobile image-mobile screenshots layout links-desktop links-mobile links-fit; do
   grep -q "^FLOW $f: PASS" "$WORK/driver.log" || die "flow $f did not pass"
 done
 for s in desktop.png desktop-inbox.png mobile-inbox.png zoom-100.png zoom-125.png mobile.png desktop-image.png desktop-image-reload.png desktop-image-gone.png mobile-image.png; do

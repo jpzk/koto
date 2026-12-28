@@ -351,12 +351,12 @@ func (a *App) inboxCard(c *ui.Context, it backend.InboxItem, hmin float32) ui.El
 				ui.Text(c, ago(a.now(), it.TS)).FontSize(txtS).TextColor(t.TextMuted).NoWrap()
 			}
 		})
-		ui.Text(c, it.Title).FontSize(m.title).Bold()
+		a.prose(c, ui.RichText(c.Key("title")).FontSize(m.title).Bold(), it.Title)
 		if it.Body != "" {
-			isTool := it.Kind == "approval"
-			b := a.sel(ui.Text(c, it.Body).FontSize(m.sub).TextColor(t.TextMuted))
-			if isTool {
-				b.Font(mono).Padding(sp2).Radius(radS).Background(termBg)
+			if it.Kind == "approval" { // a command
+				a.sel(a.codeText(c.Key("body"), it.Body).FontSize(m.sub).TextColor(t.TextMuted)).Padding(sp2).Radius(radS).Background(termBg)
+			} else {
+				a.prose(c, a.sel(ui.RichText(c.Key("body")).FontSize(m.sub).TextColor(t.TextMuted)), it.Body)
 			}
 		}
 		act := backend.InboxAct{Kind: it.Kind, ID: it.ID, Group: it.Group, Session: it.Session}
