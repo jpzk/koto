@@ -92,6 +92,10 @@ func TestCodeDiesAfterWrongTries(t *testing.T) {
 	if n := strings.Count(logs.String(), "\n"); n != 1 {
 		t.Errorf("%d log lines, want 1:\n%s", n, logs)
 	}
+	// Not the code, and not the guesses either: one is often a typo away.
+	if m := regexp.MustCompile(`(?i)[0-9a-f]{3}[ -]?[0-9a-f]{3}`).FindString(logs.String()); m != "" {
+		t.Errorf("the log shows a code %q:\n%s", m, logs)
+	}
 	if strings.Contains(logs.String(), code) || strings.Contains(logs.String(), showCode(code)) {
 		t.Errorf("the log has the code: %s", logs)
 	}
