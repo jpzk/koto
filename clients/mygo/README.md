@@ -28,7 +28,7 @@ In the browser it talks to the koto-web bridge that served the page
 - `web/sw.js`       hand-written service worker: caches the app shell
                     (index.html, hashed wasm_exec/app.wasm, manifest, icons)
                     in a cache named by the content-hash version; NEVER
-                    intercepts `/ws`, `/auth` or `/file` (always network)
+                    intercepts `/ws`, `/auth`, `/file` or `/video` (always network)
 - `web/manifest.webmanifest` PWA manifest (standalone, theme #1e1e2e)
 - `cmd/genicons`    writes the PWA icons with image/png (no external tools):
                     icon-192, icon-512, icon-maskable-512, apple-touch-icon

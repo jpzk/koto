@@ -197,6 +197,7 @@ type server struct {
 	static http.Handler
 	ws     http.Handler // set by the WS layer; nil -> 503
 	files  fileReader   // the daemon ReadFile RPC; nil -> /file 501
+	videos videoReader  // the daemon ReadFileChunk RPC; nil -> /video 501
 	hosts  *hostAllow   // Host allowlist wrapping every route
 	// noAuth (-no-auth) skips the login: every request counts as logged
 	// in. Origin==Host still holds. Development only.
@@ -282,6 +283,7 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("/auth", s.handleAuth)
 	mux.Handle("/logout", s.requireAuth(true, http.HandlerFunc(s.handleLogout)))
 	mux.Handle("/file", s.requireAuth(false, http.HandlerFunc(s.handleFile)))
+	mux.Handle("/video", s.requireAuth(false, http.HandlerFunc(s.handleVideo)))
 	mux.Handle("/ws", s.requireAuth(true, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.ws == nil {
 			http.Error(w, "ws not available", http.StatusServiceUnavailable)

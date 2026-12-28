@@ -86,7 +86,7 @@ that Host must be listed with `-allow-host` or every request gets 421.
   before any route runs, static UI and `/auth` included. Allowed: loopback
   names on the listen port plus `-allow-host` entries.
 - One-time code -> session cookie; no cookie or an unknown one -> 401 on
-  `/ws`, `/file` and `/logout`. Sessions expire after `-session-ttl`; at most
+  `/ws`, `/file`, `/video` and `/logout`. Sessions expire after `-session-ttl`; at most
   32 are live at once, a new login past that evicts the oldest.
 - `POST /logout` (cookie + same Origin required) deletes the session
   server-side and expires the cookie; the UI's status line Menu has Log out.
@@ -103,6 +103,23 @@ that Host must be listed with `-allow-host` or every request gets 421.
   the body is <= 10 MiB (else 502). Responses carry `X-Content-Type-Options:
   nosniff`, `Cache-Control: no-store` and `Content-Security-Policy:
   default-src 'none'; sandbox`. GET and HEAD only.
+- `GET /video?group=G&path=P[&session=S]` streams a guest `/workspace` video
+  (mp4, webm, up to 512 MiB) for a video element, through the daemon's
+  ReadFileChunk RPC. One chunk (at most 2 MiB) is in memory at a time: the
+  browser's reading speed paces the RPCs and a closed connection ends them; a
+  browser that takes nothing for 10 minutes is dropped. Same cookie and Host
+  rules and the same three headers as `/file`. GET and HEAD.
+  - One `Range` -> 206 with `Content-Range`, out of bounds -> 416. Several
+    ranges, or a unit other than bytes, are ignored: 200 with the whole file.
+  - The `ETag` is the file's identity. `If-Range` resumes only on that ETag;
+    a date never does, and no `Last-Modified` is sent (one second is too
+    coarse to tell two versions apart).
+  - If the file changes while it is sent, the connection is cut short of its
+    `Content-Length`. Two versions are never mixed.
+  - Errors as for `/file`, plus FailedPrecondition (not a video, too large,
+    guest image too old) and Aborted (file changed) -> 409,
+    ResourceExhausted -> 503 with `Retry-After`. A daemon without the RPC
+    -> 501.
 
 ## Wire notes
 
