@@ -1,3 +1,5 @@
+//go:build !js
+
 package shell
 
 import (
@@ -20,15 +22,6 @@ import (
 	"koto/clients/mygo/backend/mock"
 	"koto/clients/mygo/backend/ws"
 )
-
-func cleanImage(t *testing.T, data []byte, mime string) backend.Image {
-	t.Helper()
-	im, err := backend.NewImage(data, mime)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return im
-}
 
 // wireHarness is the app whose Send goes through the real ws client; the
 // channel has every text frame that reached the bridge's end of the socket.

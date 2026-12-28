@@ -189,3 +189,12 @@ func TestShownText(t *testing.T) {
 		}
 	}
 }
+
+func cleanImage(t *testing.T, data []byte, mime string) backend.Image {
+	t.Helper()
+	im, err := backend.NewImage(data, mime)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return im
+}
