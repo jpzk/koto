@@ -15,9 +15,10 @@ import (
 )
 
 // bridgeLink talks to the koto-web bridge that served the page. Requests
-// are same-origin, so the HttpOnly koto_web cookie rides along.
+// are same-origin, so the HttpOnly koto_web cookie rides along; the site adds
+// the secret half of the login.
 type bridgeLink struct {
-	base  string
+	site  ws.Site
 	mock  bool
 	long  bool // ?inbox=long: the mock starts with mock.LongInbox (layout checks)
 	list  bool // ?list=long: the mock starts with its layout sessions (layout checks)
@@ -30,29 +31,30 @@ type bridgeLink struct {
 func newLink() link {
 	loc := js.Global().Get("location")
 	q, _ := url.ParseQuery(strings.TrimPrefix(loc.Get("search").String(), "?"))
-	return bridgeLink{base: loc.Get("origin").String(), mock: q.Get("mock") == "1", long: q.Get("inbox") == "long", list: q.Get("list") == "long", high: q.Get("usage") == "high", pics: q.Get("images") == "1", links: q.Get("links") == "1", held: q.Get("turn") == "held"}
+	site := ws.Site{Fetch: ws.BrowserFetch, Base: loc.Get("origin").String(), Secrets: ws.NewSecrets(secretCell{})}
+	return bridgeLink{site: site, mock: q.Get("mock") == "1", long: q.Get("inbox") == "long", list: q.Get("list") == "long", high: q.Get("usage") == "high", pics: q.Get("images") == "1", links: q.Get("links") == "1", held: q.Get("turn") == "held"}
 }
 
 func (b bridgeLink) LoggedIn(ctx context.Context) (bool, error) {
 	if b.mock {
 		return true, nil
 	}
-	return ws.LoggedIn(ctx, ws.BrowserFetch, b.base)
+	return b.site.LoggedIn(ctx)
 }
 
 func (b bridgeLink) Login(ctx context.Context, code string) error {
-	return ws.Login(ctx, ws.BrowserFetch, b.base, code)
+	return b.site.Login(ctx, code)
 }
 
 func (b bridgeLink) Logout(ctx context.Context) error {
 	if b.mock {
 		return nil
 	}
-	if err := ws.Logout(ctx, ws.BrowserFetch, b.base); err != nil {
+	if err := b.site.Logout(ctx); err != nil {
 		return err
 	}
 	// A fresh load drops the socket and the app state and lands on the
-	// login screen (the cookie is gone).
+	// login screen (the cookie and the secret are gone).
 	js.Global().Get("location").Call("reload")
 	return nil
 }
@@ -67,15 +69,20 @@ func (b bridgeLink) Backend(state func(string)) backend.Backend {
 		return mock.New(opt)
 	}
 	state("connecting")
-	return fileBackend{base: b.base, Client: ws.New(ws.BrowserDialer(ws.WSURL(b.base)), ws.Options{OnState: func(up bool) {
+	return fileBackend{site: b.site, Client: ws.New(b.site.Dial(ws.BrowserDialer(ws.WSURL(b.site.Base))), ws.Options{OnState: func(up bool) {
 		if up {
 			state("bridge connected")
 		} else {
 			state("reconnecting")
 		}
+	}, OnLoggedOut: func() {
+		// Logged out in another tab, or everywhere, or expired. The fresh load
+		// asks once, is refused and shows the login screen.
+		state("logged out")
+		js.Global().Get("location").Call("reload")
 	}, OnReload: func(string) {
 		// A new web build landed (koto-web -watch-static): load it. The
-		// session cookie survives a page reload, so no new login.
+		// login survives a page reload, unless the browser blocks localStorage.
 		state("new build, reloading")
 		js.Global().Get("location").Call("reload")
 	}})}
@@ -86,11 +93,11 @@ func (b bridgeLink) Backend(state func(string)) backend.Backend {
 // interface from the app, and with it the "+", Delete and Configure.
 type fileBackend struct {
 	*ws.Client
-	base string
+	site ws.Site
 }
 
 func (f fileBackend) ReadFile(ctx context.Context, group, path string) (backend.File, error) {
-	return ws.ReadFile(ctx, ws.BrowserFetch, f.base, group, path)
+	return f.site.ReadFile(ctx, group, path)
 }
 
 // What the app asks its backend for with a type assertion.

@@ -44,6 +44,9 @@ type Options struct {
 	// OnState, if set, is called with true when a socket opens and false
 	// when it drops. It runs on the Client's goroutine; do not block.
 	OnState func(connected bool)
+	// OnLoggedOut, if set, is called once when the bridge does not know the
+	// login any more (ErrLoggedOut). The Client has stopped then.
+	OnLoggedOut func()
 	// OnReload, if set, is called when the bridge reports a new build of
 	// the web UI ("reload" frame, sent only with koto-web -watch-static).
 	// It runs on the Client's goroutine; do not block.
@@ -146,6 +149,13 @@ func (c *Client) run() {
 	fails := 0
 	for c.ctx.Err() == nil {
 		conn, err := c.dial(c.ctx)
+		if errors.Is(err, ErrLoggedOut) {
+			c.stop()
+			if c.opt.OnLoggedOut != nil {
+				c.opt.OnLoggedOut()
+			}
+			return
+		}
 		if err != nil {
 			if !c.sleep(Backoff(fails, c.opt.MinBackoff, c.opt.MaxBackoff)) {
 				return

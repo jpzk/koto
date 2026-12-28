@@ -366,9 +366,9 @@ func TestLogin(t *testing.T) {
 				return
 			}
 			authed = true
-			w.WriteHeader(http.StatusNoContent)
+			_, _ = w.Write([]byte(`{"secret":"s1"}`))
 		case "/file":
-			if !authed {
+			if !authed || r.Header.Get("X-Koto-Secret") != "s1" {
 				http.Error(w, "unauthorized", http.StatusUnauthorized)
 				return
 			}
@@ -378,7 +378,7 @@ func TestLogin(t *testing.T) {
 				http.Error(w, "method", http.StatusMethodNotAllowed)
 				return
 			}
-			if !authed {
+			if !authed || r.Header.Get("X-Koto-Secret") != "s1" {
 				http.Error(w, "unauthorized", http.StatusUnauthorized)
 				return
 			}
@@ -388,29 +388,29 @@ func TestLogin(t *testing.T) {
 	}))
 	defer srv.Close()
 	ctx := context.Background()
-	hc := HTTPFetcher(srv.Client())
-	if ok, err := LoggedIn(ctx, hc, srv.URL); err != nil || ok {
+	s := Site{Fetch: HTTPFetcher(srv.Client()), Base: srv.URL + "/", Secrets: NewSecrets(nil)}
+	if ok, err := s.LoggedIn(ctx); err != nil || ok {
 		t.Fatalf("LoggedIn before = %v %v", ok, err)
 	}
-	if err := Login(ctx, hc, srv.URL, "  "); err == nil {
+	if err := s.Login(ctx, "  "); err == nil {
 		t.Fatal("empty code accepted")
 	}
-	if err := Login(ctx, hc, srv.URL, "WRONG"); !errors.Is(err, ErrBadCode) {
+	if err := s.Login(ctx, "WRONG"); !errors.Is(err, ErrBadCode) {
 		t.Fatalf("wrong code err = %v", err)
 	}
-	if err := Login(ctx, hc, srv.URL, " ABCD-1234\n"); err != nil {
+	if err := s.Login(ctx, " ABCD-1234\n"); err != nil {
 		t.Fatalf("login: %v", err)
 	}
-	if ok, err := LoggedIn(ctx, hc, srv.URL); err != nil || !ok {
+	if ok, err := s.LoggedIn(ctx); err != nil || !ok {
 		t.Fatalf("LoggedIn after = %v %v", ok, err)
 	}
-	if err := Logout(ctx, hc, srv.URL); err != nil {
+	if err := s.Logout(ctx); err != nil {
 		t.Fatalf("logout: %v", err)
 	}
-	if ok, err := LoggedIn(ctx, hc, srv.URL); err != nil || ok {
+	if ok, err := s.LoggedIn(ctx); err != nil || ok {
 		t.Fatalf("LoggedIn after logout = %v %v", ok, err)
 	}
-	if err := Logout(ctx, hc, srv.URL); err != nil {
+	if err := s.Logout(ctx); err != nil {
 		t.Fatalf("second logout (already gone) = %v", err)
 	}
 }

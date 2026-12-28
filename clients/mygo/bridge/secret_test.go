@@ -138,7 +138,7 @@ func TestHalfALoginOpensNothing(t *testing.T) {
 				{"POST", "/logout", ""},
 			} {
 				if code, body := o.thief(c, q.method, q.path, q.body); code != 401 || (q.method != "HEAD" && body != "unauthorized\n") {
-					t.Errorf("%s %s: %d %q, want 401", q.method, q.path, code, body)
+					t.Errorf("%s %s: %d %.60q, want 401", q.method, q.path, code, body)
 				}
 			}
 			for _, frames := range [][]string{

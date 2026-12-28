@@ -7,7 +7,6 @@ import (
 	"io"
 	"mime"
 	"net/url"
-	"strings"
 
 	"koto/clients/mygo/backend"
 )
@@ -22,9 +21,9 @@ var fileMimes = map[string]bool{
 // 404 is backend.ErrFileNotFound, 501 (no ReadFile RPC behind the bridge)
 // backend.ErrFileUnavailable. It refuses bodies over backend.MaxFile and
 // types outside the contract's list.
-func ReadFile(ctx context.Context, f Fetcher, base, group, path string) (backend.File, error) {
+func (s Site) ReadFile(ctx context.Context, group, path string) (backend.File, error) {
 	q := url.Values{"group": {group}, "path": {path}}
-	resp, err := f.Fetch(ctx, Request{Method: "GET", URL: strings.TrimRight(base, "/") + "/file?" + q.Encode()})
+	resp, err := s.do(ctx, Request{Method: "GET"}, "/file?"+q.Encode(), s.Secrets.Load())
 	if err != nil {
 		return backend.File{}, err
 	}

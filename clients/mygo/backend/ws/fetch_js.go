@@ -62,11 +62,14 @@ func (browserFetch) Fetch(ctx context.Context, r Request) (*Response, error) {
 	init.Set("method", r.Method)
 	init.Set("credentials", "same-origin")
 	init.Set("signal", ac.Get("signal"))
-	if r.ContentType != "" {
-		h := js.Global().Get("Object").New()
-		h.Set("Content-Type", r.ContentType)
-		init.Set("headers", h)
+	h := js.Global().Get("Object").New()
+	if r.Secret != "" {
+		h.Set(secretHeader, r.Secret)
 	}
+	if r.ContentType != "" {
+		h.Set("Content-Type", r.ContentType)
+	}
+	init.Set("headers", h)
 	if r.Body != nil {
 		u := js.Global().Get("Uint8Array").New(len(r.Body))
 		js.CopyBytesToJS(u, r.Body)

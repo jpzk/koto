@@ -24,6 +24,9 @@ func (f httpFetcher) Fetch(ctx context.Context, r Request) (*Response, error) {
 	if r.ContentType != "" {
 		req.Header.Set("Content-Type", r.ContentType)
 	}
+	if r.Secret != "" {
+		req.Header.Set(secretHeader, r.Secret)
+	}
 	resp, err := f.hc.Do(req)
 	if err != nil {
 		return nil, err

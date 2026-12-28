@@ -11,11 +11,11 @@ import (
 // fetch and not link net/http, crypto/tls and x509 (~4 MB of code).
 // Native builds and tests wrap an *http.Client (HTTPFetcher).
 
-// Request is one bridge call: a method, an absolute URL and an optional
-// body with its content type.
+// Request is one bridge call: a method, an absolute URL, the login secret for
+// secretHeader ("" for none) and an optional body with its content type.
 type Request struct {
-	Method, URL, ContentType string
-	Body                     []byte
+	Method, URL, Secret, ContentType string
+	Body                             []byte
 }
 
 // Response is the part of an answer the client reads. ContentLength is
@@ -26,6 +26,9 @@ type Response struct {
 	ContentLength int64
 	Body          io.ReadCloser
 }
+
+// secretHeader carries Request.Secret.
+const secretHeader = "X-Koto-Secret"
 
 // Fetcher performs Requests.
 type Fetcher interface {
