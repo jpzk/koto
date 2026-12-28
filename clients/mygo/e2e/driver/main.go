@@ -117,6 +117,10 @@ func netLine(params json.RawMessage) string {
 }
 
 func (c *cdp) call(method string, params any) (json.RawMessage, error) {
+	return c.callIn(60*time.Second, method, params)
+}
+
+func (c *cdp) callIn(limit time.Duration, method string, params any) (json.RawMessage, error) {
 	c.mu.Lock()
 	c.id++
 	id := c.id
@@ -135,7 +139,7 @@ func (c *cdp) call(method string, params any) (json.RawMessage, error) {
 			return r.res, fmt.Errorf("%s: %s", method, r.err)
 		}
 		return r.res, nil
-	case <-time.After(60 * time.Second):
+	case <-time.After(limit):
 		return nil, fmt.Errorf("%s: timeout", method)
 	}
 }
@@ -314,17 +318,11 @@ type shotInfo struct {
 	Sum    string
 }
 
-// capture asks for the picture up to three times: on a busy box a frame can
-// miss the call's time limit while the page is fine. Only the picture is asked
-// for again, never an action or a check.
-func (c *cdp) capture() (r json.RawMessage, err error) {
-	for i := 1; i <= 3; i++ {
-		if r, err = c.call("Page.captureScreenshot", map[string]any{"format": "png"}); err == nil {
-			return r, nil
-		}
-		logf("screenshot try %d of 3: %v", i, err)
-	}
-	return nil, err
+// capture has patience instead of asking twice: on a busy box a frame can take
+// a minute, and with two captures under way Chromium keeps the scale of the
+// first one. Every later tap then lands at half its coordinates.
+func (c *cdp) capture() (json.RawMessage, error) {
+	return c.callIn(5*time.Minute, "Page.captureScreenshot", map[string]any{"format": "png"})
 }
 
 // shot captures the viewport after a fixed delay.

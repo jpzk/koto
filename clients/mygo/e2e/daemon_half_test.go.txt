@@ -338,7 +338,7 @@ func TestMyGoE2E(t *testing.T) {
 	}
 	logf("daemon: HERE=%s listen=%s (isolated, mTLS)", HERE, l.Addr())
 
-	dl := time.Now().Add(30 * time.Minute)
+	dl := time.Now().Add(85 * time.Minute)
 	for time.Now().Before(dl) {
 		if _, err := os.Stat(filepath.Join(dir, "client.done")); err == nil {
 			logf("client.done seen after %d turn(s), shutting down", played.Load())
