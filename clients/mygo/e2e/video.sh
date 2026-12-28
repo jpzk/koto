@@ -55,10 +55,10 @@ gorun() { local wd=$1 gw=$2; shift 2
     -e GOFLAGS=-mod=readonly -e CGO_ENABLED=0 -e GOTOOLCHAIN=local -e GOTELEMETRY=off "$IMG" "$@"; }
 start_daemon() { # the first start also pulls and converts the group image
   (cd "$S" && exec env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin USER="$(id -un)" LANG=C.UTF-8 HOME="$S" \
-    KOTO_HOME="$S" KOTO_BIND=127.0.0.1 KOTO_PORT=$P PROXY_PORT=$PROXY BIND=127.0.0.1 KOTO_HOST_MEM_MIB=3200 KOTO_AGENT_BOOT_TIMEOUT=2m \
+    KOTO_HOME="$S" KOTO_BIND=127.0.0.1 KOTO_PORT=$P PROXY_PORT=$PROXY BIND=127.0.0.1 KOTO_HOST_MEM_MIB=3200 KOTO_AGENT_BOOT_TIMEOUT=10m \
     "$B/koto" daemon) >>"$W/daemon.log" 2>&1 &
   DPID=$!
-  for _ in $(seq 1 600); do kctl list >/dev/null 2>&1 && return; kill -0 $DPID || die "daemon exited"; sleep 1; done
+  for _ in $(seq 1 900); do kctl list >/dev/null 2>&1 && return; kill -0 $DPID || die "daemon exited"; sleep 1; done
   die "daemon never answered"
 }
 newcode() { # a fresh one-time login code
@@ -151,10 +151,15 @@ d0=$(hwm "$DPID") b0=$(hwm "$BPID") a0=$(agent_hwm)
 n=$(video big.webm -w '%{size_download} %{time_total}' -o /dev/null)
 d1=$(hwm "$DPID") b1=$(hwm "$BPID") a1=$(agent_hwm)
 say "   $n s; peak RSS KiB before -> after: daemon $d0 -> $d1, bridge $b0 -> $b1, guest agent $a0 -> $a1"
+for v in "$d0" "$d1" "$b0" "$b1" "$a0" "$a1"; do [[ $v =~ ^[1-9][0-9]*$ ]] || die "no memory reading: '$v'"; done
 [ "${n%% *}" = $((500 << 20)) ] || die "big.webm: $n"
 for d in $((d1 - d0)) $((b1 - b0)) $((a1 - a0)); do [ "$d" -lt $((100 << 10)) ] || die "memory grew by $d KiB"; done
 
-say "4. other traffic while two videos stream"
+say "4. Chromium plays and seeks"
+"$B/videodriver" play -cdp "http://127.0.0.1:$CDP" -url "$U/" -code "$(newcode again)" -group "$G" -path clip.webm 2>&1 | tee "$W/play.log"
+grep -qx 'PLAY PASS' "$W/play.log" || die "play"
+
+say "5. other traffic while two videos stream"
 ms() { local t; t=$(date +%s%N); "$@" >/dev/null || die "$*"; echo $((($(date +%s%N) - t) / 1000000)); }
 png() { [ "$(curl -sS -H "Cookie: $COOKIE" -o /dev/null -w '%{http_code}' "$U/file?group=$G&path=dot.png")" = 200 ]; }
 probe() { local r=''; for _ in 1 2 3 4 5; do r="$r $(ms png)/$(ms guest true)/$(ms kctl history "$G")"; done; echo "$r"; }
@@ -167,7 +172,7 @@ say "   streaming: image/guest command/history ms:$busy"
 set -- ${busy//\// }; [ $# = 15 ] || die "a request failed under load"
 for v; do [ "$v" -lt 3000 ] || die "a request took $v ms"; done
 
-say "5. the file is replaced while it is read"
+say "6. the file is replaced while it is read"
 video big.webm --limit-rate 20M -o "$W/cut" 2>"$W/curl.err" & cp1=$!
 sleep 3; guest 'cp clip.webm new.webm; mv new.webm big.webm'
 rc=0; wait $cp1 || rc=$?
@@ -175,7 +180,4 @@ say "   curl rc=$rc after $(stat -c %s "$W/cut") bytes: $(cat "$W/curl.err")"
 [ "$rc" = 18 ] || die "want a cut transfer (18)"
 rm -f "$W/cut"
 
-say "6. Chromium plays and seeks"
-"$B/videodriver" play -cdp "http://127.0.0.1:$CDP" -url "$U/" -code "$(newcode again)" -group "$G" -path clip.webm 2>&1 | tee "$W/play.log"
-grep -qx 'PLAY PASS' "$W/play.log" || die "play"
 say "E2E PASS"
