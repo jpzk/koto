@@ -9,7 +9,8 @@ import "testing"
 // fired the harness system prompt into the conversation as a user message,
 // disclosing it and weakening the system-versus-user boundary it draws.
 func TestReservedPromptNameCoversItsAliases(t *testing.T) {
-	for _, n := range []string{"global", "global.md", "global.md.dist", "GLOBAL.MD", "global.txt"} {
+	for _, n := range []string{"global", "global.md", "global.md.dist", "GLOBAL.MD", "global.txt",
+		"global.md.backup-20260101T000000Z", "operator", "operator.md", "Operator.MD"} {
 		if !reservedPromptName(n) {
 			t.Errorf("%q is not recognised as the reserved prompt", n)
 		}
@@ -17,7 +18,7 @@ func TestReservedPromptNameCoversItsAliases(t *testing.T) {
 			t.Errorf("loadPrompt accepted %q", n)
 		}
 	}
-	for _, n := range []string{"globalish", "my-global", "review"} {
+	for _, n := range []string{"globalish", "my-global", "operators", "review"} {
 		if reservedPromptName(n) {
 			t.Errorf("%q was wrongly treated as reserved", n)
 		}

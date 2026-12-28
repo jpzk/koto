@@ -21,7 +21,7 @@ In the browser it talks to the koto-web bridge that served the page
                     out); `video.go` gets the tickets for /video.
 - `player/`         plays a chat video: renews a refused ticket and goes on at
                     the same position
-- `shell/`          the UI: group > session > goals/jobs tree (fold/unfold),
+- `shell/`          the UI: group > session > goals tree (folded at first),
                     chat pane (messages, streaming text, collapsed tool output),
                     message bar, usage line and card (`usage.go`), status line; `login.go` the
                     login screen (QR scanner, or address and code). One subscription at a time: switching sessions

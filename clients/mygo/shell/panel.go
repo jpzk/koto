@@ -1,8 +1,8 @@
 package shell
 
 // panel.go: the desktop right panel, after T3 Code's: a context card with
-// what the session runs on, the usage card (usage.go), then "Goals & jobs",
-// the goals and jobs it started.
+// what the session runs on, the usage card (usage.go), then "Goals",
+// the goals it started (and its jobs, showJobs).
 // The top bar's panel icon shows and hides it; it starts hidden, so the
 // chat keeps the width by default. Only real data shows: T3's branch,
 // commit and changes have no source in the backend contract and are left
@@ -81,8 +81,8 @@ func (a *App) contextCard(c *ui.Context) {
 	}))
 }
 
-// lineage is "Goals & jobs · N running" and a row per goal (it opens the
-// goal's session) and per job (its command in the tooltip).
+// lineage is "Goals · N running" and a row per goal (it opens the goal's
+// session), with showJobs also one per job (its command in the tooltip).
 func (a *App) lineage(c *ui.Context) {
 	t := c.Theme()
 	sn := a.node(a.selected)
@@ -90,9 +90,12 @@ func (a *App) lineage(c *ui.Context) {
 	var goals []backend.Goal
 	var jobs []backend.Job
 	if sn != nil {
-		goals, jobs = sn.s.Goals, append([]backend.Job(nil), sn.s.Jobs...) // copy: statuses are rewritten for display
+		goals, jobs = sn.s.Goals, append([]backend.Job(nil), shownJobs(sn.s)...) // copy: statuses are rewritten for display
 	}
-	running := 0
+	title, running := "Goals", 0
+	if showJobs {
+		title = "Goals & jobs"
+	}
 	for _, gl := range goals {
 		if a.goalWorking(group, gl) {
 			running++
@@ -106,7 +109,7 @@ func (a *App) lineage(c *ui.Context) {
 	}
 	ui.Column(c.Key("lineage")).AlignItems(ui.Stretch).Children(func() {
 		ui.Row(c).Height(28).Gap(sp2).PaddingX(rowPad).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "Goals & jobs").FontSize(txtS).FontWeight(wtMedium).TextColor(t.TextMuted)
+			ui.Text(c, title).FontSize(txtS).FontWeight(wtMedium).TextColor(t.TextMuted)
 			ui.Spacer(c)
 			ui.Text(c, fmt.Sprintf("%d running", running)).FontSize(txtS).TextColor(t.TextMuted)
 		})

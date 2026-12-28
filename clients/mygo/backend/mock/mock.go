@@ -49,6 +49,9 @@ type Options struct {
 	// Pictures adds sessions whose messages show images, with their files
 	// (?mock=1&images=1).
 	Pictures bool
+	// StatsEvery resends the stats that often, as the bridge does; 0 sends
+	// them once per Subscribe and WatchStats.
+	StatsEvery time.Duration
 	// Links adds sessions and inbox items with links (?mock=1&links=1).
 	Links bool
 }
@@ -67,15 +70,16 @@ type sessionData struct {
 
 // Mock implements backend.Backend.
 type Mock struct {
-	opt    Options
-	mu     sync.Mutex
-	groups []backend.Group
-	sess   map[key]*sessionData
-	nextID int
-	subID  int
-	inbox  []backend.InboxItem
-	live   []backend.Event              // sent to every subscriber after its replay (seedLayout)
-	conf   map[string]map[string]string // changed group configurations (config.go)
+	opt     Options
+	mu      sync.Mutex
+	groups  []backend.Group
+	sess    map[key]*sessionData
+	nextID  int
+	subID   int
+	unwatch func() // ends the running WatchStats
+	inbox   []backend.InboxItem
+	live    []backend.Event              // sent to every subscriber after its replay (seedLayout)
+	conf    map[string]map[string]string // changed group configurations (config.go)
 }
 
 var (
@@ -229,11 +233,7 @@ func (m *Mock) Subscribe(ctx context.Context, group, session string) (<-chan bac
 		ch <- ev
 	}
 	ch <- sd.usage
-	stats := m.stats(group, session, sd.usage)
-	if sd.stats != nil {
-		stats.Stats = sd.stats
-	}
-	ch <- stats
+	ch <- m.sessionStats(group, session, sd)
 	ch <- backend.Event{T: backend.EvTurn, Group: group, Session: session, State: sd.turn}
 	ch <- m.inboxEvent()
 	for _, ev := range m.live {

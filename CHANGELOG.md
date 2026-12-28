@@ -13,6 +13,16 @@
     itself could read the secret. See [docs/web.md](docs/web.md).
 
 ### Added
+- `<state>/prompts/operator.md`: the operator's own system prompt for all groups,
+  sent after `global.md`. Optional, and install never writes over it.
+  - `global.md` belongs to koto now and every `koto install` refreshes it. Before,
+    one edit kept its old text through every later upgrade.
+  - **Check once** after the upgrade if you edited `global.md`: install saves your
+    version as `global.md.backup-<time>` and moves your additions to
+    `operator.md`. When it cannot tell your text from koto's it prints
+    `ACTION NEEDED`, and you copy your text over by hand.
+  - A `/prompt` template named `operator.md` has to be renamed.
+- `global.md` tells agents how to show images and videos in the chat.
 - koto web hardening. `koto web logout-all` drops every browser session. The end
   of a login (logout, expiry, eviction, logout-all) closes its open sockets,
   videos and files. `/file`, `/video` and `/ws` refuse requests from other
@@ -65,7 +75,19 @@
 - fcjail: the read-only bind remount keeps the locked nosuid/nodev/noexec/atime
   flags of the source mount (EPERM inside the user namespace otherwise).
 
+### Changed
+- koto web: the session tree starts folded, so a fresh browser lists the groups
+  only. What you open stays open over reloads, and a folded row still shows the
+  most urgent status below it. Folds saved by an older version are not taken over.
+- koto web: background jobs are hidden for now, as rows, counts and statuses. The
+  warnings before a VM restart and a session delete still name running ones.
+
 ### Fixed
+- koto web, Stats view: live while it is open. Every group has a card, opened
+  before or not. "Fleet" is the current speed and falls back to 0; it used to
+  stick at the highest value ever seen. Numbers without a new value for 15 s, or
+  from before a lost connection, are marked "old". The context fill follows a
+  running turn.
 - Jobs that a VM restart killed show as orphaned again, not as running. The sweep
   at boot failed on every job without a word (since the no-symlink file helpers).
   Needs the new guest.img.

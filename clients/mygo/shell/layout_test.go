@@ -83,6 +83,7 @@ func TestRowStatusPriority(t *testing.T) {
 
 // The panel's card and its goal and job rows share their edges too.
 func TestPanelSharedEdges(t *testing.T) {
+	withJobs(t)
 	for _, sz := range layoutSizes {
 		h := layoutHarness(t, sz.w, sz.h)
 		a := h.app
@@ -150,8 +151,8 @@ func TestMovedItemsKept(t *testing.T) {
 	}
 	for ref, want := range map[string][]string{
 		"main/triage":           {"1 tool call waiting", "1 unread", "last message 1m", "confirm: "},
-		"researcher/btc-signal": {"3 goals, 2 jobs", "plan: ", "a goal this session set is running", "last message 6m"},
-		"builder/default":       {"VM stopped", "1 goal, 0 jobs", "yolo: ", "last message 3h"},
+		"researcher/btc-signal": {"3 goals", "plan: ", "a goal this session set is running", "last message 6m"},
+		"builder/default":       {"VM stopped", "1 goal", "yolo: ", "last message 3h"},
 		"codex/default":         {"running tools… 1m05s"},
 	} {
 		for _, w := range want {
@@ -162,12 +163,15 @@ func TestMovedItemsKept(t *testing.T) {
 	}
 	a.Select(Ref{"researcher", "btc-signal"})
 	ch := a.current()
-	ch.stats, ch.hasStats = backend.Stats{TokS: 12, TokSAll: 40}, true
+	a.apply(ch, backend.Event{T: backend.EvStats, Stats: &backend.Stats{TokS: 12, TokSAll: 40}}) // the way the bridge's come
 	a.panelOpen = true
 	h.measure()
 	for _, w := range []string{"VM running", "session", "idle, last message 6m", "claude-opus-5 · medium", "mode", "plan",
-		"2 running", "job Pw81mzQa", "done", "12 tok/s", "40 tok/s"} {
+		"1 running", "12 tok/s", "40 tok/s"} {
 		h.want(w)
+	}
+	if n := h.olds(); n != 0 {
+		t.Errorf("%d old marks on a value that just came", n)
 	}
 }
 
@@ -318,7 +322,7 @@ func TestHeaderHasNoSpeed(t *testing.T) {
 	a := h.app
 	a.Select(Ref{"researcher", "btc-signal"})
 	ch := a.current()
-	ch.stats, ch.hasStats = backend.Stats{TokS: 12, TokSAll: 40}, true
+	a.apply(ch, backend.Event{T: backend.EvStats, Stats: &backend.Stats{TokS: 12, TokSAll: 40}}) // the way the bridge's come
 	a.panelOpen = false
 	h.measure()
 	h.wantNot("tok/s")

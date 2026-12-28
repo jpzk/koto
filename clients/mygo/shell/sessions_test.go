@@ -228,6 +228,7 @@ func TestDeleteSession(t *testing.T) {
 			a := h.app
 			store := MemStore{}
 			a.SetStore(store)
+			a.OpenAll()
 			for _, n := range []string{"review", "sibling"} {
 				a.NewSession("researcher")
 				a.newSess.name = n
@@ -275,8 +276,8 @@ func TestDeleteSession(t *testing.T) {
 			if a.selected == ref || a.selected.Group != "researcher" && a.node(Ref{"researcher", "default"}) != nil {
 				t.Errorf("selected %v", a.selected)
 			}
-			if a.draft != "" || a.chats[ref] != nil || a.folded("s/researcher/review") || strings.Contains(store[FoldsKey], "review") {
-				t.Errorf("left over: draft %q, chat %v, folds %q, stored %q", a.draft, a.chats[ref] != nil, a.folds, store[FoldsKey])
+			if a.draft != "" || a.chats[ref] != nil || !a.folded("s/researcher/review") || strings.Contains(store[OpenedKey], "review") {
+				t.Errorf("left over: draft %q, chat %v, opened %q, stored %q", a.draft, a.chats[ref] != nil, a.opened, store[OpenedKey])
 			}
 			if a.errText != "" {
 				t.Errorf("error %q after a delete that worked", a.errText)

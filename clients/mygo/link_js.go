@@ -62,7 +62,7 @@ func (b bridgeLink) Logout(ctx context.Context) error {
 func (b bridgeLink) Backend(state func(string)) backend.Backend {
 	if b.mock {
 		state("mock backend")
-		opt := mock.Options{Delay: 60 * time.Millisecond, LongInbox: b.long, Layout: b.list, HighUsage: b.high, Pictures: b.pics, Links: b.links}
+		opt := mock.Options{Delay: 60 * time.Millisecond, LongInbox: b.long, Layout: b.list, HighUsage: b.high, StatsEvery: 3 * time.Second, Pictures: b.pics, Links: b.links}
 		if b.held {
 			opt.Hold = make(chan struct{})
 		}
@@ -107,5 +107,6 @@ var (
 	_ backend.ShellBackend   = fileBackend{}
 	_ backend.InboxBackend   = fileBackend{}
 	_ backend.SessionBackend = fileBackend{}
+	_ backend.StatsBackend   = fileBackend{}
 	_ backend.ConfigBackend  = fileBackend{}
 )

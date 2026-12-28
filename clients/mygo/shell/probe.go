@@ -331,3 +331,20 @@ func (a *App) OpenSheet() { a.mSheet = true }
 // MobileTabSet switches the mobile list screen's tab bar (chats, stats,
 // settings) as a tap on the tab does. UI thread.
 func (a *App) MobileTabSet(t string) { a.mobileTab = t }
+
+// OpenAll opens every row of the tree that holds others, as a tap on each
+// chevron does. UI thread.
+func (a *App) OpenAll() {
+	var walk func(n *treeNode)
+	walk = func(n *treeNode) {
+		if n.hasChildren() && a.folded(n.key) {
+			a.toggleFold(n.key)
+		}
+		for _, k := range n.kids {
+			walk(k)
+		}
+	}
+	for _, g := range a.groups {
+		walk(a.buildTree(g))
+	}
+}

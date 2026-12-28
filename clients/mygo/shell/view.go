@@ -51,6 +51,7 @@ func (a *App) View(c *ui.Context) {
 	a.runPending(c)
 	a.tick(c)
 	a.mobile = w < MobileWidth
+	defer a.watchStats(c) // after a tap of this frame
 	if a.mobile {
 		a.mobileView(c)
 		return

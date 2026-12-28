@@ -69,6 +69,7 @@ func outline(ns []*treeNode) string {
 // A job and a goal sit under what started them; without it in the list they
 // go to the nearest ancestor that is.
 func TestTreeNesting(t *testing.T) {
+	withJobs(t)
 	type S = backend.Session
 	for _, c := range []struct {
 		name    string
@@ -175,6 +176,7 @@ group g
 // Nothing vanishes and nothing doubles, whatever names what: every goal, job
 // and listed session of random groups is in the tree once.
 func TestTreeLosesNothing(t *testing.T) {
+	withJobs(t)
 	names := []string{"", "s1", "s2", "goal-a", "goal-b", "goal-c", "goal-a-judge", "goal-b-judge", "goal-z", "goal-z-judge"}
 	for seed := range int64(3000) {
 		r := rand.New(rand.NewSource(seed))
@@ -241,6 +243,7 @@ func TestTreeLosesNothing(t *testing.T) {
 // A folded row, at every level, shows the most urgent state it hides:
 // decision > error > running > unread; its own when that is as urgent.
 func TestFoldedRowStatus(t *testing.T) {
+	withJobs(t)
 	type S = backend.Session
 	last := float64(treeNow.Add(-3 * time.Minute).Unix())
 	paused := func(names ...string) (out []backend.Goal) {
@@ -274,6 +277,7 @@ func TestFoldedRowStatus(t *testing.T) {
 		if c.act.phase != "" {
 			a.activity["g"] = c.act
 		}
+		a.OpenAll()
 		open := a.tree()[0]
 		if got := a.status(open).kind; got != "" && got != "vm" {
 			t.Errorf("%s: the open group shows %q, its rows show that themselves", c.name, got)
@@ -310,6 +314,7 @@ func findNode(ns []*treeNode, key string) *treeNode {
 // latest message, main first among equals; the order holds while the
 // operator is on the list.
 func TestTreeOrder(t *testing.T) {
+	withJobs(t)
 	at := func(min int) float64 { return float64(treeNow.Add(-time.Duration(min) * time.Minute).Unix()) }
 	type S = backend.Session
 	grp := func(name string, ss ...S) backend.Group {
@@ -358,67 +363,88 @@ func TestTreeOrder(t *testing.T) {
 	}
 }
 
-// Folds are kept over a reload; an update from the bridge changes none; the
-// Store loses the entries of gone rows; what is broken is no fold.
+// A fresh Store, also one an older client wrote, shows the groups only. What
+// the operator opens stays open over a reload and an update; new rows come
+// folded; the Store loses the entries of gone rows; what is broken opens
+// nothing.
 func TestFoldsStore(t *testing.T) {
-	groups := []backend.Group{{Name: "g", Running: true, Sessions: []backend.Session{{Name: "", Goals: goalsOf("x")}, {Name: "s"}, {Name: "goal-x", Jobs: jobsOf("j")}}}}
-	st := MemStore{}
+	group := func(ss ...backend.Session) []backend.Group {
+		return []backend.Group{{Name: "g", Running: true, Sessions: ss}, {Name: "h", Running: true, Sessions: []backend.Session{{Name: ""}}}}
+	}
+	groups := group(backend.Session{Name: "", Goals: goalsOf("x")}, backend.Session{Name: "s"}, backend.Session{Name: "goal-x"}, backend.Session{Name: "goal-x-judge"})
+	rows := func(a *App) string {
+		var out []string
+		for _, r := range a.shownRows() {
+			out = append(out, r.Key)
+		}
+		return strings.Join(out, " ")
+	}
+	st := MemStore{"koto.folds": `["g/h"]`}
 	a := treeApp(groups...)
 	a.SetStore(st)
-	for _, k := range []string{"g/g", "s/g/default", "s/g/s", "o/g/x"} {
+	if got := rows(a); got != "g/g g/h" {
+		t.Fatalf("a fresh browser shows %q, want the groups only", got)
+	}
+	for _, k := range []string{"g/g", "g/h", "s/g/default", "o/g/x"} {
 		a.toggleFold(k)
 	}
-	a.toggleFold("s/g/s")
-	want := `["g/g","s/g/default","o/g/x"]`
-	if st[FoldsKey] != want {
-		t.Fatalf("stored %s, want %s", st[FoldsKey], want)
+	a.toggleFold("g/h")
+	if want := `["g/g","s/g/default","o/g/x"]`; st[OpenedKey] != want {
+		t.Fatalf("stored %s, want %s", st[OpenedKey], want)
 	}
 
 	b := treeApp(groups...) // the reload
 	b.SetStore(st)
-	if !b.folded("g/g") || !b.folded("s/g/default") || !b.folded("o/g/x") || b.folded("s/g/s") {
-		t.Errorf("after a reload: folds %v", b.folds)
+	const all = "g/g s/g/default o/g/x j/g/goal-x-judge s/g/s g/h"
+	if got := rows(b); got != all {
+		t.Errorf("after a reload: %q, want %q", got, all)
 	}
 
-	// The goal is gone for one frame and comes back: still folded.
-	b.setGroups([]backend.Group{{Name: "g", Running: true, Sessions: []backend.Session{{Name: ""}, {Name: "s"}}}})
+	// The goal is gone for one frame and comes back: still open. A new one is
+	// folded.
+	less := group(backend.Session{Name: ""}, backend.Session{Name: "s"})
+	b.setGroups(less)
 	b.setGroups(groups)
-	if !b.folded("o/g/x") {
-		t.Error("an update opened a folded row")
+	if got := rows(b); got != all {
+		t.Errorf("after an update: %q, want %q", got, all)
 	}
-	b.setGroups([]backend.Group{{Name: "g", Running: true, Sessions: []backend.Session{{Name: ""}, {Name: "s"}}}})
-	b.toggleFold("s/g/s")
-	if want := `["g/g","s/g/default","s/g/s"]`; st[FoldsKey] != want {
-		t.Errorf("stored %s with the goal gone, want %s", st[FoldsKey], want)
+	b.setGroups(group(backend.Session{Name: "", Goals: goalsOf("y")}, backend.Session{Name: "goal-y"}, backend.Session{Name: "goal-y-judge"}))
+	if got := rows(b); got != "g/g s/g/default o/g/y g/h" {
+		t.Errorf("a new goal: %q, want it folded", got)
+	}
+	b.setGroups(less)
+	b.toggleFold("g/h")
+	if want := `["g/g","s/g/default","g/h"]`; st[OpenedKey] != want {
+		t.Errorf("stored %s with the goal gone, want %s", st[OpenedKey], want)
 	}
 
 	for _, bad := range []string{"", "null", "{", `{"g/g":true}`, `[1,2]`, `"g/g"`, `["", "g", "x/y", "` + strings.Repeat("g/", 200) + `"]`, "[" + strings.Repeat(`"g/a",`, 1<<16) + `"g/b"]`} {
 		c := treeApp(groups...)
-		c.SetStore(MemStore{FoldsKey: bad})
-		if len(c.folds) != 0 {
-			t.Errorf("%.40q gives folds %v", bad, c.folds)
+		c.SetStore(MemStore{OpenedKey: bad})
+		if len(c.opened) != 0 {
+			t.Errorf("%.40q opens %v", bad, c.opened)
 		}
 	}
 
 	// Bounded, in memory and in the Store, the latest kept.
 	var many backend.Group
 	many.Name = "g"
-	for i := range maxFolds + 50 {
+	for i := range maxOpened + 50 {
 		many.Sessions = append(many.Sessions, backend.Session{Name: fmt.Sprintf("s%d", i)})
 	}
 	d := treeApp(many)
 	ms := MemStore{}
 	d.SetStore(ms)
-	for i := range maxFolds + 50 {
+	for i := range maxOpened + 50 {
 		d.toggleFold(fmt.Sprintf("s/g/s%d", i))
 	}
 	var kept []string
-	if err := json.Unmarshal([]byte(ms[FoldsKey]), &kept); err != nil || len(kept) != maxFolds || kept[maxFolds-1] != fmt.Sprintf("s/g/s%d", maxFolds+49) {
-		t.Errorf("kept %d folds (%v), want the latest %d", len(kept), err, maxFolds)
+	if err := json.Unmarshal([]byte(ms[OpenedKey]), &kept); err != nil || len(kept) != maxOpened || kept[maxOpened-1] != fmt.Sprintf("s/g/s%d", maxOpened+49) {
+		t.Errorf("kept %d rows (%v), want the latest %d", len(kept), err, maxOpened)
 	}
 	e := treeApp(many)
 	e.SetStore(ms)
-	if len(e.folds) != maxFolds {
-		t.Errorf("a full list reloads as %d folds, want %d", len(e.folds), maxFolds)
+	if len(e.opened) != maxOpened {
+		t.Errorf("a full list reloads as %d rows, want %d", len(e.opened), maxOpened)
 	}
 }

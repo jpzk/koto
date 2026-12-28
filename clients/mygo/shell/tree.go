@@ -112,7 +112,7 @@ func (a *App) buildTree(g *groupNode) *treeNode {
 			root.kids = append(root.kids, n)
 		}
 		holder[s.ref.Session] = n
-		for _, j := range s.s.Jobs {
+		for _, j := range shownJobs(s.s) {
 			if j.Status = a.shownStatus(name, j.Status); j.Status == "running" {
 				n.jobs = append(n.jobs, j)
 			} else {
@@ -377,23 +377,41 @@ func tally(jobs []backend.Job) string {
 	return strings.Join(kinds, " · ")
 }
 
+// ---- jobs ----
+
+// showJobs is the one switch for background jobs in the UI. Off, no row,
+// count, tooltip or status shows one. The bridge still sends them, and what
+// protects work (the warning before a VM restart, the check before a delete)
+// still counts them. A variable only so that the tests of the job rows can
+// turn it on.
+var showJobs = false
+
+// shownJobs are the jobs of s that the UI shows.
+func shownJobs(s backend.Session) []backend.Job {
+	if !showJobs {
+		return nil
+	}
+	return s.Jobs
+}
+
 // ---- folds ----
 
-// FoldsKey is where the folded rows are kept in a Store: a JSON list of row
-// keys. A row not in it is open, the default.
-const FoldsKey = "koto.folds"
+// OpenedKey is where the opened rows are kept in a Store: a JSON list of row
+// keys. A row not in it is folded, the default. (Older clients kept the folded
+// ones in koto.folds, which is not read any more.)
+const OpenedKey = "koto.opened"
 
 const (
-	maxFolds   = 256 // rows kept, the latest ones
-	maxFoldKey = 200 // bytes of one row's key
+	maxOpened = 256 // rows kept, the latest ones
+	maxRowKey = 200 // bytes of one row's key
 )
 
-// SetStore keeps the folds in s and takes the ones it has. What it cannot
-// read is no fold.
+// SetStore keeps the opened rows in s and takes the ones it has. What it
+// cannot read opens nothing.
 func (a *App) SetStore(s Store) {
-	a.store, a.folds = s, nil
-	v, ok := s.Get(FoldsKey)
-	if !ok || len(v) > maxFolds*(maxFoldKey+3) {
+	a.store, a.opened = s, nil
+	v, ok := s.Get(OpenedKey)
+	if !ok || len(v) > maxOpened*(maxRowKey+3) {
 		return
 	}
 	var keys []string
@@ -401,25 +419,25 @@ func (a *App) SetStore(s Store) {
 		return
 	}
 	for _, k := range keys {
-		if len(k) <= maxFoldKey && len(k) > 2 && slices.Contains([]string{"g/", "s/", "o/"}, k[:2]) && !a.folded(k) {
-			a.folds = append(a.folds, k)
+		if len(k) <= maxRowKey && len(k) > 2 && slices.Contains([]string{"g/", "s/", "o/"}, k[:2]) && a.folded(k) {
+			a.opened = append(a.opened, k)
 		}
 	}
-	a.folds = a.folds[max(0, len(a.folds)-maxFolds):]
+	a.opened = a.opened[max(0, len(a.opened)-maxOpened):]
 }
 
-func (a *App) folded(key string) bool { return slices.Contains(a.folds, key) }
+func (a *App) folded(key string) bool { return !slices.Contains(a.opened, key) }
 
-// toggleFold folds or opens a row. Only this changes a fold, no update from
+// toggleFold opens or folds a row. Only this changes a fold, no update from
 // the bridge does; a row that is gone for a moment comes back as it was.
 // The Store gets the rows that are in the tree now, so entries of gone ones
 // drop out of it.
 func (a *App) toggleFold(key string) {
-	if i := slices.Index(a.folds, key); i >= 0 {
-		a.folds = slices.Delete(a.folds, i, i+1)
+	if i := slices.Index(a.opened, key); i >= 0 {
+		a.opened = slices.Delete(a.opened, i, i+1)
 	} else {
-		a.folds = append(a.folds, key)
-		a.folds = a.folds[max(0, len(a.folds)-maxFolds):]
+		a.opened = append(a.opened, key)
+		a.opened = a.opened[max(0, len(a.opened)-maxOpened):]
 	}
 	if a.store == nil {
 		return
@@ -436,13 +454,13 @@ func (a *App) toggleFold(key string) {
 		walk(a.buildTree(g))
 	}
 	keep := []string{}
-	for _, k := range a.folds {
-		if here[k] && len(k) <= maxFoldKey {
+	for _, k := range a.opened {
+		if here[k] && len(k) <= maxRowKey {
 			keep = append(keep, k)
 		}
 	}
 	b, _ := json.Marshal(keep)
-	a.store.Set(FoldsKey, string(b))
+	a.store.Set(OpenedKey, string(b))
 }
 
 // shownRows are the tree's rows that no fold hides, top down as rowsUnder
@@ -453,7 +471,7 @@ func (a *App) shownRows() (out []SnapRow) {
 	}
 	var walk func(n *treeNode, depth int)
 	walk = func(n *treeNode, depth int) {
-		st, folded := a.status(n), a.folded(n.key)
+		st, folded := a.status(n), n.hasChildren() && a.folded(n.key)
 		out = append(out, SnapRow{Key: n.key, Depth: depth, Kind: st.kind, Chip: st.txt, Folded: folded})
 		if folded {
 			return

@@ -78,7 +78,7 @@ func TestHeaderSessionStatus(t *testing.T) {
 	}
 }
 
-// Goal and job counts read as words, in the row's tooltip and not on the
+// Goal counts read as words, in the row's tooltip and not on the
 // row (docs/DESIGN.md), never the old "2·" glyph.
 func TestCountTags(t *testing.T) {
 	h := newHarness(t, 0)
@@ -91,10 +91,10 @@ func TestCountTags(t *testing.T) {
 	}
 	ref := Ref{"researcher", "btc-signal"}
 	n := h.app.node(ref)
-	if len(n.s.Goals) == 0 || len(n.s.Jobs) == 0 {
-		t.Fatal("the mock's session has no goals or jobs")
+	if len(n.s.Goals) == 0 {
+		t.Fatal("the mock's session has no goals")
 	}
-	lbl := plural(len(n.s.Goals), "goal") + ", " + plural(len(n.s.Jobs), "job")
+	lbl := plural(len(n.s.Goals), "goal")
 	for _, cd := range h.app.cards() {
 		if cd.s.ref == ref && !strings.Contains(h.app.rowTip(cd), lbl) {
 			t.Errorf("tooltip %q lacks %q", h.app.rowTip(cd), lbl)

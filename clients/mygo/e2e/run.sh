@@ -34,8 +34,9 @@
 #            An agent message with ![..](e2e/picture.png) shows the image,
 #            read through the daemon, live and after a reload; a click or a
 #            tap opens it; the deleted file is a line, Retry loads it again.
-#            The tree, on the desktop and the phone: a goal set by a session and
-#            a job of its session nest under it, folds survive a reload, a
+#            The tree, on the desktop and the phone: folded at first, a goal set
+#            by a session nests under it and its job shows nowhere, folds and
+#            opened rows survive a reload, a
 #            session is created, written to, reloaded, deleted and reloaded;
 #            the daemon half then checks that nothing of it is left.
 #            Last, the layout mock (?mock=1&list=long) at 320, 390, 900 and 1440

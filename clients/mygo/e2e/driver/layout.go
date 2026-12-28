@@ -35,6 +35,9 @@ func (c *cdp) layoutFlow() (string, error) {
 		if err := c.act(`window.__kotoE2E.measureLayout()`); err != nil {
 			return "", err
 		}
+		if err := c.act(`window.__kotoE2E.openAll()`); err != nil { // a fresh browser has them folded
+			return "", err
+		}
 		n, err := c.layoutOK("list", v.w, 40)
 		if err != nil {
 			return "", err

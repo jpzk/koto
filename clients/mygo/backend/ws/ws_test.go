@@ -444,3 +444,35 @@ func TestReloadFrame(t *testing.T) {
 		t.Fatal("OnReload not called")
 	}
 }
+
+// What WatchStats asked for last is asked again on a new socket, its answers
+// come on the subscription, and an empty one ends it.
+func TestWatchStats(t *testing.T) {
+	fb := newFakeBridge(t)
+	c := fb.client(t)
+	p := fb.accept(t)
+	ch, err := c.Subscribe(context.Background(), "demo", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.WatchStats([]backend.SessionRef{{Group: "other"}})
+	want := func(p *peer) {
+		t.Helper()
+		refs, _ := p.expect(t, "stats_watch")["refs"].([]any)
+		if len(refs) != 1 || refs[0].(map[string]any)["group"] != "other" {
+			t.Fatalf("asked for %v", refs)
+		}
+	}
+	want(p)
+	_ = p.ws.Close()
+	p = fb.accept(t)
+	want(p)
+	p.send(t, `{"t":"fleet","tok_s":7,"sessions":[{"group":"other","session":"","stats":{"tok_s":3,"ctx":0.5}}]}`)
+	if ev := next(t, ch); ev.T != backend.EvFleet || ev.TokS != 7 || len(ev.Cards) != 1 || ev.Cards[0].Group != "other" || ev.Cards[0].Stats.Ctx != 0.5 {
+		t.Fatalf("event %+v", ev)
+	}
+	c.WatchStats(nil)
+	if m := p.expect(t, "stats_watch"); m["refs"] != nil {
+		t.Fatalf("the end asks for %v", m)
+	}
+}

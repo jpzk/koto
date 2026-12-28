@@ -67,6 +67,8 @@ type inFrame struct {
 	Set      map[string]string `json:"set"`
 	Restart  bool              `json:"restart"`
 	Provider string            `json:"provider"`
+	// stats_watch: the sessions the Stats view shows; none ends it
+	Refs []refIn `json:"refs"`
 }
 
 // Outgoing frames. Field names follow contract.md exactly.
@@ -503,6 +505,8 @@ type wsHandler struct {
 	shell bool
 	// activity, if set, follows every group's phase (stats.go).
 	activity *activityHub
+	// fleet is the last List and Resources answer, shared by all sockets.
+	fleet fleetCache
 	// recent caches each session's latest prompt and time (recent.go).
 	recent recentCache
 	// deleting are the groups with a delete under way (sessverbs.go).
@@ -536,16 +540,17 @@ func newWSHandlerOpts(api daemonAPI, hub *reloadHub, shell, live bool) http.Hand
 // conn is one WebSocket client. All writes go through send (mutex), since
 // the subscription and watcher goroutines write concurrently.
 type conn struct {
-	h      *wsHandler
-	ws     *websocket.Conn
-	out    func(v any) error // one JSON text frame; swapped in tests
-	ctx    context.Context
-	wmu    sync.Mutex
-	mu     sync.Mutex
-	models map[string]string
-	subCan context.CancelFunc
-	watch  bool
-	sh     *shellConn // the open shared terminal (shell.go), nil when none
+	h        *wsHandler
+	ws       *websocket.Conn
+	out      func(v any) error // one JSON text frame; swapped in tests
+	ctx      context.Context
+	wmu      sync.Mutex
+	mu       sync.Mutex
+	models   map[string]string
+	subCan   context.CancelFunc
+	watchCan context.CancelFunc // ends the stats_watch
+	watch    bool
+	sh       *shellConn // the open shared terminal (shell.go), nil when none
 }
 
 func (c *conn) send(v any) error {
@@ -658,6 +663,8 @@ func (c *conn) handle(raw []byte) {
 		c.startWatch()
 	case "sub":
 		c.sub(f.Group, f.Session)
+	case "stats_watch":
+		c.watchStats(f.Refs)
 	case "history":
 		c.history(f)
 	case "send":
