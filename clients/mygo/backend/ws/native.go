@@ -30,17 +30,19 @@ import (
 //   - Both halves are one record in the platform's protected store. Where that
 //     fails they are in memory, until the app ends. Never in a file or a log.
 
-const (
-	cookieName = "koto_web"
-	// dialWait and answerWait bound what a browser would time out by itself.
-	dialWait   = 10 * time.Second
-	answerWait = 60 * time.Second
-)
+const cookieName = "koto_web"
+
+// dialWait and answerWait bound what a browser would time out by itself. Tests
+// shorten dialWait.
+var dialWait = 10 * time.Second
+
+const answerWait = 60 * time.Second
 
 var (
 	errOrigin = errors.New("the address is not an https origin")
 	errHTTP   = errors.New("the address must start with https://")
 	errDevice = errors.New("http is only for this device, use https")
+	errCookie = errors.New("login: the bridge sent no cookie")
 )
 
 // record is what the store has. After a logout only the address is left.
@@ -198,7 +200,7 @@ func (n *native) Set(secret string) error {
 	n.v.mu.Lock()
 	defer n.v.mu.Unlock()
 	if n.fresh == "" {
-		return errors.New("login: the bridge sent no cookie")
+		return errCookie
 	}
 	n.v.opened = true
 	n.v.rec = record{n.origin, n.fresh, secret}
@@ -245,20 +247,30 @@ func (n *native) Fetch(ctx context.Context, r Request) (*Response, error) {
 		return nil, fmt.Errorf("%s: %w", req.URL.Host, err)
 	}
 	if path == "/auth" && resp.StatusCode == statusOK {
+		// Half a login is none: Secrets would keep the secret without a word.
+		fresh := ""
 		for _, c := range resp.Cookies() {
 			if c.Name == cookieName {
-				n.v.mu.Lock()
-				n.fresh = c.Value
-				n.v.mu.Unlock()
+				fresh = c.Value
 			}
 		}
+		if fresh == "" {
+			resp.Body.Close()
+			return nil, errCookie
+		}
+		n.v.mu.Lock()
+		n.fresh = fresh
+		n.v.mu.Unlock()
 	}
 	return &Response{StatusCode: resp.StatusCode, ContentType: resp.Header.Get("Content-Type"),
 		ContentLength: resp.ContentLength, Body: resp.Body}, nil
 }
 
 // dial opens /ws. The secret follows as its first frame (Site.Dial).
+// The limit is for the answer to the upgrade too; an open socket has none.
 func (n *native) dial(ctx context.Context) (Conn, error) {
+	ctx, cancel := context.WithTimeout(ctx, dialWait)
+	defer cancel()
 	h := http.Header{}
 	if cookie, _ := n.login(); cookie != "" {
 		h.Set("Cookie", (&http.Cookie{Name: cookieName, Value: cookie}).String())

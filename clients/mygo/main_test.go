@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -114,6 +115,7 @@ type page struct {
 	cell    *cell
 	link    *siteLink
 	started int
+	typed   []string // in the login fields; not for a log
 }
 
 func load(t *testing.T, does, pair string) *page {
@@ -140,7 +142,11 @@ func (x *page) until(what string, d time.Duration, ok func() bool) {
 			fn()
 			x.tt.Frame()
 		case <-end:
-			x.t.Fatalf("%s: not within %v; screen %q", what, d, x.tt.Texts())
+			screen := fmt.Sprintf("%q", x.tt.Texts())
+			for _, s := range x.typed {
+				screen = strings.ReplaceAll(screen, s, "(typed)")
+			}
+			x.t.Fatalf("%s: not within %v; screen %s", what, d, screen)
 		case <-time.After(5 * time.Millisecond):
 		}
 	}

@@ -2,13 +2,16 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"net"
 	"net/http"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
+	"google.golang.org/grpc"
 	"koto-protocol/pb"
 )
 
@@ -31,7 +34,7 @@ func TestServeNative(t *testing.T) {
 	if err := auth.loadSessions(os.Getenv("KOTO_SERVE_SESSIONS")); err != nil {
 		t.Fatal(err)
 	}
-	srv := newServer(auth, t.TempDir(), newWSHandlerOpts(&fakeAPI{events: make(chan *pb.Event)}, nil, false, true))
+	srv := newServer(auth, t.TempDir(), newWSHandlerOpts(chatAPI{&fakeAPI{events: make(chan *pb.Event)}}, nil, false, true))
 	if srv.hosts, err = newHostAllow(plan.Addr, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -48,4 +51,15 @@ func TestServeNative(t *testing.T) {
 			fmt.Printf("code %s\n", auth.rotate())
 		}
 	}
+}
+
+// chatAPI is the made-up daemon with a chat of the last minutes.
+type chatAPI struct{ *fakeAPI }
+
+func (chatAPI) History(context.Context, *pb.HistoryReq, ...grpc.CallOption) (*pb.HistoryResp, error) {
+	now := float64(time.Now().Unix())
+	return &pb.HistoryResp{Ok: true, Events: []*pb.Event{
+		{Event: "prompt", Ts: now - 300, Msg: "Did the checks pass?"},
+		{Event: "done", Ts: now - 240, Text: "Both checks passed. The report is ready."},
+	}}, nil
 }

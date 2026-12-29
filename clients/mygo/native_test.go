@@ -15,12 +15,14 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"log"
 	"math/big"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -229,6 +231,7 @@ func (x *page) enter(address, code string) {
 		}
 		x.tt.ClickAt(label.X+60, label.Y+label.H+shell.TouchTarget/2+4) // the field under it
 		x.tt.Key(ui.Ctrl, ui.KeyA)
+		x.typed = append(x.typed, f[1])
 		x.tt.SetClipboard(f[1])
 		x.tt.Command("paste")
 		x.tt.Frame()
@@ -244,11 +247,17 @@ func (x *page) connected() {
 	x.until("the app over koto-web", 15*time.Second, func() bool { return x.root.app != nil && x.shows("demo") })
 }
 
+// halves says which halves of a login are there. The logs of CI are public: no
+// test prints a cookie, a secret or a code.
+func halves(cookie, secret string) string {
+	return fmt.Sprintf("cookie %v, secret %v", cookie != "", secret != "")
+}
+
 func stored(t *testing.T, c *cell) (r struct{ Origin, Cookie, Secret string }) {
 	t.Helper()
 	v, _ := c.Get()
 	if err := json.Unmarshal([]byte(v), &r); err != nil {
-		t.Fatalf("store has %q: %v", v, err)
+		t.Fatalf("the store has no record: %v", err)
 	}
 	return r
 }
@@ -261,7 +270,7 @@ func TestNativePairRestartLogout(t *testing.T) {
 	x.connected()
 	first := stored(t, store)
 	if first.Origin != web.origin() || first.Cookie == "" || first.Secret == "" {
-		t.Fatalf("stored %+v", first)
+		t.Fatalf("stored origin %q, %s; want both halves", first.Origin, halves(first.Cookie, first.Secret))
 	}
 
 	x.quit()
@@ -273,6 +282,7 @@ func TestNativePairRestartLogout(t *testing.T) {
 	x.until("the notice", 15*time.Second, func() bool { return x.shows("reconnecting") })
 	web.start("good")
 	x.until("the reconnect", 15*time.Second, func() bool { return x.shows("bridge connected") })
+	x.until("the chat", 15*time.Second, func() bool { return x.shows("Both checks passed.") })
 	web.stop()
 	x.quit()
 	x = openApp(t, store) // and at a start
@@ -288,7 +298,7 @@ func TestNativePairRestartLogout(t *testing.T) {
 	}
 	x.login()
 	if r := stored(t, store); r.Cookie != "" || r.Secret != "" || r.Origin != web.origin() {
-		t.Errorf("after the logout the store has %+v", r)
+		t.Errorf("after the logout the store has origin %q, %s", r.Origin, halves(r.Cookie, r.Secret))
 	}
 	// koto-web does not know the old halves any more either.
 	b, _ := json.Marshal(map[string]string{"origin": first.Origin, "cookie": first.Cookie, "secret": first.Secret})
@@ -306,10 +316,36 @@ func TestNativeWrongCode(t *testing.T) {
 	x.enter(web.origin(), wrong)
 	x.until("the refusal", 5*time.Second, func() bool { return x.shows("ode") && !x.root.login.Busy() && x.shows("wrong") })
 	if v, _ := store.Get(); x.root.app != nil || strings.Contains(v, "cookie") || strings.Contains(v, "secret") {
-		t.Fatalf("app %v, store %q", x.root.app != nil, v)
+		t.Fatalf("app %v, store has a cookie %v, a secret %v", x.root.app != nil, strings.Contains(v, "cookie"), strings.Contains(v, "secret"))
 	}
 	x.enter(web.origin(), web.newCode()) // the right one still works
 	x.connected()
+}
+
+// A login without the cookie is none: the app does not open, and an older
+// server's login stays as it was.
+func TestNativeAnswerWithoutCookie(t *testing.T) {
+	half := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, `{"secret":"half"}`)
+	}))
+	defer half.Close()
+	web, store := startWeb(t), &cell{}
+	x := openApp(t, store)
+	x.enter(half.URL, "a3f9c1")
+	x.until("the refusal", 5*time.Second, func() bool { return x.shows("no cookie") })
+	if x.root.app != nil || stored(t, store).Origin != "" {
+		t.Error("half a login opened the app or was stored")
+	}
+
+	x.enter(web.origin(), web.code)
+	x.connected()
+	before := stored(t, store)
+	if err := x.root.link.(pairer).Pair(context.Background(), half.URL, "a3f9c1"); err == nil {
+		t.Error("half a login over an older one went through")
+	}
+	if stored(t, store) != before {
+		t.Error("the older login changed")
+	}
 }
 
 // What now answers at the paired address sends the app elsewhere. Nothing of
@@ -345,7 +381,7 @@ func TestNativeRedirectGetsNoLogin(t *testing.T) {
 		b, _ := io.ReadAll(r.Body)
 		mu.Lock()
 		defer mu.Unlock()
-		there = append(there, r.Method+" "+r.URL.String()+" "+r.Header.Get("Cookie")+" "+r.Header.Get("X-Koto-Secret")+" "+string(b))
+		there = append(there, fmt.Sprintf("%s %s with %s, code %v", r.Method, r.URL.Path, halves(r.Header.Get("Cookie"), r.Header.Get("X-Koto-Secret")), len(b) > 0))
 		w.WriteHeader(400) // koto-web's yes to a login
 	})
 	serve(web.addr, func(w http.ResponseWriter, r *http.Request) {
@@ -420,7 +456,7 @@ func TestNativeRefusesPlainHTTPAndUnknownCerts(t *testing.T) {
 		t.Errorf("unknown certificate: %v", err)
 	}
 	if v, _ := store.Get(); strings.Contains(v, "secret") {
-		t.Errorf("store %q", v)
+		t.Error("the store has a secret")
 	}
 }
 
@@ -511,7 +547,7 @@ func TestNativeLoginOnlyInStoreOrMemory(t *testing.T) {
 		b, err := os.ReadFile(path)
 		for i, s := range secrets {
 			if bytes.Contains(b, []byte(s)) {
-				t.Errorf("%s has value %d of the login", path, i)
+				t.Errorf("%s has the %s of the login", path, []string{"code", "cookie", "secret"}[i%3])
 			}
 		}
 		return err

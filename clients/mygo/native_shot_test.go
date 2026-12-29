@@ -43,6 +43,8 @@ func TestNativeShots(t *testing.T) {
 	x.tt.SetSize(390, 844)
 	x.enter(web.origin()+"/#pair="+web.code, "")
 	x.connected()
+	x.tt.SetSize(1100, 720)
+	x.until("the chat", 5*time.Second, func() bool { return x.shows("Both checks passed.") })
 	save(x, "after-desktop-connected", 1100, 720)
 	x.quit()
 	web.stop()
