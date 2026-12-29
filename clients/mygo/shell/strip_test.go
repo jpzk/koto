@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"image"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -236,9 +237,13 @@ func TestPrivateByDefault(t *testing.T) {
 			}
 			// A new field is a new way for a place to go out: it needs an
 			// explicit action of the user, and then a line here.
-			for k := range m {
+			for k, v := range m {
 				switch k {
 				case "t", "group", "session", "text", "image", "image_mime":
+				case "req": // the number the answer comes back with: a small count, no room for a place
+					if r, ok := v.(float64); !ok || r != math.Trunc(r) || r < 1 || r > 1000 {
+						t.Errorf("%s: req is %v, want a small whole number", f.Name, v)
+					}
 				default:
 					t.Errorf("%s: the message has an unexpected field %q", f.Name, k)
 				}

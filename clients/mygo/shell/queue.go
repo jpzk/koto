@@ -197,14 +197,14 @@ func (a *App) queueRowH() float32 {
 }
 
 func (a *App) queueRow(c *ui.Context, ref Ref, ch *chat, p backend.Queued) {
-	t := c.Theme()
+	t, m := c.Theme(), a.metrics()
 	q := &ch.queue
 	open := q.open[p.ID]
 	ui.Row(c).Gap(sp1).Radius(radS).Background(t.Surface).PaddingEnd(sp1).AlignItems(ui.Center).Children(func() {
 		b := ui.ButtonBase(c.Key("text")).Label("Queued prompt " + firstLine(p.Text)).Expanded(open).Column().Grow(1).Shrink(1).MinWidth(0).MinHeight(a.touchMin()).
 			PaddingX(sp3).PaddingY(sp2).AlignItems(ui.Stretch).Justify(ui.Center).Radius(radS).Children(func() {
 			if p.Text != "" {
-				tx := ui.Text(c, p.Text).FontSize(a.metrics().sub).MinWidth(0)
+				tx := ui.Text(c, p.Text).FontSize(m.sub).MinWidth(0)
 				if !open {
 					tx.MaxLines(2)
 				}
