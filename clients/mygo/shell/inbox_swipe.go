@@ -270,12 +270,13 @@ func (a *App) inboxUndoBar(c *ui.Context, padX float32) {
 		return
 	}
 	t := c.Theme()
+	m := a.metrics()
 	txt := fmt.Sprintf("Dismissed %d notes", n)
 	if n == 1 {
 		txt = "Dismissed: " + shortTitle(a.inboxUndo.items[0].Title)
 	}
 	ui.Row(c.Key("inbox/undo")).MaxWidth(colW).FillWidth().AlignSelf(ui.Center).PaddingX(padX).PaddingY(sp1).Gap(sp2).AlignItems(ui.Center).Shrink(0).Background(t.Surface).Children(func() {
-		ui.Text(c, txt).FontSize(a.metrics().sub).SingleLine().Grow(1).Shrink(1).MinWidth(0).PaddingX(rowPad)
+		ui.Text(c, txt).FontSize(m.sub).SingleLine().Grow(1).Shrink(1).MinWidth(0).PaddingX(rowPad)
 		b := ui.Button(c.Key("undo"), "Undo").Label("Undo").MinHeight(a.touchMin()).Shrink(0)
 		a.chipHit("undo", b)
 		if b.Clicked() {
@@ -359,6 +360,7 @@ func (a *App) inboxRow(c *ui.Context, card ui.Element, k string, it backend.Inbo
 // colour once letting go does it.
 func (a *App) swipeHint(c *ui.Context, it backend.InboxItem, x float32) {
 	t := c.Theme()
+	m := a.metrics()
 	s := &a.inboxSwipe
 	txt, col, does := "Answers", t.Warning, true
 	if it.Kind == "note" {
@@ -379,7 +381,7 @@ func (a *App) swipeHint(c *ui.Context, it backend.InboxItem, x float32) {
 		b.Left(0)
 	}
 	b.Width(w).Background(t.Surface).Children(func() {
-		l := ui.Text(c, txt).FontSize(a.metrics().sub).FontWeight(wtMedium).NoWrap().Shrink(0).TextColor(col)
+		l := ui.Text(c, txt).FontSize(m.sub).FontWeight(wtMedium).NoWrap().Shrink(0).TextColor(col)
 		if far {
 			l.TextColor(ink)
 		}

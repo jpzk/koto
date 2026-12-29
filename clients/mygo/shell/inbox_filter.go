@@ -178,7 +178,8 @@ func (a *App) inboxFilterBar(c *ui.Context, padX float32) {
 	if on == (inboxFilter{}) && len(groups) < 2 && same(severity) {
 		return // same severity is same type too: decisions have none
 	}
-	h := max(a.metrics().ctl, a.touchMin())
+	m := a.metrics()
+	h := max(m.ctl, a.touchMin())
 	ui.Column(c.Key("inbox/filter")).MaxWidth(colW).FillWidth().AlignSelf(ui.Center).PaddingTop(sp2).Gap(sp1).Shrink(0).MinWidth(0).AlignItems(ui.Stretch).Children(func() {
 		ui.Row(c.Key("inbox/types")).PaddingX(padX).Gap(sp1).AlignItems(ui.Center).Shrink(0).MinWidth(0).Children(func() {
 			for _, k := range [][2]string{{"", "All"}, {kindDecide, "Decisions"}, {kindNote, "Notices"}} {
@@ -205,7 +206,7 @@ func (a *App) inboxFilterBar(c *ui.Context, padX float32) {
 				AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				ui.Icon(c, icFilter).Width(iconM).Height(iconM).TextColor(c.Theme().TextMuted)
 				if n > 0 {
-					ui.Text(c, fmt.Sprint(n)).FontSize(a.metrics().sub).FontWeight(wtMedium).NoWrap()
+					ui.Text(c, fmt.Sprint(n)).FontSize(m.sub).FontWeight(wtMedium).NoWrap()
 				}
 			})
 			if a.inboxMore || n > 0 {
@@ -244,7 +245,10 @@ func (a *App) filterChip(c *ui.Context, name, text, label, tip string, f inboxFi
 		if mark {
 			ui.Box(c).Width(8).Height(8).Radius(4).Shrink(0).Background(t.Warning)
 		}
-		ui.Text(c, text).FontSize(m.sub).SingleLine().MaxWidth(chipMax).Shrink(1).MinWidth(0)
+		l := ui.Text(c, text).FontSize(m.sub).SingleLine().MaxWidth(chipMax).Shrink(1).MinWidth(0)
+		if sel {
+			l.TextColor(t.Text) // a selected button has dark text, for a lighter fill than this
+		}
 		ui.Text(c, fmt.Sprint(n)).FontSize(m.sub).TextColor(t.TextMuted).NoWrap().Shrink(0)
 	})
 	a.chipHit(name, b)
