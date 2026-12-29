@@ -244,6 +244,11 @@ writes its first entry (`TestPairingCodeNeverInHistory`).
 
 ## Pairing
 
+Until koto has answered whether the browser is logged in there is no login screen:
+`shell/connect.go` says "Can't reach koto, retrying" and asks again, after 1 to 10
+seconds, or at once when the browser is online again or the page is shown. Only a
+401 is a no. A pairing link waits for that.
+
 The login screen opens on the scanner: the camera's picture and the way to the
 fields, address and pairing code. Where there is no camera the fields show with
 the reason (`shell/login.go`, `camera_js.go`).

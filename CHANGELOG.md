@@ -76,6 +76,10 @@
   flags of the source mount (EPERM inside the user namespace otherwise).
 
 ### Changed
+- koto web: a login ends after 7 days without use, not 7 days after pairing. A
+  device in use stays logged in until you log out there or run
+  `koto web logout-all`, so run that for a lost phone. The cookie alone does not
+  make a login last longer. See [docs/web.md](docs/web.md).
 - koto web: the session tree starts folded, so a fresh browser lists the groups
   only. What you open stays open over reloads, and a folded row still shows the
   most urgent status below it. Folds saved by an older version are not taken over.
@@ -91,6 +95,11 @@
 - Jobs that a VM restart killed show as orphaned again, not as running. The sweep
   at boot failed on every job without a word (since the no-symlink file helpers).
   Needs the new guest.img.
+- koto web: a lost connection does not show the login screen any more. Opened
+  without a network, or while koto restarts, the page took the error for a logout
+  and asked for a new pairing although the login was still valid. It now says
+  "Can't reach koto, retrying" and goes on by itself; a pairing link opened then
+  is kept until koto answers.
 - `koto update` and install.sh update an installed web client too (#264). Before,
   koto web kept showing the old UI after an update.
   - Both web assets are checked against the signed SHA256SUMS. Binary and static

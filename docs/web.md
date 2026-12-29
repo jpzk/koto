@@ -106,7 +106,8 @@ point `--web-bin` / `--web-static` at your own build.
   usable (expired or inside the renewal window, not in clients.allow,
   token not registered). A re-mint removes the replaced certificate from
   clients.allow. The token reaches koto-web in its environment, never argv.
-- Login sessions persist in `<state>/web/sessions.json` (directory 0700).
+- Login sessions persist in `<state>/web/sessions.json` (directory 0700), with
+  the last use of each, at most about an hour old.
 - koto-web's output goes to the daemon log (subsystem `web`), EXCEPT the
   one-time login code line (logged as `<redacted>`) and the pairing QR block
   (dropped). Neither reaches the journal, OTLP or the TUI log pane.
@@ -129,6 +130,21 @@ QR (or code) goes to your terminal only, never to a file or the log; any
 earlier code stops working. `--state DIR` picks a non-default state dir
 (default `$KOTO_HOME`, else /var/lib/koto). Each request is an audit record
 (`web_pair`).
+
+## How long a login lasts
+
+A login ends after 7 days without use. Every use starts the 7 days anew, and an
+open page is a use all the time. So **a device you use stays logged in until you
+log out**: on the device (Menu, Log out), or everywhere with
+`koto web logout-all`. That includes a lost phone, so run it then.
+
+Only a browser that proves both halves of its login (see "Guest ports" below)
+counts. The cookie alone does not make a login last longer.
+
+When koto cannot be reached (no network, Tailscale still connecting, koto
+restarting) the page says "Can't reach koto, retrying" and goes on by itself. It
+stays logged in. The login screen shows only when koto itself says that this
+browser has no login.
 
 ## Logging every browser out: `koto web logout-all`
 
