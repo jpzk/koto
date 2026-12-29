@@ -140,12 +140,22 @@ the Usage card. The inbox count overlaps its icon.
 - A card that is new or has just moved ignores taps for 0.6 s, so a list that
   changes never puts another card's button under the finger. Notices go below
   the list for the same reason.
-- Chips filter by group, "All" first, then groups with an open decision (amber
-  dot), then by name; each has its count. Hidden while one group has items.
-  They scroll sideways inside their row. While filtered, a line counts the
-  decisions of other groups, and the badge on the inbox button always counts
-  everything. Opening the inbox starts at All.
-- Clearing takes the notes shown and says so ("Clear 3 in home"), never a decision.
+- Three filters combine: type (All, Decisions, Notices), severity (All, High,
+  Normal) and group. Only notices have a severity, so choosing one shows notices
+  only, and it is off while Decisions is chosen. Groups with an open decision
+  come first (amber dot), then by name; their chips scroll sideways inside their
+  row. Each choice has the count a tap on it would show, the other filters
+  applied. No filters while there is nothing to choose.
+- On the phone the type is one row and severity and group open behind a button,
+  which has how many of the two are on: three rows would push the list off a
+  small screen.
+- A filter hides cards, never that something waits: a line counts the hidden
+  decisions, whichever filter hides them, and the badge on the inbox button
+  always counts everything. An empty list says which filters are on and resets
+  them. Opening the inbox starts at All; coming back from a session opened out of
+  it keeps the filters.
+- Clearing takes the notes all filters show and says how many ("Clear 3 in home"),
+  never a decision.
 
 ## Info card
 

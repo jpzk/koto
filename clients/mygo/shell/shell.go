@@ -147,8 +147,11 @@ type App struct {
 	inboxAt       map[string]cardAt     // where each card was last frame (inboxWatch); nil until laid out
 	inboxAtNext   map[string]cardAt
 	inboxListY    float32
-	inboxOnly     string // the group filter, "" all (inbox_filter.go)
-	inboxBack     bool   // a session was opened out of the inbox: coming back keeps the filter
+	inboxKind     string // the inbox filter: type, severity, group, "" all (inbox_filter.go)
+	inboxSev      string
+	inboxOnly     string
+	inboxMore     bool // phone: severity and group are open
+	inboxBack     bool // a session was opened out of the inbox: coming back keeps the filters
 	inboxClearing bool
 	inboxChips    map[string]ui.Rect // the chips, the other-groups line and Clear last frame (Snapshot)
 	inboxChipX    ui.ScrollState

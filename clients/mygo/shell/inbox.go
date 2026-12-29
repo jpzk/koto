@@ -70,15 +70,16 @@ func (a *App) inboxButton(c *ui.Context, key string, min float32) {
 // under it (the selected session, the draft, the phone's screen, an open
 // terminal) is left alone, so closing it returns there.
 
-// OpenInbox shows the inbox view, all groups: what the last visit filtered
+// OpenInbox shows the inbox view, unfiltered: what the last visit filtered
 // out must not stay hidden. Only coming back from a session opened out of
-// the inbox keeps the filter.
+// the inbox keeps the filters.
 func (a *App) OpenInbox() {
 	if !a.CanInbox() || a.inboxOpen {
 		return
 	}
 	if !a.inboxBack {
-		a.FilterInbox("")
+		a.setInboxFilter(inboxFilter{})
+		a.inboxMore = false
 	}
 	a.inboxOpen, a.inboxBack, a.inboxAt = true, false, nil
 }
@@ -106,7 +107,7 @@ func (a *App) inboxSummary() string {
 }
 
 // inboxClear is the header's button that dismisses the notes shown, all of
-// them at once: while filtered only that group's, and it says so. Decisions
+// them at once: while filtered only those, and it says how many. Decisions
 // are not dismissed, they are answered.
 func (a *App) inboxClear(c *ui.Context) {
 	var ids []string
@@ -118,11 +119,15 @@ func (a *App) inboxClear(c *ui.Context) {
 	if len(ids) == 0 {
 		return
 	}
-	label := "Dismiss notes"
-	if a.inboxOnly != "" {
-		label = fmt.Sprintf("Clear %d in %s", len(ids), a.inboxOnly)
+	label, tip := "Dismiss notes", "Dismiss "+plural(len(ids), "note")
+	if f := a.inboxFilter(); f != (inboxFilter{}) {
+		f.kind = kindNote // the decisions it shows stay
+		tip = fmt.Sprintf("Clear %d %s", len(ids), f.what())
+		if label = tip; f.sev != "" || f.group != "" {
+			label = strings.Replace(tip, " notices", "", 1)
+		}
 	}
-	b := ui.Button(c.Key("inbox/clear"), "").Label(label).Tooltip(label).MinHeight(a.touchMin()).Shrink(0).Disabled(a.inboxClearing).
+	b := ui.Button(c.Key("inbox/clear"), "").Label(label).Tooltip(tip).MinHeight(a.touchMin()).Shrink(0).Disabled(a.inboxClearing).
 		Children(func() { ui.Text(c, label).SingleLine().MaxWidth(chipMax) })
 	a.chipHit("clear", b)
 	if b.Clicked() && !a.inboxClearing {
@@ -183,7 +188,7 @@ func (a *App) inboxView(c *ui.Context, fn func()) {
 	}
 }
 
-// inboxList is the group chips and the cards in a scroll of their own,
+// inboxList is the filters and the cards in a scroll of their own,
 // decisions first, then notes (setInbox has the order). Errors and notices
 // go below the list: above it they would move the cards.
 func (a *App) inboxList(c *ui.Context, padX, padY float32) {

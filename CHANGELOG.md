@@ -13,6 +13,10 @@
     itself could read the secret. See [docs/web.md](docs/web.md).
 
 ### Added
+- koto web: the inbox filters by type and severity too, not only by group. The
+  filters combine and each choice shows its count. Hidden decisions are always
+  counted, "Clear" takes only the notes shown, and on the phone severity and
+  group are behind a filter button.
 - koto web shows the prompts that wait. While a turn runs, what the scheduler, a
   job, another agent or another client queued in the open session stands between
   the chat and the message box, in the order it will run. A tap shows all of a
