@@ -18,27 +18,39 @@ import (
 const maxSessionVideos = 4
 
 // liveReq is one open request of a session.
-type liveReq struct{ cancel context.CancelFunc }
+type liveReq struct {
+	cancel context.CancelFunc
+	socket bool        // proved, and a use for as long as it is open
+	expiry *time.Timer // of the others: watchLocked
+}
 
 // attachLocked ties a request to the session k: the returned context ends with the
-// session, at its expiry at the latest. ok is false when k is no live session.
+// session. A socket keeps the session alive; anything else ends at its expiry,
+// which later uses move. ok is false when k is no live session.
 // The caller checks the login and records the request under one lock, so no
 // logout falls in between.
-func (a *authStore) attachLocked(parent context.Context, k string) (ctx context.Context, leave func(), ok bool) {
-	s, found := a.sessions[k]
-	if !found || a.expiredLocked(s.issued) {
+func (a *authStore) attachLocked(parent context.Context, k string, socket bool) (ctx context.Context, leave func(), ok bool) {
+	if _, found := a.liveLocked(k); !found {
 		return nil, nil, false
 	}
-	ctx, cancel := context.WithTimeout(parent, a.sessionTTL()-a.now().Sub(s.issued))
-	q := &liveReq{cancel}
+	ctx, cancel := context.WithCancel(parent)
+	q := &liveReq{cancel: cancel, socket: socket}
 	if a.live[k] == nil {
 		a.live[k] = map[*liveReq]bool{}
 	}
 	a.live[k][q] = true
+	if !socket {
+		a.watchLocked(k, q)
+	}
 	return ctx, func() {
 		cancel()
 		a.mu.Lock()
 		defer a.mu.Unlock()
+		if socket {
+			a.useLocked(k) // up to now
+		} else {
+			q.expiry.Stop()
+		}
 		if delete(a.live[k], q); len(a.live[k]) == 0 {
 			delete(a.live, k)
 		}
@@ -76,7 +88,7 @@ func (s *server) whileSession(h http.Handler) http.Handler {
 			h.ServeHTTP(w, r)
 			return
 		}
-		ctx, leave, ok := s.auth.attach(r.Context(), credOf(r))
+		ctx, leave, ok := s.auth.attach(r.Context(), credOf(r), false)
 		if !ok {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return

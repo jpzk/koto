@@ -110,9 +110,10 @@ func (s *server) byTicket(h http.Handler) http.Handler {
 	})
 }
 
-// attachKey is attach for a caller whose ticket names the session.
+// attachKey is attach for a caller whose ticket names the session. No use: the
+// ticket was one when it was made.
 func (a *authStore) attachKey(parent context.Context, key string) (ctx context.Context, leave func(), ok bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.attachLocked(parent, key)
+	return a.attachLocked(parent, key, false)
 }

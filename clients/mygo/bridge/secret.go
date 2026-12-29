@@ -41,8 +41,9 @@ type cred struct{ cookie, secret string }
 
 // session is what the store keeps of a login; its key is the cookie's hash.
 type session struct {
-	issued time.Time
-	secret string // sessKey of the secret
+	used   time.Time // the last proof of both halves (use.go)
+	saved  time.Time // the last use as the session file has it
+	secret string    // sessKey of the secret
 }
 
 // authAnswer is the body of a successful POST /auth.
@@ -60,20 +61,17 @@ func credOf(r *http.Request) (c cred) {
 }
 
 // provedLocked returns the store key of c's session if it is live and the
-// secret is its own. Caller holds mu.
+// secret is its own. That is a use of it. Caller holds mu.
 func (a *authStore) provedLocked(c cred) (key string, ok bool) {
 	k := sessKey(c.cookie)
-	s, found := a.sessions[k]
+	s, found := a.liveLocked(k)
 	if !found {
-		return "", false
-	}
-	if a.expiredLocked(s.issued) {
-		a.dropLocked(k)
 		return "", false
 	}
 	if subtle.ConstantTimeCompare([]byte(sessKey(c.secret)), []byte(s.secret)) != 1 {
 		return "", false
 	}
+	a.useLocked(k)
 	return k, true
 }
 
@@ -90,24 +88,19 @@ func (a *authStore) valid(c cred) bool {
 func (a *authStore) known(cookie string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	k := sessKey(cookie)
-	s, ok := a.sessions[k]
-	if ok && a.expiredLocked(s.issued) {
-		a.dropLocked(k)
-		return false
-	}
+	_, ok := a.liveLocked(sessKey(cookie))
 	return ok
 }
 
-// attach ties a request to the session c proves (attachLocked).
-func (a *authStore) attach(parent context.Context, c cred) (ctx context.Context, leave func(), ok bool) {
+// attach ties a request, or a socket, to the session c proves (attachLocked).
+func (a *authStore) attach(parent context.Context, c cred, socket bool) (ctx context.Context, leave func(), ok bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	k, ok := a.provedLocked(c)
 	if !ok {
 		return nil, nil, false
 	}
-	return a.attachLocked(parent, k)
+	return a.attachLocked(parent, k, socket)
 }
 
 // waiter is a socket that has not proved the secret yet.
@@ -192,7 +185,7 @@ func (a *authStore) prove(ws *websocket.Conn, cookie string) (ctx context.Contex
 	if err != nil || json.Unmarshal(raw, &f) != nil || f.T != "auth" {
 		return nil, nil, false
 	}
-	if ctx, leave, ok = a.attach(ws.Request().Context(), cred{cookie, f.Secret}); !ok {
+	if ctx, leave, ok = a.attach(ws.Request().Context(), cred{cookie, f.Secret}, true); !ok {
 		return nil, nil, false
 	}
 	_ = ws.SetDeadline(time.Now().Add(writeTimeout))
