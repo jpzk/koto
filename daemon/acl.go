@@ -270,6 +270,8 @@ func targetOf(req any) (target string, targeted bool) {
 		return r.Group, true
 	case *pb.GroupReq: // Stop, Interrupt, Drain, Destroy, Restart, Clear
 		return r.Group, true
+	case *pb.QueueReq: // as history (auth.go fileVerb)
+		return r.Group, true
 	case *pb.HistoryReq:
 		return r.Group, true
 	case *pb.ConfigReq:

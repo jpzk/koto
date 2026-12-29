@@ -243,7 +243,7 @@ func (a *App) mobileChatPane(c *ui.Context) {
 		})
 		a.chatScroll.attach(c, sc)
 		a.takeDrops(sc)
-		ui.Column(c.Key("m/composer")).Padding(sp2, sp2, 0, sp2).Children(func() { a.composerCard(c); a.usageStrip(c) }) // the line is a finger high
+		ui.Column(c.Key("m/composer")).Padding(sp2, sp2, 0, sp2).Children(func() { a.queueList(c, ch); a.composerCard(c); a.usageStrip(c) }) // the line is a finger high
 	}
 	if !a.termOpen {
 		chat()

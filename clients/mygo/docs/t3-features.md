@@ -108,7 +108,7 @@ Background jobs show nowhere for now (`showJobs` in shell/tree.go).
   D: big rounded box pinned bottom, "Ask anything" ("Steer the running turn" while running).
   M: pill composer. No "@ files, $ skills, / commands" text: koto has no completion.
 - Attach image (paperclip; phone file/camera menu), drag-and-drop, chip with size + Remove,
-  "image cannot steer" error  D: paperclip bottom-left in the box. M: "+" left in the pill.
+  an image sent while a turn runs is queued  D: paperclip bottom-left in the box. M: "+" left in the pill.
 - Model label (Group.Model)  D/M: right side, read only; the group's form changes it.
 - Send / Steer round button, Interrupt (stop) while running  D/M: right end.
 - Usage line (context, plus what is at 80% or more)  D/M: under the composer

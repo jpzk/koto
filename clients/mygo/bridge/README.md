@@ -215,6 +215,17 @@ cookie, and script running in the koto-web page itself could read the secret.
   `stats_watch`; one without refs ends it. However many sessions and sockets,
   the daemon gets one `List` and one `Resources` call per tick. When it does
   not answer nothing is sent, so the client can tell that its numbers are old.
+- `queue {group, session, queue, more}` is the whole list of prompts that wait in
+  the subscribed session (`bridge/queue.go`): after `sub`, and on each change.
+  An entry has `id, text, cut, bytes, ts, steer, image, by, starting`. The `msg`
+  of a prompt that waited has its id as `qid` and comes before the list without
+  it. When the daemon's stream ends an empty list follows. A daemon without the
+  `Queue` RPC, or a role without `history`, gives no `queue` frame and no `err`.
+  Sessions in `groups` have the count as `queued`.
+- `send`, `steer` and `steer_queued {id, text}` (send a waiting prompt now) with a
+  `req` number are answered by `sent {req, ok, msg, queued}`. Without `req` only a
+  failure is told, as `err`. A steer the daemon has no room for is sent as a
+  prompt; `queued` says so.
 - `delta` frames share their `id` with the final assistant `msg`, so the
   client replaces the streamed text by id.
 

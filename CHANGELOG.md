@@ -13,6 +13,16 @@
     itself could read the secret. See [docs/web.md](docs/web.md).
 
 ### Added
+- koto web shows the prompts that wait. While a turn runs, what the scheduler, a
+  job, another agent or another client queued in the open session stands between
+  the chat and the message box, in the order it will run. A tap shows all of a
+  prompt, and the tree has the count, on folded rows too.
+  - An image sent while a turn runs is queued instead of refused. Text still
+    steers; when too many steers wait already, it is queued too.
+  - "Send now" cuts the running turn and sends exactly the prompt you tapped.
+  - A message the daemon refuses comes back into the message box, with its image.
+  - New RPC `Queue`, allowed to whoever has `history` on the group. No new grant
+    is needed. With an older daemon there is no list and everything else works.
 - `<state>/prompts/operator.md`: the operator's own system prompt for all groups,
   sent after `global.md`. Optional, and install never writes over it.
   - `global.md` belongs to koto now and every `koto install` refreshes it. Before,

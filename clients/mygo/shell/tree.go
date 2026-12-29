@@ -472,7 +472,7 @@ func (a *App) shownRows() (out []SnapRow) {
 	var walk func(n *treeNode, depth int)
 	walk = func(n *treeNode, depth int) {
 		st, folded := a.status(n), n.hasChildren() && a.folded(n.key)
-		out = append(out, SnapRow{Key: n.key, Depth: depth, Kind: st.kind, Chip: st.txt, Folded: folded})
+		out = append(out, SnapRow{Key: n.key, Depth: depth, Kind: st.kind, Chip: st.txt, Folded: folded, Queued: a.nodeQueued(n)})
 		if folded {
 			return
 		}

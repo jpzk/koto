@@ -13,7 +13,6 @@ package ws
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"sync"
@@ -80,7 +79,7 @@ type Client struct {
 	acts    map[string]backend.Event // every group's live phase, replayed to a new sub
 	inbox   *backend.Event           // the latest inbox snapshot, replayed to a new sub
 	watch   []backend.SessionRef     // what WatchStats last asked for (stats.go)
-	// InboxAct calls waiting for their inbox_result, by req (inbox.go).
+	// Calls waiting for their inbox_result or sent frame, by req (ask).
 	actWait map[int]chan error
 	actSeq  int
 	// sessOps are the session and config calls waiting for their ack.
@@ -258,7 +257,7 @@ func (c *Client) dispatch(raw []byte) {
 		c.shellFrame(ev.T, raw)
 		return
 	}
-	if ev.T == evInboxResult {
+	if ev.T == evInboxResult || ev.T == evSent {
 		c.inboxResult(raw)
 		return
 	}
@@ -308,7 +307,7 @@ func (c *Client) dispatch(raw []byte) {
 		if c.sub != nil {
 			c.sub.push(ev)
 		}
-	case backend.EvMsg, backend.EvDelta, backend.EvTool, backend.EvUsage, backend.EvTurn, backend.EvStats:
+	case backend.EvMsg, backend.EvDelta, backend.EvTool, backend.EvUsage, backend.EvTurn, backend.EvStats, backend.EvQueue:
 		if c.sub != nil && ev.Group == c.sub.group && ev.Session == c.sub.session {
 			c.sub.push(ev)
 		}
@@ -444,20 +443,6 @@ func (c *Client) Subscribe(ctx context.Context, group, session string) (<-chan b
 // the active subscription of that session and History returns none.
 func (c *Client) History(_ context.Context, group, session string, before float64) ([]backend.Msg, error) {
 	return nil, c.write(frame{T: "history", Group: group, Session: session, Before: before})
-}
-
-// Send posts a user message, with an optional image.
-func (c *Client) Send(_ context.Context, group, session, text string, img *backend.Image) error {
-	f := frame{T: "send", Group: group, Session: session, Text: text}
-	if img != nil {
-		f.Image, f.ImageMime = base64.StdEncoding.EncodeToString(img.Data()), img.Mime()
-	}
-	return c.write(f)
-}
-
-// Steer injects text into the running turn.
-func (c *Client) Steer(_ context.Context, group, session, text string) error {
-	return c.write(frame{T: "steer", Group: group, Session: session, Text: text})
 }
 
 // Interrupt stops the running turn.

@@ -96,6 +96,12 @@ type sendJob struct {
 	// A pointer because the lane holds the job by value.
 	steerCut *atomic.Bool
 	done     chan error // buffered(1); worker delivers the turn result, never blocks
+	// What clients see of a waiting job (queue_view.go): its id, when it was
+	// queued, by whom ("" = not known), and whether an image came with it.
+	id    string
+	at    time.Time
+	by    string
+	image bool
 }
 
 // ---- slot pool --------------------------------------------------------------
@@ -451,12 +457,18 @@ func splitSessKey(k string) (g, session string, ok bool) {
 // future teardown; it never blocks because the channel is buffered and we fall
 // through to the overflow error when full.
 func enqueueSend(g, session, msg string) (<-chan error, error) {
+	return enqueueSendFrom(g, session, msg, "", false)
+}
+
+// enqueueSendFrom is enqueueSend that also says who queued it and whether an
+// image came with it, for the clients that show the queue (queue_view.go).
+func enqueueSendFrom(g, session, msg, by string, image bool) (<-chan error, error) {
 	// Every user-facing producer (Send, ctl send, scheduler) lands here; only
 	// requestCompact may author a compaction message (compact.go).
 	if isReservedCompactMsg(msg) {
 		return nil, fmt.Errorf("message uses the reserved koto-compact prefix")
 	}
-	return enqueue(g, sendJob{session: session, msg: msg})
+	return enqueue(g, sendJob{session: session, msg: msg, by: by, image: image})
 }
 
 // ---- the stop/destroy barrier -----------------------------------------------
@@ -601,28 +613,46 @@ func ensureQueueLocked(g, session string) chan sendJob {
 
 func enqueue(g string, job sendJob) (<-chan error, error) {
 	job.done = make(chan error, 1)
+	job.id, job.at = newJobID(), time.Now()
 	if len(job.msg) > sendMsgMax {
 		return nil, fmt.Errorf("message is %d bytes; the limit is %d", len(job.msg), sendMsgMax)
 	}
+	if err := enqueueLocked(g, job); err != nil {
+		return nil, err
+	}
+	if job.compact == nil {
+		queueChanged(g, job.session)
+	}
+	return job.done, nil
+}
+
+// enqueueLocked is the part of enqueue under queuesMu, which it takes.
+func enqueueLocked(g string, job sendJob) error {
 	queuesMu.Lock()
 	defer queuesMu.Unlock()
 	if groupBarred(g) {
-		return nil, fmt.Errorf("group %q is stopping; retry once it is down", g)
+		return fmt.Errorf("group %q is stopping; retry once it is down", g)
 	}
 	if sessionIsWedged(g, job.session) {
-		return nil, errSessionWedged
+		return errSessionWedged
 	}
 	if groupQueuedBytes[g]+int64(len(job.msg)) > sendQueuedBytesMax {
-		return nil, fmt.Errorf("group %q already has %d bytes queued (max %d); retry later",
+		return fmt.Errorf("group %q already has %d bytes queued (max %d); retry later",
 			g, groupQueuedBytes[g], sendQueuedBytesMax)
 	}
 	q := ensureQueueLocked(g, job.session)
 	select {
 	case q <- job:
 		groupQueuedBytes[g] += int64(len(job.msg))
-		return job.done, nil
+		if job.compact == nil {
+			// The worker may have the job already. It cannot start or discard
+			// it before it gets the lock, so the mirror has it first.
+			k := sessKey(g, job.session)
+			fifoWait[k] = append(fifoWait[k], job)
+		}
+		return nil
 	default:
-		return nil, fmt.Errorf("group %q send queue full (%d pending); retry later", g, sendQueueDepth)
+		return fmt.Errorf("group %q send queue full (%d pending); retry later", g, sendQueueDepth)
 	}
 }
 
@@ -728,6 +758,12 @@ func dropQueuedDrain(g, session string, onlySession bool) int {
 // of g that `match` accepts and reports how many jobs it discarded. `verb`
 // names the cause in the error each producer waiting on its job receives.
 func dropQueuedWhere(g, verb string, match func(session string) bool) int {
+	var changed []string
+	defer func() { // runs after the unlock
+		for _, sess := range changed {
+			queueChanged(g, sess)
+		}
+	}()
 	queuesMu.Lock()
 	defer queuesMu.Unlock()
 	n := 0
@@ -736,11 +772,13 @@ func dropQueuedWhere(g, verb string, match func(session string) bool) int {
 		if !ok || gg != g || !match(sess) {
 			continue
 		}
+		before := n
 	drain:
 		for {
 			select {
 			case job := <-q:
 				releaseQueuedBytesLocked(g, len(job.msg))
+				dropFifoWaitLocked(k, job.id)
 				if job.compact != nil {
 					delete(compactPending, k)
 				}
@@ -756,6 +794,9 @@ func dropQueuedWhere(g, verb string, match func(session string) bool) int {
 			n++
 		}
 		delete(steerLanes, k)
+		if n > before {
+			changed = append(changed, sess)
+		}
 	}
 	return n
 }
@@ -875,6 +916,7 @@ func sendWorkerTurnOnce(g string, job sendJob) (held sendJob, again bool) {
 	barred := groupBarred(g)
 	queuesMu.Unlock()
 	if barred {
+		dropListedJob(g, job)
 		job.done <- fmt.Errorf("group %q is stopping; turn discarded", g)
 		return
 	}
@@ -883,6 +925,7 @@ func sendWorkerTurnOnce(g string, job sendJob) (held sendJob, again bool) {
 	// would put a second turn alongside a guest worker that never stopped
 	// (audit M145).
 	if sessionIsWedged(g, job.session) {
+		dropListedJob(g, job)
 		job.done <- errSessionWedged
 		return
 	}
@@ -890,6 +933,7 @@ func sendWorkerTurnOnce(g string, job sendJob) (held sendJob, again bool) {
 	// may have been paused/interrupted/cancelled while this turn sat
 	// queued behind operator chat. See goalTurnShouldRun.
 	if isReservedSession(job.session) && !goalTurnShouldRun(g, job.session) {
+		dropListedJob(g, job)
 		job.done <- fmt.Errorf("goal turn skipped (goal no longer active)")
 		return
 	}
@@ -911,8 +955,10 @@ func sendWorkerTurnOnce(g string, job sendJob) (held sendJob, again bool) {
 	}
 	if groupBarred(g) {
 		queuesMu.Unlock()
+		dropListedJob(g, job)
 		job.done <- fmt.Errorf("group %q is stopping; turn discarded", g)
 		if again {
+			dropListedJob(g, held)
 			held.done <- fmt.Errorf("group %q is stopping; turn discarded", g)
 		}
 		return sendJob{}, false
@@ -920,7 +966,11 @@ func sendWorkerTurnOnce(g string, job sendJob) (held sendJob, again bool) {
 	inFlightSess[k] = true
 	tc := make(chan struct{})
 	turnCancels[k] = tc
+	jobStartsLocked(k, job)
 	queuesMu.Unlock()
+	if job.compact == nil {
+		queueChanged(g, job.session)
+	}
 	var err error
 	requeued := false
 	if job.compact != nil {
@@ -949,6 +999,7 @@ func sendWorkerTurnOnce(g string, job sendJob) (held sendJob, again bool) {
 				emitLogfG("session", g, "info", "[%s] session=%s steer requeued: a refused mode change (%v) cut its turn",
 					g, sessionMarkerName(job.session), rc.mr.refuse)
 				requeued = true
+				queueChanged(g, job.session)
 			}
 		}
 	} else {
@@ -970,6 +1021,7 @@ func sendWorkerTurnOnce(g string, job sendJob) (held sendJob, again bool) {
 	if cur == nil {
 		cur = tc
 	}
+	dropListedJob(g, job) // its prompt never made it to the log
 	retireTurn(g, job.session, cur)
 	// Decision requests the turn left waiting stay open in the inbox; their
 	// answer comes back as a new turn / goal steer (goal_ask.go).

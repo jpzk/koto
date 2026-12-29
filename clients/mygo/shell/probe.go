@@ -30,6 +30,7 @@ type Snapshot struct {
 	InboxChips map[string][4]float32 `json:"inbox_chips,omitempty"`
 	UsageLine  []SnapText            `json:"usage_line"` // the texts under the message box
 	Messages   []SnapMessage         `json:"messages"`
+	Queue      []SnapQueued          `json:"queue,omitempty"` // the prompts that wait, then the one that starts
 	Thumbs     int                   `json:"thumbs"`
 	Viewer     string                `json:"viewer"`
 	ViewerPath string                `json:"viewer_path"`
@@ -129,6 +130,14 @@ type SnapMessage struct {
 	Videos []SnapVideo `json:"videos,omitempty"`
 }
 
+// SnapQueued is a waiting prompt of the selected session.
+type SnapQueued struct {
+	ID       string `json:"id"`
+	Text     string `json:"text"`
+	Image    bool   `json:"image,omitempty"`
+	Starting bool   `json:"starting,omitempty"`
+}
+
 // SnapImage is an image of an agent message; Box is where it was last
 // frame, x y w h in content DIPs.
 type SnapImage struct {
@@ -148,6 +157,7 @@ type SnapRow struct {
 	Kind   string `json:"kind,omitempty"`
 	Chip   string `json:"chip,omitempty"`
 	Folded bool   `json:"folded,omitempty"`
+	Queued int    `json:"queued,omitempty"` // the prompts that wait, folded in what it hides too
 }
 
 // SnapVideo is a video of an agent message: idle, loading, playing, paused,
@@ -265,6 +275,12 @@ func (a *App) Snapshot() Snapshot {
 			m.Images = snapImages(it)
 			m.Videos = a.snapVideos(it)
 			s.Messages = append(s.Messages, m)
+		}
+		for _, p := range ch.queue.list {
+			s.Queue = append(s.Queue, SnapQueued{p.ID, p.Text, p.Image, false})
+		}
+		if p := ch.queue.start; p != nil {
+			s.Queue = append(s.Queue, SnapQueued{p.ID, p.Text, p.Image, true})
 		}
 		if ch.hasUse {
 			s.Usage = map[string]any{"ctx_pct": ch.usage.CtxPct, "tokens_in": ch.usage.TokensIn}

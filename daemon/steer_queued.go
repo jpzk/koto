@@ -55,6 +55,13 @@ var steerQueuedHook atomic.Pointer[func(g, session string)]
 // view can never promote a different message. by is the steer's author, as in
 // steerSessionBy. The returned text is the promoted prompt.
 func steerQueuedSession(g, session, match, by string) (steerResult, string, error) {
+	return steerQueuedID(g, session, match, by, "")
+}
+
+// steerQueuedID is steerQueuedSession for the job id names (queue_view.go),
+// when it is set. The client that shows the queue names the prompt it means:
+// two prompts can have the same text. match is then not looked at.
+func steerQueuedID(g, session, match, by, id string) (steerResult, string, error) {
 	if isReservedSession(session) {
 		return steerResult{}, "", errSteerReserved
 	}
@@ -102,7 +109,10 @@ drain:
 		if _, _, isCompact := parseCompactCommand(j.msg); isCompact {
 			continue
 		}
-		if match == "" || j.msg == match {
+		if id != "" && j.id != id {
+			continue
+		}
+		if id != "" || match == "" || j.msg == match {
 			pick = i
 			break
 		}
@@ -127,6 +137,7 @@ drain:
 	if inFlightSess[k] {
 		turn = turnCancels[k]
 	}
+	dropFifoWaitLocked(k, job.id) // from the mirror to the lane, in one step
 	steerLanes[k] = append(steerLanes[k], job)
 	if h := steerInsertHook.Load(); h != nil {
 		(*h)(g, session, turn)
@@ -137,6 +148,7 @@ drain:
 	}
 	queuesMu.Unlock()
 
+	queueChanged(g, session)
 	emitLogfG("send", g, "info", "steer group=%s session=%s: queued prompt promoted (%d bytes)",
 		g, sessionMarkerName(session), len(job.msg))
 	return steerCutTurn(g, session, job, turn), job.msg, nil
@@ -144,7 +156,7 @@ drain:
 
 // steerQueuedRequestBy is the validation the entry points share (gRPC Steer
 // with queued=true, ctl steer with "queued":true), then steerQueuedSession.
-func steerQueuedRequestBy(g, rawSession, match, by string) (steerResult, string, error) {
+func steerQueuedRequestBy(g, rawSession, match, by, id string) (steerResult, string, error) {
 	session, err := normalizeSession(rawSession)
 	if err != nil {
 		return steerResult{}, "", err
@@ -158,5 +170,5 @@ func steerQueuedRequestBy(g, rawSession, match, by string) (steerResult, string,
 	if strings.TrimSpace(match) == "" {
 		match = ""
 	}
-	return steerQueuedSession(g, session, match, by)
+	return steerQueuedID(g, session, match, by, id)
 }

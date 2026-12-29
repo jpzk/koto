@@ -142,6 +142,8 @@ helper is given.
   schedule still gets its one result). Same RPC (`Steer` with
   `SendReq.queued`), same ACL and the same goal-session refusal as `steer`;
   `SteerResp.text` names the promoted prompt. `Send` refuses `queued`.
+  Over gRPC `SendReq.queue_id` (an id from the `Queue` RPC) names one prompt,
+  which also tells two of the same text apart; the CLI has no flag for it.
   In the TUI: bare `/steer`, or `ctrl+b`, promotes the most recent queued
   prompt of the session on screen (with nothing queued, `/steer` prints its
   usage and `ctrl+b` a hint). Under tmux's default prefix press `C-b C-b`.

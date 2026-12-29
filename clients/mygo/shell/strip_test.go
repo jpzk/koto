@@ -4,13 +4,16 @@ package shell
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"image"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -37,6 +40,10 @@ func wireHarness(t *testing.T) (*harness, chan string) {
 					return
 				}
 				frames <- s
+				var f struct{ Req int }
+				if json.Unmarshal([]byte(s), &f) == nil && f.Req != 0 {
+					_ = websocket.JSON.Send(c, map[string]any{"t": "sent", "req": f.Req, "ok": true})
+				}
 			}
 		},
 	})
@@ -48,11 +55,19 @@ func wireHarness(t *testing.T) (*harness, chan string) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the client did not connect")
 	}
+	// Send returns when the bridge has answered, which can be after the test
+	// has seen the frame: the test ends only when every Send has returned.
+	var sends sync.WaitGroup
 	h := newHarnessWith(t, mock.Options{OnSend: func(g, s, text string, img *backend.Image) {
-		if err := c.Send(t.Context(), g, s, text, img); err != nil {
+		sends.Add(1)
+		defer sends.Done()
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if err := c.Send(ctx, g, s, text, img); err != nil {
 			t.Error(err)
 		}
 	}})
+	t.Cleanup(sends.Wait) // before the client and the server close
 	return h, frames
 }
 
@@ -222,9 +237,13 @@ func TestPrivateByDefault(t *testing.T) {
 			}
 			// A new field is a new way for a place to go out: it needs an
 			// explicit action of the user, and then a line here.
-			for k := range m {
+			for k, v := range m {
 				switch k {
 				case "t", "group", "session", "text", "image", "image_mime":
+				case "req": // the number the answer comes back with: a small count, no room for a place
+					if r, ok := v.(float64); !ok || r != math.Trunc(r) || r < 1 || r > 1000 {
+						t.Errorf("%s: req is %v, want a small whole number", f.Name, v)
+					}
 				default:
 					t.Errorf("%s: the message has an unexpected field %q", f.Name, k)
 				}

@@ -102,7 +102,7 @@ func steerSessionBy(g, session, msg, by string) (steerResult, error) {
 	if len(msg) > sendMsgMax {
 		return steerResult{}, fmt.Errorf("message is %d bytes; the limit is %d", len(msg), sendMsgMax)
 	}
-	job := sendJob{session: session, msg: msg, steer: true, steerBy: by, steerCut: new(atomic.Bool), done: make(chan error, 1)}
+	job := sendJob{session: session, msg: msg, steer: true, steerBy: by, steerCut: new(atomic.Bool), done: make(chan error, 1), id: newJobID(), at: time.Now(), by: by}
 	k := sessKey(g, session)
 
 	queuesMu.Lock()
@@ -121,7 +121,7 @@ func steerSessionBy(g, session, msg, by string) (steerResult, error) {
 	}
 	if len(steerLanes[k]) >= steerLaneMax {
 		queuesMu.Unlock()
-		return steerResult{}, fmt.Errorf("session '%s' already has %d steers pending", sessionMarkerName(session), steerLaneMax)
+		return steerResult{}, steerLaneFull{fmt.Errorf("session '%s' already has %d steers pending", sessionMarkerName(session), steerLaneMax)}
 	}
 	ensureQueueLocked(g, session)
 	// Sampled in the SAME critical section as the insert (file comment).
@@ -139,6 +139,7 @@ func steerSessionBy(g, session, msg, by string) (steerResult, error) {
 	default: // a wake is already pending; the worker drains the whole lane
 	}
 	queuesMu.Unlock()
+	queueChanged(g, session)
 	return steerCutTurn(g, session, job, turn), nil
 }
 
@@ -204,6 +205,7 @@ func popSteerLocked(g, session string) (sendJob, bool) {
 		steerLanes[k] = lane[1:]
 	}
 	releaseQueuedBytesLocked(g, len(job.msg))
+	startingJob[k] = job // it runs next, whatever the worker does first
 	return job, true
 }
 
@@ -367,4 +369,14 @@ func steerAllowed(acl aclTable, roles []string, target string) bool {
 	}
 	return rolesAllowed(acl, roles, "send", target, true) &&
 		rolesAllowed(acl, roles, "interrupt", target, true)
+}
+
+// steerLaneFull is the refusal of a steer that a plain send would not get:
+// the message can wait in the FIFO (SteerResp.queueable).
+type steerLaneFull struct{ error }
+
+// steerQueueable reports whether Send would take what a steer was refused for.
+func steerQueueable(err error) bool {
+	var full steerLaneFull
+	return errors.As(err, &full)
 }

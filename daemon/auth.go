@@ -279,9 +279,13 @@ func postureVerb(verb string, req any) string {
 
 // fileVerb folds ReadFileChunk into read_file: reading a video in pieces is
 // the same permission as reading a file, so a role needs no second grant.
+// Likewise Queue into history: what waits is part of the conversation.
 func fileVerb(verb string) string {
 	if verb == "read_file_chunk" {
 		return "read_file"
+	}
+	if verb == "queue" {
+		return "history"
 	}
 	return verb
 }

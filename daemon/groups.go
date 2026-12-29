@@ -495,6 +495,7 @@ func listGroups() map[string]GroupInfo {
 			SessionOrigins:   goalSessionOrigins(g),
 			SessionModes:     listSessionModes(g),
 			PendingApprovals: pendingApprovalCounts(g),
+			QueuedSessions:   queuedPrompts(g),
 			Jobs:             jobsSnapshot(g),
 			TokPerSec:        rates[g],
 			Network:          cfg.network(),
