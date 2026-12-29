@@ -208,12 +208,13 @@ A picture opens at fit and has its own zoom (`viewzoom.go`), never stored.
 - Buttons in the header, 44 px on the phone, do it without a pinch: out, fit, in.
   The header keeps its size and Back stays in place.
 - On the desktop a touchpad pinch, ctrl with the wheel, a double click and a drag
-  do the same.
+  do the same, and the arrow keys move a zoomed picture.
 - The app's zoom and its stored value stay while a picture is open. A text file
   has no zoom of its own, so there a pinch is still the app's.
 - The point in the middle of the view is kept, so turning the phone shows the
   same place.
-- It draws from the textures; the file is not decoded again for a zoom.
+- It draws from the textures; the file is not decoded again for a zoom. Every
+  frame draws all sizes in the middle of the view, or MyGo drops the unused ones.
 
 ## Videos
 

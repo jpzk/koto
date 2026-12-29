@@ -2,8 +2,12 @@ package shell
 
 import (
 	"context"
+	"image"
+	"image/png"
+	"io"
 	"math"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -384,5 +388,79 @@ func TestPicturePinchLeavesAppZoom(t *testing.T) {
 	h.tt.Pinch(x, y, 1/1.65)
 	if got := h.app.Zoom().Value(); !within(got, 1, 0.001) {
 		t.Fatalf("over a text file: app zoom %v, want 1", got)
+	}
+}
+
+// The arrows move a zoomed picture, on the desktop too, and stop at its edges.
+func TestPictureArrowKeys(t *testing.T) {
+	h := picHarness(t, nil)
+	h.tt.SetSize(1100, 720)
+	h.openPic("shot.png")
+	before, view := h.pic()
+	h.tt.Key(0, ui.KeyRight) // at fit there is nowhere to go
+	if r, _ := h.pic(); !sameRect(r, before) {
+		t.Fatalf("moved at fit: %v, was %v", r, before)
+	}
+	h.app.view.zoom.step(2)
+	x, y := view.X+view.W/2, view.Y+view.H/2
+	u, v := h.under(x, y)
+	h.tt.Key(0, ui.KeyRight)
+	h.tt.Key(0, ui.KeyDown)
+	h.wantUnder("right and down", x-picKey, y-picKey, u, v)
+	h.tt.Key(0, ui.KeyLeft)
+	h.tt.Key(0, ui.KeyUp)
+	h.wantUnder("left and up", x, y, u, v)
+	for range 10 {
+		h.tt.Key(0, ui.KeyLeft)
+	}
+	if r, view := h.pic(); !within(r.X, view.X, 0.1) {
+		t.Fatalf("past the left edge: %v in %v", r, view)
+	}
+}
+
+// A corner of a zoomed picture draws every size that zooming out needs. MyGo
+// drops the texture of a size that is not drawn for a while, and making it
+// again decodes the file. The renderer of the tests has no textures: there a
+// size decodes when it is first drawn after the pixels went.
+func TestPictureCornerKeepsSizes(t *testing.T) {
+	var decodes atomic.Int32
+	const magic = "KOTO-COUNTED"
+	image.RegisterFormat("counted", magic, func(r io.Reader) (image.Image, error) {
+		decodes.Add(1)
+		if _, err := io.CopyN(io.Discard, r, int64(len(magic))); err != nil {
+			return nil, err
+		}
+		return png.Decode(r)
+	}, nil)
+	h := picHarness(t, nil)
+	img, err := ui.DecodeBitmap(append([]byte(magic), pngBytes(t, 1200, 800)...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.app.view.img = img
+	h.app.view.zoom.step(picMaxZoom)
+	h.tt.Frame()
+	h.tt.TouchDown(1, 200, 400)
+	h.tt.TouchMove(1, 5000, 5000)
+	img.ReleasePixels()
+	decodes.Store(0)
+	for i := range 3 { // about the top left corner; a frame draws what moved
+		h.tt.TouchMove(1, 900-float32(i), 5000)
+		h.tt.TouchMove(1, 5000, 5000)
+		h.tt.Image()
+	}
+	h.lift(1)
+	if r, view := h.pic(); !within(r.X, view.X, 0.1) || !within(r.Y, view.Y, 0.1) {
+		t.Fatalf("not in the corner: %v in %v", r, view)
+	}
+	if decodes.Load() == 0 {
+		t.Fatal("nothing was drawn in the corner")
+	}
+	decodes.Store(0)
+	h.click("Fit to screen")
+	h.wantK(1)
+	h.tt.Image()
+	if n := decodes.Load(); n != 0 {
+		t.Errorf("back to fit decoded the file %d times: the corner did not draw all sizes", n)
 	}
 }

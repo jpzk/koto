@@ -15,6 +15,7 @@ const (
 	picMaxZoom = 5   // times fit, or the picture's own pixels if that is more
 	picTapZoom = 2.5 // what a double tap goes to
 	picStep    = 1.5 // what + and - go by
+	picKey     = 60  // DIPs an arrow key moves it
 
 	picTapSlop  = 10 // DIPs a finger may move in a tap
 	picTapTime  = 300 * time.Millisecond
@@ -235,6 +236,22 @@ func (z *picZoom) input(ev ui.InputEvent) bool {
 	return false
 }
 
+// keys moves a zoomed picture with the arrows: the view goes their way.
+func (z *picZoom) keys(c *ui.Context) {
+	if !z.zoomed() {
+		return
+	}
+	for _, k := range []struct {
+		key  ui.Key
+		x, y float32
+	}{{ui.KeyLeft, picKey, 0}, {ui.KeyRight, -picKey, 0}, {ui.KeyUp, 0, picKey}, {ui.KeyDown, 0, -picKey}} {
+		if c.Shortcut(0, k.key) {
+			m := ui.Point{X: z.viewW / 2, Y: z.viewH / 2}
+			z.move(m, ui.Point{X: m.X + k.x, Y: m.Y + k.y}, 1)
+		}
+	}
+}
+
 func distance(a, b ui.Point) float32 {
 	return float32(math.Hypot(float64(a.X-b.X), float64(a.Y-b.Y)))
 }
@@ -249,29 +266,31 @@ func (a *App) viewPicture(c *ui.Context, v *fileView) {
 	el := ui.Column(c.Key("viewer/picture")).Grow(1).MinHeight(120).Label("Picture").Role(ui.RoleImage)
 	z.touch(el.Touches(), c.Now())
 	el.HandleInput(z.input)
+	z.keys(c)
 	el.Clicked() // it takes presses: near the header a finger would press Back
 	el.Draw(func(p *ui.Painter, r ui.Rect) {
 		z.viewW, z.viewH, z.px = r.W, r.H, p.Scale()
 		at := z.place()
 		at.X, at.Y = at.X+r.X, at.Y+r.Y
-		p.Clip(r, 0, func() { drawPicture(p, v.img, at) })
+		p.Clip(r, 0, func() { drawPicture(p, v.img, at, r) })
 	})
 }
 
-// drawPicture draws b at r from its textures alone.
+// drawPicture draws b at r in the view from its textures alone.
 //
 // MyGo draws a picture that shows small from a copy halved until it is about
 // as small, and makes and uploads a size when it first draws it. Once the
 // pixels are released that means decoding the file again, and a size that no
 // frame draws for a while is dropped. So every frame draws all sizes a zoom
-// can need, as one all but clear pixel under the picture.
-func drawPicture(p *ui.Painter, b *ui.Bitmap, r ui.Rect) {
+// can need, as one all but clear pixel under the picture. In the middle of the
+// view, not of the picture: what the clip leaves out is not drawn at all.
+func drawPicture(p *ui.Painter, b *ui.Bitmap, r, view ui.Rect) {
 	if r.W <= 0 || r.H <= 0 || p.Scale() <= 0 {
 		return
 	}
 	w, h := b.Size()
 	side, dot := max(w, h), 1/p.Scale()
-	mid := ui.Rect{X: r.X + r.W/2, Y: r.Y + r.H/2, W: dot, H: dot}
+	mid := ui.Rect{X: view.X + view.W/2, Y: view.Y + view.H/2, W: dot, H: dot}
 	for half := 1; half == 1 || side/half >= 256; half *= 2 {
 		src := 1.5 * float32(half) // between this size and the next
 		p.ImageRegion(b, ui.Rect{W: src, H: src}, mid, ui.ImageOptions{Tint: ui.Color{R: 255, G: 255, B: 255, A: 1}})
