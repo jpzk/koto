@@ -13,6 +13,9 @@
     itself could read the secret. See [docs/web.md](docs/web.md).
 
 ### Added
+- koto web: zoom an open image. Pinch it, move it with one finger, or double tap
+  for a closer look; the header has + / - / fit buttons. A new image starts at
+  fit. While an image is open a pinch leaves the zoom of the app alone (#276).
 - koto web shows the prompts that wait. While a turn runs, what the scheduler, a
   job, another agent or another client queued in the open session stands between
   the chat and the message box, in the order it will run. A tap shows all of a
