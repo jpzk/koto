@@ -72,7 +72,12 @@ func (a *authStore) saveUseLocked(k string) {
 // watchLocked ends q, a request that is no use, when its session k expires.
 // The expiry moves with every use, so it looks again each time. Caller holds mu.
 func (a *authStore) watchLocked(k string, q *liveReq) {
-	left := func(s session) time.Duration { return max(a.sessionTTL()-a.now().Sub(s.used), time.Millisecond) }
+	left := func(s session) time.Duration {
+		if a.inUseLocked(k) { // the last use is now, not s.used: do not spin on that
+			return a.sessionTTL()
+		}
+		return max(a.sessionTTL()-a.now().Sub(s.used), time.Millisecond)
+	}
 	q.expiry = time.AfterFunc(left(a.sessions[k]), func() {
 		a.mu.Lock()
 		defer a.mu.Unlock()

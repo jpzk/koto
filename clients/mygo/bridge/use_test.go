@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -270,5 +271,31 @@ func TestBadTimesEndTheLogin(t *testing.T) {
 	clk.t = clk.t.Add(7 * day)
 	if a.valid(sess) || restarted(t, clk, path).valid(sess) {
 		t.Error("the step back made the login longer")
+	}
+}
+
+// A request open next to a socket is watched once per TTL, not in a loop: the
+// last use on record is old then, but the session is in use.
+func TestWatchDoesNotSpin(t *testing.T) {
+	var reads atomic.Int32
+	a := newAuthStore(func() time.Time { reads.Add(1); return time.Now() })
+	a.ttl = 100 * time.Millisecond
+	sess, _ := a.redeem(a.rotate())
+	_, leaveSocket, _ := a.attach(t.Context(), sess, true)
+	ctx, leaveFile, _ := a.attach(t.Context(), sess, false)
+	defer leaveFile()
+	reads.Store(0)
+	time.Sleep(5 * a.ttl)
+	if n := reads.Load(); n > 40 {
+		t.Errorf("%d looks at the clock in 5 TTLs", n)
+	}
+	if ctx.Err() != nil {
+		t.Fatal("the file ended while the socket was open")
+	}
+	leaveSocket()
+	select {
+	case <-ctx.Done():
+	case <-time.After(20 * a.ttl):
+		t.Error("the file outlives the session")
 	}
 }

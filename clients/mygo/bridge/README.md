@@ -61,7 +61,8 @@ dropped, and open sockets and videos end. Under the daemon use
   A use is a request or a socket that proved cookie and secret; an open socket
   is one all the time. The cookie alone moves nothing. The cookie has the
   matching `Max-Age`, and every answer to a proved `/file` or `/video/ticket`
-  request sends it again; the open app asks every 10 minutes for that. An
+  request sends it again; the open app asks every 10 minutes for that, so do
+  not set less than about 20 minutes. An
   expired session is rejected (401) and dropped, and a background sweep prunes
   expired sessions every 10 min.
 - `-allow-host` (repeatable, default none): extra allowed `Host` header,
