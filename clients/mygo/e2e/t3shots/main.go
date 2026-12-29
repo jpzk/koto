@@ -255,6 +255,7 @@ func main() {
 	dist := flag.String("dist", "dist/e2e", "-tags e2e web build to serve")
 	only := flag.Bool("layout", false, "only the layout scenes (?list=long)")
 	images := flag.Bool("images", false, "only the chat image scenes (?images=1)")
+	long := flag.Bool("long", false, "only the long conversations (?long=N), with the time of a frame")
 	flag.Parse()
 	if err := os.MkdirAll(*outDir, 0o755); err != nil {
 		fail("%v", err)
@@ -267,6 +268,11 @@ func main() {
 	url := "http://" + ln.Addr().String() + "/?mock=1"
 	fmt.Println("serving", *dist, "at", url)
 
+	if *long {
+		longScenes(*base, url)
+		fmt.Println("T3SHOTS PASS")
+		return
+	}
 	if *images {
 		pictureScenes(*base, url+"&images=1")
 		fmt.Println("T3SHOTS PASS")

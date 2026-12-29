@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/ui"
+
 	"koto/clients/mygo/backend"
 )
 
@@ -324,4 +326,31 @@ func TestLongChatOtherSession(t *testing.T) {
 		}
 		h.textY("the end of the log")
 	})
+}
+
+// What is selected stays so as its message leaves the screen.
+func TestLongChatKeepsSelection(t *testing.T) {
+	h := newHarness(t, 0)
+	h.settleGoals()
+	ch := h.app.current()
+	longChat(h.app, ch, 300)
+	h.say(backend.RoleAssistant, "words to select")
+	r, ok := h.tt.Find("words to select")
+	if !ok {
+		t.Fatal("no text to select")
+	}
+	h.tt.Press(r.X+1, r.Y+r.H/2)
+	h.tt.Move(r.X+r.W-1, r.Y+r.H/2)
+	h.tt.Release(r.X+r.W-1, r.Y+r.H/2)
+	h.tt.Frame()
+	for range 5 {
+		h.notch(false, -800)
+	}
+	if r, ok := h.tt.Find("words to select"); ok && r.H > 0 && r.Y < h.app.deskChat.rect.Y+h.app.deskChat.rect.H-1 {
+		t.Fatalf("still in view: %v", r)
+	}
+	h.tt.Key(ui.Cmd, ui.KeyC)
+	if got := h.tt.Clipboard(); !strings.HasPrefix(got, "words to sel") {
+		t.Errorf("copied %q", got)
+	}
 }
