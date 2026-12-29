@@ -26,6 +26,12 @@ var _ backend.InboxBackend = (*Client)(nil)
 
 // InboxAct implements backend.InboxBackend.
 func (c *Client) InboxAct(ctx context.Context, a backend.InboxAct) error {
+	return c.ask(ctx, frame{T: "inbox_act", Kind: a.Kind, ID: a.ID, IDs: a.IDs, Group: a.Group, Session: a.Session,
+		Allow: a.Allow, Option: a.Option, Text: a.Text})
+}
+
+// ask writes f with a req number and waits for the answer that carries it.
+func (c *Client) ask(ctx context.Context, f frame) error {
 	if c.ctx.Err() != nil {
 		return ErrClosed
 	}
@@ -48,8 +54,8 @@ func (c *Client) InboxAct(ctx context.Context, a backend.InboxAct) error {
 		delete(c.actWait, req)
 		c.mu.Unlock()
 	}()
-	if err := c.writeOn(conn, frame{T: "inbox_act", Req: req, Kind: a.Kind, ID: a.ID, IDs: a.IDs, Group: a.Group, Session: a.Session,
-		Allow: a.Allow, Option: a.Option, Text: a.Text}); err != nil {
+	f.Req = req
+	if err := c.writeOn(conn, f); err != nil {
 		return err
 	}
 	select {
@@ -62,7 +68,7 @@ func (c *Client) InboxAct(ctx context.Context, a backend.InboxAct) error {
 	}
 }
 
-// inboxResult hands an inbox_result to the InboxAct that waits for it.
+// inboxResult hands an inbox_result or a sent frame to the call that waits for it.
 func (c *Client) inboxResult(raw []byte) {
 	var r struct {
 		Req      int    `json:"req"`

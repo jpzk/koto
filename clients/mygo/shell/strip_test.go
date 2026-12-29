@@ -37,6 +37,10 @@ func wireHarness(t *testing.T) (*harness, chan string) {
 					return
 				}
 				frames <- s
+				var f struct{ Req int }
+				if json.Unmarshal([]byte(s), &f) == nil && f.Req != 0 {
+					_ = websocket.JSON.Send(c, map[string]any{"t": "sent", "req": f.Req, "ok": true})
+				}
 			}
 		},
 	})

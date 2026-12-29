@@ -121,6 +121,8 @@ type GroupInfo struct {
 	// PendingApprovals: open tool-approval requests per session (key "" =
 	// default session); absent = none (daemon/approvals.go).
 	PendingApprovals map[string]int32 `json:"pending_approvals,omitempty"`
+	// QueuedSessions counts the waiting prompts per session; key "" = default.
+	QueuedSessions map[string]int32 `json:"queued_sessions,omitempty"`
 }
 
 // JobInfo is one background job (sidecar/cs-job) in a group's guest. Mirrors

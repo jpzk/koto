@@ -445,6 +445,16 @@ func stateHash(gs map[string]GroupInfo) string {
 			fld(k)
 			fmt.Fprintf(&b, "%d|", gi.PendingApprovals[k])
 		}
+		fld("queued")
+		waitKeys := make([]string, 0, len(gi.QueuedSessions))
+		for k := range gi.QueuedSessions {
+			waitKeys = append(waitKeys, k)
+		}
+		sort.Strings(waitKeys)
+		for _, k := range waitKeys {
+			fld(k)
+			fmt.Fprintf(&b, "%d|", gi.QueuedSessions[k])
+		}
 		for _, j := range gi.Jobs {
 			fld(j.ID)
 			fld(j.Session)

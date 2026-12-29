@@ -259,7 +259,7 @@ func enqueueUnattended(g, session, msg, who string) (<-chan error, error) {
 	if err := checkUnattended(g, session, who); err != nil {
 		return nil, err
 	}
-	return enqueueSend(g, session, msg)
+	return enqueueSendFrom(g, session, msg, who, false)
 }
 
 func checkUnattended(g, session, who string) error {
@@ -358,7 +358,7 @@ func enqueueGoalTurn(g, session, msg string, noAsk bool) (<-chan error, error) {
 	if isReservedCompactMsg(msg) {
 		return nil, fmt.Errorf("message uses the reserved koto-compact prefix")
 	}
-	job := sendJob{session: session, msg: msg}
+	job := sendJob{session: session, msg: msg, by: "goal"}
 	if noAsk && sessionMode(g, session) == modeConfirm {
 		job.mode = modePlan
 	}

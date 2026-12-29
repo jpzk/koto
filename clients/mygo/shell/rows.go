@@ -133,6 +133,7 @@ func (a *App) groupRow(c *ui.Context, n *treeNode) {
 			a.mark("title/"+n.key, ui.Text(c, n.group).FontSize(m.sub).FontWeight(wtBold).SingleLine().Shrink(1).MinWidth(0))
 			ui.Text(c, fmt.Sprint(count)).FontSize(txtS).TextColor(t.TextMuted).NoWrap().Shrink(0)
 			ui.Spacer(c)
+			a.queueCount(c, n.key, a.nodeQueued(n))
 			a.statusSlot(c, n.key, st)
 			a.chevron(c, n.key)
 		})
@@ -206,6 +207,11 @@ func (a *App) sessionRow(c *ui.Context, cd card, n *treeNode, depth int, st node
 			ui.Row(c).Height(m.subH).Gap(sp2).AlignItems(ui.Center).Children(func() {
 				a.mark("sub/"+ref, ui.Text(c, a.rowSub(cd, n != nil)).FontSize(m.sub).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0))
 				ui.Spacer(c)
+				if n != nil {
+					a.queueCount(c, ref, a.nodeQueued(n))
+				} else {
+					a.queueCount(c, ref, a.queued(s))
+				}
 				if kids {
 					// The chevron's place; foldButton draws it over this.
 					a.mark("chev/"+ref, ui.Box(c).Width(iconS).Height(iconS).Shrink(0))
@@ -264,6 +270,7 @@ func (a *App) lineRow(c *ui.Context, n *treeNode, depth int) {
 			}
 			a.mark("title/"+n.key, ui.Text(c, name).FontSize(m.sub).FontWeight(wt).SingleLine().Shrink(1).MinWidth(0))
 			ui.Spacer(c)
+			a.queueCount(c, n.key, a.nodeQueued(n))
 			a.statusSlot(c, n.key, st)
 			if kids {
 				ui.Box(c).Width(iconS).Height(iconS).Shrink(0)

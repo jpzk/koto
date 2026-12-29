@@ -33,6 +33,9 @@ const (
 	EvInbox = "inbox"
 	// EvFleet is what WatchStats asked for: TokS and Cards, one per tick.
 	EvFleet = "fleet"
+	// EvQueue is the subscribed session's waiting prompts (Queue, More), all
+	// of them on each change. A daemon that cannot tell sends none.
+	EvQueue = "queue"
 )
 
 // Roles of a Msg.
@@ -81,6 +84,8 @@ type Session struct {
 	// Gone: the daemon does not list this session (its goal finished, it was
 	// removed); it is here only for the goals and jobs that name it.
 	Gone bool `json:"gone,omitempty"`
+	// Queued counts the prompts that wait.
+	Queued int `json:"queued,omitempty"`
 }
 
 // Group is a koto group (one guest VM) with its sessions.
@@ -141,6 +146,11 @@ type Event struct {
 	// EvFleet: every group's output tokens/s, and the sessions asked for
 	TokS  float64        `json:"tok_s,omitempty"`
 	Cards []SessionStats `json:"sessions,omitempty"`
+	// EvQueue, in the order they run; More wait past those. On a user msg,
+	// QID is the waiting prompt it was.
+	Queue []Queued `json:"queue,omitempty"`
+	More  int      `json:"more,omitempty"`
+	QID   string   `json:"qid,omitempty"`
 }
 
 // AsMsg returns the Msg of a "msg" event.
@@ -161,8 +171,11 @@ type Backend interface {
 	// 0 means newest), oldest first.
 	History(ctx context.Context, group, session string, before float64) ([]Msg, error)
 	// Send posts a user message; its echo and the reply arrive as events.
+	// While a turn runs it waits in the queue. An error means that it was
+	// refused, or that nobody confirmed it.
 	Send(ctx context.Context, group, session, text string, img *Image) error
 	// Steer injects text into the running turn.
+	// Where that has no room the text waits in the queue. Errors as Send.
 	Steer(ctx context.Context, group, session, text string) error
 	// Interrupt stops the running turn.
 	Interrupt(ctx context.Context, group, session string) error

@@ -128,7 +128,7 @@ func TestSteerQueuedNothingQueued(t *testing.T) {
 // TestSteerQueuedGoalSessionRefused: goal sessions are refused like steer,
 // at both the request layer and the core.
 func TestSteerQueuedGoalSessionRefused(t *testing.T) {
-	if _, _, err := steerQueuedRequestBy("sq-goal", "goal-x", "", ""); !errors.Is(err, errSteerGoalSession) {
+	if _, _, err := steerQueuedRequestBy("sq-goal", "goal-x", "", "", ""); !errors.Is(err, errSteerGoalSession) {
 		t.Fatalf("request: err=%v, want errSteerGoalSession", err)
 	}
 	if _, _, err := steerQueuedSession("sq-goal", "goal-x", "", ""); !errors.Is(err, errSteerReserved) {

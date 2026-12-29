@@ -42,6 +42,7 @@ const (
 	Koto_Destroy_FullMethodName        = "/koto.Koto/Destroy"
 	Koto_Restart_FullMethodName        = "/koto.Koto/Restart"
 	Koto_History_FullMethodName        = "/koto.Koto/History"
+	Koto_Queue_FullMethodName          = "/koto.Koto/Queue"
 	Koto_Config_FullMethodName         = "/koto.Koto/Config"
 	Koto_Metrics_FullMethodName        = "/koto.Koto/Metrics"
 	Koto_Clear_FullMethodName          = "/koto.Koto/Clear"
@@ -109,6 +110,12 @@ type KotoClient interface {
 	Destroy(ctx context.Context, in *GroupReq, opts ...grpc.CallOption) (*BaseResp, error)
 	Restart(ctx context.Context, in *GroupReq, opts ...grpc.CallOption) (*SpawnResp, error)
 	History(ctx context.Context, in *HistoryReq, opts ...grpc.CallOption) (*HistoryResp, error)
+	// Queue lists the prompts that wait in one session, in the order they run:
+	// the one that starts, the steers, then the FIFO (daemon/queue_view.go).
+	// Read-only. Authorized as `history` on the group; there is no `queue`
+	// verb. Not pushed: an Event{event:"queue", session} on SubscribeGroup says
+	// that the list changed, after the `prompt` event of a prompt that started.
+	Queue(ctx context.Context, in *QueueReq, opts ...grpc.CallOption) (*QueueResp, error)
 	Config(ctx context.Context, in *ConfigReq, opts ...grpc.CallOption) (*ConfigResp, error)
 	Metrics(ctx context.Context, in *MetricsReq, opts ...grpc.CallOption) (*MetricsResp, error)
 	Clear(ctx context.Context, in *GroupReq, opts ...grpc.CallOption) (*BaseResp, error)
@@ -441,6 +448,16 @@ func (c *kotoClient) History(ctx context.Context, in *HistoryReq, opts ...grpc.C
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(HistoryResp)
 	err := c.cc.Invoke(ctx, Koto_History_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *kotoClient) Queue(ctx context.Context, in *QueueReq, opts ...grpc.CallOption) (*QueueResp, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(QueueResp)
+	err := c.cc.Invoke(ctx, Koto_Queue_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -974,6 +991,12 @@ type KotoServer interface {
 	Destroy(context.Context, *GroupReq) (*BaseResp, error)
 	Restart(context.Context, *GroupReq) (*SpawnResp, error)
 	History(context.Context, *HistoryReq) (*HistoryResp, error)
+	// Queue lists the prompts that wait in one session, in the order they run:
+	// the one that starts, the steers, then the FIFO (daemon/queue_view.go).
+	// Read-only. Authorized as `history` on the group; there is no `queue`
+	// verb. Not pushed: an Event{event:"queue", session} on SubscribeGroup says
+	// that the list changed, after the `prompt` event of a prompt that started.
+	Queue(context.Context, *QueueReq) (*QueueResp, error)
 	Config(context.Context, *ConfigReq) (*ConfigResp, error)
 	Metrics(context.Context, *MetricsReq) (*MetricsResp, error)
 	Clear(context.Context, *GroupReq) (*BaseResp, error)
@@ -1248,6 +1271,9 @@ func (UnimplementedKotoServer) Restart(context.Context, *GroupReq) (*SpawnResp, 
 }
 func (UnimplementedKotoServer) History(context.Context, *HistoryReq) (*HistoryResp, error) {
 	return nil, status.Error(codes.Unimplemented, "method History not implemented")
+}
+func (UnimplementedKotoServer) Queue(context.Context, *QueueReq) (*QueueResp, error) {
+	return nil, status.Error(codes.Unimplemented, "method Queue not implemented")
 }
 func (UnimplementedKotoServer) Config(context.Context, *ConfigReq) (*ConfigResp, error) {
 	return nil, status.Error(codes.Unimplemented, "method Config not implemented")
@@ -1560,6 +1586,24 @@ func _Koto_History_Handler(srv interface{}, ctx context.Context, dec func(interf
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(KotoServer).History(ctx, req.(*HistoryReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Koto_Queue_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueueReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(KotoServer).Queue(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Koto_Queue_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(KotoServer).Queue(ctx, req.(*QueueReq))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -2338,6 +2382,10 @@ var Koto_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "History",
 			Handler:    _Koto_History_Handler,
+		},
+		{
+			MethodName: "Queue",
+			Handler:    _Koto_Queue_Handler,
 		},
 		{
 			MethodName: "Config",

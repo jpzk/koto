@@ -103,6 +103,12 @@ func toPBGroupInfo(gi GroupInfo) *pb.GroupInfo {
 			out.SessionModes[sanitize(k)] = sanitize(v)
 		}
 	}
+	if len(gi.QueuedSessions) > 0 {
+		out.QueuedSessions = make(map[string]int32, len(gi.QueuedSessions))
+		for k, v := range gi.QueuedSessions {
+			out.QueuedSessions[sanitize(k)] = v
+		}
+	}
 	if len(gi.PendingApprovals) > 0 {
 		out.PendingApprovals = make(map[string]int32, len(gi.PendingApprovals))
 		for k, v := range gi.PendingApprovals {
@@ -340,7 +346,7 @@ func (s *kotoServer) Spawn(ctx context.Context, r *pb.SpawnReq) (*pb.SpawnResp, 
 	return spawnRespPB(port), nil
 }
 
-func (s *kotoServer) Send(_ context.Context, r *pb.SendReq) (*pb.BaseResp, error) {
+func (s *kotoServer) Send(ctx context.Context, r *pb.SendReq) (*pb.BaseResp, error) {
 	// Enqueue and return immediately — do NOT block on the turn. A turn runs for
 	// up to turnWaitTimeout (25m); a unary RPC blocking that long blows any
 	// client deadline (the TUI wraps every call in 30s, surfacing the long turn
@@ -404,7 +410,7 @@ func (s *kotoServer) Send(_ context.Context, r *pb.SendReq) (*pb.BaseResp, error
 		}
 		msg, staged = m, true
 	}
-	if _, err := enqueueSend(r.Group, session, msg); err != nil {
+	if _, err := enqueueSendFrom(r.Group, session, msg, identityOf(ctx).Name, len(r.GetImage()) > 0); err != nil {
 		// Roll the staging back. The file was written before the queue got a
 		// say, so a refused send used to leave it behind — charged against the
 		// group's pending-upload quota with no turn that will ever claim it
@@ -529,7 +535,7 @@ func (s *kotoServer) Steer(_ context.Context, r *pb.SendReq) (*pb.SteerResp, err
 	if r.GetQueued() {
 		// Promote a queued prompt (steer_queued.go): one locked step, same
 		// ACL as any steer (the RPC is the same), goal sessions refused.
-		res, text, err := steerQueuedRequestBy(r.Group, r.Session, r.Msg, "")
+		res, text, err := steerQueuedRequestBy(r.Group, r.Session, r.Msg, "", r.QueueId)
 		if err != nil {
 			return &pb.SteerResp{Error: err.Error()}, nil
 		}
@@ -537,7 +543,7 @@ func (s *kotoServer) Steer(_ context.Context, r *pb.SendReq) (*pb.SteerResp, err
 	}
 	res, err := steerRequest(r.Group, r.Session, r.Msg)
 	if err != nil {
-		return &pb.SteerResp{Error: err.Error()}, nil
+		return &pb.SteerResp{Error: err.Error(), Queueable: steerQueueable(err)}, nil
 	}
 	return &pb.SteerResp{Ok: true, Interrupted: res.Interrupted}, nil
 }
