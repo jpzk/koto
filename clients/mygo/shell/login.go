@@ -17,8 +17,9 @@ import (
 // `koto web pair`, or the user enters the address and the code under it
 // (docs/DESIGN.md, "Pairing"). UI thread only, but for what says otherwise.
 //
-// Only this page's own koto-web is ever asked to log in. A code of another one
-// goes there as a page of the browser, never as a request.
+// In the browser only this page's own koto-web is ever asked to log in. A code of
+// another one goes there as a page of the browser, never as a request. An app has
+// no page: SetServer has it log in where the fields say.
 
 const (
 	// refusedHint is after how many refused codes in a row the screen says to
@@ -108,6 +109,10 @@ type Login struct {
 	leaving  string               // the host the browser goes to
 	in       bool                 // logged in: the camera stays off
 
+	server func(ctx context.Context, origin, code string) error // an app's: pairs with origin
+	unkept bool                                                 // an app's: the login ends with it
+	back   func()                                               // an app's: to the login it still has
+
 	scroll dragScroll
 	field  ui.Rect // where the last frame drew the code field
 }
@@ -126,6 +131,25 @@ func (l *Login) SetScanner(cam Camera, origin string, visit func(url string), zo
 	l.typing, l.again = cam == nil, cam != nil
 	if cam == nil {
 		l.why = "No camera here."
+	}
+}
+
+// SetServer opens the screen of an app, on the fields: pair logs in at the
+// address in them, address is the last one. kept is whether the login outlasts
+// the app. back, if set, leaves the screen for the login the app still has.
+func (l *Login) SetServer(address string, kept bool, pair func(ctx context.Context, origin, code string) error, back func()) {
+	l.address, l.unkept, l.server, l.back = address, !kept, pair, back
+	l.typing, l.again = true, false
+}
+
+// split takes a pairing link pasted into a field apart, so that the address it
+// leads to is seen before the login.
+func (l *Login) split() {
+	for _, s := range []string{l.address, l.code} {
+		if p, err := ParsePairLink(strings.TrimSpace(s)); err == nil {
+			l.address, l.code = p.Origin, p.Code
+			return
+		}
 	}
 }
 
@@ -165,9 +189,23 @@ func (l *Login) Submit() {
 	if l.busy {
 		return
 	}
+	if l.server != nil {
+		l.split()
+	}
 	code, ok := loginCode(l.code)
 	if !ok {
 		l.err = "The code is 6 characters, 0-9 and a-f, like a3f 9c1."
+		return
+	}
+	if l.server != nil {
+		origin, err := parseTyped(l.address)
+		if err != nil {
+			l.err = err.Error()
+			return
+		}
+		l.address = origin
+		l.submit = func(ctx context.Context, code string) error { return l.server(ctx, origin, code) }
+		l.send(code)
 		return
 	}
 	// This page's own address needs no https: the page is here already.
@@ -397,7 +435,15 @@ func (l *Login) fieldsView(c *ui.Context) {
 	if l.why != "" {
 		ui.Text(c, l.why).TextColor(t.Warning)
 	}
-	ui.Text(c, "Enter what koto web pair printed.").TextColor(t.TextMuted)
+	if l.server != nil {
+		l.split()
+		ui.Text(c, "Enter what koto web pair printed, or paste the whole pairing link as the address. This app cannot scan the QR code yet.").TextColor(t.TextMuted)
+		if l.unkept {
+			ui.Text(c, "This device has no protected store, or it is locked: the login lasts until the app is closed.").TextColor(t.Warning)
+		}
+	} else {
+		ui.Text(c, "Enter what koto web pair printed.").TextColor(t.TextMuted)
+	}
 	field := func(key, label, hint string, v *string) ui.Element {
 		ui.Text(c, label).FontSize(txtS).TextColor(t.TextMuted)
 		return ui.TextInput(c.Key(key), v).Placeholder(hint).Label(label).Disabled(l.busy).FillWidth().MinHeight(TouchTarget).
@@ -414,6 +460,9 @@ func (l *Login) fieldsView(c *ui.Context) {
 		l.Submit()
 	}
 	l.errView(c)
+	if l.back != nil && ui.Button(c.Key("login/keep"), "Back, keep the last login").FillWidth().MinHeight(TouchTarget).Disabled(l.busy).Clicked() {
+		l.back()
+	}
 	if l.again {
 		s := "Scan the QR code"
 		if l.why != "" {
