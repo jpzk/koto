@@ -2,6 +2,7 @@ package shell
 
 import (
 	"maps"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -368,3 +369,7 @@ func (a *App) OpenAll() {
 		walk(a.buildTree(g))
 	}
 }
+
+// StretchUndo gives dismissals d more to be undone, for pictures of a slow
+// headless browser. Only the e2e build calls it.
+func (a *App) StretchUndo(d time.Duration) { a.inboxUndo.more = d }

@@ -209,6 +209,7 @@ func (a *App) noteSession(it backend.InboxItem) (Ref, bool) {
 type inboxUndoing struct {
 	items []backend.InboxItem
 	until time.Time
+	more  time.Duration // on top of inboxUndo, only for the e2e pictures
 }
 
 // inboxDismiss takes note it off the list, to be sent when the undo time is
@@ -219,7 +220,7 @@ func (a *App) inboxDismiss(c *ui.Context, it backend.InboxItem) {
 	}
 	delete(a.inboxSent, inboxKey(it)) // an earlier failure
 	a.inboxUndo.items = append(a.inboxUndo.items, it)
-	a.inboxUndo.until = c.Now().Add(inboxUndo)
+	a.inboxUndo.until = c.Now().Add(inboxUndo + a.inboxUndo.more)
 	c.AnimationFrame()
 }
 

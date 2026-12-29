@@ -37,6 +37,7 @@ func inboxScenes(base, url string, plain bool) {
 	// A note to the left: held past the threshold, then let go.
 	m.draw()
 	n := len(m.state().App.InboxItems)
+	m.act(`stretchUndo()`) // a loaded machine takes longer than 5 s for a picture
 	up := m.swipe("mx4", -190)
 	m.shot("inbox-phone-swipe.png", w, h)
 	up()
