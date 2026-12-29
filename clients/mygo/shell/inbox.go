@@ -100,9 +100,10 @@ func (a *App) ToggleInbox() {
 	a.OpenInbox()
 }
 
-// inboxSummary is the line next to the title.
+// inboxSummary is the line next to the title: whatever is filtered out counts,
+// a note just dismissed does not.
 func (a *App) inboxSummary() string {
-	dec, notes := a.inboxCounts()
+	dec, notes := a.inboxCount(inboxFilter{kind: kindDecide}), a.inboxCount(inboxFilter{kind: kindNote})
 	return fmt.Sprintf("%d to decide · %d notes", dec, notes)
 }
 
@@ -122,9 +123,15 @@ func (a *App) inboxClear(c *ui.Context) {
 	label, tip := "Dismiss notes", "Dismiss "+plural(len(ids), "note")
 	if f := a.inboxFilter(); f != (inboxFilter{}) {
 		f.kind = kindNote // the decisions it shows stay
-		tip = fmt.Sprintf("Clear %d %s", len(ids), f.what())
-		if label = tip; f.sev != "" || f.group != "" {
-			label = strings.Replace(tip, " notices", "", 1)
+		tip = fmt.Sprintf("Clear %d %s", len(ids), f.what(len(ids)))
+		if label = tip; f.sev != "" || f.group != "" { // short: they are notes anyway
+			label = fmt.Sprintf("Clear %d", len(ids))
+			if f.sev != "" {
+				label += " " + f.sev
+			}
+			if f.group != "" {
+				label += " in " + f.group
+			}
 		}
 	}
 	b := ui.Button(c.Key("inbox/clear"), "").Label(label).Tooltip(tip).MinHeight(a.touchMin()).Shrink(0).Disabled(a.inboxClearing).
@@ -390,7 +397,7 @@ func (a *App) inboxCard(c *ui.Context, card ui.Element, k string, it backend.Inb
 		ui.Row(c).Gap(sp2).AlignItems(ui.Center).Children(func() {
 			a.inboxFrom(c, k, it)
 			if a.mobile {
-				fold := iconButtonEl(c, "fold", "Fold", "Fold", icChevUp, false, TouchTarget)
+				fold := iconButtonEl(c, "fold", "Fold", "Fold", icChevUp, false, TouchTarget).Expanded(true)
 				if a.inboxTap(c, k, "fold", fold) {
 					a.inboxUnfold(k, c.Now())
 					c.AnimationFrame()

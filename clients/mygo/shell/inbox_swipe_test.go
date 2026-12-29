@@ -137,7 +137,9 @@ func TestSwipeUndo(t *testing.T) {
 	items := homeAndWork()
 	h, g := rowsHarness(t, items)
 	h.finger(h.row(items[3]), 0).move(-200, 0).up()
+	h.want("3 to decide · 4 notes") // the header is right at once, not when koto has it
 	h.chip("undo")
+	h.want("3 to decide · 5 notes")
 	h.wantDrawn("undone", "h1", "w1", "w2", "hn1", "wn1", "hn2", "wn2", "hn3")
 	h.later(time.Minute)
 	wantNoAct(t, "undone", g.acts)
@@ -380,7 +382,7 @@ func TestSwipeNeverAnswers(t *testing.T) {
 		for _, dx := range []float32{-300, -200, -60, 60, 200, 300} {
 			h, g := rowsHarness(t, []backend.InboxItem{v.it, groupNote("n", "home")})
 			f := h.finger(h.row(v.it), -dx/2).move(dx, 0)
-			h.want("Answers")
+			h.want("Show answers")
 			f.up()
 			wantNoAct(t, fmt.Sprintf("the finger lifted, %s swiped by %v", v.it.Kind, dx), g.acts)
 			far := dx > 140 || dx < -140

@@ -99,15 +99,18 @@ func (f inboxFilter) norm() inboxFilter {
 }
 
 // what names what f lets through: "high notices in home".
-func (f inboxFilter) what() string {
-	s := "notices"
+func (f inboxFilter) what(n int) string {
+	s := "notice"
 	switch {
 	case f.kind == kindDecide:
-		s = "decisions"
+		s = "decision"
 	case f.sev != "":
-		s = f.sev + " notices"
+		s = f.sev + " notice"
 	case f.kind == "":
-		s = "items"
+		s = "item"
+	}
+	if n != 1 {
+		s += "s"
 	}
 	if f.group != "" {
 		s += " in " + f.group
@@ -185,7 +188,7 @@ func (a *App) inboxFilterBar(c *ui.Context, padX float32) {
 			for _, k := range [][2]string{{"", "All"}, {kindDecide, "Decisions"}, {kindNote, "Notices"}} {
 				f := on
 				f.kind = k[0]
-				a.filterChip(c, "type/"+k[0], k[1], "Inbox type "+k[1], "", f, h, false)
+				a.filterChip(c, "type/"+k[0], k[1], "Inbox type "+k[1], "", f, h, false, false)
 			}
 			ui.Spacer(c)
 			if !a.mobile {
@@ -230,8 +233,9 @@ func (a *App) inboxFilterBar(c *ui.Context, padX float32) {
 }
 
 // filterChip is one choice: a tap on it shows f, and its count is how many
-// items that is. tip is "" for just that count.
-func (a *App) filterChip(c *ui.Context, name, text, label, tip string, f inboxFilter, h float32, mark bool) ui.Element {
+// items that is. tip is "" for just that count. off is a choice that cannot be
+// made now: set before the click is read, so a tap on it does nothing.
+func (a *App) filterChip(c *ui.Context, name, text, label, tip string, f inboxFilter, h float32, mark, off bool) ui.Element {
 	t := c.Theme()
 	m := a.metrics()
 	f = f.norm()
@@ -240,7 +244,7 @@ func (a *App) filterChip(c *ui.Context, name, text, label, tip string, f inboxFi
 	if a.mobile {
 		pad = sp2
 	}
-	b := ui.ButtonBase(c.Key("chip/" + name)).Label(label).Tooltip(cmp.Or(tip, fmt.Sprintf("%d %s", n, f.what()))).Selected(sel).MinHeight(h).MinWidth(a.touchMin()).PaddingX(pad).
+	b := ui.ButtonBase(c.Key("chip/" + name)).Label(label).Tooltip(cmp.Or(tip, fmt.Sprintf("%d %s", n, f.what(n)))).Selected(sel).Disabled(off).MinHeight(h).MinWidth(a.touchMin()).PaddingX(pad).
 		Radius(radS).Gap(sp2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		if mark {
 			ui.Box(c).Width(8).Height(8).Radius(4).Shrink(0).Background(t.Warning)
@@ -249,7 +253,10 @@ func (a *App) filterChip(c *ui.Context, name, text, label, tip string, f inboxFi
 		if sel {
 			l.TextColor(t.Text) // a selected button has dark text, for a lighter fill than this
 		}
-		ui.Text(c, fmt.Sprint(n)).FontSize(m.sub).TextColor(t.TextMuted).NoWrap().Shrink(0)
+		num := ui.Text(c, fmt.Sprint(n)).FontSize(m.sub).TextColor(t.TextMuted).NoWrap().Shrink(0)
+		if sel {
+			num.TextColor(t.Text) // muted is too faint on this fill
+		}
 	})
 	a.chipHit(name, b)
 	switch {
@@ -277,7 +284,7 @@ func (a *App) inboxSeverities(c *ui.Context, on inboxFilter, h float32) {
 			// Drawn as a choice among notices, which is what it would be.
 			f.kind = kindNote
 		}
-		a.filterChip(c, "sev/"+s[0], s[1], "Severity "+s[1], "", f, h, false).Disabled(on.kind == kindDecide)
+		a.filterChip(c, "sev/"+s[0], s[1], "Severity "+s[1], "", f, h, false, on.kind == kindDecide)
 	}
 }
 
@@ -290,7 +297,7 @@ func (a *App) inboxGroupChips(c *ui.Context, on inboxFilter, groups []inboxGroup
 			f := on
 			f.group = name
 			tip := fmt.Sprintf("%s: %d to decide, %d in all, %d shown", text, g.decide, g.items, a.inboxCount(f))
-			a.chipDrag(c, a.filterChip(c, "group/"+name, text, "Inbox of "+text, tip, f, h, g.decide > 0 && name != "").Shrink(0))
+			a.chipDrag(c, a.filterChip(c, "group/"+name, text, "Inbox of "+text, tip, f, h, g.decide > 0 && name != "", false).Shrink(0))
 		}
 		dec, _ := a.inboxCounts()
 		chip("", "All groups", inboxGroup{items: len(a.inbox), decide: dec})
@@ -342,7 +349,7 @@ func (a *App) inboxNothing(c *ui.Context, hmin float32) {
 		ui.Text(c, "Nothing waits for you.").TextColor(t.TextMuted).Padding(sp4, rowPad)
 		return
 	}
-	txt := "No " + on.what()
+	txt := "No " + on.what(0)
 	if on.kind == "" && on.sev == "" {
 		txt = "Nothing in " + on.group
 	}

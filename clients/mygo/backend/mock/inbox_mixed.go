@@ -6,7 +6,7 @@ import (
 	"koto/clients/mygo/backend"
 )
 
-// MixedInbox has every kind of item and both severities in several groups:
+// MixedInbox has decisions and notes of both severities in several groups:
 // something for each filter, and rows to swipe.
 func MixedInbox(now time.Time) []backend.InboxItem {
 	ts := float64(now.Unix())

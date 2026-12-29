@@ -363,7 +363,7 @@ func (a *App) swipeHint(c *ui.Context, it backend.InboxItem, x float32) {
 	t := c.Theme()
 	m := a.metrics()
 	s := &a.inboxSwipe
-	txt, col, does := "Answers", t.Warning, true
+	txt, col, does := "Show answers", t.Warning, true
 	if it.Kind == "note" {
 		txt, col = "Dismiss", t.Danger
 		if x > 0 {

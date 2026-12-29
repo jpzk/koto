@@ -181,3 +181,26 @@ func TestInboxFilterButton(t *testing.T) {
 		h.wantDrawn("folded", "hn1")
 	}
 }
+
+func TestInboxFilterWords(t *testing.T) {
+	for _, v := range []struct {
+		f    inboxFilter
+		n    int
+		want string
+	}{
+		{inboxFilter{}, 1, "item"},
+		{inboxFilter{kind: kindDecide}, 1, "decision"},
+		{inboxFilter{kind: kindNote}, 1, "notice"},
+		{inboxFilter{kind: kindNote}, 0, "notices"},
+		{inboxFilter{sev: "high", group: "home"}, 1, "high notice in home"},
+		{inboxFilter{sev: "high", group: "home"}, 2, "high notices in home"},
+	} {
+		if got := v.f.what(v.n); got != v.want {
+			t.Errorf("%+v, %d: %q, want %q", v.f, v.n, got, v.want)
+		}
+	}
+	// The chosen chip: its text and its count are both in the text colour.
+	if r := contrast(theme.Text, over(theme.Selection, colBg)); r < 4.5 {
+		t.Errorf("text on a chosen filter: %.2f:1", r)
+	}
+}
