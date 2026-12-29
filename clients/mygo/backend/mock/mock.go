@@ -54,6 +54,9 @@ type Options struct {
 	// StatsEvery resends the stats that often, as the bridge does; 0 sends
 	// them once per Subscribe and WatchStats.
 	StatsEvery time.Duration
+	// Long adds the session main/long with that many entries of LongChat
+	// (?mock=1&long=5000).
+	Long int
 	// Links adds sessions and inbox items with links (?mock=1&links=1).
 	Links bool
 }
@@ -106,6 +109,10 @@ func New(opt Options) *Mock {
 	}
 	if opt.Pictures {
 		m.seedPictures()
+	}
+	if opt.Long > 0 {
+		m.add(&m.groups[0], backend.Session{Name: "long"}, 40, 90000, 4000)
+		m.sess[key{m.groups[0].Name, "long"}].log = LongChat(opt.Long)
 	}
 	m.inbox = m.inboxFixtures()
 	if opt.Links {
