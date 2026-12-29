@@ -107,6 +107,11 @@
   warnings before a VM restart and a session delete still name running ones.
 
 ### Fixed
+- koto web: long conversations no longer slow the client down (#272). Every frame
+  built and laid out the whole chat, also what was far off the screen. Now only
+  the messages near the screen are built, and a message is parsed again only when
+  its text changes. The chat still follows its end, and holds its place when you
+  have scrolled up. Opening a tool fold at the end keeps the fold in place.
 - koto web, Stats view: live while it is open. Every group has a card, opened
   before or not. "Fleet" is the current speed and falls back to 0; it used to
   stick at the highest value ever seen. Numbers without a new value for 15 s, or

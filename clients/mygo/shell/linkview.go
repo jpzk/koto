@@ -193,10 +193,10 @@ func (a *App) spans(c *ui.Context, sps []LinkSpan, bold bool, run int) {
 	}
 }
 
-// prose fills e, an empty RichText, with text that is no markdown but for
+// prose fills e, an empty RichText, with text (ParseLinks) that is no markdown but for
 // its links: the operator's messages, notices, questions.
-func (a *App) prose(c *ui.Context, e ui.Element, s string) ui.Element {
-	return e.Children(func() { a.inlineRuns(c, ParseLinks(s)) })
+func (a *App) prose(c *ui.Context, e ui.Element, runs []Inline) ui.Element {
+	return e.Children(func() { a.inlineRuns(c, runs) })
 }
 
 // codeText is code or a tool's output: monospace, whole URLs are links.

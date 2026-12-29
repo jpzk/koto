@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"net/url"
+	"strconv"
 	"strings"
 	"syscall/js"
 	"time"
@@ -25,14 +26,16 @@ type bridgeLink struct {
 	high  bool // ?usage=high: mock.Options.HighUsage
 	pics  bool // ?images=1: mock.Options.Pictures
 	links bool // ?links=1: mock.Options.Links
+	chat  int  // ?long=5000: mock.Options.Long
 	held  bool // ?turn=held: a turn runs until it is interrupted (mock.Options.Hold)
 }
 
 func newLink() link {
 	loc := js.Global().Get("location")
 	q, _ := url.ParseQuery(strings.TrimPrefix(loc.Get("search").String(), "?"))
+	chat, _ := strconv.Atoi(q.Get("long"))
 	site := ws.Site{Fetch: ws.BrowserFetch, Base: loc.Get("origin").String(), Secrets: ws.NewSecrets(secretCell{})}
-	return bridgeLink{site: site, mock: q.Get("mock") == "1", long: q.Get("inbox") == "long", list: q.Get("list") == "long", high: q.Get("usage") == "high", pics: q.Get("images") == "1", links: q.Get("links") == "1", held: q.Get("turn") == "held"}
+	return bridgeLink{site: site, mock: q.Get("mock") == "1", long: q.Get("inbox") == "long", list: q.Get("list") == "long", high: q.Get("usage") == "high", pics: q.Get("images") == "1", links: q.Get("links") == "1", held: q.Get("turn") == "held", chat: min(chat, 20000)}
 }
 
 func (b bridgeLink) LoggedIn(ctx context.Context) (bool, error) {
@@ -62,7 +65,7 @@ func (b bridgeLink) Logout(ctx context.Context) error {
 func (b bridgeLink) Backend(state func(string)) backend.Backend {
 	if b.mock {
 		state("mock backend")
-		opt := mock.Options{Delay: 60 * time.Millisecond, LongInbox: b.long, Layout: b.list, HighUsage: b.high, StatsEvery: 3 * time.Second, Pictures: b.pics, Links: b.links}
+		opt := mock.Options{Delay: 60 * time.Millisecond, LongInbox: b.long, Layout: b.list, HighUsage: b.high, StatsEvery: 3 * time.Second, Pictures: b.pics, Links: b.links, Long: b.chat}
 		if b.held {
 			opt.Hold = make(chan struct{})
 		}
