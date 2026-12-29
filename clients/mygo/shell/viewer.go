@@ -18,7 +18,8 @@ type fileView struct {
 	mime        string
 	text        string
 	img         *ui.Bitmap
-	frames      int // frames the image has shown; its pixels go after the first
+	zoom        picZoom // of img
+	frames      int     // frames the image has shown; its pixels go after the first
 	err         error
 }
 
@@ -103,8 +104,8 @@ func (a *App) viewerBody(c *ui.Context, v *fileView) {
 	case v.err != nil:
 		ui.Text(c, "error: "+v.err.Error()).TextColor(t.Danger).Padding(12)
 	case v.img != nil:
-		ui.Image(c, v.img).Fit(ui.Contain).Grow(1).MinHeight(120)
-		// Once it has shown, the GPU keeps the texture; drop the CPU copy.
+		a.viewPicture(c, v)
+		// Once it has shown, the GPU keeps the textures; drop the CPU copy.
 		if v.frames++; v.frames == 2 {
 			v.img.ReleasePixels()
 		}
@@ -130,6 +131,7 @@ func (a *App) viewerModal(c *ui.Context) {
 		ui.Column(c).Width(min(w-80, 960)).Height(h - 120).Gap(8).Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, v.path).Font(mono).Bold().Grow(1).Shrink(1).NoWrap()
+				v.zoomButtons(c, 0)
 				if ui.Button(c.Key("viewer/close"), "Close").Label("Close").Clicked() {
 					a.closeViewer()
 				}
@@ -152,6 +154,7 @@ func (a *App) mobileViewer(c *ui.Context) {
 			a.Back()
 		}
 		ui.Text(c, v.path).Font(mono).Bold().Grow(1).Shrink(1).NoWrap()
+		v.zoomButtons(c, TouchTarget)
 	})
 	if a.view != nil {
 		a.viewerBody(c, v)

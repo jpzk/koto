@@ -21,6 +21,9 @@
   goes left to be dismissed, with 5 seconds to undo it, and right to open its
   session. A swipe never answers a decision, it only shows the buttons. A tap opens
   the whole text, and every swipe has a button too. The desktop keeps its cards.
+- koto web: zoom an open image. Pinch it, move it with one finger, or double tap
+  for a closer look; the header has + / - / fit buttons. A new image starts at
+  fit. While an image is open a pinch leaves the zoom of the app alone (#276).
 - The native build of the koto web client talks to a real koto-web: address and
   pairing code, or the pasted pairing link, then login, reconnect and logout as in
   the browser. It ran over made-up data before; that now needs `-mock`.

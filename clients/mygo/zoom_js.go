@@ -64,12 +64,13 @@ func (s localStore) Set(key, value string) {
 //     the key as well;
 //   - a two-finger touch pinch, where the browser sends no gesture events
 //     (Chrome and Firefox on Android: the canvas is touch-action none, so
-//     the page does not zoom and MyGo only sees two pointers). Safari's
+//     the page does not zoom and MyGo only sees two pointers), given to
+//     pinch: over an open picture it is not the app's. Safari's
 //     gesture events, and ctrl+wheel and touchpad pinches everywhere, come
 //     through MyGo as InputZoom (shell.Zoom.Input).
 //
 // The listeners live as long as the page.
-func zoomInput(z *shell.Zoom, post func(func())) {
+func zoomInput(z *shell.Zoom, pinch func(f float32), post func(func())) {
 	win := js.Global()
 	keydown := js.FuncOf(func(_ js.Value, args []js.Value) any {
 		e := args[0]
@@ -123,7 +124,7 @@ func zoomInput(z *shell.Zoom, post func(func())) {
 		d := dist()
 		if last > 0 && d > 0 {
 			if f := float32(d / last); f != 1 {
-				go post(func() { z.Scale(f) })
+				go post(func() { pinch(f) })
 			}
 		}
 		last = d

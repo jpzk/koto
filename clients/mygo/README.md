@@ -29,7 +29,8 @@ the same way (see "Native builds"). `?mock=1`, natively `-mock`, runs over the m
                     message bar, usage line and card (`usage.go`), status line; `login.go` the
                     login screen (QR scanner, or address and code). One subscription at a time: switching sessions
                     re-subscribes, entries merge by id.
-                    `zoom.go` the app zoom (below).
+                    `zoom.go` the app zoom (below), `viewzoom.go` the zoom of
+                    the picture in the viewer.
 - `qrscan/`         the QR decoder of the login screen (github.com/makiuchi-d/gozxing)
 - `web/index.html`  page template: loads the hashed `wasm_exec.<hash>.js` +
                     `app.<hash>.wasm`, links the manifest, registers `sw.js`
@@ -80,6 +81,9 @@ zooms its content instead (MyGo `Context.SetZoom`, sharp re-render):
   a two-finger touch pinch on the canvas zoom continuously, clamped to
   50..200 %, keeping the scrolled content under the pointer in place.
 - the status line's `- 100% +`: out, reset (click the percentage), in.
+- while the viewer has a picture open, pinches and ctrl+wheel are the picture's
+  (`shell/viewzoom.go`) and the app zoom stays; the keys and the status line
+  still change it.
 - kept in `localStorage` `koto.zoom` (js build; native: memory), behind
   `shell.Store`.
 - the layout breakpoint is the zoomed content width: 800 wide at 200 % is
