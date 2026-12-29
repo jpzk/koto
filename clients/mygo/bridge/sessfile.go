@@ -3,7 +3,8 @@ package main
 // Sessions on disk (-session-file), so a koto-web restart does not log
 // every browser out. The file holds SHA-256 hashes of the cookie values
 // and of the secrets that go with them, never the values: reading it does not
-// let anyone log in. An entry is "<hash of cookie><hash of secret>": issue time.
+// let anyone log in. An entry is "<hash of cookie><hash of secret>": last use,
+// at most saveEvery old (use.go).
 // Up to 1.19.0 the key was the first hash alone. Each version skips the entries
 // of the other, so neither an update nor going back stops koto-web.
 
@@ -66,12 +67,12 @@ func (a *authStore) loadSessions(path string) error {
 			old++
 			continue
 		}
-		// a key is two sha256 in hex; an issue time in the future would never
+		// a key is two sha256 in hex; a last use in the future would never
 		// expire nor be evicted, so it is dropped (1 minute of clock skew)
-		if !isHex(k, 128) || t.After(now.Add(time.Minute)) {
+		if !isHex(k, 128) || t.After(now.Add(clockSkew)) {
 			continue
 		}
-		a.sessions[k[:64]] = session{issued: t, secret: k[64:]}
+		a.sessions[k[:64]] = session{used: t, saved: t, secret: k[64:]}
 	}
 	a.pruneLocked()
 	for a.maxLive > 0 && len(a.sessions) > a.maxLive {
@@ -143,7 +144,11 @@ func (a *authStore) saveLocked() error {
 	}
 	m := make(map[string]int64, len(a.sessions))
 	for k, s := range a.sessions {
-		m[k+s.secret] = s.issued.Unix()
+		if s.saved = s.used; a.inUseLocked(k) {
+			s.saved = a.now()
+		}
+		a.sessions[k] = s // also if the write fails: the next try is as far off
+		m[k+s.secret] = s.saved.Unix()
 	}
 	b, _ := json.Marshal(m)
 	tmp, err := os.CreateTemp(filepath.Dir(a.path), ".sessions-*")

@@ -319,7 +319,7 @@ func ctlDispatchInner(owner string, line []byte) any {
 			if err := armReportAndEnqueue(req.Group, sess, req.Msg+reportRequestNote, from); err != nil {
 				return errResp(err.Error())
 			}
-		} else if _, err := enqueueSend(req.Group, sess, req.Msg); err != nil {
+		} else if _, err := enqueueSendFrom(req.Group, sess, req.Msg, owner, false); err != nil {
 			return errResp(err.Error())
 		}
 		registerSession(req.Group, sess)
@@ -363,7 +363,7 @@ func ctlDispatchInner(owner string, line []byte) any {
 		if req.Queued {
 			// Promote a prompt already queued in the target session
 			// (steer_queued.go): same ACL as above, msg = optional match.
-			res, _, err := steerQueuedRequestBy(req.Group, req.Session, req.Msg, by)
+			res, _, err := steerQueuedRequestBy(req.Group, req.Session, req.Msg, by, "")
 			if err != nil {
 				return errResp("ctl: " + err.Error())
 			}

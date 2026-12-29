@@ -37,6 +37,12 @@ service Koto {
   rpc Destroy     (GroupReq)       returns (BaseResp);
   rpc Restart     (GroupReq)       returns (SpawnResp);
   rpc History     (HistoryReq)     returns (HistoryResp);
+  // Queue lists the prompts that wait in one session, in the order they run:
+  // the one that starts, the steers, then the FIFO (daemon/queue_view.go).
+  // Read-only. Authorized as `history` on the group; there is no `queue`
+  // verb. Not pushed: an Event{event:"queue", session} on SubscribeGroup says
+  // that the list changed, after the `prompt` event of a prompt that started.
+  rpc Queue       (QueueReq)       returns (QueueResp);
   rpc Config      (ConfigReq)      returns (ConfigResp);
   rpc Metrics     (MetricsReq)     returns (MetricsResp);
   rpc Clear       (GroupReq)       returns (BaseResp);
@@ -468,6 +474,9 @@ message GroupInfo {
   // Open approval requests per session (key "" = default session); drives
   // the TUI inbox counter and the tree badge. Absent = 0.
   map<string, int32> pending_approvals = 16;
+  // Prompts waiting per session (key "" = default session). Unlike `queued`
+  // it leaves out compactions. Absent = 0.
+  map<string, int32> queued_sessions = 17;
 }
 
 // One background job (sidecar/cs-job) in a group's guest, attributed to the
@@ -534,6 +543,9 @@ message SendReq   {
   // text (the most recent match is taken); empty = the most recent queued
   // prompt of the session.
   bool   queued     = 8;
+  // Steer with queued only: the QueuedPrompt.id to promote. It wins over msg,
+  // which two prompts can share; an id that no longer waits is an error.
+  string queue_id   = 9;
 }
 // stop / interrupt / destroy / restart / clear. `session` is read by Clear
 // only: "" = clear the whole group (every session + the full transcript,
@@ -579,6 +591,33 @@ message HistoryReq {
   string group  = 1;
   int32  limit  = 2; // 0 => server default
   double before = 3; // 0 => tail page; else events with ts < before
+}
+
+// Queue (see the Queue rpc comment). session "" = the default session.
+message QueueReq { string group = 1; string session = 2; }
+
+// One prompt that waits. text is cut at a size limit: truncated then, and
+// bytes is the whole length. by is who queued it as far as the daemon knows
+// (a client identity, a group, cron, goal, job, inbox); "" = not known.
+// starting: its turn has begun (the VM may still boot), and its `prompt`
+// event has not come yet; it can no longer be promoted.
+message QueuedPrompt {
+  string id        = 1;
+  string text      = 2;
+  bool   truncated = 3;
+  int64  bytes     = 4;
+  double ts        = 5; // when it was queued
+  bool   steer     = 6;
+  bool   image     = 7;
+  string by        = 8;
+  bool   starting  = 9;
+}
+
+// more: how many prompts wait past the ones listed.
+message QueueResp {
+  bool ok = 1; string error = 2;
+  repeated QueuedPrompt prompts = 3;
+  int32 more = 4;
 }
 
 // Tri-state per field (absent / clear / set), preserving the old
@@ -795,7 +834,11 @@ message BaseResp { bool ok = 1; string error = 2; }
 // interrupted: a turn was in flight and has been cancelled (the steer runs
 // as soon as it retires). false: the session was idle — a priority send.
 // text: for a queued promotion (SendReq.queued), the prompt that was promoted.
-message SteerResp { bool ok = 1; string error = 2; bool interrupted = 3; string text = 4; }
+// queueable: refused, but Send would take the message (too many steers wait).
+message SteerResp {
+  bool ok = 1; string error = 2; bool interrupted = 3; string text = 4;
+  bool queueable = 5;
+}
 
 message SpawnResp { bool ok = 1; string error = 2; int32 port = 3; }
 

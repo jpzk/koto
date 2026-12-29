@@ -65,10 +65,11 @@ type chat struct {
 	stats    backend.Stats   // live indicators (EvStats)
 	tokHist  []float64       // the group's tok/s, one sample per stats frame
 	hasStats bool
-	statsAt  time.Time // when stats came; zero: before the connection dropped
-	usageAt  time.Time // the same of usage
-	ctxStats bool      // the context fill of stats is newer than usage's
-	speedAt  time.Time // of the last tokHist sample
+	statsAt  time.Time  // when stats came; zero: before the connection dropped
+	usageAt  time.Time  // the same of usage
+	ctxStats bool       // the context fill of stats is newer than usage's
+	speedAt  time.Time  // of the last tokHist sample
+	queue    queueState // what waits for the running turn (queue.go)
 }
 
 // App is the UI state.
@@ -216,6 +217,10 @@ type App struct {
 	settle     func(time.Duration) <-chan time.Time
 	conf       *groupConf // the open configuration form (groupconfig.go), else nil
 	focusDraft bool       // the message box takes the focus in the next frame
+	// Messages that did not go and wait for an empty message box (takeBack);
+	// queueScroll is the scroll of the waiting prompts.
+	kept        map[Ref][]refused
+	queueScroll dragScroll
 
 	search string
 
@@ -337,6 +342,7 @@ func (a *App) show(ref Ref) {
 		a.detachShell()
 		// A place is for the session it was asked in, and so is a late answer.
 		a.place = nil
+		a.queueScroll = dragScroll{}
 	}
 	a.selected, a.hasSel = ref, true
 	if sn := a.node(ref); sn != nil {
@@ -348,6 +354,9 @@ func (a *App) show(ref Ref) {
 			return
 		}
 		a.subCancel()
+		if old := a.chats[a.subRef]; old != nil {
+			old.loseQueue()
+		}
 	}
 	ctx, cancel := context.WithCancel(a.ctx)
 	a.subRef, a.subCancel = ref, cancel
@@ -370,6 +379,9 @@ func (a *App) show(ref Ref) {
 func (a *App) apply(ch *chat, ev backend.Event) {
 	switch ev.T {
 	case backend.EvMsg, backend.EvTool:
+		if ev.QID != "" {
+			a.queueArrived(ch, ev.QID)
+		}
 		if it, dup := ch.byID[ev.ID]; dup {
 			it.Event = ev
 			// The bridge may learn a user msg's image_mime only from the
@@ -406,6 +418,8 @@ func (a *App) apply(ch *chat, ev backend.Event) {
 		}
 	case backend.EvFleet:
 		a.applyFleet(ev)
+	case backend.EvQueue:
+		a.setQueue(ch, ev)
 	case backend.EvUsage:
 		ch.usage, ch.hasUse, ch.usageAt, ch.ctxStats = ev, true, a.arrival(), false
 	case backend.EvTurn:
@@ -420,7 +434,8 @@ func (a *App) apply(ch *chat, ev backend.Event) {
 	}
 }
 
-// submit sends the draft, or steers the turn while one runs. UI thread.
+// submit sends the draft, or steers the turn while one runs, or has it wait
+// for the turn (submitText). UI thread.
 func (a *App) submit() {
 	text := a.draft
 	if a.submitText(text) {
@@ -435,7 +450,7 @@ func (a *App) canSubmit() bool {
 
 // submitText sends text with the attached image and place, or steers the
 // running turn with text and place; it reports whether it went. An image
-// cannot steer, so while a turn runs it stays attached. UI thread.
+// cannot steer: with one the message waits for the turn to end. UI thread.
 func (a *App) submitText(text string) bool {
 	if !a.hasSel || (strings.TrimSpace(text) == "" && a.attach == nil && !a.placeReady()) {
 		return false
@@ -444,15 +459,11 @@ func (a *App) submitText(text string) bool {
 	// Sending shows the end of the log, where the message lands.
 	a.chatScroll.toEnd()
 	a.deskChat.toEnd()
-	running := a.running()
+	steer := a.running() && a.attach == nil
 	var img *backend.Image
 	at := a.attach
-	if a.attach != nil {
-		if running {
-			a.attachErr = "an image cannot steer a running turn: wait for it or interrupt"
-			return false
-		}
-		im := a.attach.img
+	if at != nil {
+		im := at.img
 		img = &im
 		a.attach, a.attachErr = nil, ""
 		if ch := a.chats[ref]; ch != nil {
@@ -469,7 +480,7 @@ func (a *App) submitText(text string) bool {
 	a.place = nil
 	go func() {
 		var err error
-		if running {
+		if steer {
 			err = a.be.Steer(a.ctx, ref.Group, ref.Session, body)
 		} else {
 			err = a.be.Send(a.ctx, ref.Group, ref.Session, body, img)
@@ -484,15 +495,18 @@ func (a *App) submitText(text string) bool {
 	return true
 }
 
-// unsend puts what failed to go to ref back in the message box, unless
-// something new is begun there. UI thread.
+// unsend keeps what failed to go to ref for the message box, which has it
+// back at once if that session shows and nothing new is begun there, else
+// when both are so (takeBack). UI thread.
 func (a *App) unsend(ref Ref, text string, at *attachment, pl *place) {
 	if ch := a.chats[ref]; ch != nil && at != nil {
 		ch.sentImgs = slices.DeleteFunc(ch.sentImgs, func(im backend.Image) bool { return &im.Data()[0] == &at.img.Data()[0] })
 	}
-	if a.selected == ref && a.draft == "" && a.attach == nil && a.place == nil {
-		a.draft, a.attach, a.place, a.caretEnd = text, at, pl, true
+	if a.kept == nil {
+		a.kept = map[Ref][]refused{}
 	}
+	a.kept[ref] = append(a.kept[ref], refused{text, at, pl})
+	a.takeBack()
 }
 
 func (a *App) interrupt() {
@@ -609,6 +623,9 @@ const linkLost = "reconnecting"
 func (a *App) SetLink(s string) {
 	if s == linkLost {
 		a.loseStats()
+		for _, ch := range a.chats {
+			ch.loseQueue()
+		}
 	}
 	a.link = s
 }
@@ -636,6 +653,9 @@ func logSig(ch *chat) uint64 {
 		if it.thumb != nil {
 			h ^= 1 << 41
 		}
+	}
+	if ch.queue.start != nil {
+		h ^= 1 << 42
 	}
 	return h
 }

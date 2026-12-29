@@ -49,6 +49,7 @@ func (a *App) View(c *ui.Context) {
 	a.width = w
 	a.keyboard.frame(w, h, c.FocusTakesText())
 	a.runPending(c)
+	a.takeBack()
 	a.tick(c)
 	a.mobile = w < MobileWidth
 	defer a.watchStats(c) // after a tap of this frame

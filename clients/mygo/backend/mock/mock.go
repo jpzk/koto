@@ -31,6 +31,8 @@ type Options struct {
 	OnReadFile func(ctx context.Context, group, path string) (backend.File, error)
 	// OnSend, when set, sees every Send (tests check what was sent).
 	OnSend func(group, session, text string, img *backend.Image)
+	// OnSendNow, when set, sees every SendNow first; its error is the answer.
+	OnSendNow func(group, session string, q backend.Queued) error
 	// OnSession, when set, sees every CreateSession ("create") and
 	// DeleteSession ("delete") first; its error is the answer. It may block.
 	OnSession func(op, group, session string) error
@@ -66,6 +68,7 @@ type sessionData struct {
 	subs        map[int]chan backend.Event
 	interrupted bool
 	stop        chan struct{} // closed when the running turn is interrupted
+	queue       []waiting     // what waits for the turn (queue.go)
 }
 
 // Mock implements backend.Backend.
@@ -236,6 +239,7 @@ func (m *Mock) Subscribe(ctx context.Context, group, session string) (<-chan bac
 	ch <- m.sessionStats(group, session, sd)
 	ch <- backend.Event{T: backend.EvTurn, Group: group, Session: session, State: sd.turn}
 	ch <- m.inboxEvent()
+	ch <- m.queueEvent(group, session, sd)
 	for _, ev := range m.live {
 		ch <- ev
 	}
@@ -317,9 +321,17 @@ func (m *Mock) Send(ctx context.Context, group, session, text string, img *backe
 		return err
 	}
 	if sd.turn == backend.TurnRunning {
-		return errors.New("mock: turn running, steer or interrupt it")
+		m.enqueue(sd, group, session, text, img)
+		return nil
 	}
-	echo := backend.Event{T: backend.EvMsg, Group: group, Session: session, ID: m.id(), Role: backend.RoleUser, Text: text, TS: m.ts(0)}
+	m.start(sd, group, session, text, img, "")
+	return nil
+}
+
+// start echoes a prompt and runs its turn; qid is its id in the queue, if it
+// waited. Caller holds mu.
+func (m *Mock) start(sd *sessionData, group, session, text string, img *backend.Image, qid string) {
+	echo := backend.Event{T: backend.EvMsg, Group: group, Session: session, ID: m.id(), Role: backend.RoleUser, Text: text, TS: m.ts(0), QID: qid}
 	if img != nil {
 		echo.ImageMime = img.Mime()
 	}
@@ -328,7 +340,6 @@ func (m *Mock) Send(ctx context.Context, group, session, text string, img *backe
 	sd.interrupted = false
 	sd.stop = make(chan struct{})
 	go m.turn(sd, sd.stop, group, session, m.id(), m.id(), text)
-	return nil
 }
 
 // Steer implements backend.Backend: the text shows as a system note.
@@ -355,13 +366,18 @@ func (m *Mock) Interrupt(ctx context.Context, group, session string) error {
 	if err != nil {
 		return err
 	}
+	m.interrupt(sd)
+	return nil
+}
+
+// interrupt ends the running turn, if any. Caller holds mu.
+func (m *Mock) interrupt(sd *sessionData) {
 	if sd.turn == backend.TurnRunning && !sd.interrupted {
 		sd.interrupted = true
 		if sd.stop != nil {
 			close(sd.stop)
 		}
 	}
-	return nil
 }
 
 // ReplyChunks is the reply the mock streams for text, chunk by chunk.
@@ -397,6 +413,7 @@ func (m *Mock) turn(sd *sessionData, stop <-chan struct{}, group, session, reply
 		}
 		sd.interrupted = false
 		m.publish(sd, backend.Event{T: backend.EvTurn, Group: group, Session: session, State: backend.TurnIdle})
+		m.next(sd, group, session)
 	}
 	defer finish()
 

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -62,7 +61,7 @@ type inFrame struct {
 	IDs    []string `json:"ids"`
 	Allow  bool     `json:"allow"`
 	Option int32    `json:"option"`
-	Req    int      `json:"req"` // echoed in inbox_result
+	Req    int      `json:"req"` // echoed in inbox_result and sent
 	// config_set, config_models
 	Set      map[string]string `json:"set"`
 	Restart  bool              `json:"restart"`
@@ -94,6 +93,7 @@ type (
 		Mode    string    `json:"mode,omitempty"`    // permission mode: plan | confirm; "" = yolo
 		Pending int       `json:"pending,omitempty"` // open tool approvals
 		Gone    bool      `json:"gone,omitempty"`    // not a session the daemon lists, only named by a goal or job
+		Queued  int32     `json:"queued,omitempty"`  // prompts that wait
 	}
 	groupOut struct {
 		Name     string       `json:"name"`
@@ -117,6 +117,7 @@ type (
 		Text      string  `json:"text"`
 		Ts        float64 `json:"ts"`
 		ImageMime string  `json:"image_mime,omitempty"`
+		QID       string  `json:"qid,omitempty"` // the waiting prompt this was (queue.go)
 	}
 	deltaFrame struct {
 		T       string `json:"t"`
@@ -222,6 +223,11 @@ func buildGroups(groups map[string]*pb.GroupInfo, goals []*pb.GoalItem) []groupO
 		for k, m := range gi.GetSessionModes() {
 			if i, ok := idx[normSession(k)]; ok && m != "yolo" {
 				sess[i].Mode = m
+			}
+		}
+		for k, w := range gi.GetQueuedSessions() {
+			if i, ok := idx[normSession(k)]; ok {
+				sess[i].Queued = w
 			}
 		}
 		for k, p := range gi.GetPendingApprovals() {
@@ -635,11 +641,16 @@ func (h *wsHandler) serve(ws *websocket.Conn) {
 	}
 }
 
-// rateLimited refuses a frame. An inbox answer hears it on its own card:
+// rateLimited refuses a frame. A message and an inbox answer hear it by req:
 // without a result it would wait for one until it times out.
 func (c *conn) rateLimited(raw []byte) {
 	var f inFrame
-	if json.Unmarshal(raw, &f) == nil && f.T == "inbox_act" && f.Req != 0 {
+	parsed := json.Unmarshal(raw, &f) == nil && f.Req != 0
+	if parsed && (f.T == "send" || f.T == "steer" || f.T == "steer_queued") {
+		c.sent(f, "rate limited, nothing was sent", false)
+		return
+	}
+	if parsed && f.T == "inbox_act" {
 		_ = c.send(inboxResult{T: "inbox_result", Req: f.Req, Msg: "rate limited, nothing was sent"})
 		return
 	}
@@ -670,10 +681,9 @@ func (c *conn) handle(raw []byte) {
 	case "send":
 		c.sendMsg(f)
 	case "steer":
-		ctx, cancel := context.WithTimeout(c.ctx, rpcTimeout)
-		defer cancel()
-		r, err := c.h.api.Steer(ctx, &pb.SendReq{Group: f.Group, Session: f.Session, Msg: f.Text})
-		c.result("steer", err, r.GetOk(), r.GetError())
+		c.steer(f)
+	case "steer_queued":
+		c.steerQueued(f)
 	case "sh_open", "sh_in", "sh_resize", "sh_close":
 		c.shellFrame(f)
 	case "inbox_act":
@@ -824,10 +834,15 @@ func (c *conn) sub(group, session string) {
 
 func (c *conn) pump(ctx context.Context, st grpc.ServerStreamingClient[pb.Event], group, session string) {
 	tr := &translator{group: group, session: session, live: true}
+	q := &queueFeed{c: c, group: group, session: session}
+	if q.refresh(ctx) != nil {
+		return
+	}
 	for {
 		ev, err := st.Recv()
 		if err != nil {
 			if ctx.Err() == nil {
+				q.lost()
 				c.errf("sub closed: " + err.Error())
 			}
 			return
@@ -835,7 +850,15 @@ func (c *conn) pump(ctx context.Context, st grpc.ServerStreamingClient[pb.Event]
 		if normSession(ev.GetSession()) != session {
 			continue
 		}
-		for _, f := range tr.apply(ev) {
+		if ev.GetEvent() == "queue" {
+			if q.refresh(ctx) != nil {
+				return
+			}
+			continue
+		}
+		frames := tr.apply(ev)
+		q.mark(ev, frames)
+		for _, f := range frames {
 			if c.send(f) != nil {
 				return
 			}
@@ -890,26 +913,6 @@ func (c *conn) history(f inFrame) {
 			return
 		}
 	}
-}
-
-func (c *conn) sendMsg(f inFrame) {
-	req := &pb.SendReq{Group: f.Group, Session: f.Session, Msg: f.Text}
-	if f.Image != "" {
-		img, err := base64.StdEncoding.DecodeString(f.Image)
-		if err != nil {
-			c.errf("send: image is not valid base64")
-			return
-		}
-		if !strings.HasPrefix(f.ImageMime, "image/") {
-			c.errf("send: image_mime must be image/*")
-			return
-		}
-		req.Image, req.ImageMime = img, f.ImageMime
-	}
-	ctx, cancel := context.WithTimeout(c.ctx, rpcTimeout)
-	defer cancel()
-	r, err := c.h.api.Send(ctx, req)
-	c.result("send", err, r.GetOk(), r.GetError())
 }
 
 // promptLine folds the daemon's image line back into the user msg it

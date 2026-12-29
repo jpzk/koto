@@ -57,9 +57,14 @@ dropped, and open sockets and videos end. Under the daemon use
   when Accept-Encoding allows; content-hashed names (`app.<16 hex>.wasm`)
   get `Cache-Control: public, max-age=31536000, immutable`, everything else
   (index.html, sw.js, manifest, icons) `no-cache`.
-- `-session-ttl` (default `168h`, 7 days): login session lifetime. The
-  cookie gets the matching `Max-Age`; an expired session is rejected (401)
-  and dropped, and a background sweep prunes expired sessions every 10 min.
+- `-session-ttl` (default `168h`, 7 days): how long a login lasts without use.
+  A use is a request or a socket that proved cookie and secret; an open socket
+  is one all the time. The cookie alone moves nothing. The cookie has the
+  matching `Max-Age`, and every answer to a proved `/file` or `/video/ticket`
+  request sends it again; the open app asks every 10 minutes for that, so do
+  not set less than about 20 minutes. An
+  expired session is rejected (401) and dropped, and a background sweep prunes
+  expired sessions every 10 min.
 - `-allow-host` (repeatable, default none): extra allowed `Host` header,
   `host` (any port) or `host:port` (exact). `127.0.0.1`, `localhost` and
   `[::1]` on the port the request arrived on are always allowed; with
@@ -69,6 +74,9 @@ dropped, and open sockets and videos end. Under the daemon use
   `-allow-host koto-vm-koto.burro-beaufort.ts.net`.
 - `-session-file` (default none): keep logins in this file (0600, hashes only),
   so a restart does not log browsers out. The daemon sets it.
+  It has each login's last use, written at most about once an hour, so after a
+  restart a login can end up to an hour early. A last use in the future is no
+  login.
 - `-creds` (default `/koto-creds`): mTLS creds dir with `ca.crt`,
   `client.crt`, `client.key` (same as koto-tui).
 
@@ -139,8 +147,9 @@ cookie, and script running in the koto-web page itself could read the secret.
   dead code get the same 401; only the log says that a code died.
 - One-time code -> cookie and secret. A missing or unknown half, or halves of
   two sessions -> 401 on `/file`, `/logout` and `/video/ticket`; `/ws` closes.
-  `/video` wants the cookie and a ticket. Sessions expire after `-session-ttl`; at most
-  32 are live at once, a new login past that evicts the oldest.
+  `/video` wants the cookie and a ticket. Sessions expire after `-session-ttl`
+  without use; at most 32 are live at once, a new login past that evicts the
+  longest unused.
 - `POST /logout` (cookie, secret and same Origin required) deletes the session
   server-side and expires the cookie; the UI's status line Menu has Log out.
 - The end of a session (logout, expiry, eviction, SIGUSR1) also closes what it
@@ -206,6 +215,17 @@ cookie, and script running in the koto-web page itself could read the secret.
   `stats_watch`; one without refs ends it. However many sessions and sockets,
   the daemon gets one `List` and one `Resources` call per tick. When it does
   not answer nothing is sent, so the client can tell that its numbers are old.
+- `queue {group, session, queue, more}` is the whole list of prompts that wait in
+  the subscribed session (`bridge/queue.go`): after `sub`, and on each change.
+  An entry has `id, text, cut, bytes, ts, steer, image, by, starting`. The `msg`
+  of a prompt that waited has its id as `qid` and comes before the list without
+  it. When the daemon's stream ends an empty list follows. A daemon without the
+  `Queue` RPC, or a role without `history`, gives no `queue` frame and no `err`.
+  Sessions in `groups` have the count as `queued`.
+- `send`, `steer` and `steer_queued {id, text}` (send a waiting prompt now) with a
+  `req` number are answered by `sent {req, ok, msg, queued}`. Without `req` only a
+  failure is told, as `err`. A steer the daemon has no room for is sent as a
+  prompt; `queued` says so.
 - `delta` frames share their `id` with the final assistant `msg`, so the
   client replaces the streamed text by id.
 

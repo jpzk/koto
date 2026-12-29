@@ -243,7 +243,9 @@ Requests are denied in each of these cases (`grantFor`, `roleAllowed`,
 The full verb set, derived mechanically from the RPCs (so names like `goal_list` or `job_logs` need not appear literally in Go source):
 
 - **Lifecycle:** `spawn`, `send`, `list`, `stop`, `interrupt`, `destroy`,
-  `restart`, `history`, `config`, `metrics`, `clear`, `drain`
+  `restart`, `history`, `config`, `metrics`, `clear`, `drain`. `history`
+  also covers the Queue RPC (`fileVerb` in `daemon/auth.go`): what waits is
+  part of the conversation, and there is no `queue` verb to grant
 - **Jobs:** `jobs`, `job_logs`, `job_tail`
 - **Files:** `read_file` (also covers the ReadFileChunk RPC, `fileVerb` in
   `daemon/auth.go`; there is no `read_file_chunk` verb to grant)
@@ -301,6 +303,7 @@ Targeted request types, with the RPCs that use them:
 - `SendReq`: Send
 - `GroupReq`: Stop, Interrupt, Destroy, Restart, Clear, Drain
 - `HistoryReq`: History
+- `QueueReq`: Queue (as `history`)
 - `ConfigReq`: Config
 - `MetricsReq`: Metrics
 - `JobsReq`: Jobs

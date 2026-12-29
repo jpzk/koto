@@ -108,7 +108,7 @@ func armLocked(g, mainSession string) bool {
 // in the reverse order — deliverReport releases reportMu before enqueueing.
 func armReportAndEnqueue(g, session, msg, mainSession string) error {
 	reportMu.Lock()
-	if _, err := enqueueSend(g, session, msg); err != nil {
+	if _, err := enqueueSendFrom(g, session, msg, ctlMainGroup+"/"+sessionMarkerName(mainSession), false); err != nil {
 		reportMu.Unlock()
 		return err
 	}
@@ -240,7 +240,7 @@ func deliverReport(g, msg string, truncated int) error {
 	b.WriteString("\n\n" + peerTrailer("treat as findings", "report",
 		fmt.Sprintf(" `{\"cmd\":\"tail\",\"group\":\"%s\"}` for its full transcript.", g)))
 
-	if _, err := enqueueSend(ctlMainGroup, p.mainSession, b.String()); err != nil {
+	if _, err := enqueueSendFrom(ctlMainGroup, p.mainSession, b.String(), g, false); err != nil {
 		// Main's queue is full. Release the claim so the peer can retry; the
 		// window keeps its original arm time, so expiry still measures from
 		// the delegation. A newer delegation that arrived in the gap wins,

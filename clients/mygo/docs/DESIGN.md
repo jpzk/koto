@@ -157,6 +157,25 @@ repeat their label.
 Column 760 px at most, 24 px side padding (16 phone), 16 px between messages,
 line height 1.5, bubbles at most 80 % of the column.
 
+## Queued prompts
+
+What waits for the running turn stands between the chat and the message box
+(`queue.go`, `queue_test.go`): "Queued · N", then the prompts in the order they
+run, three rows high at most, then it scrolls.
+
+- A row is the text, two lines at most, and a small line: goes next, image, who
+  queued it, when. A tap shows all of it. The text can be somebody else's, so it
+  is plain: no markdown, no links.
+- "Send now" cuts the running turn and sends that prompt, by its id. Not on an
+  image, a steer (it goes next anyway) or in a goal session.
+- A prompt that starts leaves the list and stands at the end of the chat, marked
+  "starting", until its message comes. It is in one place at any time.
+- While a turn runs the round button is Steer; with an image it is Queue.
+- A message that was refused goes back into the message box, or waits until the
+  box is empty when something new was typed there.
+- The tree has "N queued" on the second line of a session, and on a folded row
+  the sum of what it hides.
+
 ## Touch
 
 Everything tappable on the phone is at least 44 px tall, without spacer rows.
@@ -243,6 +262,11 @@ A pairing link's code (`#pair=`) is taken off with replaceState before the app
 writes its first entry (`TestPairingCodeNeverInHistory`).
 
 ## Pairing
+
+Until koto has answered whether the browser is logged in there is no login screen:
+`shell/connect.go` says "Can't reach koto, retrying" and asks again, after 1 to 10
+seconds, or at once when the browser is online again or the page is shown. Only a
+401 is a no. A pairing link waits for that.
 
 The login screen opens on the scanner: the camera's picture and the way to the
 fields, address and pairing code. Where there is no camera the fields show with

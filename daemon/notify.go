@@ -248,7 +248,7 @@ func flushNotify(group, session string) {
 	}
 	b.WriteString("\n(`cs-job logs <id>` for full output; `cs-job clean` to clear finished jobs.)")
 
-	if _, err := enqueueSend(group, session, b.String()); err != nil {
+	if _, err := enqueueSendFrom(group, session, b.String(), "job", false); err != nil {
 		// RE-ARM (audit 2026-09-11 L121). The callback deleted its timer entry
 		// before calling this, so leaving the results buffered was not a
 		// retry: nothing was left to fire, and the queue draining on its own

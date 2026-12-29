@@ -523,6 +523,9 @@ func tailFrom(g, p string, isGroup bool, f *os.File, ino uint64) {
 					}
 				}
 				emit(g, ev)
+				if ev.Event == "prompt" {
+					promptLogged(g, ev.Session)
+				}
 			}
 			buf = ""
 			i += j + 1

@@ -13,6 +13,16 @@
     itself could read the secret. See [docs/web.md](docs/web.md).
 
 ### Added
+- koto web shows the prompts that wait. While a turn runs, what the scheduler, a
+  job, another agent or another client queued in the open session stands between
+  the chat and the message box, in the order it will run. A tap shows all of a
+  prompt, and the tree has the count, on folded rows too.
+  - An image sent while a turn runs is queued instead of refused. Text still
+    steers; when too many steers wait already, it is queued too.
+  - "Send now" cuts the running turn and sends exactly the prompt you tapped.
+  - A message the daemon refuses comes back into the message box, with its image.
+  - New RPC `Queue`, allowed to whoever has `history` on the group. No new grant
+    is needed. With an older daemon there is no list and everything else works.
 - `<state>/prompts/operator.md`: the operator's own system prompt for all groups,
   sent after `global.md`. Optional, and install never writes over it.
   - `global.md` belongs to koto now and every `koto install` refreshes it. Before,
@@ -76,6 +86,10 @@
   flags of the source mount (EPERM inside the user namespace otherwise).
 
 ### Changed
+- koto web: a login ends after 7 days without use, not 7 days after pairing. A
+  device in use stays logged in until you log out there or run
+  `koto web logout-all`, so run that for a lost phone. The cookie alone does not
+  make a login last longer. See [docs/web.md](docs/web.md).
 - koto web: the session tree starts folded, so a fresh browser lists the groups
   only. What you open stays open over reloads, and a folded row still shows the
   most urgent status below it. Folds saved by an older version are not taken over.
@@ -91,6 +105,11 @@
 - Jobs that a VM restart killed show as orphaned again, not as running. The sweep
   at boot failed on every job without a word (since the no-symlink file helpers).
   Needs the new guest.img.
+- koto web: a lost connection does not show the login screen any more. Opened
+  without a network, or while koto restarts, the page took the error for a logout
+  and asked for a new pairing although the login was still valid. It now says
+  "Can't reach koto, retrying" and goes on by itself; a pairing link opened then
+  is kept until koto answers.
 - `koto update` and install.sh update an installed web client too (#264). Before,
   koto web kept showing the old UI after an update.
   - Both web assets are checked against the signed SHA256SUMS. Binary and static

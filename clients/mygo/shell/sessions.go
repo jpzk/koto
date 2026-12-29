@@ -326,6 +326,7 @@ func (a *App) forgetSession(ref Ref) {
 	}
 	delete(a.chats, ref)
 	delete(a.born, ref)
+	delete(a.kept, ref)
 	if key := "s/" + ref.String(); !a.folded(key) {
 		a.toggleFold(key)
 	}

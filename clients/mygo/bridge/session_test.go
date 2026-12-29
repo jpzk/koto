@@ -245,6 +245,6 @@ func TestSessionFileRefusesForgeable(t *testing.T) {
 		t.Fatalf("sessions after load: %v", a.sessions)
 	}
 	if !a.expiredLocked(now.Add(time.Hour)) {
-		t.Fatal("a future issue time is not expired")
+		t.Fatal("a last use in the future is not expired")
 	}
 }

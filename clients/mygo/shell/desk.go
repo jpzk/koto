@@ -359,7 +359,7 @@ func (a *App) centerPane(c *ui.Context) {
 				Children(func() { a.turnLog(c, ch) })
 		}))
 		ui.Column(c).MaxWidth(colW).FillWidth().AlignSelf(ui.Center).PaddingX(sp6).PaddingY(sp3).
-			Children(func() { a.errLine(c); a.composerCard(c); a.usageStrip(c) })
+			Children(func() { a.errLine(c); a.queueList(c, ch); a.composerCard(c); a.usageStrip(c) })
 	})
 	a.takeDrops(col)
 }
@@ -421,6 +421,7 @@ func (a *App) turnLog(c *ui.Context, ch *chat) {
 	if a.running() {
 		a.liveLine(c)
 	}
+	a.startingBubble(c, ch)
 }
 
 func (a *App) bubble(c *ui.Context, it *item) {
@@ -656,7 +657,8 @@ func (a *App) modelLabel(c *ui.Context) {
 	}
 }
 
-// sendButtons is Interrupt while a turn runs, then the round send/steer.
+// sendButtons is Interrupt while a turn runs, then the round send, steer or
+// (with an image while a turn runs) queue.
 func (a *App) sendButtons(c *ui.Context, running bool) {
 	t := c.Theme()
 	if running {
@@ -664,13 +666,16 @@ func (a *App) sendButtons(c *ui.Context, running bool) {
 			a.interrupt()
 		}
 	}
-	label := "Send"
+	label, tip := "Send", "Send"
 	if running {
-		label = "Steer"
+		label, tip = "Steer", "Steer the running turn"
+		if a.attach != nil { // an image cannot steer
+			label, tip = "Queue", "Send when the running turn is done"
+		}
 	}
 	ok := a.canSubmit()
 	sz := max(btnH, a.touchMin())
-	b := ui.ButtonBase(c.Key("send")).Label(label).Tooltip(label + " (Enter)").Width(sz).Height(sz).Radius(sz / 2).
+	b := ui.ButtonBase(c.Key("send")).Label(label).Tooltip(tip + " (Enter)").Width(sz).Height(sz).Radius(sz / 2).
 		Justify(ui.Center).AlignItems(ui.Center).Disabled(!ok).Children(func() {
 		ui.Icon(c, icSend).Width(iconM).Height(iconM).TextColor(t.AccentText)
 	})

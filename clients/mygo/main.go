@@ -17,9 +17,10 @@ import (
 
 // root switches between the login screen and the shell.
 type root struct {
-	login *shell.Login
-	app   *shell.App
-	zoom  *shell.Zoom // the app's content zoom, the login screen's too
+	connect *shell.Connect // until koto has answered
+	login   *shell.Login
+	app     *shell.App
+	zoom    *shell.Zoom // the app's content zoom, the login screen's too
 }
 
 func (r *root) View(c *ui.Context) {
@@ -33,14 +34,42 @@ func (r *root) View(c *ui.Context) {
 		r.login.View(c)
 		return
 	}
-	ui.Column(c).Fill().Background(c.Theme().Background).Children(func() {
-		ui.Text(c, "connecting to koto-web").TextColor(c.Theme().TextMuted)
+	r.connect.View(c)
+}
+
+// check asks koto whether this browser is logged in, for as long as that
+// takes: a yes starts the app, only a no shows the login screen. pair is the
+// code of the pairing link the page was opened with. UI thread only.
+func (r *root) check(ctx context.Context, l link, wake <-chan struct{}, post func(func()), pair string, start func()) {
+	r.connect = shell.NewConnect(l.LoggedIn, post, wake, pair, func(in bool, pair string) {
+		if in { // a pairing link is used up
+			start()
+			return
+		}
+		r.login = shell.NewLogin(l.Login, post, start)
+		r.login.SetScanner(newCamera(), pageOrigin(), visit, r.zoom)
+		if pair != "" { // opened from the pairing QR code: log in with it
+			r.login.Pair(pair)
+		}
 	})
+	go r.connect.Run(ctx)
+}
+
+// pair takes the code of a pairing link opened in the running page.
+func (r *root) pair(code string) {
+	switch {
+	case r.app != nil: // logged in already: the link is used up
+	case r.login != nil:
+		r.login.Pair(code)
+	default:
+		r.connect.Pair(code)
+	}
 }
 
 // link is how the app reaches koto (see link_js.go, link_native.go).
 type link interface {
-	// LoggedIn reports whether a session cookie is present.
+	// LoggedIn asks koto whether this browser is logged in. An error is no
+	// answer: neither a yes nor a no. It gives up by itself.
 	LoggedIn(ctx context.Context) (bool, error)
 	// Login posts the one-time code.
 	Login(ctx context.Context, code string) error
@@ -62,11 +91,7 @@ func main() {
 			<-ready
 			win.Update(fn)
 		}
-		tab, pair := newHistory(post, func(code string) {
-			if r.login != nil { // logged in already: the link is used up
-				r.login.Pair(code)
-			}
-		})
+		tab, pair := newHistory(post, r.pair)
 		start := func() {
 
 			be := l.Backend(func(s string) {
@@ -97,6 +122,7 @@ func main() {
 			r.app, r.login = app, nil
 			app.Start(context.Background())
 		}
+		r.check(context.Background(), l, newWake(), post, pair, start)
 		win = mygo.NewWindow(mygo.WindowOptions{
 			Title:   "koto",
 			Width:   1100,
@@ -106,23 +132,6 @@ func main() {
 		close(ready)
 		zoomInput(r.zoom, post)
 		exposeState(func() *shell.App { return r.app }, func() *shell.Login { return r.login }, r.zoom, post)
-		go func() {
-			ok, err := l.LoggedIn(context.Background())
-			if err != nil {
-				log.Printf("login probe: %v", err)
-			}
-			post(func() {
-				if ok {
-					start()
-					return
-				}
-				r.login = shell.NewLogin(l.Login, post, start)
-				r.login.SetScanner(newCamera(), pageOrigin(), visit, r.zoom)
-				if pair != "" { // opened from the pairing QR code: log in with it
-					r.login.Pair(pair)
-				}
-			})
-		}()
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)

@@ -102,7 +102,7 @@ func askDeliver(g, session, msg string) error {
 	if fn := askDeliverFn; fn != nil {
 		return fn(g, session, msg)
 	}
-	_, err := enqueueSend(g, session, msg)
+	_, err := enqueueSendFrom(g, session, msg, "inbox", false)
 	return err
 }
 
