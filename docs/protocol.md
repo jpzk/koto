@@ -66,7 +66,7 @@ The ACL verb for an RPC is its name in snake_case: `verbFromMethod`
 
 ### 1.3 RPCs
 
-All 36 RPCs below are implemented as methods on `kotoServer` in
+The RPCs below are implemented as methods on `kotoServer` in
 `daemon/grpc_server.go` (registered with `pb.RegisterKotoServer`).
 
 Unary, group lifecycle and chat:
@@ -90,6 +90,17 @@ Unary, group lifecycle and chat:
 - `History(HistoryReq) → HistoryResp`. `HistoryReq{group, limit, before}`:
   `limit` 0 = server default, `before` 0 = tail page, else events with
   `ts < before`.
+- `Queue(QueueReq{group, session}) → QueueResp{prompts, more}`. The prompts
+  that wait in one session, in the order they run: the one that starts
+  (`starting`: its turn has begun, its `prompt` event has not come), the
+  steers, then the FIFO (`daemon/queue_view.go`). At most 50 prompts with
+  16 KiB of text each and about 128 KiB together; `truncated` and `bytes` tell
+  of a cut text, `more` of prompts past the list. Compactions are left out.
+  Reading moves nothing. An `Event{event:"queue", session}` on `SubscribeGroup`
+  says that the list changed; for a prompt that started it follows the
+  `prompt` event. `GroupInfo.queued_sessions` has the count per session.
+  `Steer` with `queued` and `queue_id` promotes the prompt of that id and no
+  other; `SteerResp.queueable` marks a refused steer that `Send` would take.
 - `Config(ConfigReq) → ConfigResp`. Each setting is proto3 `optional`, so
   there are three states: absent = unchanged, present `""` = clear, present
   value = set. Fields: `model`, `effort`, `ports`, `provider`, `internet`

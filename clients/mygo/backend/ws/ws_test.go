@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -304,21 +305,26 @@ func TestSendSteerInterruptFrames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := c.Send(ctx, "demo", "default", "look", &img); err != nil {
-		t.Fatal(err)
+	// say runs a call that waits for its answer, and returns its frame.
+	say := func(typ string, call func() error) map[string]any {
+		t.Helper()
+		res := make(chan error, 1)
+		go func() { res <- call() }()
+		m := p.expect(t, typ)
+		p.send(t, fmt.Sprintf(`{"t":"sent","req":%v,"ok":true}`, m["req"]))
+		if err := outcome(t, res); err != nil {
+			t.Fatal(err)
+		}
+		return m
 	}
-	m := p.expect(t, "send")
+	m := say("send", func() error { return c.Send(ctx, "demo", "default", "look", &img) })
 	if m["text"] != "look" || m["image_mime"] != "image/jpeg" || m["image"] != base64.StdEncoding.EncodeToString(img.Data()) {
 		t.Fatalf("send frame %v", m)
 	}
-	if err := c.Send(ctx, "demo", "default", "plain", nil); err != nil {
-		t.Fatal(err)
-	}
-	if m := p.expect(t, "send"); m["image"] != nil || m["image_mime"] != nil {
+	if m := say("send", func() error { return c.Send(ctx, "demo", "default", "plain", nil) }); m["image"] != nil || m["image_mime"] != nil {
 		t.Fatalf("plain send carries image fields: %v", m)
 	}
-	_ = c.Steer(ctx, "demo", "default", "faster")
-	if m := p.expect(t, "steer"); m["text"] != "faster" {
+	if m := say("steer", func() error { return c.Steer(ctx, "demo", "default", "faster") }); m["text"] != "faster" {
 		t.Fatalf("steer %v", m)
 	}
 	_ = c.Interrupt(ctx, "demo", "default")

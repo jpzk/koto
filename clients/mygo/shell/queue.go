@@ -170,7 +170,7 @@ func (a *App) queueList(c *ui.Context, ch *chat) {
 	ref := a.selected
 	box := ui.Column(c.Key("queue")).Gap(sp1).PaddingY(sp1).Shrink(0).AlignItems(ui.Stretch).Children(func() {
 		ui.Row(c).PaddingX(sp2).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, fmt.Sprintf("Queued · %d", q.count())).Label("Queued").FontSize(txtS).FontWeight(wtBold).TextColor(t.TextMuted).NoWrap()
+			ui.Text(c, fmt.Sprintf("Queued · %d", q.count())).FontSize(txtS).FontWeight(wtBold).TextColor(t.TextMuted).NoWrap()
 		})
 		sc := ui.Scroll(c.Key("queue/list")).MaxHeight(queueRows * a.queueRowH()).AlignItems(ui.Stretch).Children(func() {
 			ui.Column(c).FillWidth().Gap(sp1).AlignItems(ui.Stretch).Children(func() {

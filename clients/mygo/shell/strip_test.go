@@ -4,6 +4,7 @@ package shell
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -52,11 +54,19 @@ func wireHarness(t *testing.T) (*harness, chan string) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the client did not connect")
 	}
+	// Send returns when the bridge has answered, which can be after the test
+	// has seen the frame: the test ends only when every Send has returned.
+	var sends sync.WaitGroup
 	h := newHarnessWith(t, mock.Options{OnSend: func(g, s, text string, img *backend.Image) {
-		if err := c.Send(t.Context(), g, s, text, img); err != nil {
+		sends.Add(1)
+		defer sends.Done()
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if err := c.Send(ctx, g, s, text, img); err != nil {
 			t.Error(err)
 		}
 	}})
+	t.Cleanup(sends.Wait) // before the client and the server close
 	return h, frames
 }
 
