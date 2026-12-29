@@ -20,6 +20,6 @@ var newWake = sync.OnceValue(func() <-chan struct{} {
 		}
 	}
 	mygo.Power.OnResume(poke)
-	mygo.App.OnActivate(func(bool) { poke() })
+	mygo.App.OnDidBecomeActive(poke) // OnActivate is only for the Dock
 	return wake
 })
