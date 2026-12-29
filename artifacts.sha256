@@ -35,10 +35,10 @@
 #   <sha256>  fcassets/firecracker
 #   <sha256>  fcassets/firecracker
 #   <sha256>  fcassets/firecracker
-72e636c766a1cd35173c413006dd4e29dc10685041738d9cee135b3037843d0b  koto
-a124811cd9d24be5e0ee11e9783fe847d80bd2a3bc9ed3b82df147b3d4965d70  koto-tui
+6fae07146c0f5aa6020decaa28de70f4c8392e9a8918d24a5ef7ef192b70fecc  koto
+ad4d6a7c4ef7c35901a00c19c08420025c313d9c094bd77b1b237d7cc1abb892  koto-tui
 55e8fd63603bb8c73dffd546f36af3a091662ce5480bea1cb6205c2d422aded5  fcassets/firecracker
 e4669262d2d8d8a4bca03b63c2004032eeae9bbd812a194e3b3b8cd4bf22b15e  fcassets/vmlinux
-99117f51a0004be13dc28671cc8fd6413c7617ca371d6e4425b62ddf67bca317  fcassets/guest.img
-# web: 434408a3cb21e218b75f5dcfe03b9abfc4f4cdb6e3e872b159613371312f8e10  koto-web
-# web: 9fcd8b5935ac2bdce0e0bb3ce1bc5d809ea95b1ffd37b49f4800dc056397220f  koto-web-static_1.19.1.tar
+1ae7bf7fd8e02888bf481286a54c4842c23dd6045c4b00c25b6dd9176c0676c3  fcassets/guest.img
+# web: 6cb8c8180823c592f41e00c500a21ba6d969d3b3ef491c320eba52757cf45714  koto-web
+# web: 3da58e032cf4972e2534a9b109844cc4e200f734f017eb9c1eeb869f15ec6efb  koto-web-static_1.19.1.tar
