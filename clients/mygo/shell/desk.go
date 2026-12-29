@@ -353,11 +353,8 @@ func (a *App) centerPane(c *ui.Context) {
 	ch := a.current()
 	col := ui.Column(c).Grow(1).Shrink(1).Children(func() {
 		a.settleImages(c, ch, &a.deskChat)
-		a.deskChat.beforeLog(logSig(ch))
-		a.deskChat.track(ui.Scroll(c.Key("chat")).Grow(1).Children(func() {
-			ui.Column(c).MaxWidth(colW).FillWidth().AlignSelf(ui.Center).PaddingX(sp6).PaddingY(sp4).Gap(sp4).
-				Children(func() { a.turnLog(c, ch) })
-		}))
+		a.deskChat.beforeLog()
+		a.deskChat.track(a.chatLogList(c, "chat", ch, &a.deskChat))
 		ui.Column(c).MaxWidth(colW).FillWidth().AlignSelf(ui.Center).PaddingX(sp6).PaddingY(sp3).
 			Children(func() { a.errLine(c); a.queueList(c, ch); a.composerCard(c); a.usageStrip(c) })
 	})
@@ -372,58 +369,6 @@ func (a *App) errLine(c *ui.Context) {
 	ui.Text(c, "error: "+a.errText).FontSize(txtS).TextColor(c.Theme().Danger).PaddingX(sp1).PaddingY(sp1)
 }
 
-// turnLog is the chat: the user's messages as bubbles on the right, the
-// replies as text, each run of tool calls folded into one line.
-func (a *App) turnLog(c *ui.Context, ch *chat) {
-	t := c.Theme()
-	if ch == nil {
-		ui.Column(c).PaddingY(80).AlignItems(ui.Center).Gap(sp2).Children(func() {
-			ui.Text(c, "koto").FontSize(txtXL).Bold()
-			ui.Text(c, "pick a session on the left").TextColor(t.TextMuted)
-		})
-		return
-	}
-	var tools []*item
-	var turnStart float64
-	flush := func(end float64) {
-		if len(tools) > 0 {
-			a.toolFold(c, tools, turnStart, end)
-			tools = nil
-		}
-	}
-	for _, it := range ch.items {
-		if it.T == backend.EvTool {
-			tools = append(tools, it)
-			continue
-		}
-		flush(it.TS)
-		k := c.Key(it.ID)
-		switch it.Role {
-		case backend.RoleUser:
-			turnStart = it.TS
-			a.bubble(k, it)
-		case backend.RoleAssistant:
-			body := shownText(it)
-			if it.ID == ch.streamID {
-				body += Cursor
-			}
-			ui.Column(k).Gap(sp3).Children(func() { a.blocks(k, ParseChat(body), it) })
-		default:
-			a.prose(k, a.sel(ui.RichText(k).FontSize(txtS).TextColor(t.TextMuted)), shownText(it))
-		}
-	}
-	end := 0.0
-	if !a.running() {
-		end = -1
-	}
-	flush(end)
-	a.loadImages()
-	if a.running() {
-		a.liveLine(c)
-	}
-	a.startingBubble(c, ch)
-}
-
 func (a *App) bubble(c *ui.Context, it *item) {
 	t := c.Theme()
 	ui.Column(c).Gap(sp1).AlignItems(ui.Stretch).Children(func() {
@@ -435,7 +380,7 @@ func (a *App) bubble(c *ui.Context, it *item) {
 				}
 				text, at, placed := splitPlace(shownText(it))
 				if text != "" || !placed {
-					a.prose(c, a.sel(ui.RichText(c).FontSize(a.metrics().body).LineHeight(bodyLine)), text)
+					a.prose(c, a.sel(ui.RichText(c).FontSize(a.metrics().body).LineHeight(bodyLine)), a.textRuns(it, text))
 				}
 				if placed {
 					a.placeBlock(c, at)
@@ -496,6 +441,7 @@ func (a *App) toolFold(c *ui.Context, tools []*item, start, end float64) {
 		})
 		if b.Clicked() {
 			*open = !*open
+			a.holdLog()
 		}
 		if !*open {
 			return

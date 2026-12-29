@@ -52,6 +52,9 @@ type item struct {
 	thumb    *thumb       // a sent image, for a user msg with image_mime
 	slots    []*picSlot   // an agent message's images, in order (chatimage.go)
 	videos   []*videoSlot // and its videos (chatvideo.go)
+	kept     kept         // what its text parsed to (chatlog.go)
+	row      rowBox       // where its row of the log is
+	looked   int          // how much of its text was looked through for images (findImages)
 }
 
 type chat struct {
@@ -70,6 +73,12 @@ type chat struct {
 	ctxStats bool       // the context fill of stats is newer than usage's
 	speedAt  time.Time  // of the last tokHist sample
 	queue    queueState // what waits for the running turn (queue.go)
+	// rows are the log's rows of the first rowsOf items (logRows).
+	rows   []logRow
+	rowsOf int
+	rowsOK bool
+	// pics: a message has images, whose places are kept (placeUnbuilt).
+	pics bool
 }
 
 // App is the UI state.
@@ -187,6 +196,10 @@ type App struct {
 	// desktop chat log's scroll, for zooming around the pointer.
 	zoom     *Zoom
 	deskChat dragScroll
+	// logFrame counts the frames of the chat log; parses the messages parsed
+	// for it, for the tests.
+	logFrame uint64
+	parses   int
 
 	// The shared terminal (term.go): shown instead of the chat while
 	// termOpen; term is attached to the selected session's tmux session.
@@ -391,6 +404,7 @@ func (a *App) apply(ch *chat, ev backend.Event) {
 		}
 		if it, dup := ch.byID[ev.ID]; dup {
 			it.Event = ev
+			ch.rowsOK, it.looked = false, 0 // its kind or time may be another
 			// The bridge may learn a user msg's image_mime only from the
 			// line after the prompt, and re-send the msg with it.
 			a.echoImage(ch, it)
@@ -643,26 +657,3 @@ func (a *App) SetLogout(fn func()) { a.logout = fn }
 
 // MenuOpen reports whether the status line menu is open.
 func (a *App) MenuOpen() bool { return a.menuOpen }
-
-// logSig is a signature of what a chat log shows that changes whenever it
-// grows: new entries, streamed text, tool output, an image. 0 for none.
-func logSig(ch *chat) uint64 {
-	if ch == nil {
-		return 0
-	}
-	h := uint64(len(ch.items)) * 1000003
-	if n := len(ch.items); n > 0 {
-		it := ch.items[n-1]
-		h ^= uint64(len(it.Text))*31 + uint64(len(it.Out))*131 + uint64(len(it.ID))*7
-		if it.toolOpen {
-			h ^= 1 << 40
-		}
-		if it.thumb != nil {
-			h ^= 1 << 41
-		}
-	}
-	if ch.queue.start != nil {
-		h ^= 1 << 42
-	}
-	return h
-}

@@ -204,7 +204,8 @@ func (a *App) settleImages(c *ui.Context, ch *chat, d *dragScroll) {
 			if placed && !above && !below && !moves && !s.pic.retry {
 				continue
 			}
-			if above && !atEnd {
+			// In a row wholly above the list makes up for it itself.
+			if above && !atEnd && it.row.split(d.rect) {
 				d.st.Y = max(0, d.st.Y+a.slotHeight(to)-a.slotHeight(s.lay))
 			}
 			s.lay, changed = to, true
@@ -262,7 +263,14 @@ func (a *App) chatImage(c *ui.Context, it *item, n int, ref ImageRef) {
 		}
 		return
 	}
-	// On the screen or less than a screen away: load it, or keep it.
+	s.drawn = false // built again later, it is asked again
+	a.wantImage(s)
+}
+
+// wantImage asks for the picture of s, whose place is known, when that is on
+// the screen or less than a screen away: load it, or keep it.
+func (a *App) wantImage(s *picSlot) {
+	p := s.pic
 	view := a.chatLog().rect
 	away := max(0, view.Y-(s.rect.Y+s.rect.H), s.rect.Y-(view.Y+view.H))
 	if view.H <= 0 || away > view.H {

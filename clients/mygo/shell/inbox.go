@@ -407,11 +407,11 @@ func (a *App) inboxCard(c *ui.Context, card ui.Element, k string, it backend.Inb
 		if w := a.inboxWait(it); w != "" {
 			ui.Text(c, w).FontSize(txtS).TextColor(t.TextMuted).MinWidth(0)
 		}
-		a.prose(c, ui.RichText(c.Key("title")).FontSize(m.title).Bold().MinWidth(0), it.Title)
+		a.prose(c, ui.RichText(c.Key("title")).FontSize(m.title).Bold().MinWidth(0), ParseLinks(it.Title))
 		if it.Kind == "approval" {
 			a.inboxTool(c, k, it, hmin)
 		} else if it.Body != "" {
-			a.prose(c, a.sel(ui.RichText(c.Key("body")).FontSize(m.sub).TextColor(t.TextMuted)), it.Body)
+			a.prose(c, a.sel(ui.RichText(c.Key("body")).FontSize(m.sub).TextColor(t.TextMuted)), ParseLinks(it.Body))
 		}
 		if it.Kind == "plan" {
 			a.inboxPlan(c, k, it, hmin)

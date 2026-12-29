@@ -265,6 +265,7 @@ func main() {
 	only := flag.Bool("layout", false, "only the layout scenes (?list=long)")
 	images := flag.Bool("images", false, "only the chat image scenes (?images=1)")
 	inbox := flag.String("inbox", "", "only the inbox scenes (?inbox=mixed): \"all\", or \"plain\" for a build without rows and filters")
+	long := flag.Bool("long", false, "only the long conversations (?long=N), with the time of a frame")
 	flag.Parse()
 	if err := os.MkdirAll(*outDir, 0o755); err != nil {
 		fail("%v", err)
@@ -279,6 +280,11 @@ func main() {
 
 	if *inbox != "" {
 		inboxScenes(*base, url+"&inbox=mixed", *inbox == "plain")
+		fmt.Println("T3SHOTS PASS")
+		return
+	}
+	if *long {
+		longScenes(*base, url)
 		fmt.Println("T3SHOTS PASS")
 		return
 	}

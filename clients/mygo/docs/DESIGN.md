@@ -190,6 +190,25 @@ repeat their label.
 Column 760 px at most, 24 px side padding (16 phone), 16 px between messages,
 line height 1.5, bubbles at most 80 % of the column.
 
+### Long conversations
+
+A session has thousands of messages, the screen a few. Whatever draws a frame
+(a key, a scroll step, streamed text, the spinner of a running turn, new stats)
+draws the whole window, so a frame must not cost more in a long chat
+(`chatlog.go`, `chatlog_test.go`, `BenchmarkLongChat`).
+
+- The log is a `ui.List`: only the rows near the screen are built. A row is a
+  message or a run of tool calls. A height is an estimate until its row was
+  shown once, so the scroll thumb moves a little on a far jump. The text that is
+  read does not.
+- A message keeps what its text parsed to. It is parsed again when the text or
+  its cursor changes, and the parse goes away with the message.
+- At its end the log follows new text. Scrolled up it holds the row that is
+  read. A fold keeps its line where the finger is, at the end of the log too.
+- Images in rows that are not built keep their slots and load when they are less
+  than a screen away. A video that is scrolled away stops, and stays open.
+- `?mock=1&long=5000` adds the session main/long with that many entries.
+
 ## Queued prompts
 
 What waits for the running turn stands between the chat and the message box

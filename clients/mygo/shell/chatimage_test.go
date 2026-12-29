@@ -427,9 +427,16 @@ func TestChatImageKeepsPlace(t *testing.T) {
 				s := it.slots[0]
 				look := func(top float32) { // scrolls the slot's top to top, in the view
 					d.pinned = false
-					d.st.Y += s.rect.Y - d.rect.Y - top
-					h.tt.Frame()
-					h.tt.Frame()
+					// A far jump goes by the heights the log estimates for rows it
+					// never showed; a near one, as the user scrolls, is exact.
+					for range 3 {
+						d.st.Y += s.rect.Y - d.rect.Y - top
+						h.tt.Frame()
+						h.tt.Frame()
+					}
+					if at := s.rect.Y - d.rect.Y; !near(at, top) {
+						t.Fatalf("the slot is at %v, want %v", at, top)
+					}
 				}
 				// In view.
 				look(100)
