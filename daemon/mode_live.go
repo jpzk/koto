@@ -488,6 +488,7 @@ func requeueRefusedSteer(g string, job sendJob, mr *modeRestart) bool {
 	// ran. The lane cap is not applied — this is the same steer, not a new
 	// one, and its bytes were released when it was popped.
 	steerLanes[k] = append([]sendJob{job}, steerLanes[k]...)
+	delete(startingJob, k) // it waits again: listed once, in the lane
 	groupQueuedBytes[g] += int64(len(job.msg))
 	select {
 	case steerWake[k] <- struct{}{}:

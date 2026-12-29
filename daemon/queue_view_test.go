@@ -265,9 +265,32 @@ func TestQueueReadRacesTheWorker(t *testing.T) {
 	})
 }
 
+// A steer that goes back to the lane before its prompt was logged is listed
+// there, and not as starting too.
+func TestQueueListsARequeuedSteerOnce(t *testing.T) {
+	const g, s = "qv-requeue", "chat"
+	r := newSteerRecorder()
+	withTurnFn(r.turn, func() {
+		mustEnqueue(t, g, s, "block")
+		waitStarted(t, r, "block") // the worker is busy: the lane stays as it is
+		job := sendJob{session: s, msg: "again", steer: true, id: newJobID(), at: time.Now(), done: make(chan error, 1)}
+		queuesMu.Lock()
+		startingJob[sessKey(g, s)] = job
+		queuesMu.Unlock()
+		if !requeueRefusedSteer(g, job, &modeRestart{}) {
+			t.Fatal("not requeued")
+		}
+		wantQueue(t, g, s, "+again")
+		dropQueued(g)
+		requestTurnCancel(g, s)
+		wantQueue(t, g, s, "")
+	})
+}
+
 // A stop empties the list for good: also of a prompt the worker had taken.
 func TestQueueListAfterAStop(t *testing.T) {
 	const g, s = "qv-stop", "chat"
+	clearEventRing(g)
 	took, goOn := make(chan struct{}), make(chan struct{})
 	hook := func(gg string, job sendJob) {
 		if gg == g && job.msg == "taken" {
@@ -284,6 +307,7 @@ func TestQueueListAfterAStop(t *testing.T) {
 		dropQueued(g)
 		close(goOn)
 		wantQueue(t, g, s, "")
+		waitQueueEvents(t, g, s, 4) // two queued, one dropped, one discarded by the worker
 		groupBarrierEnd(g)
 		if n := queuedPrompts(g); n != nil {
 			t.Fatalf("counts %v", n)
