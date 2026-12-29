@@ -5,6 +5,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"github.com/egoist/mygo"
 
@@ -21,6 +22,9 @@ func pickImage(done func(name string, data []byte, err error)) {
 		if err != nil || len(paths) == 0 {
 			done("", nil, err)
 			return
+		}
+		if runtime.GOOS == "android" { // a copy the system made, the place it was taken at included
+			defer os.Remove(paths[0])
 		}
 		fi, err := os.Stat(paths[0])
 		if err == nil && fi.Size() > shell.MaxImageBytes {
