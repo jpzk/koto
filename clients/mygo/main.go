@@ -138,6 +138,15 @@ func (r *root) pair(code string) {
 	}
 }
 
+// pinch zooms by f as two fingers on the canvas do. UI thread only.
+func (r *root) pinch(f float32) {
+	if r.app != nil {
+		r.app.Pinch(f)
+		return
+	}
+	r.zoom.Scale(f)
+}
+
 // link is how the app reaches koto (see link_js.go, link_native.go).
 type link interface {
 	// LoggedIn asks koto whether this browser is logged in. An error is no
@@ -189,7 +198,7 @@ func main() {
 			Content: ui.View(r.View),
 		})
 		close(ready)
-		zoomInput(r.zoom, post)
+		zoomInput(r.zoom, r.pinch, post)
 		exposeState(func() *shell.App { return r.app }, func() *shell.Login { return r.login }, r.zoom, post)
 	})
 	if err := mygo.App.Run(); err != nil {

@@ -13,6 +13,9 @@
     itself could read the secret. See [docs/web.md](docs/web.md).
 
 ### Added
+- koto web: zoom an open image. Pinch it, move it with one finger, or double tap
+  for a closer look; the header has + / - / fit buttons. A new image starts at
+  fit. While an image is open a pinch leaves the zoom of the app alone (#276).
 - The native build of the koto web client talks to a real koto-web: address and
   pairing code, or the pasted pairing link, then login, reconnect and logout as in
   the browser. It ran over made-up data before; that now needs `-mock`.

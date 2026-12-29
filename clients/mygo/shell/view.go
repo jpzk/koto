@@ -27,7 +27,7 @@ func (a *App) View(c *ui.Context) {
 	// The zoom first: what follows is laid out at the content's size, so
 	// a high zoom on a narrow window switches to the mobile layout.
 	a.zoom.Frame(c)
-	c.Root().HandleInput(func(ev ui.InputEvent) bool { return a.zoom.Input(ev, a.zoomAnchor) })
+	c.Root().HandleInput(a.zoomInput)
 	// ctrl+o walks to the next session, as in koto-tui.
 	// Not while the terminal shows: Ctrl+O is the guest's there.
 	if (!a.termOpen || a.inboxOpen) && !a.dialogOpen() && c.Shortcut(ui.Ctrl, ui.KeyO) {
