@@ -4,7 +4,8 @@ Native UI written with [MyGo](https://mygo.run) (github.com/egoist/mygo, MIT,
 pure Go, no cgo), compiled to js/wasm and drawn with WebGL2 in the browser.
 In the browser it talks to the koto-web bridge that served the page
 (`bridge/`): one-time code login (POST /auth), then the WebSocket backend
-(`backend/ws`). Native builds and `?mock=1` run over the mock.
+(`backend/ws`). A native build asks for the address of a koto-web too and talks to it
+the same way (see "Native builds"). `?mock=1`, natively `-mock`, runs over the mock.
 
 ## Layout
 
@@ -19,6 +20,8 @@ In the browser it talks to the koto-web bridge that served the page
                     when that is blocked) and sends it as the first frame;
                     `auth.go` logs in and out and probes /file (401 = logged
                     out); `video.go` gets the tickets for /video.
+                    `native.go` does what a browser does for a native build: cookie,
+                    Origin, https only, no redirects, the protected store.
 - `player/`         plays a chat video: renews a refused ticket and goes on at
                     the same position
 - `shell/`          the UI: group > session > goals tree (folded at first),
@@ -42,6 +45,25 @@ In the browser it talks to the koto-web bridge that served the page
                     icon-192, icon-512, icon-maskable-512, apple-touch-icon
 - `build-web.sh`    builds `dist/web/` (POSIX sh; dist/ is gitignored):
                     wasm + icons, content-hash renames, placeholder substitution
+
+## Native builds
+
+    go run .          # asks for the address and the code of `koto web pair`
+    go run . -mock    # made-up data, no server
+
+- The login screen takes the address and the code, or the whole pairing link in
+  either field. https only, with a certificate the system trusts. There is no
+  switch for that; http works for this device alone.
+- The address and both halves of the login are one record in the platform's
+  protected store (`mygo.Secrets`: Keychain, Credential Manager, a Secret Service on
+  Linux, on Android app storage under a key of its keystore). Where there is
+  none they stay in memory until the app ends, and the login screen says so.
+- Not there yet: scanning the QR code, taking a photo, videos, the location. The
+  zoom is not kept.
+- `native_test.go` runs the app against the bridge's own handler over https, in a
+  process of its own (`bridge/native_serve_test.go`). `KOTO_SHOTS=<dir> go test
+  -run TestNativeShots .` draws the screens to PNGs.
+- An APK is not built yet.
 
 ## Zoom
 

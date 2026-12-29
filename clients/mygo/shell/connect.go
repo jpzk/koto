@@ -18,6 +18,8 @@ type Connect struct {
 
 	first, last time.Duration // the waits between two tries: doubled, up to last
 
+	other func() // an app's: to the login screen
+
 	pair string // the code of a pairing link, kept for a no
 	err  string // why the last try had no answer
 }
@@ -32,6 +34,10 @@ func NewConnect(ask func(ctx context.Context) (bool, error), post func(func()), 
 
 // Pair takes the code of a pairing link opened meanwhile. UI thread only.
 func (n *Connect) Pair(code string) { n.pair = code }
+
+// SetOther adds a way to another address while koto does not answer. A page has
+// the address bar for that, an app has nothing else.
+func (n *Connect) SetOther(fn func()) { n.other = fn }
 
 // Run asks until there is an answer, or ctx ends. Not on the UI thread.
 func (n *Connect) Run(ctx context.Context) {
@@ -95,6 +101,9 @@ func (n *Connect) View(c *ui.Context) {
 			ui.Text(c, n.err).FontSize(txtS).TextColor(t.TextMuted)
 			if n.pair != "" {
 				ui.Text(c, "Your pairing link is used as soon as koto answers.").FontSize(txtS).TextColor(t.TextMuted)
+			}
+			if n.other != nil && ui.Button(c.Key("connect/other"), "Use another address").FillWidth().MinHeight(TouchTarget).Clicked() {
+				n.other()
 			}
 		})
 	})

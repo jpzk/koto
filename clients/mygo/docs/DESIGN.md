@@ -307,6 +307,27 @@ the reason (`shell/login.go`, `camera_js.go`).
   long as that took, at least 200 ms: the page has one thread. Its tests read
   codes made by `bridge/qr.go` (`qrscan/qrtest/codes.txt`).
 
+## Native login
+
+A native build has no koto-web that served it and no browser that guards the
+login (`link_native.go`, `backend/ws/native.go`).
+
+- First start: address and pairing code. A pairing link pasted into either field
+  is taken apart, so the host shows before the login.
+- https only, with the system's certificates. There is no "connect anyway". http
+  is for this device, checked at the connection and not only in the name.
+- The cookie and the secret go to the paired origin and along no redirect, not
+  even one to the same host.
+- Both halves and the address are one record in the platform's protected store.
+  Without one they stay in memory and the login screen says so before the login.
+  A store that is locked is not written over.
+- "Can't reach koto, retrying" has "Use another address" there: an app has no
+  address bar. Going back keeps the last login.
+- A logout forgets both halves and keeps the address.
+- What an app cannot do yet is not offered (camera, location), or says so where
+  the content is there anyway (videos).
+- The mock runs with `-mock` and never as a fallback.
+
 ## Links
 
 A web address, a workspace path and `[text](either)` are links in every text

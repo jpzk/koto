@@ -257,7 +257,14 @@ func (a *App) chatVideo(c *ui.Context, it *item, n int, ref ImageRef) {
 	}
 	s.toggle, s.seek, s.mute = ui.Rect{}, ui.Rect{}, ui.Rect{}
 	ui.Column(c).Shrink(0).Gap(sp1).AlignItems(ui.Start).Children(func() {
-		if v == nil {
+		if a.player == nil { // no play button that does nothing
+			box := ui.Column(c.Key("none")).Width(w).Height(h + bar).Radius(radS).Background(t.Surface).Shrink(0).PaddingX(sp3).
+				Justify(ui.Center).AlignItems(ui.Center)
+			box.Children(func() {
+				ui.Text(c, "This app cannot play videos yet.").FontSize(txtS).TextColor(t.TextMuted)
+			})
+			s.stage = box.Bounds()
+		} else if v == nil {
 			b := ui.ButtonBase(c.Key("play")).Column().Width(w).Height(h + bar).Radius(radS).Background(t.Surface).Shrink(0).
 				Justify(ui.Center).AlignItems(ui.Center).Cursor(ui.CursorPointer)
 			if s.failed == "" {

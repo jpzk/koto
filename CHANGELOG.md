@@ -16,6 +16,13 @@
 - koto web: zoom an open image. Pinch it, move it with one finger, or double tap
   for a closer look; the header has + / - / fit buttons. A new image starts at
   fit. While an image is open a pinch leaves the zoom of the app alone (#276).
+- The native build of the koto web client talks to a real koto-web: address and
+  pairing code, or the pasted pairing link, then login, reconnect and logout as in
+  the browser. It ran over made-up data before; that now needs `-mock`.
+  - https only. The login is kept in the platform's protected store, or in memory
+    where there is none, and it goes to the paired address alone.
+  - Scanning the QR code, taking photos, videos and the location are not there
+    yet. There is no APK yet. koto-web itself did not change.
 - koto web shows the prompts that wait. While a turn runs, what the scheduler, a
   job, another agent or another client queued in the open session stands between
   the chat and the message box, in the order it will run. A tap shows all of a
