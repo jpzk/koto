@@ -69,6 +69,7 @@ func (b bridgeLink) Backend(state func(string)) backend.Backend {
 		return mock.New(opt)
 	}
 	state("connecting")
+	go b.site.Keep(context.Background(), ws.KeepEvery, ws.KeepLook, newWake())
 	return fileBackend{site: b.site, Client: ws.New(b.site.Dial(ws.BrowserDialer(ws.WSURL(b.site.Base))), ws.Options{OnState: func(up bool) {
 		if up {
 			state("bridge connected")
