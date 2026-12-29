@@ -4,6 +4,7 @@ package ws
 
 import (
 	"context"
+	"net"
 	"net/http"
 
 	"golang.org/x/net/websocket"
@@ -15,23 +16,28 @@ const maxFrame = 16 << 20
 
 // NativeDialer dials url (ws:// or wss://) with origin and extra headers,
 // e.g. the koto_web cookie. The bridge also wants the login secret before it
-// answers: wrap the Dialer in Site.Dial. Used by native builds and tests.
+// answers: wrap the Dialer in Site.Dial. The app's own dialer is Vault.Site's.
 func NativeDialer(url, origin string, header http.Header) Dialer {
 	return func(ctx context.Context) (Conn, error) {
-		cfg, err := websocket.NewConfig(url, origin)
-		if err != nil {
-			return nil, err
-		}
-		for k, v := range header {
-			cfg.Header[k] = v
-		}
-		ws, err := cfg.DialContext(ctx)
-		if err != nil {
-			return nil, err
-		}
-		ws.MaxPayloadBytes = maxFrame
-		return nativeConn{ws}, nil
+		return dialNative(ctx, nil, url, origin, header)
 	}
+}
+
+func dialNative(ctx context.Context, d *net.Dialer, url, origin string, header http.Header) (Conn, error) {
+	cfg, err := websocket.NewConfig(url, origin)
+	if err != nil {
+		return nil, err
+	}
+	cfg.Dialer = d
+	for k, v := range header {
+		cfg.Header[k] = v
+	}
+	ws, err := cfg.DialContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ws.MaxPayloadBytes = maxFrame
+	return nativeConn{ws}, nil
 }
 
 type nativeConn struct{ ws *websocket.Conn }

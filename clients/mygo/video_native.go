@@ -4,5 +4,5 @@ package main
 
 import "koto/clients/mygo/shell"
 
-// newVideo: native builds run over the mock, which has no videos to play.
+// newVideo: native builds cannot play videos yet; the chat says so.
 func newVideo(link, func(func())) shell.VideoPlayer { return nil }
