@@ -166,13 +166,45 @@ func (r *inboxRun) tap(kind, title, button string) error {
 }
 
 func (r *inboxRun) chip(name string) error {
+	if r.touch && strings.HasPrefix(name, "group/") {
+		// On the phone the groups are behind a button.
+		if st, err := r.c.state(); err != nil {
+			return err
+		} else if st.App.InboxChips[name][2] == 0 {
+			if err := r.chip("more"); err != nil {
+				return err
+			}
+		}
+	}
 	return r.press("the inbox control "+name, func(s state) [4]float64 { return s.App.InboxChips[name] })
+}
+
+// unfold taps the phone's row of the item open to its card with the buttons.
+func (r *inboxRun) unfold(kind, title string) error {
+	if !r.touch {
+		return nil
+	}
+	folded := false
+	if _, err := r.c.until(fmt.Sprintf("the %s %q on the list", kind, title), 30*time.Second, func(s state) bool {
+		it := s.find(kind, title)
+		if it == nil || len(it.Buttons) == 0 {
+			return false
+		}
+		_, folded = it.Buttons["row"]
+		return true
+	}); err != nil || !folded {
+		return err
+	}
+	return r.tap(kind, title, "row")
 }
 
 // answer opens the inbox, answers the item by button (with text typed first)
 // and waits until it left.
 func (r *inboxRun) answer(kind, title, text, button string) error {
 	if err := r.openInbox(true); err != nil {
+		return err
+	}
+	if err := r.unfold(kind, title); err != nil {
 		return err
 	}
 	if text != "" {
@@ -384,4 +416,41 @@ func (r *inboxRun) filter(planTitle, holdTitle string) (string, error) {
 		return "", fmt.Errorf("Clear in peer took more than peer's notes: %+v", st.App.InboxItems)
 	}
 	return "peer only: tg's ask announced; Clear took peer's 2 notes, tg's note, its ask and peer's plan stayed", nil
+}
+
+// unfoldInbox taps every row of the phone's inbox open that is on the screen.
+func (c *cdp) unfoldInbox() error {
+	row := func(s state) (r [4]float64) {
+		if s.App == nil || s.App.Inbox[3] == 0 {
+			return
+		}
+		for _, it := range s.App.InboxItems {
+			if b := it.Buttons["row"]; b[2] > 0 && b[1]+b[3] < s.App.Inbox[1]+s.App.Inbox[3] {
+				return b
+			}
+		}
+		return
+	}
+	if _, err := c.until("the rows of the inbox", 20*time.Second, func(s state) bool { return row(s)[2] > 0 }); err != nil {
+		return err
+	}
+	for range 20 {
+		var last [4]float64
+		since := time.Now()
+		if _, err := c.until("the rows to hold still", 20*time.Second, func(s state) bool {
+			if r := row(s); r != last {
+				last, since = r, time.Now()
+			}
+			return time.Since(since) > 900*time.Millisecond
+		}); err != nil {
+			return err
+		}
+		if last[2] == 0 {
+			return nil
+		}
+		if err := c.press(last[0]+last[2]/2, last[1]+last[3]/2, true); err != nil {
+			return err
+		}
+	}
+	return fmt.Errorf("the rows of the inbox do not open")
 }

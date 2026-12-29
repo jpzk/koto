@@ -63,9 +63,21 @@ func (h *harness) wantLayout(what, layout string) {
 	}
 }
 
-// push applies an inbox snapshot, as the bridge sends on every change.
+// unfoldCards opens the rows of items to whole cards on the phone, where they
+// are folded until they are tapped (inbox_swipe_test.go is about the rows).
+func (h *harness) unfoldCards(items []backend.InboxItem) {
+	for _, it := range items {
+		if k := inboxKey(it); h.app.inboxFolded(k) {
+			h.app.inboxUnfold(k, time.Unix(1, 0))
+		}
+	}
+}
+
+// push applies an inbox snapshot, as the bridge sends on every change, and
+// shows its cards whole.
 func (h *harness) push(items []backend.InboxItem) {
 	h.app.apply(h.app.current(), backend.Event{T: backend.EvInbox, Items: items})
+	h.unfoldCards(items)
 	h.frames(3)
 	h.tt.Advance(inboxSettle + time.Millisecond) // the cards moved: a tap now is meant for them
 	h.frames(1)
@@ -268,6 +280,7 @@ func TestInboxViewLiveUpdateKeepsScroll(t *testing.T) {
 	for _, sz := range [][2]int{{1440, 900}, {390, 844}} {
 		h, _ := inboxHarness(t, sz[0], sz[1], true)
 		h.app.OpenInbox()
+		h.unfoldCards(h.app.inbox)
 		h.frames(3)
 		h.app.inboxScroll.st.Y = 1500
 		h.frames(3)
@@ -338,6 +351,10 @@ func TestInboxViewActions(t *testing.T) {
 			h.push(nil) // the last answer's item goes
 			h.push([]backend.InboxItem{v.it})
 			h.click(v.click)
+			if h.app.mobile && v.click == "Dismiss" {
+				h.tt.Advance(inboxUndo + time.Millisecond) // until then it can be undone
+				h.frames(1)
+			}
 			got := nextAct(t, acts)
 			w := v.want
 			w.Kind, w.ID, w.Group, w.Session = v.it.Kind, v.it.ID, v.it.Group, v.it.Session
@@ -346,6 +363,7 @@ func TestInboxViewActions(t *testing.T) {
 				t.Errorf("%v %s: sent %+v, want %+v", sz, v.click, got, w)
 			}
 		}
+		h.push(nil) // the dismissed note goes, as the others did
 		n2 := note
 		n2.ID = "n2"
 		h.push([]backend.InboxItem{appr, note, n2})
@@ -363,6 +381,8 @@ func TestInboxViewActions(t *testing.T) {
 func TestInboxViewSwipeOnButton(t *testing.T) {
 	h, acts := inboxHarness(t, 390, 844, true)
 	h.openInbox("mobile-inbox")
+	h.unfoldCards(h.app.inbox)
+	h.frames(3)
 	r := h.app.Snapshot().InboxItems[0].Buttons["allow"]
 	x, y := r[0]+r[2]/2, r[1]+r[3]/2
 	h.tt.Press(x, y)

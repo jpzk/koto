@@ -13,6 +13,14 @@
     itself could read the secret. See [docs/web.md](docs/web.md).
 
 ### Added
+- koto web: the inbox filters by type and severity too, not only by group. The
+  filters combine and each choice shows its count. Hidden decisions are always
+  counted, "Clear" takes only the notes shown, and on the phone severity and
+  group are behind a filter button.
+- koto web on the phone: the inbox is a list of compact rows that you swipe. A note
+  goes left to be dismissed, with 5 seconds to undo it, and right to open its
+  session. A swipe never answers a decision, it only shows the buttons. A tap opens
+  the whole text, and every swipe has a button too. The desktop keeps its cards.
 - koto web: zoom an open image. Pinch it, move it with one finger, or double tap
   for a closer look; the header has + / - / fit buttons. A new image starts at
   fit. While an image is open a pinch leaves the zoom of the app alone (#276).

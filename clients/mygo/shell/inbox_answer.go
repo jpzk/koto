@@ -41,7 +41,9 @@ type inboxSent struct {
 	err  string // why it failed; the card is open again
 	gone bool   // the item left the inbox before the word came
 	text string // what was typed for it, if it is gone
-	at   time.Time
+	// swept: a note dismissed on the phone, off the list unless it fails.
+	swept bool
+	at    time.Time
 }
 
 func (s *inboxSent) locked() bool { return s != nil && (s.busy || s.done != "") }
@@ -148,8 +150,13 @@ func shortTitle(s string) string {
 
 // setInbox takes a snapshot of the inbox: decisions first, the one that has
 // waited longest on top, so a new one never pushes the others down; notes
-// stay as the daemon lists them, newest first. UI thread.
+// stay as the daemon lists them, newest first. While a finger is on one of the
+// phone's rows the snapshot waits (inboxLift): nothing moves under it. UI thread.
 func (a *App) setInbox(items []backend.InboxItem) {
+	if a.inboxSwipe.down && a.inboxSwipe.row {
+		a.inboxLater = &items
+		return
+	}
 	old := a.inbox
 	a.inbox = sortInbox(items)
 	now := map[string]backend.InboxItem{}
@@ -195,6 +202,8 @@ func (a *App) inboxGone(k string, it backend.InboxItem) {
 	}
 	delete(a.inboxText, k)
 	delete(a.inboxFull, k)
+	delete(a.inboxRows, k)
+	a.inboxUndo.items = slices.DeleteFunc(a.inboxUndo.items, func(x backend.InboxItem) bool { return inboxKey(x) == k })
 	if st == nil {
 		return
 	}
@@ -280,10 +289,13 @@ func (a *App) inboxWatch(c *ui.Context, k string, r ui.Rect, top float32, viewMo
 
 func differs(a, b float32) bool { return a-b > 1 || b-a > 1 }
 
-// inboxMoved reports whether card k moved so lately that a tap on it was
-// aimed at something else.
+// inboxMoved reports whether card k moved, or its buttons were uncovered, so
+// lately that a tap on it was aimed at something else.
 func (a *App) inboxMoved(c *ui.Context, k string) bool {
 	m := a.inboxAtNext[k].moved
+	if o := a.inboxRows[k]; o.After(m) {
+		m = o
+	}
 	return !m.IsZero() && c.Now().Sub(m) < inboxSettle
 }
 

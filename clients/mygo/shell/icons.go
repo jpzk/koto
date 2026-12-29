@@ -42,6 +42,8 @@ var (
 	icAttach   = svg(`<path d="M20 11.5l-7.8 7.8a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/>`)
 	icChevron  = svg(`<path d="M9 6l6 6-6 6"/>`)
 	icChevDown = svg(`<path d="M6 9l6 6 6-6"/>`)
+	icClose    = svg(`<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>`)
+	icChevUp   = svg(`<path d="M6 15l6-6 6 6"/>`)
 	icCheck    = svg(`<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 10"/>`)
 	icLogout   = svg(`<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10"/>`)
 	icGoal     = svg(`<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="0.8"/>`)

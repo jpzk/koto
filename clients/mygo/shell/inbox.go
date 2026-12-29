@@ -70,15 +70,16 @@ func (a *App) inboxButton(c *ui.Context, key string, min float32) {
 // under it (the selected session, the draft, the phone's screen, an open
 // terminal) is left alone, so closing it returns there.
 
-// OpenInbox shows the inbox view, all groups: what the last visit filtered
+// OpenInbox shows the inbox view, unfiltered: what the last visit filtered
 // out must not stay hidden. Only coming back from a session opened out of
-// the inbox keeps the filter.
+// the inbox keeps the filters.
 func (a *App) OpenInbox() {
 	if !a.CanInbox() || a.inboxOpen {
 		return
 	}
 	if !a.inboxBack {
-		a.FilterInbox("")
+		a.setInboxFilter(inboxFilter{})
+		a.inboxMore = false
 	}
 	a.inboxOpen, a.inboxBack, a.inboxAt = true, false, nil
 }
@@ -99,14 +100,15 @@ func (a *App) ToggleInbox() {
 	a.OpenInbox()
 }
 
-// inboxSummary is the line next to the title.
+// inboxSummary is the line next to the title: whatever is filtered out counts,
+// a note just dismissed does not.
 func (a *App) inboxSummary() string {
-	dec, notes := a.inboxCounts()
+	dec, notes := a.inboxCount(inboxFilter{kind: kindDecide}), a.inboxCount(inboxFilter{kind: kindNote})
 	return fmt.Sprintf("%d to decide · %d notes", dec, notes)
 }
 
 // inboxClear is the header's button that dismisses the notes shown, all of
-// them at once: while filtered only that group's, and it says so. Decisions
+// them at once: while filtered only those, and it says how many. Decisions
 // are not dismissed, they are answered.
 func (a *App) inboxClear(c *ui.Context) {
 	var ids []string
@@ -118,11 +120,21 @@ func (a *App) inboxClear(c *ui.Context) {
 	if len(ids) == 0 {
 		return
 	}
-	label := "Dismiss notes"
-	if a.inboxOnly != "" {
-		label = fmt.Sprintf("Clear %d in %s", len(ids), a.inboxOnly)
+	label, tip := "Dismiss notes", "Dismiss "+plural(len(ids), "note")
+	if f := a.inboxFilter(); f != (inboxFilter{}) {
+		f.kind = kindNote // the decisions it shows stay
+		tip = fmt.Sprintf("Clear %d %s", len(ids), f.what(len(ids)))
+		if label = tip; f.sev != "" || f.group != "" { // short: they are notes anyway
+			label = fmt.Sprintf("Clear %d", len(ids))
+			if f.sev != "" {
+				label += " " + f.sev
+			}
+			if f.group != "" {
+				label += " in " + f.group
+			}
+		}
 	}
-	b := ui.Button(c.Key("inbox/clear"), "").Label(label).Tooltip(label).MinHeight(a.touchMin()).Shrink(0).Disabled(a.inboxClearing).
+	b := ui.Button(c.Key("inbox/clear"), "").Label(label).Tooltip(tip).MinHeight(a.touchMin()).Shrink(0).Disabled(a.inboxClearing).
 		Children(func() { ui.Text(c, label).SingleLine().MaxWidth(chipMax) })
 	a.chipHit("clear", b)
 	if b.Clicked() && !a.inboxClearing {
@@ -183,7 +195,7 @@ func (a *App) inboxView(c *ui.Context, fn func()) {
 	}
 }
 
-// inboxList is the group chips and the cards in a scroll of their own,
+// inboxList is the filters and the cards in a scroll of their own,
 // decisions first, then notes (setInbox has the order). Errors and notices
 // go below the list: above it they would move the cards.
 func (a *App) inboxList(c *ui.Context, padX, padY float32) {
@@ -222,7 +234,11 @@ func (a *App) inboxList(c *ui.Context, padX, padY float32) {
 					card := ui.Column(c.Key("in/" + k))
 					r := card.Bounds()
 					a.inboxWatch(c, k, r, top, viewMoved)
-					a.inboxCard(c, card, k, it, hmin)
+					if a.inboxFolded(k) {
+						a.inboxRow(c, card, k, it)
+					} else {
+						a.inboxCard(c, card, k, it, hmin)
+					}
 					if r.H > 0 {
 						pos[k] = cardPos{r.Y - top, r.H}
 					}
@@ -236,12 +252,14 @@ func (a *App) inboxList(c *ui.Context, padX, padY float32) {
 	if len(a.inboxAtNext) > 0 || a.inboxAt != nil {
 		a.inboxAt = a.inboxAtNext
 	}
+	a.inboxLift(c)
 	a.inboxHold(c, order, pos)
 	if a.mobile {
 		a.inboxScroll.attach(c, sc)
 	} else {
 		a.inboxScroll.track(sc)
 	}
+	a.inboxUndoBar(c, padX)
 	if a.errText != "" || a.inboxNotice != "" {
 		ui.Column(c.Key("inbox/notice")).MaxWidth(colW).FillWidth().AlignSelf(ui.Center).PaddingX(padX).PaddingY(sp2).Gap(sp1).Shrink(0).Children(func() {
 			if m := a.metrics(); a.inboxNotice != "" {
@@ -311,13 +329,14 @@ func (a *App) inboxHold(c *ui.Context, order []string, pos map[string]cardPos) {
 
 // inboxTap reports a tap on one of card k's buttons and notes where the
 // button is (Snapshot). On the phone a drag that starts on it scrolls the
-// list, and its release is not a tap: a swipe must never answer. Nor does a
-// tap on a card the list has just moved under the finger (inboxWatch).
+// list or moves the row, and its release is not a tap: a swipe must never
+// answer. Nor does a tap on a card the list has just moved under the finger
+// (inboxWatch), or whose buttons were just uncovered.
 func (a *App) inboxTap(c *ui.Context, k, name string, b ui.Element) bool {
 	a.inboxHit(k, name, b)
 	if a.mobile {
-		a.inboxScroll.grab(c, b)
-		if a.inboxScroll.justDragged(c) {
+		a.inboxGrab(c, k, b)
+		if a.inboxSwipe.slid(c.Now()) || a.inboxScroll.justDragged(c) {
 			return false
 		}
 	}
@@ -360,22 +379,6 @@ func inboxFill(kind string) ui.Color {
 func (a *App) inboxCard(c *ui.Context, card ui.Element, k string, it backend.InboxItem, hmin float32) {
 	t := c.Theme()
 	m := a.metrics()
-	ref := Ref{Group: it.Group, Session: it.Session}
-	note := it.Kind == "note"
-	kind, col := it.Kind, t.Warning
-	switch it.Kind {
-	case "approval":
-		kind = "approve tool"
-	case "ask":
-		kind = "decide"
-	case "plan":
-		kind = "goal plan"
-	case "note":
-		col = t.TextMuted
-		if it.Severity == "high" {
-			kind, col = "alert", t.Danger
-		}
-	}
 	st := a.inboxState(c, it)
 	behind := a.inboxBehind(it)
 	off := st.locked() || behind
@@ -392,31 +395,13 @@ func (a *App) inboxCard(c *ui.Context, card ui.Element, k string, it backend.Inb
 	}
 	card.Gap(sp2).Padding(rowPad).Radius(radM).Background(inboxFill(it.Kind)).Children(func() {
 		ui.Row(c).Gap(sp2).AlignItems(ui.Center).Children(func() {
-			tag := ui.Text(c, kind).FontSize(txtS).NoWrap()
-			if note {
-				tag.TextColor(col)
-			} else {
-				tag.TextColor(ink).Background(col).PaddingX(sp2).Radius(radS)
-			}
-			where := ref.String()
-			if it.Session == "" && note {
-				where = it.Group
-			}
-			if note && a.sessionGone(ref) {
-				ui.Text(c, where+" (deleted)").FontSize(txtS).TextColor(t.TextMuted).SingleLine().Shrink(1)
-			} else {
-				l := ui.Text(c, where).FontSize(txtS).TextColor(info).SingleLine().Shrink(1).Cursor(ui.CursorPointer).
-					Tooltip("open this session")
-				if a.inboxTap(c, k, "session", l) {
-					a.inboxVisit(ref)
+			a.inboxFrom(c, k, it)
+			if a.mobile {
+				fold := iconButtonEl(c, "fold", "Fold", "Fold", icChevUp, false, TouchTarget).Expanded(true)
+				if a.inboxTap(c, k, "fold", fold) {
+					a.inboxUnfold(k, c.Now())
+					c.AnimationFrame()
 				}
-			}
-			if from := noteSource(it); from != "" {
-				ui.Text(c, from).FontSize(txtS).TextColor(t.TextMuted).NoWrap().Shrink(0)
-			}
-			ui.Spacer(c)
-			if note && it.TS > 0 {
-				ui.Text(c, ago(a.now(), it.TS)).FontSize(txtS).TextColor(t.TextMuted).NoWrap()
 			}
 		})
 		if w := a.inboxWait(it); w != "" {
@@ -490,7 +475,14 @@ func (a *App) inboxCard(c *ui.Context, card ui.Element, k string, it backend.Inb
 		case "note":
 			ui.Row(c).Gap(sp2).Children(func() {
 				if tap("dismiss", button("dismiss", "Dismiss")) {
-					a.inboxAnswer(it, act, "Dismissed")
+					if a.mobile {
+						a.inboxDismiss(c, it) // can be undone there
+					} else {
+						a.inboxAnswer(it, act, "Dismissed")
+					}
+				}
+				if to, ok := a.noteSession(it); ok && a.mobile && tap("visit", button("visit", "Open session")) {
+					a.inboxVisit(to)
 				}
 			})
 		}
@@ -638,4 +630,52 @@ func (a *App) sessionGone(ref Ref) bool {
 		return false
 	}
 	return !slices.ContainsFunc(g.Sessions, func(s backend.Session) bool { return s.Name == ref.Session })
+}
+
+// inboxFrom is the first line of a card or row: what it is, whose, and for a
+// note how old. The session is a link.
+func (a *App) inboxFrom(c *ui.Context, k string, it backend.InboxItem) {
+	t := c.Theme()
+	ref := Ref{Group: it.Group, Session: it.Session}
+	note := it.Kind == "note"
+	kind, col := it.Kind, t.Warning
+	switch it.Kind {
+	case "approval":
+		kind = "approve tool"
+	case "ask":
+		kind = "decide"
+	case "plan":
+		kind = "goal plan"
+	case "note":
+		col = t.TextMuted
+		if it.Severity == "high" {
+			kind, col = "alert", t.Danger
+		}
+	}
+	tag := ui.Text(c, kind).FontSize(txtS).NoWrap()
+	if note {
+		tag.TextColor(col)
+	} else {
+		tag.TextColor(ink).Background(col).PaddingX(sp2).Radius(radS)
+	}
+	where := ref.String()
+	if it.Session == "" && note {
+		where = it.Group
+	}
+	if note && a.sessionGone(ref) {
+		ui.Text(c, where+" (deleted)").FontSize(txtS).TextColor(t.TextMuted).SingleLine().Shrink(1)
+	} else {
+		l := ui.Text(c, where).FontSize(txtS).TextColor(info).SingleLine().Shrink(1).Cursor(ui.CursorPointer).
+			Tooltip("open this session")
+		if a.inboxTap(c, k, "session", l) {
+			a.inboxVisit(ref)
+		}
+	}
+	if from := noteSource(it); from != "" {
+		ui.Text(c, from).FontSize(txtS).TextColor(t.TextMuted).NoWrap().Shrink(0)
+	}
+	ui.Spacer(c)
+	if note && it.TS > 0 {
+		ui.Text(c, ago(a.now(), it.TS)).FontSize(txtS).TextColor(t.TextMuted).NoWrap()
+	}
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"syscall/js"
+	"time"
 
 	"koto/clients/mygo/shell"
 )
@@ -100,6 +101,7 @@ func exposeState(app func() *shell.App, login func() *shell.Login, zoom *shell.Z
 		return "ok"
 	}))
 	e.Set("inbox", withApp(func(a *shell.App, _ []js.Value) any { a.ToggleInbox(); return "ok" }))
+	e.Set("stretchUndo", withApp(func(a *shell.App, _ []js.Value) any { a.StretchUndo(10 * time.Minute); return "ok" }))
 	e.Set("closeViewer", withApp(func(a *shell.App, _ []js.Value) any { a.CloseViewer(); return "ok" }))
 	e.Set("back", withApp(func(a *shell.App, _ []js.Value) any { a.Back(); return "ok" }))
 	e.Set("measureLayout", withApp(func(a *shell.App, _ []js.Value) any { a.MeasureLayout(); return "ok" }))

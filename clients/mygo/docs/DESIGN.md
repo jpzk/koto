@@ -140,12 +140,45 @@ the Usage card. The inbox count overlaps its icon.
 - A card that is new or has just moved ignores taps for 0.6 s, so a list that
   changes never puts another card's button under the finger. Notices go below
   the list for the same reason.
-- Chips filter by group, "All" first, then groups with an open decision (amber
-  dot), then by name; each has its count. Hidden while one group has items.
-  They scroll sideways inside their row. While filtered, a line counts the
-  decisions of other groups, and the badge on the inbox button always counts
-  everything. Opening the inbox starts at All.
-- Clearing takes the notes shown and says so ("Clear 3 in home"), never a decision.
+- Three filters combine: type (All, Decisions, Notices), severity (All, High,
+  Normal) and group. Only notices have a severity, so choosing one shows notices
+  only, and it is off while Decisions is chosen. Groups with an open decision
+  come first (amber dot), then by name; their chips scroll sideways inside their
+  row. Each choice has the count a tap on it would show, the other filters
+  applied. No filters while there is nothing to choose.
+- On the phone the type is one row and severity and group open behind a button,
+  which has how many of the two are on: three rows would push the list off a
+  small screen.
+- A filter hides cards, never that something waits: a line counts the hidden
+  decisions, whichever filter hides them, and the badge on the inbox button
+  always counts everything. An empty list says which filters are on and resets
+  them. Opening the inbox starts at All; coming back from a session opened out of
+  it keeps the filters.
+- Clearing takes the notes all filters show and says how many ("Clear 3 in home"),
+  never a decision.
+- The phone has compact rows instead of cards (`inbox_swipe.go`): whose it is and
+  when, one or two lines of text, one button. A tap opens the row to the whole
+  card, its chevron folds it. The desktop has cards only.
+- A swipe moves the row with the finger and says what it will do; past 35 % of the
+  width (140 px at most) letting go does it, below that the row springs back. A note
+  goes left to be dismissed and right to open its session.
+- **A swipe never answers a decision.** Either way it only opens the card, and its
+  buttons then ignore taps for 0.6 s, as those of a card that moved do. A drag that
+  starts on a button of an open card is no tap on it. `TestSwipeNeverAnswers`.
+- A touch is a scroll or a swipe, decided once, after 8 px. A swipe does not start
+  within 24 px of the screen's edges, where the browser's back swipe does. While a
+  finger is on a row, items that come and go wait until it lifts.
+- Everything a swipe does has a control too: the button on the row (Dismiss, Show
+  the answers), the session's name, and Dismiss and Open session on the open card.
+- A note dismissed on the phone can be undone for 5 s, below the list; a second one
+  starts the time again and Undo brings both back. koto hears of it only then, as it
+  cannot bring a note back:
+  - Leaving the inbox changes nothing: it is sent when the time is over.
+  - A page that closes first has sent nothing: the note is back at the next visit.
+    A page in the background sends when it is shown again.
+  - Without a connection sending fails and the row comes back with the error.
+    Nothing is resent by itself.
+  - "Clear" leaves out notes that wait for their undo, so none is sent twice.
 
 ## Info card
 

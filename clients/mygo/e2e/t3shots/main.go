@@ -140,6 +140,8 @@ type snap struct {
 		} `json:"conf"`
 		Inbox      [4]float64            `json:"inbox"`
 		InboxOnly  string                `json:"inbox_only"`
+		InboxSev   string                `json:"inbox_sev"`
+		InboxItems []snapItem            `json:"inbox_items"`
 		InboxChips map[string][4]float64 `json:"inbox_chips"`
 		UsageLine  []struct {
 			Text string     `json:"text"`
@@ -150,6 +152,13 @@ type snap struct {
 			Images []picture `json:"images"`
 		} `json:"messages"`
 	} `json:"app"`
+}
+
+// snapItem is one inbox entry with its controls' places.
+type snapItem struct {
+	ID      string                `json:"id"`
+	Status  string                `json:"status"`
+	Buttons map[string][4]float64 `json:"buttons"`
 }
 
 func (c *cdp) state() snap {
@@ -255,6 +264,7 @@ func main() {
 	dist := flag.String("dist", "dist/e2e", "-tags e2e web build to serve")
 	only := flag.Bool("layout", false, "only the layout scenes (?list=long)")
 	images := flag.Bool("images", false, "only the chat image scenes (?images=1)")
+	inbox := flag.String("inbox", "", "only the inbox scenes (?inbox=mixed): \"all\", or \"plain\" for a build without rows and filters")
 	long := flag.Bool("long", false, "only the long conversations (?long=N), with the time of a frame")
 	flag.Parse()
 	if err := os.MkdirAll(*outDir, 0o755); err != nil {
@@ -268,6 +278,11 @@ func main() {
 	url := "http://" + ln.Addr().String() + "/?mock=1"
 	fmt.Println("serving", *dist, "at", url)
 
+	if *inbox != "" {
+		inboxScenes(*base, url+"&inbox=mixed", *inbox == "plain")
+		fmt.Println("T3SHOTS PASS")
+		return
+	}
 	if *long {
 		longScenes(*base, url)
 		fmt.Println("T3SHOTS PASS")
@@ -414,6 +429,9 @@ func main() {
 			fmt.Printf("inbox fit ok %s: view %v in %dx%d\n", v.name, b, v.w, v.h)
 		}
 		// The same filtered to one group, by its chip.
+		if v.mobile {
+			p.chip("more", true)
+		}
 		if r := p.state().App.InboxChips["group/builder"]; r[2] > 0 {
 			for _, typ := range []string{"mouseMoved", "mousePressed", "mouseReleased"} {
 				_, _ = p.call("Input.dispatchMouseEvent", map[string]any{"type": typ, "x": r[0] + r[2]/2, "y": r[1] + r[3]/2, "button": "left", "buttons": 1, "clickCount": 1})
@@ -432,6 +450,7 @@ func main() {
 	// The layout scenes over mock.Options.Layout (17 sessions, every row
 	// status, long titles): list, thread and panel on both sizes.
 	layoutScenes(*base, url+"&list=long")
+	inboxScenes(*base, url+"&inbox=mixed", false)
 	pictureScenes(*base, url+"&images=1")
 	fmt.Println("T3SHOTS PASS")
 }

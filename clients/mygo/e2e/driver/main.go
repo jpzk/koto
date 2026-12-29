@@ -1172,6 +1172,11 @@ func inboxFlow(c *cdp, from, view, button string, w, h float64, touch bool) (str
 	if err := c.act(`window.__kotoE2E.inbox()`); err != nil {
 		return "", err
 	}
+	if touch { // the phone has rows: a tap opens the card
+		if err := c.unfoldInbox(); err != nil {
+			return "", err
+		}
+	}
 	st, err = c.until("the inbox view with its "+button+" button", 15*time.Second, func(s state) bool {
 		it := s.inboxItem("approval", id)
 		return s.App.Layout == view && s.App.Inbox[2] > 0 && s.App.Inbox[3] > 0 && it != nil && it.Buttons[button][2] > 0 && it.Buttons[button][3] > 0

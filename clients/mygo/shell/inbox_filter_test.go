@@ -29,9 +29,20 @@ func homeAndWork() []backend.InboxItem {
 		groupNote("hn1", "home"), groupNote("wn1", "work"), groupNote("hn2", "home"), groupNote("wn2", "work"), groupNote("hn3", "home")}
 }
 
+// unfold opens the phone's severity and group filters.
+func (h *harness) unfold() {
+	h.t.Helper()
+	if h.app.mobile && !h.app.inboxMore {
+		h.chip("more")
+	}
+}
+
 // chip taps one of the filter's controls where it was last drawn.
 func (h *harness) chip(name string) {
 	h.t.Helper()
+	if _, ok := h.app.inboxChips[name]; !ok && strings.Contains(name, "/") {
+		h.unfold()
+	}
 	r := h.app.inboxChips[name]
 	if r.W <= 0 || r.H <= 0 {
 		h.t.Fatalf("no %q: %v", name, h.app.inboxChips)
@@ -82,6 +93,7 @@ func TestInboxFilter(t *testing.T) {
 			t.Errorf("chips for a single group: %v", h.app.inboxChips)
 		}
 		h.push(homeAndWork())
+		h.unfold()
 		h.want("Inbox of home")
 		all, home, work := h.app.inboxChips["group/"], h.app.inboxChips["group/home"], h.app.inboxChips["group/work"]
 		if !(all.X < home.X && home.X < work.X && all.Y == home.Y && home.Y == work.Y) {
@@ -302,6 +314,7 @@ func TestInboxNoOverflow(t *testing.T) {
 			left = sidebarWidth
 		}
 		h.push(crowded())
+		h.unfold()
 		var approval backend.InboxItem
 		for _, it := range h.app.inbox {
 			if it.Kind == "approval" && approval.ID == "" {
@@ -361,6 +374,7 @@ func TestInboxNoOverflow(t *testing.T) {
 func TestInboxChipsSwipe(t *testing.T) {
 	h, _ := gateHarness(t, 390, 844)
 	h.push(crowded())
+	h.unfold()
 	r := h.app.inboxChips["group/group-00-with-a-really-long-name-for-a-chip"]
 	x, y := r.X+r.W/2, r.Y+r.H/2
 	h.tt.Press(x, y)

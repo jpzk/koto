@@ -2,6 +2,7 @@ package shell
 
 import (
 	"maps"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -23,10 +24,13 @@ type Snapshot struct {
 	Composer   [4]float32  `json:"composer"`    // the message box, x y w h in window DIPs (last frame)
 	Inbox      [4]float32  `json:"inbox"`       // the inbox view, x y w h in window DIPs (last frame); zero when closed
 	InboxItems []SnapInbox `json:"inbox_items"` // what the inbox holds, open or not
-	InboxOnly  string      `json:"inbox_only"`  // the inbox's group filter, "" all
-	InboxNote  string      `json:"inbox_note"`  // the notice under its list
+	InboxOnly  string      `json:"inbox_only"`  // the inbox's filters, "" all: group, type, severity
+	InboxKind  string      `json:"inbox_kind,omitempty"`
+	InboxSev   string      `json:"inbox_sev,omitempty"`
+	InboxNote  string      `json:"inbox_note"` // the notice under its list
 	// InboxChips is where the filter's controls were last frame: "group/"
-	// (All), "group/<name>", "elsewhere" and "clear".
+	// (All), "group/<name>", "type/decide", "sev/high" and the like, "more"
+	// (phone: opens severity and group), "elsewhere", "reset" and "clear".
 	InboxChips map[string][4]float32 `json:"inbox_chips,omitempty"`
 	UsageLine  []SnapText            `json:"usage_line"` // the texts under the message box
 	Messages   []SnapMessage         `json:"messages"`
@@ -197,6 +201,7 @@ func (a *App) Snapshot() Snapshot {
 	s.Links = append(s.Links, a.links...)
 	if a.inboxOpen {
 		s.Inbox = [4]float32{a.inboxBox.X, a.inboxBox.Y, a.inboxBox.W, a.inboxBox.H}
+		s.InboxKind, s.InboxSev = a.inboxKind, a.inboxSev
 		s.InboxOnly, s.InboxNote, s.InboxChips = a.inboxOnly, a.inboxNotice, map[string][4]float32{}
 		for name, r := range a.inboxChips {
 			s.InboxChips[name] = [4]float32{r.X, r.Y, r.W, r.H}
@@ -364,3 +369,7 @@ func (a *App) OpenAll() {
 		walk(a.buildTree(g))
 	}
 }
+
+// StretchUndo gives dismissals d more to be undone, for pictures of a slow
+// headless browser. Only the e2e build calls it.
+func (a *App) StretchUndo(d time.Duration) { a.inboxUndo.more = d }

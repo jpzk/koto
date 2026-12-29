@@ -342,6 +342,11 @@ func linkFlow(w, h int, touch bool) (string, error) {
 	if err := c.act(`window.__kotoE2E.inbox()`); err != nil {
 		return "", err
 	}
+	if touch { // the phone has rows: a tap opens the card
+		if err := c.unfoldInbox(); err != nil {
+			return "", err
+		}
+	}
 	if err := c.opens("pull request", "https://inbox.example/pull/7", touch); err != nil {
 		return "", err
 	}
@@ -370,6 +375,11 @@ func (c *cdp) linkFitFlow() (string, error) {
 		}{{"chat", `window.__kotoE2E.select("main","links-long")`, 4}, {"inbox", `window.__kotoE2E.inbox()`, 1}} {
 			if err := c.act(view.act); err != nil {
 				return "", err
+			}
+			if v.touch && view.name == "inbox" {
+				if err := c.unfoldInbox(); err != nil {
+					return "", err
+				}
 			}
 			long := func(s state) (out []snapLink) {
 				for _, l := range s.App.Links {
