@@ -18,9 +18,9 @@ const (
 	cookieName  = "koto_web"
 	codeTTL     = 10 * time.Minute
 	maxAuthBody = 4 << 10
-	// defaultSessionTTL is how long an issued cookie session stays valid.
+	// defaultSessionTTL is how long a login lasts without use (use.go).
 	defaultSessionTTL = 7 * 24 * time.Hour
-	// maxSessions caps live sessions; past it the oldest is evicted.
+	// maxSessions caps live sessions; past it the longest unused is evicted.
 	maxSessions = 32
 	// pruneEvery is the period of the background expired-session sweep.
 	pruneEvery = 10 * time.Minute
@@ -39,7 +39,7 @@ type authStore struct {
 	compare  func(x, y []byte) int        // constant time; a test counts the calls
 	sessions map[string]session           // sessKey(cookie) -> its login (secret.go)
 	path     string                       // -session-file: the sessions survive a restart (hashes only)
-	ttl      time.Duration                // session lifetime; <= 0 means defaultSessionTTL
+	ttl      time.Duration                // how long a session lasts without use; <= 0 means defaultSessionTTL
 	maxLive  int                          // live-session cap; <= 0 means maxSessions
 	live     map[string]map[*liveReq]bool // sessKey -> its open requests (live.go)
 	waiting  map[string][]*waiter         // sessKey -> its sockets without a proof yet (secret.go)
@@ -52,7 +52,7 @@ func newAuthStore(now func() time.Time) *authStore {
 	return &authStore{now: now, compare: subtle.ConstantTimeCompare, sessions: map[string]session{}, waiting: map[string][]*waiter{}, live: map[string]map[*liveReq]bool{}, ttl: defaultSessionTTL, maxLive: maxSessions}
 }
 
-// sessionTTL returns the effective session lifetime.
+// sessionTTL returns the effective time without use.
 func (a *authStore) sessionTTL() time.Duration {
 	if a.ttl <= 0 {
 		return defaultSessionTTL
@@ -60,18 +60,11 @@ func (a *authStore) sessionTTL() time.Duration {
 	return a.ttl
 }
 
-// expiredLocked reports whether a session issued at t is past its TTL.
-func (a *authStore) expiredLocked(t time.Time) bool {
-	// an issue time in the future (beyond clock skew) is no session
-	now := a.now()
-	return now.Sub(t) >= a.sessionTTL() || t.After(now.Add(time.Minute))
-}
-
 // pruneLocked drops expired sessions; caller holds mu.
 func (a *authStore) pruneLocked() {
-	for k, s := range a.sessions {
-		if a.expiredLocked(s.issued) {
-			a.dropLocked(k)
+	for k := range a.sessions {
+		if _, ok := a.liveLocked(k); ok && a.inUseLocked(k) {
+			a.saveUseLocked(k)
 		}
 	}
 }
@@ -102,7 +95,7 @@ func (a *authStore) pruneLoop(interval time.Duration, stop <-chan struct{}) {
 }
 
 // addLocked stores a new session, pruning expired ones and evicting the
-// oldest live sessions so the map never exceeds the cap. Caller holds mu.
+// longest unused ones so the map never exceeds the cap. Caller holds mu.
 func (a *authStore) addLocked(c cred) {
 	a.pruneLocked()
 	limit := a.maxLive
@@ -112,7 +105,7 @@ func (a *authStore) addLocked(c cred) {
 	for len(a.sessions) >= limit {
 		a.evictOldestLocked()
 	}
-	a.sessions[sessKey(c.cookie)] = session{issued: a.now(), secret: sessKey(c.secret)}
+	a.sessions[sessKey(c.cookie)] = session{used: a.now(), secret: sessKey(c.secret)}
 	a.saveLocked()
 }
 
@@ -253,11 +246,7 @@ func (s *server) handleAuth(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{
-		Name: cookieName, Value: login.cookie, Path: "/",
-		MaxAge:   int(s.auth.sessionTTL() / time.Second),
-		HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode,
-	})
+	s.setCookie(w, login.cookie)
 	// The one time the secret is told. Never to a caller that shows a cookie only.
 	h := w.Header()
 	h.Set("Content-Type", "application/json")
@@ -288,9 +277,9 @@ func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/auth", s.handleAuth)
 	mux.Handle("/logout", s.requireAuth(true, http.HandlerFunc(s.handleLogout)))
-	mux.Handle("/file", ownPage(true, s.requireAuth(false, s.whileSession(cutAnswer(s.handleFile)))))
+	mux.Handle("/file", ownPage(true, s.requireAuth(false, s.whileSession(s.renew(cutAnswer(s.handleFile))))))
 	mux.Handle("/video", ownPage(true, s.byTicket(cutAnswer(s.handleVideo))))
-	mux.Handle("/video/ticket", ownPage(false, s.requireAuth(true, http.HandlerFunc(s.handleTicket))))
+	mux.Handle("/video/ticket", ownPage(false, s.requireAuth(true, s.renew(http.HandlerFunc(s.handleTicket)))))
 	mux.Handle("/ws", ownPage(false, s.wsGate()))
 	// Static UI is public (it must load to show the code prompt); no
 	// secrets live there. Mutating methods are refused.
@@ -307,13 +296,16 @@ func (s *server) handler() http.Handler {
 	return limitBody(s.hosts.wrap(mux))
 }
 
-// evictOldestLocked drops the longest-issued session; caller holds mu.
+// evictOldestLocked drops the longest unused session, one with an open socket
+// only when all have one; caller holds mu.
 func (a *authStore) evictOldestLocked() {
 	var oldest string
 	var ot time.Time
+	var open bool
 	for k, s := range a.sessions {
-		if oldest == "" || s.issued.Before(ot) {
-			oldest, ot = k, s.issued
+		in := a.inUseLocked(k)
+		if oldest == "" || open && !in || open == in && s.used.Before(ot) {
+			oldest, ot, open = k, s.used, in
 		}
 	}
 	a.dropLocked(oldest)

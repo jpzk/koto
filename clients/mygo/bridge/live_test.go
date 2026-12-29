@@ -130,9 +130,9 @@ func TestSessionEndCutsOpenRequests(t *testing.T) {
 		name  string
 		ttl   time.Duration
 		other bool // the other session lives on
-		end   func(o *openSite, sess cred)
+		end   func(o *openSite, sess cred, ws ...*websocket.Conn)
 	}{
-		{"logout", time.Hour, true, func(o *openSite, sess cred) {
+		{"logout", time.Hour, true, func(o *openSite, sess cred, _ ...*websocket.Conn) {
 			r, _ := http.NewRequest(http.MethodPost, "http://"+o.host+"/logout", nil)
 			r.Header.Set("Origin", "http://"+o.host)
 			loggedIn{&http.Cookie{Name: cookieName, Value: sess.cookie}, sess.secret}.on(r)
@@ -142,14 +142,19 @@ func TestSessionEndCutsOpenRequests(t *testing.T) {
 			}
 			resp.Body.Close()
 		}},
-		{"eviction", time.Hour, true, func(o *openSite, _ cred) {
+		{"eviction", time.Hour, true, func(o *openSite, _ cred, _ ...*websocket.Conn) {
 			o.auth.mu.Lock()
 			o.auth.maxLive = 2
 			o.auth.mu.Unlock()
 			o.session()
 		}},
-		{"expiry", 1500 * time.Millisecond, false, func(*openSite, cred) {}},
-		{"logout-all", time.Hour, false, func(o *openSite, _ cred) {
+		{"expiry", 1500 * time.Millisecond, false, func(_ *openSite, _ cred, ws ...*websocket.Conn) {
+			for _, c := range ws { // an open socket is a use
+				c.Close()
+			}
+			time.Sleep(2 * time.Second) // unread, the video waits in a write
+		}},
+		{"logout-all", time.Hour, false, func(o *openSite, _ cred, _ ...*websocket.Conn) {
 			line := ""
 			logoutAll(o.auth, func(l string) { line = l })
 			if line != "koto-web sessions logged out: 2" {
@@ -160,7 +165,7 @@ func TestSessionEndCutsOpenRequests(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			o := newOpenSite(t, tc.ttl)
 			sess := o.session()
-			time.Sleep(2 * time.Millisecond) // the eviction order needs two issue times
+			time.Sleep(2 * time.Millisecond) // two times of use
 			other := o.session()
 			ws, ws2 := o.ws(sess), o.ws(other)
 			video, file := o.get(sess, videoPath), o.get(sess, filePath)
@@ -173,7 +178,8 @@ func TestSessionEndCutsOpenRequests(t *testing.T) {
 			if n := o.auth.openCount(sess); n != 3 {
 				t.Fatalf("%d open requests, want 3", n)
 			}
-			tc.end(o, sess)
+			o.auth.valid(other) // the last use: eviction takes the other one
+			tc.end(o, sess, ws, ws2)
 			if _, ok := ends(ws); !ok {
 				t.Error("the WebSocket is still open")
 			}

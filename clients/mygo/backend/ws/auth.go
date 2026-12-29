@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"koto/clients/mygo/backend"
 )
@@ -33,11 +34,18 @@ func (s Site) do(ctx context.Context, r Request, path, secret string) (*Response
 
 func (s Site) url(path string) string { return strings.TrimRight(s.Base, "/") + path }
 
+// probeWait is how long LoggedIn waits for an answer. Tests shorten it.
+var probeWait = 10 * time.Second
+
 // LoggedIn reports whether the bridge takes this browser's cookie and secret.
-// The cookie is HttpOnly, so it probes /file: 401 means no login, anything
-// else (400 without a path) means one. A refused secret is dropped, unless
-// another tab has logged in meanwhile; then the new one is tried.
+// The cookie is HttpOnly, so it probes /file without a path: the bridge says 400
+// to a login, 401 to none. Anything else is an error, and says nothing about the
+// login: no network, or a proxy whose koto-web is away (502). Only a 401 drops
+// the secret, unless another tab has logged in meanwhile; then the new one is
+// tried. A yes gives the cookie its full Max-Age again.
 func (s Site) LoggedIn(ctx context.Context) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, probeWait)
+	defer cancel()
 	for {
 		secret := s.Secrets.Load()
 		resp, err := s.do(ctx, Request{Method: "GET"}, "/file", secret)
@@ -45,12 +53,48 @@ func (s Site) LoggedIn(ctx context.Context) (bool, error) {
 			return false, err
 		}
 		resp.Body.Close()
-		if resp.StatusCode != statusUnauthorized {
+		switch resp.StatusCode {
+		case statusBadRequest:
 			return true, nil
+		case statusUnauthorized:
+		default:
+			return false, errors.New("the server answered " + status(resp.StatusCode))
 		}
 		s.Secrets.Drop(secret)
 		if now := s.Secrets.Load(); now == "" || now == secret {
 			return false, nil
+		}
+	}
+}
+
+// How often Keep asks, and how often it looks whether it is time.
+const (
+	KeepEvery = 10 * time.Minute
+	KeepLook  = time.Minute
+)
+
+// Keep asks LoggedIn every so often while the app runs, until ctx ends. The
+// socket holds the login at the bridge, but only an answer to a request renews
+// the cookie: without this a page open for a week has none at its next reload.
+// It goes by the wall clock, as timers stop while a phone sleeps, and looks at
+// once on wake.
+func (s Site) Keep(ctx context.Context, every, look time.Duration, wake <-chan struct{}) {
+	last := time.Now().Round(0) // the start has just asked
+	t := time.NewTicker(look)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		case <-wake:
+		}
+		now := time.Now().Round(0)
+		if d := now.Sub(last); d >= 0 && d < every {
+			continue
+		}
+		if _, err := s.LoggedIn(ctx); err == nil {
+			last = now
 		}
 	}
 }

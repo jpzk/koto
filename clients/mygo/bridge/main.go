@@ -30,7 +30,7 @@ func main() {
 	sessFile := flag.String("session-file", "", "keep login sessions in this file (0600, SHA-256 hashes only) so a restart does not log browsers out")
 	pairURL := flag.String("pair-url", "", "the URL browsers open koto-web at, e.g. https://host.ts.net:8444/: the login code is also printed as a QR code of <pair-url>#pair=<code>, which logs the scanning browser in")
 	watchStatic := flag.Bool("watch-static", false, "poll the -static dir and tell connected UIs to reload when a new build lands there (development: no bridge restart, so no logout)")
-	sessionTTL := flag.Duration("session-ttl", defaultSessionTTL, "login session lifetime (cookie Max-Age); expired sessions are rejected and pruned")
+	sessionTTL := flag.Duration("session-ttl", defaultSessionTTL, "how long a login lasts without use, as the cookie's Max-Age too; every use by the logged-in browser starts it anew")
 	var allowHosts stringList
 	flag.Var(&allowHosts, "allow-host", "extra allowed Host header, host or host:port (repeatable), e.g. the tailnet name tailscale serve forwards; loopback names on the listen port are always allowed")
 	flag.Parse()

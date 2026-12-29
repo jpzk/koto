@@ -86,7 +86,8 @@ const readyWait = 10 * time.Second
 var ErrLoggedOut = errors.New("logged out, log in again")
 
 // Dial makes d's sockets prove the secret before anyone uses them. A browser
-// does not say why a socket failed, so after a failure it asks LoggedIn.
+// does not say why a socket failed, so after a failure it asks LoggedIn. Only a
+// real no is a logout; while koto-web restarts, say, the Client dials on.
 func (s Site) Dial(d Dialer) Dialer {
 	return func(ctx context.Context) (Conn, error) {
 		conn, err := d(ctx)

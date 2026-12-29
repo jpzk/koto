@@ -372,7 +372,7 @@ func TestLogin(t *testing.T) {
 				http.Error(w, "unauthorized", http.StatusUnauthorized)
 				return
 			}
-			http.NotFound(w, r)
+			http.Error(w, "group and path are required", http.StatusBadRequest)
 		case "/logout":
 			if r.Method != http.MethodPost {
 				http.Error(w, "method", http.StatusMethodNotAllowed)
