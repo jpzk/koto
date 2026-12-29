@@ -156,6 +156,29 @@ the Usage card. The inbox count overlaps its icon.
   it keeps the filters.
 - Clearing takes the notes all filters show and says how many ("Clear 3 in home"),
   never a decision.
+- The phone has compact rows instead of cards (`inbox_swipe.go`): whose it is and
+  when, one or two lines of text, one button. A tap opens the row to the whole
+  card, its chevron folds it. The desktop has cards only.
+- A swipe moves the row with the finger and says what it will do; past 35 % of the
+  width (140 px at most) letting go does it, below that the row springs back. A note
+  goes left to be dismissed and right to open its session.
+- **A swipe never answers a decision.** Either way it only opens the card, and its
+  buttons then ignore taps for 0.6 s, as those of a card that moved do. A drag that
+  starts on a button of an open card is no tap on it. `TestSwipeNeverAnswers`.
+- A touch is a scroll or a swipe, decided once, after 8 px. A swipe does not start
+  within 24 px of the screen's edges, where the browser's back swipe does. While a
+  finger is on a row, items that come and go wait until it lifts.
+- Everything a swipe does has a control too: the button on the row (Dismiss, Show
+  the answers), the session's name, and Dismiss and Open session on the open card.
+- A note dismissed on the phone can be undone for 5 s, below the list; a second one
+  starts the time again and Undo brings both back. koto hears of it only then, as it
+  cannot bring a note back:
+  - Leaving the inbox changes nothing: it is sent when the time is over.
+  - A page that closes first has sent nothing: the note is back at the next visit.
+    A page in the background sends when it is shown again.
+  - Without a connection sending fails and the row comes back with the error.
+    Nothing is resent by itself.
+  - "Clear" leaves out notes that wait for their undo, so none is sent twice.
 
 ## Info card
 

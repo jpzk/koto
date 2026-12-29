@@ -155,7 +155,11 @@ type App struct {
 	inboxClearing bool
 	inboxChips    map[string]ui.Rect // the chips, the other-groups line and Clear last frame (Snapshot)
 	inboxChipX    ui.ScrollState
-	inboxChipAt   time.Time // when the chips were last dragged
+	inboxChipAt   time.Time            // when the chips were last dragged
+	inboxRows     map[string]time.Time // phone: the rows opened to a card, and when (inbox_swipe.go)
+	inboxSwipe    inboxSwipe           // the finger on the list
+	inboxLater    *[]backend.InboxItem // a snapshot that waits until the finger is off its row
+	inboxUndo     inboxUndoing         // notes dismissed, not sent yet
 
 	// Images of agent messages (chatimage.go): the pictures that hold
 	// pixels and their bytes, the loads under way, the ones near the screen

@@ -21,6 +21,7 @@ type bridgeLink struct {
 	site  ws.Site
 	mock  bool
 	long  bool // ?inbox=long: the mock starts with mock.LongInbox (layout checks)
+	mixed bool // ?inbox=mixed: mock.Options.MixedInbox
 	list  bool // ?list=long: the mock starts with its layout sessions (layout checks)
 	high  bool // ?usage=high: mock.Options.HighUsage
 	pics  bool // ?images=1: mock.Options.Pictures
@@ -32,7 +33,7 @@ func newLink() link {
 	loc := js.Global().Get("location")
 	q, _ := url.ParseQuery(strings.TrimPrefix(loc.Get("search").String(), "?"))
 	site := ws.Site{Fetch: ws.BrowserFetch, Base: loc.Get("origin").String(), Secrets: ws.NewSecrets(secretCell{})}
-	return bridgeLink{site: site, mock: q.Get("mock") == "1", long: q.Get("inbox") == "long", list: q.Get("list") == "long", high: q.Get("usage") == "high", pics: q.Get("images") == "1", links: q.Get("links") == "1", held: q.Get("turn") == "held"}
+	return bridgeLink{site: site, mock: q.Get("mock") == "1", long: q.Get("inbox") == "long", mixed: q.Get("inbox") == "mixed", list: q.Get("list") == "long", high: q.Get("usage") == "high", pics: q.Get("images") == "1", links: q.Get("links") == "1", held: q.Get("turn") == "held"}
 }
 
 func (b bridgeLink) LoggedIn(ctx context.Context) (bool, error) {
@@ -62,7 +63,7 @@ func (b bridgeLink) Logout(ctx context.Context) error {
 func (b bridgeLink) Backend(state func(string)) backend.Backend {
 	if b.mock {
 		state("mock backend")
-		opt := mock.Options{Delay: 60 * time.Millisecond, LongInbox: b.long, Layout: b.list, HighUsage: b.high, StatsEvery: 3 * time.Second, Pictures: b.pics, Links: b.links}
+		opt := mock.Options{Delay: 60 * time.Millisecond, LongInbox: b.long, MixedInbox: b.mixed, Layout: b.list, HighUsage: b.high, StatsEvery: 3 * time.Second, Pictures: b.pics, Links: b.links}
 		if b.held {
 			opt.Hold = make(chan struct{})
 		}

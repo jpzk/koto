@@ -17,6 +17,10 @@
   filters combine and each choice shows its count. Hidden decisions are always
   counted, "Clear" takes only the notes shown, and on the phone severity and
   group are behind a filter button.
+- koto web on the phone: the inbox is a list of compact rows that you swipe. A note
+  goes left to be dismissed, with 5 seconds to undo it, and right to open its
+  session. A swipe never answers a decision, it only shows the buttons. A tap opens
+  the whole text, and every swipe has a button too. The desktop keeps its cards.
 - koto web shows the prompts that wait. While a turn runs, what the scheduler, a
   job, another agent or another client queued in the open session stands between
   the chat and the message box, in the order it will run. A tap shows all of a

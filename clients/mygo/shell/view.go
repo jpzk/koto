@@ -52,6 +52,7 @@ func (a *App) View(c *ui.Context) {
 	a.takeBack()
 	a.tick(c)
 	a.mobile = w < MobileWidth
+	a.inboxTick(c)
 	defer a.watchStats(c) // after a tap of this frame
 	if a.mobile {
 		a.mobileView(c)

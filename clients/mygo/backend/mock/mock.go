@@ -42,6 +42,8 @@ type Options struct {
 	// LongInbox starts the inbox with LongInbox instead of the short
 	// fixtures (layout checks, ?mock=1&inbox=long).
 	LongInbox bool
+	// MixedInbox starts it with MixedInbox (?mock=1&inbox=mixed).
+	MixedInbox bool
 	// Layout seeds the sessions of seedLayout instead of the short
 	// fixtures (layout checks, ?mock=1&list=long).
 	Layout bool
@@ -114,6 +116,9 @@ func New(opt Options) *Mock {
 	}
 	if opt.LongInbox {
 		m.inbox = LongInbox(opt.Now())
+	}
+	if opt.MixedInbox {
+		m.inbox = MixedInbox(opt.Now())
 	}
 	return m
 }

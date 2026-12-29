@@ -119,13 +119,16 @@ func (a *App) inboxFilter() inboxFilter {
 	return inboxFilter{a.inboxKind, a.inboxSev, a.inboxOnly}
 }
 
-// inboxShown reports whether the filter lets it through.
-func (a *App) inboxShown(it backend.InboxItem) bool { return a.inboxFilter().shows(it) }
+// inboxShown reports whether it is on the list: the filter lets it through,
+// and it was not just dismissed.
+func (a *App) inboxShown(it backend.InboxItem) bool {
+	return a.inboxFilter().shows(it) && !a.inboxAway(it)
+}
 
 // inboxCount is how many items f shows.
 func (a *App) inboxCount(f inboxFilter) (n int) {
 	for _, it := range a.inbox {
-		if f.shows(it) {
+		if f.shows(it) && !a.inboxAway(it) {
 			n++
 		}
 	}
