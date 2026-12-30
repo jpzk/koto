@@ -22,6 +22,9 @@ package main
 // Metrics answers) and TurnEnd (-> turn_end). The guest's agent is faked at its
 // vsock (fakeGuest); it runs the daemon's scripts on dir/ws.
 //
+// With KOTO_MYGO_VOICE, a directory, the daemon's voice server runs too and looks
+// for the helper and the model there; every prompt goes to received.jsonl.
+//
 // Skipped unless KOTO_MYGO_E2E=1. Files in $KOTO_MYGO_DIR: writes daemon.env
 // and daemon.ready, serves ws/ as tg's /workspace, waits for client.done.
 
@@ -57,6 +60,7 @@ func TestMyGoE2E(t *testing.T) {
 		t.Fatal("KOTO_MYGO_DIR not set")
 	}
 	logf := func(f string, a ...any) { t.Logf("E2E "+f, a...) }
+	voiceDir := os.Getenv("KOTO_MYGO_VOICE") // where the voice server looks for its files
 
 	fcHarness(t)
 	quietLogAlerts(t)
@@ -79,6 +83,9 @@ func TestMyGoE2E(t *testing.T) {
 	prev := setTurnFn(func(g, sess, msg string) error {
 		turns := played.Add(1)
 		logf("turn %d: group=%s session=%q mode=%s msg=%q", turns, g, sess, sessionMode(g, sess), truncateBytes(msg, 200))
+		if voiceDir != "" {
+			inboxReceive(t, dir, inboxReceived{What: "prompt", Group: g, Session: sess, OK: true, Got: msg})
+		}
 		// A place the user shared: the prompt as the guest reads it, for the
 		// driver to compare with what it tapped.
 		if name, _, ok := strings.Cut(msg, "\n[location: "); ok {
@@ -326,11 +333,33 @@ func TestMyGoE2E(t *testing.T) {
 	t.Cleanup(srv.Stop)
 	go stateWatchLoop()
 
+	// Voice messages (E2E_ONLY=voice): the daemon's real voice server, over the
+	// variable that the daemon gives to koto-web. The helper runs in its jail, so
+	// this process is in the daemon's user namespace (voiceTestDispatch).
+	voiceEnv := ""
+	if voiceDir != "" {
+		state, err := os.MkdirTemp("", "kv") // short: the path of a socket is limited
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { os.RemoveAll(state) })
+		v := newVoiceServer(state, voiceDir)
+		if err := v.start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(v.stop)
+		for _, kv := range (&webSupervisor{voice: v}).env("") {
+			if name, val, _ := strings.Cut(kv, "="); name == "KOTO_VOICE_SOCKET" {
+				voiceEnv = fmt.Sprintf("export %s='%s'\n", name, val)
+			}
+		}
+	}
+
 	env := fmt.Sprintf("export KOTO_ENDPOINT='%s'\nexport KOTO_SERVER_NAME='koto-daemon'\n"+
 		"export KOTO_CA='%s'\nexport KOTO_CERT='%s'\nexport KOTO_KEY='%s'\nexport KOTO_TOKEN='%s'\n",
 		l.Addr(), filepath.Join(creds, "ca.crt"), filepath.Join(creds, "client-e2e-mygo.crt"),
 		filepath.Join(creds, "client-e2e-mygo.key"), opTok)
-	if err := os.WriteFile(filepath.Join(dir, "daemon.env"), []byte(env), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "daemon.env"), []byte(env+voiceEnv), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "daemon.ready"), []byte(time.Now().UTC().Format(time.RFC3339)+"\n"), 0o644); err != nil {
@@ -343,7 +372,7 @@ func TestMyGoE2E(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(dir, "client.done")); err == nil {
 			logf("client.done seen after %d turn(s), shutting down", played.Load())
 			checkDeleted(t, ws)
-			if got := loadGroupConfig("tg")["effort"]; got != "max" { // the driver's last config flow
+			if got := loadGroupConfig("tg")["effort"]; voiceDir == "" && got != "max" { // the driver's last config flow
 				t.Errorf("tg's effort is %v, want max", got)
 			}
 			return
