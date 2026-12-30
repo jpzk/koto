@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"log"
 	"os"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -46,6 +47,30 @@ func (c cell) Remove() error        { c.files.Set("login", ""); return nil }
 type fileBackend struct {
 	*ws.Client
 	site ws.Site
+	came *atomic.Int32 // messages the app has taken
+}
+
+// Subscribe counts the messages on their way to the app.
+func (f fileBackend) Subscribe(ctx context.Context, group, session string) (<-chan backend.Event, error) {
+	in, err := f.Client.Subscribe(ctx, group, session)
+	if err != nil {
+		return nil, err
+	}
+	out := make(chan backend.Event)
+	go func() {
+		defer close(out)
+		for ev := range in {
+			select {
+			case out <- ev:
+			case <-ctx.Done():
+				return
+			}
+			if ev.T == backend.EvMsg {
+				f.came.Add(1)
+			}
+		}
+	}()
+	return out, nil
 }
 
 func (f fileBackend) ReadFile(ctx context.Context, group, path string) (backend.File, error) {
@@ -77,7 +102,8 @@ func main() {
 	queue := make(chan func(), 1024)
 	client := ws.New(dial, ws.Options{})
 	defer client.Close()
-	app := shell.New(fileBackend{client, site}, func(fn func()) { queue <- fn })
+	var came atomic.Int32
+	app := shell.New(fileBackend{client, site, &came}, func(fn func()) { queue <- fn })
 	app.SetTelemetry(tel, began)
 	var boom map[string]int
 	crash := false
@@ -121,9 +147,12 @@ func main() {
 		app.Submit()
 		draw("answer", func() bool { return tt.HasText(os.Getenv("ANSWER")) })
 	}
+	came.Store(0)
 	app.Select(mine[0]) // shown before: a switch
 	tt.Frame()
-	draw("messages again", func() bool { return tt.HasText(os.Getenv("ANSWER")) })
+	// Its old text is on the screen at once; the switch ends when the daemon has
+	// sent it again. With the second message taken, the first is in the queue.
+	draw("messages again", func() bool { return came.Load() >= 2 && tt.HasText(os.Getenv("ANSWER")) })
 	app.OpenPath(os.Getenv("FILE")) // there is no such file, and no VM
 	draw("failure of the file", func() bool { return app.ViewerState() != "loading" })
 	for range 5 {

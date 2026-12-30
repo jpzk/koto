@@ -56,14 +56,17 @@ Labels on all but the last three: `client` (`browser`, `app`) and `layout`
   `doing` and `chat`. Same borders and labels.
 - `koto.client.frame.slow`, counter, {frame}: frames over 16 ms. Same labels.
 - `koto.client.start.duration`, histogram, ms: start of the client until the
-  first session shows. Not measured if the user had to log in.
+  first session shows. Not measured if the user had to log in or left that session
+  before it had a message.
 - `koto.client.starts`, counter, {start}: those starts. Labels `platform`,
   `version`, `refresh`.
 - `koto.client.session.duration`, histogram, ms: picking a session until the
-  first of its messages is there. Label `what`: `open` (first time) or `switch`.
+  first of its messages has come from koto; one shown before has its old messages
+  on the screen at once. Label `what`: `open` (first time) or `switch`.
   A session without messages is not measured.
 - `koto.client.send.duration`, histogram, ms: sending a message until it shows in
-  the chat. Messages that wait for a running turn are not measured.
+  the chat. Messages that wait for a running turn, or sent before the last one
+  showed, are not measured.
 - `koto.client.reconnect.duration`, histogram, ms: connection lost until it is
   back.
 - `koto.client.heap`, histogram, By: Go memory in use, one sample per batch.

@@ -89,12 +89,14 @@ func frameApp(tb testing.TB, c *telemetry.Collector) *App {
 	return app
 }
 
-// measured draws a frame that has nothing but the measuring in it.
+// measured draws a frame of one box with a drawing, and the measuring.
 func measured(app *App) (*ui.Tester, *int) {
 	n := new(int)
+	draw := func(*ui.Painter, ui.Rect) {}
 	return ui.NewTester(func(c *ui.Context) {
 		app.tel.frameBegin()
 		*n++
+		ui.Box(c.Key("rest")).Width(390).Height(800).Draw(draw)
 		app.frameEnd(c)
 	}, 390, 844), n
 }
@@ -142,5 +144,35 @@ func BenchmarkTelemetryFrame(b *testing.B) {
 			}
 			b.ReportMetric(float64(*n)/float64(b.N), "views/op")
 		})
+	}
+}
+
+// Waits that have no true end are not measured: an empty session, a start that
+// was left for another session, and a message sent before the last one showed.
+func TestTelemetryWaitsWithoutAnEnd(t *testing.T) {
+	var o told
+	c := o.collector()
+	m := measure{to: c, began: time.Now()}
+	empty, full := &chat{}, &chat{}
+	m.opening(empty, false)
+	m.event(empty, &backend.Event{T: backend.EvTurn}, false)
+	m.event(empty, &backend.Event{T: backend.EvUsage}, false)
+	if m.opened != empty {
+		t.Error("an empty session counts as open")
+	}
+	m.opening(full, false)
+	m.event(full, &backend.Event{T: backend.EvMsg}, true)
+	m.sending(full)
+	first := m.sent[0].at
+	m.sending(full)
+	if len(m.sent) != 1 || m.sent[0].at != first {
+		t.Errorf("sent = %+v", m.sent)
+	}
+	m.event(full, &backend.Event{T: backend.EvMsg, Role: backend.RoleUser}, false)
+	c.Flush(t.Context())
+	for what, n := range map[string]int{`"START"`: 0, `"SESSION_OPEN"`: 1, `"SEND"`: 1} {
+		if got := strings.Count(o.all[0], what); got != n {
+			t.Errorf("%s: %d times, want %d", what, got, n)
+		}
 	}
 }

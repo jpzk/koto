@@ -124,6 +124,9 @@ func (m *measure) opening(ch *chat, seen bool) {
 	if m.to == nil {
 		return
 	}
+	if m.opened != nil && m.opened != ch { // left before it had a message: no end of the start
+		m.began = time.Time{}
+	}
 	m.opened, m.openAt, m.openAs = ch, time.Now(), telemetry.SessionOpen
 	if seen {
 		m.openAs = telemetry.SessionSwitch
@@ -138,7 +141,7 @@ func (m *measure) event(ch *chat, ev *backend.Event, dup bool) {
 	switch ev.T {
 	case backend.EvDelta:
 		m.delta = time.Now()
-	case backend.EvMsg, backend.EvTool, backend.EvUsage, backend.EvTurn:
+	case backend.EvMsg, backend.EvTool: // the others come for an empty session too
 	case backend.EvErr:
 		m.to.Event(telemetry.DaemonError)
 		return
@@ -175,6 +178,11 @@ func (m *measure) usable() {
 func (m *measure) sending(ch *chat) {
 	if m.to == nil || ch == nil {
 		return
+	}
+	for _, s := range m.sent {
+		if s.ch == ch && time.Since(s.at) < waitMax {
+			return // the next to show is that one, so this one is not measured
+		}
 	}
 	m.notSent(ch)       // one that never showed
 	if m.opened == ch { // it is empty: that was the user typing, not the client loading
