@@ -626,6 +626,12 @@ func (s *webSupervisor) env(token string) []string {
 		"KOTO_KEY=" + filepath.Join(creds, "client-"+webClientName+".key"),
 		"KOTO_TOKEN=" + token,
 	}
+	if s.voice != nil {
+		// Always, installed or not: koto-web asks over it (voice.go), so voice
+		// messages come and go with `koto voice`, without a restart. Not a flag,
+		// because an older koto-web would stop at one it does not know.
+		e = append(e, "KOTO_VOICE_SOCKET="+s.voice.sock)
+	}
 	if s.srvName != "" {
 		e = append(e, "KOTO_SERVER_NAME="+s.srvName)
 	}
@@ -672,15 +678,6 @@ func (s *webSupervisor) loop() {
 	}
 }
 
-// voiceArgs tells koto-web about the voice socket (voice.go), only when voice
-// messages are installed: a koto-web that does not know the flag stops at it.
-func (s *webSupervisor) voiceArgs() []string {
-	if s.voice == nil || s.voice.installed() != nil {
-		return nil
-	}
-	return []string{"-voice-socket", s.voice.sock}
-}
-
 func (s *webSupervisor) runOnce() error {
 	webDir := filepath.Join(s.stateDir, "web")
 	if err := os.MkdirAll(webDir, 0o700); err != nil {
@@ -692,7 +689,7 @@ func (s *webSupervisor) runOnce() error {
 		return err
 	}
 	bin := s.cfg.bin()
-	cmd := exec.Command(bin, append(s.cfg.childArgs(s.stateDir), s.voiceArgs()...)...)
+	cmd := exec.Command(bin, s.cfg.childArgs(s.stateDir)...)
 	cmd.Dir = webDir
 	cmd.Env = s.env(token)
 	// Dies with the daemon even on a SIGKILL'd daemon (no orphaned listener

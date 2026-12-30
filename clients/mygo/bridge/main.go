@@ -27,7 +27,7 @@ func main() {
 	static := flag.String("static", "dist/web", "directory with the built web UI")
 	creds := flag.String("creds", "/koto-creds", "mTLS creds dir (ca.crt, client.crt, client.key); KOTO_CA/KOTO_CERT/KOTO_KEY override")
 	noAuth := flag.Bool("no-auth", false, "skip the one-time-code login: anyone who reaches koto-web is logged in (development only; Origin==Host and the Host allowlist still apply)")
-	voiceSock := flag.String("voice-socket", "", "the koto daemon's unix socket for voice messages (absolute path); unset: no voice messages")
+	voiceSock := flag.String("voice-socket", os.Getenv("KOTO_VOICE_SOCKET"), "the koto daemon's unix socket for voice messages (absolute path; default $KOTO_VOICE_SOCKET); unset: no voice messages")
 	voiceFake := flag.Bool("voice-fake", false, "answer every voice message with a made-up text, without an engine (development only)")
 	shellOn := flag.Bool("shell", false, "allow the shared terminal (sh_* frames): a logged-in browser gets a shell in the guest VMs, as the TUI's /shell")
 	sessFile := flag.String("session-file", "", "keep login sessions in this file (0600, SHA-256 hashes only) so a restart does not log browsers out")

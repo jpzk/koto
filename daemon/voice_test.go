@@ -209,12 +209,8 @@ func TestVoiceInstalled(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			v := voiceTestServer(t, nil)
-			web := &webSupervisor{voice: v}
 			if err := v.installed(); err != nil {
 				t.Fatalf("the right files: %v", err)
-			}
-			if a := web.voiceArgs(); !reflect.DeepEqual(a, []string{"-voice-socket", v.sock}) {
-				t.Errorf("koto-web gets %q", a)
 			}
 			voiceWant(t, v, nil, voiceOK, "") // the question "are you there?"
 			// Same size, and a moment later: the remembered hash must not count.
@@ -224,13 +220,7 @@ func TestVoiceInstalled(t *testing.T) {
 			}
 			voiceWant(t, v, nil, voiceAbsent, "")
 			voiceWant(t, v, voicePCM("say hello"), voiceAbsent, "")
-			if a := web.voiceArgs(); a != nil {
-				t.Errorf("koto-web still gets %q", a)
-			}
 		})
-	}
-	if a := (&webSupervisor{}).voiceArgs(); a != nil {
-		t.Errorf("without a voice server koto-web gets %q", a)
 	}
 }
 

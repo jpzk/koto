@@ -11,7 +11,7 @@ var kotoVersion = "dev"
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: koto daemon|ctl|spawn|setup|claude-login|openai-login|venice-login|minimax-login|image|budget|audit|install|update|uninstall|tui|pki|web|version")
+		fmt.Fprintln(os.Stderr, "usage: koto daemon|ctl|spawn|setup|claude-login|openai-login|venice-login|minimax-login|image|budget|audit|install|update|uninstall|tui|pki|web|voice|version")
 		os.Exit(2)
 	}
 	switch os.Args[1] {
@@ -97,6 +97,10 @@ func main() {
 		// `koto web pair` shows a pairing QR in this terminal.
 		// `koto web logout-all` ends every browser login.
 		webCliMain(os.Args[2:])
+	case "voice":
+		// Get or delete the speech helper and model of koto web's voice
+		// messages (voice_install.go).
+		voiceMain(os.Args[2:])
 	case "version":
 		fmt.Println(kotoVersion)
 	default:
