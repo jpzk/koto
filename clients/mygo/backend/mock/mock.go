@@ -31,6 +31,9 @@ type Options struct {
 	OnReadFile func(ctx context.Context, group, path string) (backend.File, error)
 	// OnSend, when set, sees every Send (tests check what was sent).
 	OnSend func(group, session, text string, img *backend.Image)
+	// OnSendVideo, when set, sees every SendVideo first; its error is the
+	// answer. It may block.
+	OnSendVideo func(ctx context.Context, group, session, text string, v backend.Video, sent func(int64)) error
 	// OnSendNow, when set, sees every SendNow first; its error is the answer.
 	OnSendNow func(group, session string, q backend.Queued) error
 	// OnSession, when set, sees every CreateSession ("create") and
@@ -61,6 +64,9 @@ type Options struct {
 	Long int
 	// Links adds sessions and inbox items with links (?mock=1&links=1).
 	Links bool
+	// Voice, when set, is the engine for voice messages: it turns a recording
+	// into text. It may block.
+	Voice func(ctx context.Context, pcm []byte) (string, error)
 }
 
 type key struct{ group, session string }
@@ -85,9 +91,11 @@ type Mock struct {
 	nextID  int
 	subID   int
 	unwatch func() // ends the running WatchStats
+	unshow  func() // ends the running ShowStats
 	inbox   []backend.InboxItem
 	live    []backend.Event              // sent to every subscriber after its replay (seedLayout)
 	conf    map[string]map[string]string // changed group configurations (config.go)
+	sent    map[string]backend.File      // pictures of prompts, in the workspace as the daemon leaves them
 }
 
 var (
@@ -138,7 +146,7 @@ func (m *Mock) id() string { m.nextID++; return fmt.Sprintf("m%d", m.nextID) }
 
 // line is one fixture transcript entry: a message, or a tool call if name
 // is set.
-type line struct{ role, text, name, summary string }
+type line struct{ role, text, name, summary, mime string }
 
 func user(t string) line      { return line{role: backend.RoleUser, text: t} }
 func assistant(t string) line { return line{role: backend.RoleAssistant, text: t} }
@@ -154,7 +162,7 @@ func (m *Mock) add(g *backend.Group, s backend.Session, ctxPct float64, in, out 
 		if l.name != "" {
 			ev.T, ev.Name, ev.Summary, ev.Out = backend.EvTool, l.name, l.summary, l.text
 		} else {
-			ev.T, ev.Role, ev.Text = backend.EvMsg, l.role, l.text
+			ev.T, ev.Role, ev.Text, ev.ImageMime = backend.EvMsg, l.role, l.text, l.mime
 		}
 		sd.log = append(sd.log, ev)
 	}
@@ -346,12 +354,22 @@ func (m *Mock) start(sd *sessionData, group, session, text string, img *backend.
 	echo := backend.Event{T: backend.EvMsg, Group: group, Session: session, ID: m.id(), Role: backend.RoleUser, Text: text, TS: m.ts(0), QID: qid}
 	if img != nil {
 		echo.ImageMime = img.Mime()
+		name := fmt.Sprintf(".cs/uploads/img-%d-%x.%s", m.nextID, m.nextID, strings.Replace(strings.TrimPrefix(img.Mime(), "image/"), "jpeg", "jpg", 1))
+		if m.sent == nil {
+			m.sent = map[string]backend.File{}
+		}
+		m.sent[group+"/"+name] = backend.File{Data: img.Data(), Mime: img.Mime()}
+		echo.Text = strings.TrimPrefix(text+"\n[image: "+name+"]", "\n")
 	}
 	m.publish(sd, echo)
 	m.publish(sd, backend.Event{T: backend.EvTurn, Group: group, Session: session, State: backend.TurnRunning})
 	sd.interrupted = false
 	sd.stop = make(chan struct{})
-	go m.turn(sd, sd.stop, group, session, m.id(), m.id(), text)
+	said, _, video := strings.Cut("\n"+text, "\n[video: ") // the agent talks of the words, not of the file
+	if said = strings.TrimSpace(said); said == "" && video {
+		said = "a video"
+	}
+	go m.turn(sd, sd.stop, group, session, m.id(), m.id(), said)
 }
 
 // Steer implements backend.Backend: the text shows as a system note.
@@ -469,6 +487,11 @@ func (m *Mock) ReadFile(ctx context.Context, group, path string) (backend.File, 
 		return m.opt.OnReadFile(ctx, group, path)
 	}
 	if f, ok := m.opt.Files[group+"/"+path]; ok {
+		return f, nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if f, ok := m.sent[group+"/"+path]; ok {
 		return f, nil
 	}
 	return backend.File{}, backend.ErrFileNotFound

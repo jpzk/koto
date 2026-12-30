@@ -23,3 +23,12 @@ type StatsBackend interface {
 	// It does not block. A bridge from before it ignores it.
 	WatchStats(refs []SessionRef)
 }
+
+// ChatStatsBackend is a Backend that sends the subscribed session's Stats
+// only while it is asked to.
+type ChatStatsBackend interface {
+	// ShowStats says whether the open session's numbers are on the screen.
+	// Until the first call they come, as they do from a bridge from before it.
+	// It does not block.
+	ShowStats(on bool)
+}

@@ -37,7 +37,7 @@ func (a *App) View(c *ui.Context) {
 	}
 	// Escape is back (nav.go). What the library draws over the window, a
 	// dialog or a menu, closes on it by itself; an open terminal keeps it.
-	over := a.dialogOpen() || a.sessMenu || a.view != nil && !a.mobile || a.termOpen && !a.inboxOpen
+	over := a.voice.rec != nil || a.dialogOpen() || a.sessMenu || a.view != nil && !a.mobile || a.termOpen && !a.inboxOpen
 	if a.canBack() && !over && c.Shortcut(0, ui.KeyEscape) {
 		a.Back()
 	}
@@ -53,6 +53,7 @@ func (a *App) View(c *ui.Context) {
 	a.runPending(c)
 	a.takeBack()
 	a.tick(c)
+	a.voiceTick(c)
 	a.mobile = w < MobileWidth
 	a.inboxTick(c)
 	defer a.watchStats(c) // after a tap of this frame
@@ -79,32 +80,44 @@ func SessionLabel(s backend.Session) string {
 // and fenced code blocks in a monospace box. Links (mdlink.go), URLs and
 // workspace paths in
 // paragraphs, and inline code that is wholly one, are clickable links.
-func (a *App) markdown(c *ui.Context, s string) { a.blocks(c, ParseMarkdown(s), nil) }
+func (a *App) markdown(c *ui.Context, s string) { a.blocks(c, ParseMarkdown(s), nil, nearby{}) }
 
-// blocks renders bs; its images load into it, the message they are from.
-func (a *App) blocks(c *ui.Context, bs []Block, it *item) {
-	t := c.Theme()
+// blocks renders bs, on the way down by; its images load into it, the message
+// they are from.
+func (a *App) blocks(c *ui.Context, bs []Block, it *item, by nearby) {
 	n, videos := 0, 0
+	var none room // of what is no message
+	paints := a.chatLog().paints
 	for i, b := range bs {
+		var l *laid
+		r, last := &none, i == len(bs)-1
+		if it != nil {
+			l = it.kept.piecesOf(i, paints)
+			r = &l.room
+		}
+		live := last && it != nil && it.kept.live
+		if b.Image == nil && !live && by.skip(r) {
+			continue
+		}
+		by.hold()
 		k := c.Key(i)
 		if b.Image != nil && b.Image.Video() {
-			ui.Column(k).Children(func() { a.chatVideo(k, it, videos, *b.Image) })
+			by.built(ui.Column(k).Children(func() { a.chatVideo(k, it, videos, *b.Image) }), r)
 			videos++
 			continue
 		}
 		if b.Image != nil {
-			ui.Column(k).Children(func() { a.chatImage(k, it, n, *b.Image) })
+			by.built(ui.Column(k).Children(func() { a.chatImage(k, it, n, *b.Image) }), r)
 			n++
 			continue
 		}
 		if b.Code {
-			ui.Column(k).Padding(sp3).Radius(radS).Background(t.Surface).Children(func() {
-				a.sel(a.codeText(k, b.Text))
-			})
+			by.built(a.codeBlock(k, b, l, by), r)
 			continue
 		}
-		a.sel(ui.RichText(k).FontSize(a.metrics().body).LineHeight(bodyLine)).Children(func() { a.inlineRuns(k, b.Inline) })
+		by.built(a.paragraph(k, b.Inline, l, live, by), r)
 	}
+	by.hold()
 }
 
 // sel makes chat text selectable on desktop. On a phone a selectable

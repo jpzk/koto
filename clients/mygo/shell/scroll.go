@@ -33,24 +33,35 @@ type dragScroll struct {
 	// user scrolling up from growth.
 	pinned bool
 	prevY  float32
+	// readTo is how far the chat went when the log last followed its end
+	// (toend.go).
+	readTo logEnd
 	// held counts the frames until st knows what holdLog let change.
 	held int
 	// movedAt is when a grabbed row last dragged the view: a release
 	// right after is the end of a drag, not a tap (justDragged).
 	movedAt time.Time
+	// stale: a fling moved st in this pass, before the list is built (ahead).
+	stale bool
 	// rect is the container's box in the last frame, in content DIPs:
 	// where a zoom around the pointer finds it.
 	rect ui.Rect
 	// painted is the same box as this frame paints it, for what goes over
-	// the canvas (placeVideo).
-	painted ui.Rect
+	// the canvas (placeVideo), and paintedY the offset it had then; paints
+	// counts these frames (near.go).
+	painted  ui.Rect
+	paintedY float32
+	paints   int
+	holes    int // times room that was held for a part showed
 }
 
 // track tracks e's scrolling in d and where e is, without dragging (the
 // desktop layout, where the wheel and touchpad scroll).
 func (d *dragScroll) track(e ui.Element) ui.Element {
 	d.rect = e.Bounds()
-	e.Draw(func(_ *ui.Painter, r ui.Rect) { d.painted = r })
+	e.Draw(func(_ *ui.Painter, r ui.Rect) {
+		d.painted, d.paintedY, d.paints = r, min(d.st.Y, d.st.MaxY), d.paints+1
+	})
 	return e.TrackScroll(&d.st)
 }
 
@@ -158,6 +169,15 @@ func (d *dragScroll) grab(c *ui.Context, e ui.Element) {
 		d.vel = max(-flingMax, min(flingMax, -vy))
 		d.last = c.Now()
 	}
+}
+
+// ahead moves a fling on before its list is built. The library takes a new
+// st.Y only once the rows are there (TrackScroll), and then builds the whole
+// view a second time, at the same instant: so the first time needs no rows.
+func (d *dragScroll) ahead(c *ui.Context) {
+	y := d.st.Y
+	d.tick(c)
+	d.stale = d.st.Y != y
 }
 
 // tick moves a fling on, asking for the next frame only while it moves.

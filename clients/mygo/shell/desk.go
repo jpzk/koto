@@ -356,7 +356,7 @@ func (a *App) centerPane(c *ui.Context) {
 		a.deskChat.beforeLog()
 		a.deskChat.track(a.chatLogList(c, "chat", ch, &a.deskChat))
 		ui.Column(c).MaxWidth(colW).FillWidth().AlignSelf(ui.Center).PaddingX(sp6).PaddingY(sp3).
-			Children(func() { a.errLine(c); a.queueList(c, ch); a.composerCard(c); a.usageStrip(c) })
+			Children(func() { a.toEndButton(c, ch); a.errLine(c); a.queueList(c, ch); a.composerCard(c); a.usageStrip(c) })
 	})
 	a.takeDrops(col)
 }
@@ -372,21 +372,32 @@ func (a *App) errLine(c *ui.Context) {
 func (a *App) bubble(c *ui.Context, it *item) {
 	t := c.Theme()
 	ui.Column(c).Gap(sp1).AlignItems(ui.Stretch).Children(func() {
-		ui.Row(c).Justify(ui.End).Children(func() {
-			ui.Column(c).MaxWidthPercent(80).PaddingX(sp4).PaddingY(sp3).Radius(radL).Background(t.Surface).
-				Gap(sp2).Children(func() {
-				if it.ImageMime != "" {
-					a.thumbView(c, it)
-				}
-				text, at, placed := splitPlace(shownText(it))
-				if text != "" || !placed {
-					a.prose(c, a.sel(ui.RichText(c).FontSize(a.metrics().body).LineHeight(bodyLine)), a.textRuns(it, text))
-				}
-				if placed {
-					a.placeBlock(c, at)
-				}
+		text, at, placed := splitPlace(shownText(it))
+		vid := itemVideo(it)
+		if vid != "" {
+			ui.Row(c.Key("video")).Justify(ui.End).Children(func() {
+				a.chatVideo(c, it, 0, ImageRef{Path: vid})
 			})
-		})
+		}
+		if vid == "" || text != "" || placed {
+			ui.Row(c).Justify(ui.End).Children(func() {
+				ui.Column(c).MaxWidthPercent(80).PaddingX(sp4).PaddingY(sp3).Radius(radL).Background(t.Surface).
+					Gap(sp2).Children(func() {
+					if it.ImageMime != "" {
+						a.thumbView(c, it)
+					}
+					if it.voice != nil {
+						spokenBars(c, it.voice)
+					}
+					if text != "" || !placed {
+						a.prose(c, a.sel(ui.RichText(c).FontSize(a.metrics().body).LineHeight(bodyLine)), a.textRuns(it, text))
+					}
+					if placed {
+						a.placeBlock(c, at)
+					}
+				})
+			})
+		}
 		// The phone shows when it was sent under it, as T3's thread does.
 		if a.mobile && it.TS > 0 {
 			ui.Row(c.Key("ts/" + it.ID)).Justify(ui.End).PaddingX(sp1).Children(func() {
@@ -491,6 +502,7 @@ func (a *App) composerCard(c *ui.Context) {
 	running := a.running()
 	a.attachChip(c, false)
 	a.placeChip(c)
+	a.voiceBox(c)
 	if a.mobile {
 		a.composerPill(c, running)
 		return
@@ -560,7 +572,9 @@ func (a *App) draftBox(c *ui.Context, running bool) ui.Element {
 }
 
 // hasAttachMenu: "attach" has more to offer than the file dialog.
-func (a *App) hasAttachMenu() bool { return a.locate != nil || a.camera != nil && a.mobile }
+func (a *App) hasAttachMenu() bool {
+	return a.locate != nil || a.camera != nil && a.mobile || a.voiceReady()
+}
 
 // attachMenuRow is the choice of file, camera (phone) or location once
 // "attach" is hit.
@@ -569,8 +583,8 @@ func (a *App) attachMenuRow(c *ui.Context) {
 		return
 	}
 	ui.Row(c).Gap(sp2).Wrap().Padding(sp1, sp2, 0, sp2).Children(func() {
-		if a.picker != nil && a.keepKeyboard(c, "file", ui.Button(c.Key("att/file"), "Photo or file").Label("Photo or file").MinHeight(a.touchMin())).Clicked() {
-			a.pickWith(a.picker)
+		if a.canPick() && a.keepKeyboard(c, "file", ui.Button(c.Key("att/file"), "Photo or file").Label("Photo or file").MinHeight(a.touchMin())).Clicked() {
+			a.pick()
 		}
 		if a.camera != nil && a.mobile && a.keepKeyboard(c, "camera", ui.Button(c.Key("att/cam"), "Camera").Label("Camera").MinHeight(a.touchMin())).Clicked() {
 			a.pickWith(a.camera)
@@ -578,15 +592,23 @@ func (a *App) attachMenuRow(c *ui.Context) {
 		if a.locate != nil && a.keepKeyboard(c, "location", ui.Button(c.Key("att/loc"), "Location").Label("Location").MinHeight(a.touchMin())).Clicked() {
 			a.askPlace()
 		}
+		if a.voiceReady() && a.keepKeyboard(c, "voice", ui.Button(c.Key("att/voice"), "Voice message").Label("Voice message").MinHeight(a.touchMin())).Clicked() {
+			a.attachMenu = false
+			a.record(c, true)
+		}
 	})
 }
 
 func (a *App) attachButton(c *ui.Context, ic *ui.SVG) {
-	tip := "Attach an image"
-	if a.locate != nil {
-		tip = "Attach an image or your location"
+	what := "an image"
+	if a.videoKit != nil {
+		what = "an image or a video"
 	}
-	if (a.picker != nil || a.locate != nil) && a.hasSel && a.keepKeyboard(c, "attach", iconButtonEl(c, "attach", "Attach", tip, ic, false, a.touchMin())).Clicked() {
+	tip := "Attach " + what
+	if a.locate != nil {
+		tip = "Attach " + what + " or your location"
+	}
+	if (a.canPick() || a.locate != nil || a.voiceReady()) && a.hasSel && a.keepKeyboard(c, "attach", iconButtonEl(c, "attach", "Attach", tip, ic, false, a.touchMin())).Clicked() {
 		if a.hasAttachMenu() {
 			a.attachMenu = !a.attachMenu
 		} else {
@@ -615,22 +637,35 @@ func (a *App) sendButtons(c *ui.Context, running bool) {
 	label, tip := "Send", "Send"
 	if running {
 		label, tip = "Steer", "Steer the running turn"
-		if a.attach != nil { // an image cannot steer
+		if a.attach != nil { // an image or a video cannot steer
 			label, tip = "Queue", "Send when the running turn is done"
 		}
 	}
-	ok := a.canSubmit()
+	ok, ic := a.canSubmit(), icSend
+	tip += " (Enter)"
+	if a.voiceReady() {
+		if tip += ", hold to talk"; !ok || a.voice.rec != nil {
+			label, tip, ic = "Voice message", "Hold to talk", icMic
+		}
+		if r := a.voice.rec; r != nil && r.locked {
+			label, tip, ic = "Send voice message", "Send voice message", icSend
+		}
+		ok = true
+	}
 	sz := max(btnH, a.touchMin())
-	b := ui.ButtonBase(c.Key("send")).Label(label).Tooltip(tip + " (Enter)").Width(sz).Height(sz).Radius(sz / 2).
+	b := ui.ButtonBase(c.Key("send")).Label(label).Tooltip(tip).Width(sz).Height(sz).Radius(sz / 2).
 		Justify(ui.Center).AlignItems(ui.Center).Disabled(!ok).Children(func() {
-		ui.Icon(c, icSend).Width(iconM).Height(iconM).TextColor(t.AccentText)
+		ui.Icon(c, ic).Width(iconM).Height(iconM).TextColor(t.AccentText)
 	})
 	if ok {
 		b.Background(t.Accent)
 	} else {
 		b.Background(t.SurfacePressed)
 	}
-	if a.keepKeyboard(c, "send", b).Clicked() {
+	a.keepKeyboard(c, "send", b)
+	if a.voiceReady() {
+		a.voiceSend(c, b)
+	} else if b.Clicked() {
 		a.submit()
 	}
 }

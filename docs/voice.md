@@ -1,0 +1,199 @@
+# Voice messages: the speech helper
+
+A recording made in koto web is turned into text on the koto host itself. No
+cloud service takes part, and no speech recognition of the browser or the phone.
+The engine is [whisper.cpp](https://github.com/ggml-org/whisper.cpp) 1.9.5 with
+the model Whisper base.en (q5_1). English only, at most 30 seconds.
+
+It is **optional and off** until you install it.
+
+## Turn it on
+
+    koto voice install
+
+Run it as your normal user; it asks for sudo where it must. It downloads about
+60 MB from the release of the installed koto and puts three files into
+`/usr/local/lib/koto/voice`, owned by root:
+
+    koto-voice               the helper, about 4 MB
+    ggml-base.en-q5_1.bin    the model, 60 MB
+    LICENSES.txt             the licences of both
+
+The daemon and the groups keep running. **Reload koto web in the browser**: holding
+the send button now records. Until then, and on a host without the files, that
+button works as before and nothing offers voice messages.
+
+    koto voice remove        deletes them, reload koto web afterwards
+
+- `koto update` renews the files where they are installed, together with koto,
+  and does not download them again when they did not change. `koto uninstall`
+  removes them.
+- On other hosts nothing is ever downloaded for this.
+- **Once, when coming from a version without `koto voice`:** nothing to do, there is
+  nothing installed. An update that leaves files behind that the new koto does not
+  accept says so and names the command.
+- A development build has no release of its own: `koto voice install --version X`
+  takes the files of release X, if they are the ones this build knows.
+
+**What it needs:** x86-64 with AVX2, FMA, F16C and BMI2 (most CPUs since 2013).
+Without them the command says so and downloads nothing. While it works on a
+recording the helper takes about 150 MB of memory.
+
+**How long it takes:** a recording costs the same work whether it is 2 or 30 seconds
+long, 8 to 25 seconds of CPU time, on several cores at once, at low priority. See
+"Measured" below. One recording is worked on at a time, and after 80 seconds the
+daemon gives up.
+
+## What is checked
+
+`koto voice install` runs the `install.sh` that is built into koto, as `koto update`
+does. Before anything is changed:
+
+1. The release's `SHA256SUMS` has a good signature by the pinned key and is for this
+   version.
+2. It has exactly the two `# voice:` lines of that version, and both downloads match.
+3. The unpacked files are regular files with the sha256 in `daemon/voice.sha256`,
+   which is compiled into koto.
+
+Root then copies them next to the target, they are hashed once more, and the whole
+directory is exchanged. If a step fails, the old files stay. A release without the
+`# voice:` lines installs as before, and voice messages say that it has none.
+
+A helper or model with any other hash is never run: it counts as not installed. The
+daemon says at its start whether voice messages are on, and if not, why.
+
+A daemon that runs from a clone can take another directory from `KOTO_VOICE_DIR`
+(absolute path). The files have to be the same ones there.
+
+## Privacy
+
+- The sound goes from the browser to your koto-web and from there to the daemon on
+  the same host. Nothing else gets it.
+- Recording and text are in memory only. Neither is logged or written to disk; the
+  log has the length and the time it took.
+- The text is then an ordinary prompt: it is in the chat, and the model provider of
+  the group gets it like anything you type.
+
+## What is not covered
+
+- Languages other than English, more than 30 seconds, playback.
+- arm64, and CPUs without AVX2.
+- The native client has no microphone yet.
+- Whisper can write words that nobody said, mostly for noise. The text is sent when
+  you let go: read what was sent, as the bubble in the chat shows it.
+- **Advisories:** no scanner reports for whisper.cpp or for the glibc, libstdc++ and
+  libgcc that are linked into the helper, although the release's SBOM lists them. The
+  maintainers have to follow those by hand.
+
+## Measured
+
+On the 8-core x86-64 machine koto is developed on, other work running at the same
+time, with an 11 second recording of a speech from 1961 (`samples/jfk.wav` of
+whisper.cpp). All words were right each time.
+
+- The daemon as a service, the recording given to its socket: 13.7, 14.6 and 15.8 s
+  at a load of about 5.7.
+- The whole way, in headless Chromium with the clip as its microphone: 30.8 s from
+  letting go of the button to the prompt in the daemon, at a load of 12.6 to 14.4.
+
+A free machine is faster. The end to end run is repeatable, see "Voice" in
+`clients/mygo/e2e/run.sh`:
+
+    E2E_ONLY=voice KOTO_VOICE_DIR=<dir with both files> KOTO_VOICE_CLIP=<16 kHz mono wav> \
+      clients/mygo/e2e/run.sh
+
+## Under systemd
+
+Tried: `koto.service` as `koto install` writes it (with the koto web line that its
+comment shows), started by systemd 259 as an ordinary user, in a container without
+network. The unit's limits were in force: its seccomp filters, its four capabilities,
+its namespaces, the read-only file system. The daemon put the helper into its jail and
+the text was right. Files that were taken away and put back while it ran were noticed
+without a restart.
+
+**Not proven:**
+
+- An installed host. The container had koto's files put in place by hand, and more
+  rights around the unit than a host gives. `sudo` and the signed release were only
+  tried in tests, with a test key.
+- Distributions that restrict user namespaces further (AppArmor on Ubuntu 23.10 and
+  later), and other versions of systemd. The jail needs the same rights as the jail of
+  the microVMs, so where those start it should start as well.
+- Running next to microVMs: none ran in the container.
+
+## Build
+
+    make voice                    helper and model into dist-voice/
+    MODEL=1 voice/build.sh DIR    the same without make
+
+It needs podman or docker and about 1 GB of free space. The source archive, the base
+image, the compiler packages and the model are pinned by sha256 and checked before
+use, and the compile step has no network. The result has to match
+`daemon/voice.sha256`: the same inputs give the same bytes. `make voice` never
+accepts others. `PIN=1 voice/build.sh` prints a new hash instead of failing, for a
+deliberate change of the source.
+
+Fedora moves old packages off its mirrors. Keep `.voicecache/` of a release build:
+without those 34 packages the build stops, it never takes others.
+
+ggml can load shared libraries as backends. koto-voice has no such code: nothing
+calls it, the linker drops it, and the build fails if a trace of it is left. (glibc
+carries a `dlopen` of its own into every static program. Nothing calls that either,
+and in the jail there is no library to open.)
+
+## Release
+
+`make dist` runs `make voice` and adds three assets:
+
+    koto-voice_<ver>_x86_64.zst      "# voice:" line
+    koto-voice-model_<ver>.zst       "# voice:" line
+    koto-voice-licenses_<ver>.txt    "# voice-licenses:" line
+
+The lines are comments of the signed `SHA256SUMS`, as `# web:` is, because older
+installers refuse an asset they do not know. `make dist`, `make release-draft` and
+`make release` run `voice/release.sh check`: a missing, extra or wrong line, or an
+asset that does not unpack to the bytes in `daemon/voice.sha256`, stops the release.
+
+The licence texts are `daemon/voice-licenses.txt`. glibc is LGPL and linked
+statically, so they say where its source is and that `voice/build.sh` with the
+pinned inputs links the helper again with another one.
+
+## The path of a recording
+
+1. koto web sends the samples to the daemon over a unix socket
+   (`run/voice.sock` in the state directory, mode 0600, same uid only). It has no
+   right to start programs.
+2. The daemon starts one helper for the recording, in a jail, and writes the
+   samples to its stdin. The helper loads the model, prints the text and ends.
+3. The daemon removes control characters and sends the text back.
+
+The recording and the text are kept in memory only. Neither is logged or written
+to disk: the log has the length and the time it took.
+
+### Socket
+
+One request per connection, numbers are little endian.
+
+    request   uint32 byte count, samples (16 kHz mono, signed 16 bit)
+    reply     status byte, uint32 byte count, text (UTF-8, at most 16384 bytes)
+
+Status: 0 ok (no text = nothing heard), 1 busy, 2 too long (over 960000 bytes),
+3 failed, 4 not installed. A request with 0 samples only asks whether voice
+messages are installed. One recording is worked on at a time; a second one gets
+"busy" and is not queued. When the client goes away, the helper is stopped.
+
+### Jail
+
+Built like the jail of the VMs (`daemon/fcjail.go`), in `daemon/voicejail.go`:
+
+- user, mount, pid, network, ipc, uts and cgroup namespaces of its own. There
+  is no network interface but a loopback that is down.
+- a read-only root with two files in it, the helper and the model. No `/proc`,
+  `/dev` or `/sys`. Both files are hashed again inside, right before the start.
+- a uid of its own, no groups, no capabilities, no_new_privs, a seccomp filter,
+  an empty environment, no descriptors but the standard three.
+- limits: 768 MB of address space, 120 s of CPU time, 8 processes and threads,
+  80 s of wall time, no files written.
+
+A helper that crashes, hangs or prints too much gives "failed". The daemon goes
+on, and the next recording works.

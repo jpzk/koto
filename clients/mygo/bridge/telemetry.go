@@ -147,7 +147,7 @@ func (s *server) handleTelemetry(w http.ResponseWriter, r *http.Request) {
 		case codes.OK:
 			metrics = resp.GetMetrics()
 		case codes.Unimplemented, codes.PermissionDenied:
-			// A daemon before 1.20, or a role without the verb: as switched off.
+			// An older daemon, or a role without the verb: as switched off.
 		case codes.ResourceExhausted:
 			http.Error(w, "too many batches", http.StatusTooManyRequests)
 			return

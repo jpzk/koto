@@ -104,10 +104,10 @@ func TestClientTelemetryExported(t *testing.T) {
 			t.Errorf("%s = %+v, want %v", name, pts[name], want)
 		}
 	}
-	if len(r.Logs()) != 2 {
-		t.Fatalf("logs = %+v", r.Logs())
+	if len(clientLogs(r)) != 2 {
+		t.Fatalf("logs = %+v", clientLogs(r))
 	}
-	for _, l := range r.Logs() {
+	for _, l := range clientLogs(r) {
 		switch l.Attrs["event"] {
 		case "send_failed":
 			if l.Attrs["count"] != "2" || l.Attrs["level"] != "error" {
@@ -179,8 +179,8 @@ func TestClientTelemetryRefused(t *testing.T) {
 			t.Errorf("a refused batch left %s", p.Metric)
 		}
 	}
-	if len(r.Logs()) != 0 {
-		t.Errorf("a refused batch left logs: %+v", r.Logs())
+	if len(clientLogs(r)) != 0 {
+		t.Errorf("a refused batch left logs: %+v", clientLogs(r))
 	}
 	if all, _ := json.Marshal(r.Points()); strings.Contains(string(all), "sekrit") {
 		t.Error("the input is in the metrics")
@@ -218,8 +218,8 @@ func TestClientTelemetryRate(t *testing.T) {
 		}
 	}
 	flush()
-	if len(r.Logs()) != clientLogBurst {
-		t.Errorf("%d logs, want %d", len(r.Logs()), clientLogBurst)
+	if len(clientLogs(r)) != clientLogBurst {
+		t.Errorf("%d logs, want %d", len(clientLogs(r)), clientLogBurst)
 	}
 	for _, p := range r.Points() {
 		if p.Metric == "koto.client.events" && p.Value != 4*clientcheck.MaxEvents ||
@@ -247,7 +247,7 @@ func TestClientTelemetryVersionsBounded(t *testing.T) {
 			seen[v] = true
 		}
 	}
-	for _, l := range r.Logs() {
+	for _, l := range clientLogs(r) {
 		seen[l.Attrs["version"]] = true
 	}
 	if len(seen) != clientMaxVersions+1 || !seen["other"] {
@@ -267,8 +267,8 @@ func TestClientTelemetryOff(t *testing.T) {
 			t.Errorf("switched off, but %s was exported", p.Metric)
 		}
 	}
-	if len(r.Logs()) != 0 {
-		t.Errorf("switched off, but logs: %+v", r.Logs())
+	if len(clientLogs(r)) != 0 {
+		t.Errorf("switched off, but logs: %+v", clientLogs(r))
 	}
 	t.Setenv(clientTelemetryEnv, "")
 	s := otelCur.Swap(nil) // no OTLP endpoint
@@ -323,4 +323,15 @@ func TestClientTelemetryDocumented(t *testing.T) {
 			t.Errorf("%s is not in docs/client-telemetry.md", n)
 		}
 	}
+}
+
+// clientLogs are the records of the clients. The daemon's own log goes to the
+// same receiver, also what a test before this one still has running.
+func clientLogs(r *otlprecv.Receiver) (out []otlprecv.Log) {
+	for _, l := range r.Logs() {
+		if l.Attrs["subsystem"] == "client" {
+			out = append(out, l)
+		}
+	}
+	return out
 }

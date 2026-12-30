@@ -176,3 +176,26 @@ func TestTelemetryWaitsWithoutAnEnd(t *testing.T) {
 		}
 	}
 }
+
+// The upload of a video takes minutes, so it is no send to measure; one that
+// fails is an error like that of any message.
+func TestTelemetryOfAVideoUpload(t *testing.T) {
+	answer := make(chan error)
+	h, k := videoHarness(t, mock.Options{OnSendVideo: func(context.Context, string, string, string, backend.Video, func(int64)) error {
+		return <-answer
+	}})
+	var o told
+	c := o.collector()
+	h.app.SetTelemetry(c, time.Now())
+	h.pickVideo(k, "sekrit.webm", clip())
+	h.app.submit()
+	if h.app.uploading == nil || len(h.app.tel.sent) != 0 {
+		t.Errorf("uploading %v, sent = %+v", h.app.uploading, h.app.tel.sent)
+	}
+	answer <- errors.New("sekrit")
+	h.drainUntil("the refusal", func() bool { return h.app.uploading == nil })
+	c.Flush(t.Context())
+	if got := strings.Join(o.all, ""); !strings.Contains(got, `{"kind":"SEND_FAILED","count":1}`) || strings.Contains(got, "sekrit") {
+		t.Errorf("batches: %s", got)
+	}
+}

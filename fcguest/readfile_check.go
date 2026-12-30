@@ -8,7 +8,8 @@ package main
 // untrusted and may have been rewritten by its own worker.
 //
 // Rules: the path is relative to /workspace or absolute inside it, holds no
-// ".." component and no hidden (dot) component, and is cleaned; the file is
+// ".." component and no hidden (dot) component (two exceptions: a picture or a
+// video a client sent, readFileUpload and sentVideoName), and is cleaned; the file is
 // at most readFileMaxSize bytes; its type is decided by its content, never
 // by its name, and must be one of image/png, image/jpeg, image/gif,
 // image/webp or UTF-8 text (text/plain, or text/markdown when the name ends
@@ -26,6 +27,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"path"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 )
@@ -36,6 +38,37 @@ const (
 	readFileMaxDim  = 16384    // pixels per side
 	readFileMaxPath = 4096
 )
+
+// The other exception to "no hidden component": a video a client sent, under
+// the name the daemon gave it. Without it the chat could never play one back.
+const sentVideoDir = ".cs/uploads"
+
+// sentVideoName: vid-<digits>-<16 hex digits>.mp4 or .webm.
+func sentVideoName(name string) bool {
+	name, ok := strings.CutPrefix(name, "vid-")
+	base, mp4 := strings.CutSuffix(name, ".mp4")
+	if !mp4 {
+		var webm bool
+		if base, webm = strings.CutSuffix(name, ".webm"); !webm {
+			return false
+		}
+	}
+	num, id, cut := strings.Cut(base, "-")
+	return ok && cut && num != "" && len(num) <= 20 && len(id) == 16 &&
+		strings.Trim(num, "0123456789") == "" && strings.Trim(id, "0123456789abcdef") == ""
+}
+
+// isSentVideo: rel is where a video a client sent is, and no text is served
+// from there (readFileSniff).
+func isSentVideo(rel string) bool {
+	name, ok := strings.CutPrefix(rel, sentVideoDir+"/")
+	return ok && sentVideoName(name)
+}
+
+// readFileUpload is a hidden place that is served: a picture a client
+// sent, under the exact name the daemon gave it (daemon/attachments.go
+// saveImage). Nothing else in .cs matches, and its content has to be an image.
+var readFileUpload = regexp.MustCompile(`^\.cs/uploads/img-[0-9]{1,20}-[0-9a-f]{1,32}\.(png|jpg|gif|webp)$`)
 
 // readFileCleanPath turns a client path into a cleaned path relative to
 // readFileRoot, or refuses it.
@@ -65,6 +98,12 @@ func readFileCleanPath(p string) (string, error) {
 	rel = path.Clean(rel)
 	if rel == "." || rel == ".." || strings.HasPrefix(rel, "/") || strings.HasPrefix(rel, "../") {
 		return "", errors.New("path is outside /workspace")
+	}
+	if isSentVideo(rel) {
+		return rel, nil
+	}
+	if readFileUpload.MatchString(rel) {
+		return rel, nil
 	}
 	for _, c := range strings.Split(rel, "/") {
 		if strings.HasPrefix(c, ".") {
@@ -96,7 +135,7 @@ func readFileSniff(name string, data []byte) (string, error) {
 	case len(data) >= 16 && string(data[0:4]) == "RIFF" && string(data[8:12]) == "WEBP" && string(data[12:15]) == "VP8":
 		mime = "image/webp"
 	default:
-		if !readFileIsText(data) {
+		if !readFileIsText(data) || readFileUpload.MatchString(name) || isSentVideo(name) {
 			return "", errors.New("file type not allowed (png, jpeg, gif, webp, utf-8 text only)")
 		}
 		low := strings.ToLower(name)

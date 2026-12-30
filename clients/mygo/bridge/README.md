@@ -77,6 +77,11 @@ dropped, and open sockets and videos end. Under the daemon use
   It has each login's last use, written at most about once an hour, so after a
   restart a login can end up to an hour early. A last use in the future is no
   login.
+- `-voice-socket` (default none: no voice messages): absolute path of the koto
+  daemon's unix socket that turns recordings into text (`voicesock.go` has the
+  protocol). koto-web has no engine of its own.
+- `-voice-fake` (default off): answer every recording with a made-up text.
+  Development only; excludes `-voice-socket`.
 - `-creds` (default `/koto-creds`): mTLS creds dir with `ca.crt`,
   `client.crt`, `client.key` (same as koto-tui).
 
@@ -110,7 +115,7 @@ included. With storage blocked it stays in memory until the page is reloaded.
 
 - `POST /auth`: 200 with `{"secret":"<64 hex>"}`, `Cache-Control: no-store`,
   and the cookie.
-- `/file`, `/logout`, `/video/ticket`: the secret in the header
+- `/file`, `/logout`, `/upload`, `/video/ticket`, `/voice`: the secret in the header
   `X-Koto-Secret`. 401 if a half is missing, wrong or of another session.
 - `/ws`: the first frame is `{"t":"auth","secret":"..."}`, at most 1 KiB, within
   5 s. The bridge answers `{"t":"ready"}`; otherwise it closes the socket without
@@ -162,7 +167,7 @@ cookie, and script running in the koto-web page itself could read the secret.
   decide. These two and the static files carry
   `Cross-Origin-Resource-Policy: same-origin`.
 - One session has at most 4 `/video` answers open, 429 above that.
-- A request body has 10 s to arrive and an idle connection is closed after
+- A request body, but a video's, has 10 s to arrive and an idle connection is closed after
   2 min.
 - `Origin` must equal `Host` on `/auth`, `/ws` and any non-GET request
   (missing or `null` Origin refused): blocks cross-site WebSocket hijacking.
@@ -180,6 +185,20 @@ cookie, and script running in the koto-web page itself could read the secret.
   the body is <= 10 MiB (else 502). Responses carry `X-Content-Type-Options:
   nosniff`, `Cache-Control: no-store` and `Content-Security-Policy:
   default-src 'none'; sandbox`. GET and HEAD only.
+- `GET /voice` answers `{"installed":bool}`: whether there is an engine for voice
+  messages. `POST /voice` takes a recording, raw 16 kHz mono samples of 16 bit
+  little endian, at most 30 s (960000 bytes), and answers `{"text":"..."}` or
+  `{"reason":"..."}`. Cookie, secret, Host, Origin and `Sec-Fetch-Site` as for
+  `/file`.
+  - Reasons: `not_installed` 501, `too_long` 413, `busy` 409, `rate` 429,
+    `bad_request` 400, `nothing_heard` 422, `timeout` 408 (upload, 1 min) or 504
+    (engine, 90 s), `failed` 502.
+  - One recording at a time and 12 a minute for each login.
+  - The recording is in memory while the request runs, never in a file. Neither it
+    nor the text is logged.
+  - The text is not trusted: control and invisible characters are removed, it is
+    one line and at most 4000 characters.
+  - The page is served with `Permissions-Policy: microphone=(self)`.
 - `GET /video?group=G&path=P[&session=S]` streams a guest `/workspace` video
   (mp4, webm, up to 512 MiB) for a video element, through the daemon's
   ReadFileChunk RPC. One chunk (at most 2 MiB) is in memory at a time: the
@@ -198,6 +217,24 @@ cookie, and script running in the koto-web page itself could read the secret.
     guest image too old) and Aborted (file changed) -> 409,
     ResourceExhausted -> 503 with `Retry-After`. A daemon without the RPC
     -> 501.
+- `POST /upload` sends a prompt with one video (mp4, webm, up to 100 MiB) through
+  the daemon's SendVideo RPC (`bridge/upload.go`). Cookie, secret and same
+  Origin as for `/logout`, and the `Sec-Fetch-Site` rule; a logout ends it.
+  - `multipart/form-data` with `head`, the JSON
+    `{"group","session","text","mime","size"}`, then `video`, exactly `size`
+    bytes. 204 when the prompt is queued. The daemon queues it only after the
+    last byte, so an upload that ends early has sent nothing.
+  - The head alone as `application/json` asks whether it would be taken, 204 for
+    yes. Ask first: a refusal in the middle of an upload reaches a browser as a
+    broken connection.
+  - 256 KiB are in memory at a time and nothing is written to disk. The daemon's
+    speed paces the browser. A browser that sends nothing for 30 s is dropped,
+    and so is an upload after 1 h. `Content-Length` is required.
+  - Two at once per login, 429 above that. Too large -> 413, another type ->
+    415, broken or not the size it says -> 400, a refusal of the daemon -> 409
+    with its reason, not allowed -> 403, a daemon without the RPC -> 501. 502
+    after the last byte means not confirmed: look at the chat before sending
+    again.
 
 ## Wire notes
 
@@ -217,7 +254,7 @@ cookie, and script running in the koto-web page itself could read the secret.
   not answer nothing is sent, so the client can tell that its numbers are old.
 - `queue {group, session, queue, more}` is the whole list of prompts that wait in
   the subscribed session (`bridge/queue.go`): after `sub`, and on each change.
-  An entry has `id, text, cut, bytes, ts, steer, image, by, starting`. The `msg`
+  An entry has `id, text, cut, bytes, ts, steer, image, video, by, starting`. The `msg`
   of a prompt that waited has its id as `qid` and comes before the list without
   it. When the daemon's stream ends an empty list follows. A daemon without the
   `Queue` RPC, or a role without `history`, gives no `queue` frame and no `err`.

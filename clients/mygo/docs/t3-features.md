@@ -139,7 +139,11 @@ Background jobs show nowhere for now (`showJobs` in shell/tree.go).
   bridge sends all of them in one message every 3 s (`stats_watch`, `fleet`). A number without a
   new value for 15 s, or from before a lost connection, says "old". D: the usage card in the right
   panel (M: also the context sheet). Under the composer one line: "76% context", plus at most
-  two metrics at 80% or more (TestUsageLine); it opens the panel.
+  two metrics at 80% or more (TestUsageLine); it opens the panel. On the phone the line also has
+  the VM: "40% context · cpu 12% · memory 38% · disk 72%". What is not known is left out, a full
+  line shortens the names before a number goes, the cpu first (TestStatsLineNarrow, 320 px). The
+  bridge asks the daemon for the open session's numbers only while its chat is on screen and the
+  page visible (`stats_hold`, `stats_live`).
 - Mobile tab bar (T3 floating pill)  M: Chats / Stats / Settings (TestMobileTabs). No branches
   tab (no git in koto).
 - Zoom: ctrl/cmd + - 0, ctrl+wheel/pinch, persisted. No on-screen control (removed on purpose

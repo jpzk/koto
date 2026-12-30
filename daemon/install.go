@@ -257,6 +257,11 @@ func runInstall(o installOpts) error {
 		return fmt.Errorf("web client: %w; nothing was changed", err)
 	}
 
+	voiceNew, voiceNotes, err := planVoiceUpdate(o.root, webLibDir)
+	if err != nil {
+		return fmt.Errorf("voice messages: %w; nothing was changed", err)
+	}
+
 	// 0. Nothing below may run under a live daemon: it replaces the binary the
 	// service execs and the guest images every VM boots from (see
 	// installStopDaemon).
@@ -301,6 +306,17 @@ func runInstall(o installOpts) error {
 	}
 	// Gone = dealt with; install.sh warns when it is still there.
 	if err := os.RemoveAll(filepath.Join(o.root, webHandover)); err != nil {
+		u.warn("%v", err)
+	}
+
+	// 2a'. The files of voice messages, on the same terms (voice_install.go).
+	var voiceErr error
+	if voiceNew != "" {
+		if voiceErr = swapVoice(func(args ...string) error { return sudoRun(u, args...) }, voiceNew, webLibDir); voiceErr == nil {
+			u.ok("voice messages updated in %s", voiceDefaultDir)
+		}
+	}
+	if err := os.RemoveAll(filepath.Join(o.root, voiceHandover)); err != nil {
 		u.warn("%v", err)
 	}
 
@@ -388,17 +404,20 @@ func runInstall(o installOpts) error {
 		u.info("installed, not yet configured — run `koto setup` to mint the TLS")
 		u.info("identities, connect your Anthropic credentials and start the daemon.")
 	}
-	if len(webNew.notes) > 0 {
+	if notes := append(webNew.notes, voiceNotes...); len(notes) > 0 {
 		u.blank()
-		for _, n := range webNew.notes {
+		for _, n := range notes {
 			u.warn("%s", n)
 		}
 		u.blank()
 	}
 	if webErr != nil {
-		return fmt.Errorf("koto itself is installed, but the web client was not updated: %w", webErr)
+		webErr = fmt.Errorf("koto itself is installed, but the web client was not updated: %w", webErr)
 	}
-	return nil
+	if voiceErr != nil {
+		voiceErr = fmt.Errorf("koto itself is installed, but voice messages were not updated and may be off: %w", voiceErr)
+	}
+	return errors.Join(webErr, voiceErr)
 }
 
 // stateDirTrusted says whether an existing state dir may be used: a real

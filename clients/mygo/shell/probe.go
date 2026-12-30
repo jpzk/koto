@@ -31,33 +31,46 @@ type Snapshot struct {
 	// InboxChips is where the filter's controls were last frame: "group/"
 	// (All), "group/<name>", "type/decide", "sev/high" and the like, "more"
 	// (phone: opens severity and group), "elsewhere", "reset" and "clear".
-	InboxChips map[string][4]float32 `json:"inbox_chips,omitempty"`
-	UsageLine  []SnapText            `json:"usage_line"` // the texts under the message box
-	Messages   []SnapMessage         `json:"messages"`
-	Queue      []SnapQueued          `json:"queue,omitempty"` // the prompts that wait, then the one that starts
-	Thumbs     int                   `json:"thumbs"`
-	Viewer     string                `json:"viewer"`
-	ViewerPath string                `json:"viewer_path"`
-	ViewerMime string                `json:"viewer_mime"`
-	Confirm    string                `json:"confirm"`
-	ConfirmBtn [4]float32            `json:"confirm_btn"`      // its Open button
-	Links      []SnapLink            `json:"links"`            // the links drawn, x y w h in content DIPs (last frame)
-	New        *SnapNew              `json:"new,omitempty"`    // the open new-session form
-	Delete     *SnapDelete           `json:"delete,omitempty"` // the open delete dialog
-	Conf       *SnapConf             `json:"conf,omitempty"`   // the open configuration form
-	Attached   string                `json:"attached"`
-	Place      string                `json:"place"` // the location chip: "asking", why there is none, or the place as it goes
-	AttachErr  string                `json:"attach_error"`
-	Error      string                `json:"error"`
-	NavNote    string                `json:"nav_note"` // over the list: an address that leads nowhere
-	Usage      map[string]any        `json:"usage,omitempty"`
-	Status     string                `json:"status"`      // the selected session's header status (state.go rule)
-	StatusNeed float32               `json:"status_need"` // the width the desktop header's status needs
-	Cards      []SnapCard            `json:"cards"`       // every session, whatever is folded
-	Tree       []SnapRow             `json:"tree"`        // the list's rows, top down (empty while a search shows)
+	InboxChips  map[string][4]float32 `json:"inbox_chips,omitempty"`
+	UsageLine   []SnapText            `json:"usage_line"` // the texts under the message box
+	Messages    []SnapMessage         `json:"messages"`
+	Queue       []SnapQueued          `json:"queue,omitempty"` // the prompts that wait, then the one that starts
+	Thumbs      int                   `json:"thumbs"`
+	Viewer      string                `json:"viewer"`
+	ViewerPath  string                `json:"viewer_path"`
+	ViewerMime  string                `json:"viewer_mime"`
+	Confirm     string                `json:"confirm"`
+	ConfirmBtn  [4]float32            `json:"confirm_btn"`      // its Open button
+	Links       []SnapLink            `json:"links"`            // the links drawn, x y w h in content DIPs (last frame)
+	New         *SnapNew              `json:"new,omitempty"`    // the open new-session form
+	Delete      *SnapDelete           `json:"delete,omitempty"` // the open delete dialog
+	Conf        *SnapConf             `json:"conf,omitempty"`   // the open configuration form
+	Attached    string                `json:"attached"`
+	Place       string                `json:"place"`           // the location chip: "asking", why there is none, or the place as it goes
+	Voice       *SnapVoice            `json:"voice,omitempty"` // voice messages, where there is an engine
+	AttachErr   string                `json:"attach_error"`
+	AttachStill bool                  `json:"attach_still"`     // the attachment has its preview picture
+	Upload      *SnapUpload           `json:"upload,omitempty"` // the video on its way
+	Error       string                `json:"error"`
+	NavNote     string                `json:"nav_note"` // over the list: an address that leads nowhere
+	Usage       map[string]any        `json:"usage,omitempty"`
+	Status      string                `json:"status"`      // the selected session's header status (state.go rule)
+	StatusNeed  float32               `json:"status_need"` // the width the desktop header's status needs
+	Cards       []SnapCard            `json:"cards"`       // every session, whatever is folded
+	Tree        []SnapRow             `json:"tree"`        // the list's rows, top down (empty while a search shows)
 	// Rects are the marked elements' boxes, x y w h in content DIPs, only
 	// after MeasureLayout (layout.go).
 	Rects map[string][4]float32 `json:"rects,omitempty"`
+}
+
+// SnapVoice is what voice messages are at: the seconds of the one being spoken,
+// and those on their way.
+type SnapVoice struct {
+	Recording bool     `json:"recording"`
+	Locked    bool     `json:"locked"`
+	Seconds   float64  `json:"seconds"`
+	Hint      string   `json:"hint"`
+	Notes     []string `json:"notes"`
 }
 
 // SnapNew is the new-session form.
@@ -192,11 +205,22 @@ type SnapCard struct {
 	Meta    string `json:"meta,omitempty"` // the group's model · effort as the row shows it (ModelEffort)
 }
 
+// SnapUpload is the video on its way, in bytes.
+type SnapUpload struct {
+	Sent int64 `json:"sent"`
+	Size int64 `json:"size"`
+}
+
 // Snapshot returns the state the last frame showed. UI thread.
 func (a *App) Snapshot() Snapshot {
 	s := Snapshot{Rects: a.rects, Layout: a.Layout(), Width: a.width, Zoom: a.zoom.Value(), Link: a.link, Loaded: a.loaded, Running: a.running(),
 		Draft: a.draft, Thumbs: a.ThumbCount(), Viewer: a.ViewerState(), Attached: a.Attached(), Place: a.placeState(),
 		AttachErr: a.attachErr, Error: a.errText, NavNote: a.HistoryNote(), Composer: [4]float32{a.composerBox.X, a.composerBox.Y, a.composerBox.W, a.composerBox.H}}
+	s.Voice = a.snapVoice()
+	s.AttachStill = a.attach != nil && a.attach.bmp != nil
+	if u := a.uploading; u != nil {
+		s.Upload = &SnapUpload{u.sent, u.size}
+	}
 	s.UsageLine = append(s.UsageLine, a.usageLine...)
 	s.Links = append(s.Links, a.links...)
 	if a.inboxOpen {

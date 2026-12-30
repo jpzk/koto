@@ -129,6 +129,9 @@ dir>` and `ExecStart=/usr/local/bin/koto daemon` (`renderUnit`).
   is **unverified** (no code path loads koto.env into the installer env was
   found).
 - `KOTO_HOME` — default state dir for `stateDirOf` (`daemon/install.go`).
+- `KOTO_VOICE_DIR` — absolute path of the directory with the speech helper
+  and its model. Default `/usr/local/lib/koto/voice` — `daemon/voice.go`
+  `voiceDir`, [voice.md](voice.md).
 
 ### 2.3 Client (`koto ctl`, and the wizard smoke test)
 

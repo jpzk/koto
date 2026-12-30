@@ -65,8 +65,8 @@ Labels on all but the last three: `client` (`browser`, `app`) and `layout`
   on the screen at once. Label `what`: `open` (first time) or `switch`.
   A session without messages is not measured.
 - `koto.client.send.duration`, histogram, ms: sending a message until it shows in
-  the chat. Messages that wait for a running turn, or sent before the last one
-  showed, are not measured.
+  the chat. Messages that wait for a running turn, have a video, or were sent
+  before the last one showed, are not measured.
 - `koto.client.reconnect.duration`, histogram, ms: connection lost until it is
   back.
 - `koto.client.heap`, histogram, By: Go memory in use, one sample per batch.

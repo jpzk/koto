@@ -5,6 +5,9 @@
 //	├─ koto, koto-tui                    Go, from cyclonedx-gomod (-std)
 //	├─ koto-web, app.wasm (optional)     Go, the web bridge and the js/wasm
 //	│                                    web client, cyclonedx-gomod (-std)
+//	├─ koto-voice (optional)             C++, whisper.cpp and Fedora's static glibc,
+//	│                                    libstdc++, libgcc (voice/build.sh, toolchain.sha256)
+//	├─ its model (optional)              Whisper base.en (daemon/voice.sha256)
 //	├─ firecracker                       Rust, crates from fcguest/firecracker/Cargo.lock
 //	├─ vmlinux (linux)                   kernel.org linux-KERNEL_VERSION.tar.xz
 //	└─ guest.img
@@ -675,6 +678,101 @@ func fcConfig(kf string) string {
 // kSeries: "7.3.8" -> "7.3".
 func kSeries(v string) string { p := strings.Split(v, "."); return p[0] + "." + p[1] }
 
+// --- voice messages: koto-voice and its model ------------------------------
+
+var (
+	voicePin = regexp.MustCompile(`^([A-Z0-9_]+)=(\S+)$`)
+	rpmFile  = regexp.MustCompile(`^([0-9a-f]{64})  (.+)-([^-]+)-([^-]+)\.([a-z0-9_]+)\.rpm$`)
+	shaLine  = regexp.MustCompile(`^([0-9a-f]{64})  (\S+)$`)
+)
+
+func lines(path string) []string {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		die("%v", err)
+	}
+	return strings.Split(strings.TrimSpace(string(b)), "\n")
+}
+
+func license(id string) []any { return []any{obj{"license": obj{"id": id}}} }
+
+// voice describes the two optional files of voice messages (docs/voice.md) from
+// the pins of voice/build.sh: the helper with what is linked into it, and the
+// model. No scanner matches these: advisories for whisper.cpp, and for glibc
+// and GCC as Fedora ships them, have to be watched by hand.
+func voice(d *doc, root string) []string {
+	bf := filepath.Join(root, "voice/build.sh")
+	p := readPins(bf, voicePin)
+	need(p, bf, "WHISPER_VERSION", "WHISPER_COMMIT", "WHISPER_SHA256", "MODEL_COMMIT", "MODEL_FILE")
+	pin := map[string]string{}
+	for _, l := range lines(filepath.Join(root, "daemon/voice.sha256")) {
+		g := shaLine.FindStringSubmatch(l)
+		if g == nil {
+			die("daemon/voice.sha256: bad line %q", l)
+		}
+		pin[g[2]] = g[1]
+	}
+	if len(pin) != 2 || pin["koto-voice"] == "" || pin[p["MODEL_FILE"]] == "" {
+		die("daemon/voice.sha256 does not name exactly koto-voice and %s", p["MODEL_FILE"])
+	}
+	h := comp("application", "koto:asset/koto-voice@"+*version, "koto-voice", *version, "")
+	h["description"] = "optional speech helper of voice messages (voice/build.sh), static, x86-64"
+	h["hashes"] = hash("SHA-256", pin["koto-voice"])
+	h["licenses"] = license("GPL-2.0-or-later")
+	hRef := d.add(h)
+
+	in := []any{prop("koto:shipped-in", "koto-voice (static)")}
+	wv := p["WHISPER_VERSION"]
+	purl := "pkg:github/ggml-org/whisper.cpp@v" + wv
+	w := comp("library", purl, "whisper.cpp", wv, purl)
+	w["description"] = "with its copy of ggml, CPU backend only"
+	w["hashes"] = hash("SHA-256", must(hex64, p["WHISPER_SHA256"], "WHISPER_SHA256"))
+	w["licenses"] = license("MIT")
+	w["properties"] = append(in, prop("koto:source-commit", must(hex40, p["WHISPER_COMMIT"], "WHISPER_COMMIT")))
+	w["externalReferences"] = []any{obj{"type": "distribution", "url": "https://codeload.github.com/ggml-org/whisper.cpp/tar.gz/" + p["WHISPER_COMMIT"]}}
+	d.dep(hRef, d.add(w))
+
+	// Fedora's packages: three have the static libraries, the rest only builds.
+	static := map[string]string{"glibc-static": "LGPL-2.1-or-later",
+		"libstdc++-static": "GPL-3.0-or-later WITH GCC-exception-3.1",
+		"gcc":              "GPL-3.0-or-later WITH GCC-exception-3.1"} // libgcc.a, libgcc_eh.a
+	for _, l := range lines(filepath.Join(root, "voice/toolchain.sha256")) {
+		g := rpmFile.FindStringSubmatch(l)
+		if g == nil {
+			die("voice/toolchain.sha256: bad line %q", l)
+		}
+		name, ver := g[2], g[3]+"-"+g[4]
+		distro := ""
+		if m := regexp.MustCompile(`\.fc([0-9]+)`).FindStringSubmatch(g[4]); m != nil {
+			distro = "&distro=fedora-" + m[1]
+		}
+		ref := "pkg:rpm/fedora/" + url.PathEscape(name) + "@" + ver + "?arch=" + g[5] + distro
+		c := comp("library", ref, name, ver, ref)
+		c["hashes"] = hash("SHA-256", g[1])
+		if lic := static[name]; lic != "" {
+			delete(static, name)
+			c["licenses"] = []any{obj{"expression": lic}}
+			c["properties"] = in
+			d.dep(hRef, d.add(c))
+			continue
+		}
+		c["scope"] = "excluded"
+		c["properties"] = []any{prop("koto:role", "koto-voice build toolchain (voice/toolchain.sha256), not shipped")}
+		d.dep(hRef, d.add(c))
+	}
+	if len(static) > 0 {
+		die("voice/toolchain.sha256 has no package for %v", static)
+	}
+
+	mp := "pkg:huggingface/ggerganov/whisper.cpp@" + must(hex40, p["MODEL_COMMIT"], "MODEL_COMMIT") + "#" + p["MODEL_FILE"]
+	m := comp("machine-learning-model", mp, p["MODEL_FILE"], p["MODEL_COMMIT"], mp)
+	m["description"] = "Whisper base.en by OpenAI, converted and quantized by the whisper.cpp project"
+	m["hashes"] = hash("SHA-256", pin[p["MODEL_FILE"]])
+	m["licenses"] = license("MIT")
+	m["properties"] = []any{prop("koto:asset", "koto-voice-model")}
+	return []string{hRef, d.add(m)}
+}
+
 // --- main ------------------------------------------------------------------
 
 func main() {
@@ -724,10 +822,14 @@ func main() {
 	}
 	fcRef := firecracker(d, lock, fp["FC_VERSION"], fcCommit)
 
+	// Before the guest: a package that both toolchains have counts as shipped.
+	voiceRefs := voice(d, *root)
+
 	vmRef := kernel(d, *root, *commit)
 
 	gRef := guest(d, *root, agentRef)
 	d.dep(rootRef, kotoRef, tuiRef, fcRef, vmRef, gRef, webRef, wasmRef)
+	d.dep(rootRef, voiceRefs...)
 
 	// assemble, sorted
 	refs := make([]string, 0, len(d.comps))

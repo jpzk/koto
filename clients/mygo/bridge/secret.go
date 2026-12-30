@@ -6,7 +6,8 @@ package main
 // localStorage: that belongs to one origin, port included. Every way in needs
 // the cookie AND the secret of the same session:
 //
-//	/file, /logout, /video/ticket  the header X-Koto-Secret
+//	/file, /logout, /upload,
+//	/video/ticket, /voice          the header X-Koto-Secret
 //	/ws                            the first frame, {"t":"auth","secret":"..."}
 //	/video                         a ticket (ticket.go): <video> sends no headers
 //

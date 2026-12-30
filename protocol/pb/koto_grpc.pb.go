@@ -88,6 +88,7 @@ const (
 	Koto_SubscribeLogs_FullMethodName   = "/koto.Koto/SubscribeLogs"
 	Koto_WatchState_FullMethodName      = "/koto.Koto/WatchState"
 	Koto_WatchInbox_FullMethodName      = "/koto.Koto/WatchInbox"
+	Koto_SendVideo_FullMethodName       = "/koto.Koto/SendVideo"
 )
 
 // KotoClient is the client API for Koto service.
@@ -364,6 +365,17 @@ type KotoClient interface {
 	// (ACL-projected) item set, then a full snapshot on every change. No seq,
 	// no cursor — a client that misses frames converges on the next one.
 	WatchInbox(ctx context.Context, in *InboxReq, opts ...grpc.CallOption) (grpc.ServerStreamingClient[InboxResp], error)
+	// SendVideo is Send with one video, streamed (daemon/video.go, guest side
+	// fcguest/putfile.go), so nobody holds all of it in memory. The first
+	// message carries head, the later ones data, and each one the group, since
+	// the ACL looks at every message. The turn is queued only after exactly
+	// head.size bytes arrived; a stream that ends early has queued nothing and
+	// leaves no file behind. head.check asks for the answer without sending
+	// the video. mp4 and webm by content sniff, <= 100 MiB. A refused video is
+	// answered in band (BaseResp.error); a login or grant that is missing or
+	// revoked, a stalled and a broken stream are gRPC status errors.
+	// Authorized as send, not as a verb of its own.
+	SendVideo(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[VideoPiece, BaseResp], error)
 }
 
 type kotoClient struct {
@@ -990,6 +1002,19 @@ func (c *kotoClient) WatchInbox(ctx context.Context, in *InboxReq, opts ...grpc.
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type Koto_WatchInboxClient = grpc.ServerStreamingClient[InboxResp]
 
+func (c *kotoClient) SendVideo(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[VideoPiece, BaseResp], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &Koto_ServiceDesc.Streams[8], Koto_SendVideo_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[VideoPiece, BaseResp]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Koto_SendVideoClient = grpc.ClientStreamingClient[VideoPiece, BaseResp]
+
 // KotoServer is the server API for Koto service.
 // All implementations must embed UnimplementedKotoServer
 // for forward compatibility.
@@ -1264,6 +1289,17 @@ type KotoServer interface {
 	// (ACL-projected) item set, then a full snapshot on every change. No seq,
 	// no cursor — a client that misses frames converges on the next one.
 	WatchInbox(*InboxReq, grpc.ServerStreamingServer[InboxResp]) error
+	// SendVideo is Send with one video, streamed (daemon/video.go, guest side
+	// fcguest/putfile.go), so nobody holds all of it in memory. The first
+	// message carries head, the later ones data, and each one the group, since
+	// the ACL looks at every message. The turn is queued only after exactly
+	// head.size bytes arrived; a stream that ends early has queued nothing and
+	// leaves no file behind. head.check asks for the answer without sending
+	// the video. mp4 and webm by content sniff, <= 100 MiB. A refused video is
+	// answered in band (BaseResp.error); a login or grant that is missing or
+	// revoked, a stalled and a broken stream are gRPC status errors.
+	// Authorized as send, not as a verb of its own.
+	SendVideo(grpc.ClientStreamingServer[VideoPiece, BaseResp]) error
 	mustEmbedUnimplementedKotoServer()
 }
 
@@ -1438,6 +1474,9 @@ func (UnimplementedKotoServer) WatchState(*WatchReq, grpc.ServerStreamingServer[
 }
 func (UnimplementedKotoServer) WatchInbox(*InboxReq, grpc.ServerStreamingServer[InboxResp]) error {
 	return status.Error(codes.Unimplemented, "method WatchInbox not implemented")
+}
+func (UnimplementedKotoServer) SendVideo(grpc.ClientStreamingServer[VideoPiece, BaseResp]) error {
+	return status.Error(codes.Unimplemented, "method SendVideo not implemented")
 }
 func (UnimplementedKotoServer) mustEmbedUnimplementedKotoServer() {}
 func (UnimplementedKotoServer) testEmbeddedByValue()              {}
@@ -2390,6 +2429,13 @@ func _Koto_WatchInbox_Handler(srv interface{}, stream grpc.ServerStream) error {
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type Koto_WatchInboxServer = grpc.ServerStreamingServer[InboxResp]
 
+func _Koto_SendVideo_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(KotoServer).SendVideo(&grpc.GenericServerStream[VideoPiece, BaseResp]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Koto_SendVideoServer = grpc.ClientStreamingServer[VideoPiece, BaseResp]
+
 // Koto_ServiceDesc is the grpc.ServiceDesc for Koto service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -2627,6 +2673,11 @@ var Koto_ServiceDesc = grpc.ServiceDesc{
 			StreamName:    "WatchInbox",
 			Handler:       _Koto_WatchInbox_Handler,
 			ServerStreams: true,
+		},
+		{
+			StreamName:    "SendVideo",
+			Handler:       _Koto_SendVideo_Handler,
+			ClientStreams: true,
 		},
 	},
 	Metadata: "koto.proto",

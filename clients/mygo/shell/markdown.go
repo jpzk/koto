@@ -24,55 +24,111 @@ type Block struct {
 	Text   string   // code blocks: the code, without the fences
 	Inline []Inline // paragraphs
 	Image  *ImageRef
+
+	tail string // code of a reply that streams: its cursor, which shows after Text
 }
 
 // ParseMarkdown splits s into paragraphs and code blocks.
 func ParseMarkdown(s string) []Block {
-	return parseBlocks(s, func(txt string) []Block { return []Block{{Inline: ParseInline(txt)}} })
+	p := blockParser{paragraph: func(txt string, _ *int) []Block { return []Block{{Inline: ParseInline(txt)}} }}
+	return p.parse(s, "")
 }
 
-// parseBlocks is ParseMarkdown with paragraph making the blocks of a paragraph.
-func parseBlocks(s string, paragraph func(string) []Block) []Block {
-	var out []Block
-	var para []string
-	flush := func() {
-		if len(para) == 0 {
-			return
-		}
-		txt := strings.Join(para, "\n")
-		para = nil
-		if strings.TrimSpace(txt) == "" {
-			return
-		}
-		out = append(out, paragraph(txt)...)
+// blockParser splits a text into blocks. Given the same text with more at its
+// end it goes on where it was: a reply that streams costs what came and the
+// block still open, not all of it again.
+type blockParser struct {
+	paragraph func(s string, images *int) []Block // makes the blocks of a paragraph
+
+	text   string  // what was parsed
+	out    []Block // the first done are the blocks of text[:at]
+	done   int
+	at     int // where the open paragraph, or the open block's code, begins
+	pos    int // the line to read next
+	fence  string
+	lang   string // of the open code block, if fence says there is one
+	images int    // in the blocks done
+	same   int    // so many blocks are those of the parse before
+}
+
+// parse gives the blocks of text with tail, the cursor of a reply that
+// streams, behind it. They are good until the next call.
+func (p *blockParser) parse(text, tail string) []Block {
+	if !strings.HasPrefix(text, p.text) { // another text: from the start
+		*p = blockParser{paragraph: p.paragraph}
 	}
-	lines := strings.Split(s, "\n")
-	for i := 0; i < len(lines); i++ {
-		l := lines[i]
-		fence, ok := fenceOf(l)
-		if !ok {
-			// A blank line ends a paragraph.
-			if strings.TrimSpace(l) == "" {
-				flush()
-			} else {
-				para = append(para, l)
-			}
-			continue
+	p.text, p.same = text, p.done
+	p.out = p.out[:p.done]
+	for {
+		n := strings.IndexByte(text[p.pos:], '\n')
+		if n < 0 {
+			break
 		}
-		flush()
-		lang := strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(l), string(fence[0])))
-		var code []string
-		for i++; i < len(lines); i++ {
-			if f, ok := fenceOf(lines[i]); ok && f[0] == fence[0] && len(f) >= len(fence) &&
-				strings.TrimSpace(lines[i]) == f {
-				break
-			}
-			code = append(code, lines[i])
-		}
-		out = append(out, Block{Code: true, Lang: lang, Text: strings.Join(code, "\n")})
+		p.line(p.pos + n)
 	}
-	flush()
-	return out
+	// The last line has no end yet: what it makes of the text may change.
+	last, images := text[p.pos:]+tail, p.images
+	if p.fence != "" {
+		b := Block{Code: true, Lang: p.lang, Text: text[p.at:], tail: tail}
+		if closes(last, p.fence) {
+			b.Text, b.tail = p.code(p.pos), ""
+		}
+		p.out = append(p.out, b)
+		return p.out
+	}
+	para := text[p.at:p.pos]
+	fence, ok := fenceOf(last)
+	if !ok && strings.TrimSpace(last) != "" {
+		para += last
+	}
+	if para = strings.TrimSuffix(para, "\n"); para != "" {
+		p.out = append(p.out, p.paragraph(para, &images)...)
+	}
+	if ok {
+		p.out = append(p.out, Block{Code: true, Lang: langOf(last, fence)})
+	}
+	return p.out
+}
+
+// line reads the line from pos to its newline at end.
+func (p *blockParser) line(end int) {
+	from, l := p.pos, p.text[p.pos:end]
+	p.pos = end + 1
+	if p.fence != "" {
+		if closes(l, p.fence) {
+			b := Block{Code: true, Lang: p.lang, Text: p.code(from)}
+			p.out, p.fence, p.at = append(p.out, b), "", p.pos
+			p.done = len(p.out)
+		}
+		return
+	}
+	fence, ok := fenceOf(l)
+	if !ok && strings.TrimSpace(l) != "" {
+		return
+	}
+	// A blank line or a fence ends the paragraph.
+	if from > p.at {
+		p.out = append(p.out, p.paragraph(p.text[p.at:from-1], &p.images)...)
+		p.done = len(p.out)
+	}
+	p.at = p.pos
+	if ok {
+		p.fence, p.lang = fence, langOf(l, fence)
+	}
+}
+
+// code is the open block's code up to the line that begins at end.
+func (p *blockParser) code(end int) string { return p.text[p.at:max(p.at, end-1)] }
+
+// closes reports whether line l ends the code that fence began.
+func closes(l, fence string) bool {
+	f, ok := fenceOf(l)
+	return ok && f[0] == fence[0] && len(f) >= len(fence) && strings.TrimSpace(l) == f
+}
+
+// langOf is the word after an opening fence.
+func langOf(l, fence string) string {
+	return strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(l), fence[:1]))
 }
 
 // fenceOf reports the run of three or more backticks or tildes a line
