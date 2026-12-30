@@ -148,7 +148,7 @@ listan:
 - `koto-tui`
 - `fcassets/firecracker`
 - `fcassets/vmlinux`
-- `fcassets/rootfs.img`
+- `fcassets/guest.img`
 
 Ambas rutas producen exactamente estos.
 
@@ -216,7 +216,7 @@ Estos pasos provienen de `runInstall` en `daemon/install.go`:
 3. Rechaza root: ``run as your normal user, not root — the daemon runs as you (sudo is used only for the system files)``.
 4. Ejecuta las comprobaciones de requisitos del host (`preflightGate`, §5).
 5. Detiene un daemon en ejecución (`installStopDaemon`).
-6. Siembra el directorio de estado (`seedStateDir`). Crea el directorio con `sudo install -d -o <uid> -g <gid> -m 0750` cuando no existe. Un directorio existente debe pasar `stateDirTrusted`: no debe ser un symlink, debe ser un directorio, debe pertenecerte y no debe tener bit de escritura para grupo/otros. El fallo se lee ``<dir>: <reason> — remove it or choose another -state``. Install crea después `groups/`, `creds/`, `fcassets/`, `prompts/` y `run/` (modo 0750), enlaza `.claude -> creds`, y migra `groups/`, `groups.json`, `schedules.json`, `goals.json` y `metrics.jsonl` desde el clon. Nunca sobrescribe (`migrateState`). Los prompts de `prompts/` tienen dos dueños. `global.md` pertenece a koto y cada install lo actualiza. `operator.md` te pertenece a ti: pon ahí tu propio texto de system prompt, install nunca lo sobrescribe. Un `global.md` editado se guarda primero (`global.md.backup-<time>`) y tus añadidos pasan a `operator.md`; si install muestra `ACTION NEEDED`, copia tu texto a mano desde la copia de seguridad (`seedPrompts`).
+6. Siembra el directorio de estado (`seedStateDir`). Crea el directorio con `sudo install -d -o <uid> -g <gid> -m 0750` cuando no existe. Un directorio existente debe pasar `stateDirTrusted`: no debe ser un symlink, debe ser un directorio, debe pertenecerte y no debe tener bit de escritura para grupo/otros. El fallo se lee ``<dir>: <reason> — remove it or choose another -state``. Install crea después `groups/`, `creds/`, `fcassets/`, `prompts/` y `run/` (modo 0750), enlaza `.claude -> creds`, y migra `groups/`, `groups.json`, `schedules.json`, `goals.json` y `metrics.jsonl` desde el clon. Nunca sobrescribe (`migrateState`). Los prompts de `prompts/` tienen dos dueños. `global.md` pertenece a koto y cada install lo actualiza. `operator.md` te pertenece a ti: pon ahí tu propio texto de system prompt, install nunca lo sobrescribe. Un `global.md` editado se guarda primero (`global.md.backup-<time>`) y tus añadidos pasan a `operator.md`; si install muestra `ACTION NEEDED`, copia tu texto a mano desde la copia de seguridad (`seedPrompts`). Los prompts van dentro del binario `koto` y no se leen del clon; un `rootfs.img` del clon no se instala.
 7. Instala los binarios: `sudo install -m 0755 <self> /usr/local/bin/koto`, y `koto-tui` a `/usr/local/bin/koto-tui`. Cuando falta `koto-tui` solo advierte.
 8. Si AppArmor restringe userns y el operador aceptó la oferta (o ya existe un perfil de koto), instala o refresca el perfil de AppArmor (`installAppArmorProfile`).
 9. Resuelve el CLI `claude` (`installClaudeBin`) y escribe `/etc/koto/koto.env` (`writeEnvFile`; claves en [configuration.md](configuration.md)).

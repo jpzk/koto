@@ -67,7 +67,7 @@ func TestMcpAdminOAuthAddViewsRedacted(t *testing.T) {
 
 func TestMcpCliParseOAuth(t *testing.T) {
 	rf := func(p string) ([]byte, error) {
-		return []byte(`{"client_id":"pre","client_secret":"` + oauthTestCS + `"}`), nil
+		return []byte(`{"client_id":"pre","client_secret":"` + oauthTestCS + `","issuer":"https://as.example.com"}`), nil
 	}
 	r, err := mcpCliParse([]string{"add", "adder", "--url", "http://127.0.0.1:7/mcp", "--tools", "add",
 		"--oauth", "client_credentials", "--oauth-scope", "mcp:add", "--oauth-client-file", "-"}, rf)
@@ -75,7 +75,7 @@ func TestMcpCliParseOAuth(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(r.OauthJson, `"grant":"client_credentials"`) || !strings.Contains(r.OauthJson, `"client_id":"pre"`) ||
-		!strings.Contains(r.OauthJson, `"scope":"mcp:add"`) {
+		!strings.Contains(r.OauthJson, `"scope":"mcp:add"`) || !strings.Contains(r.OauthJson, `"issuer":"https://as.example.com"`) {
 		t.Fatalf("oauth json %s", r.OauthJson)
 	}
 	for _, args := range [][]string{

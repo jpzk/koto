@@ -307,6 +307,26 @@ func pkiClient(credsDir, name string, roles []string) (token string, err error) 
 		return "", err
 	}
 
+	// Both registries, clients.allow and tokens.json, are written under an
+	// INTERPROCESS lock (audit 2026-09-11 L133). Each `koto pki client`
+	// invocation read tokens.json, added its own entry and renamed the result
+	// into place — so two runs with overlapping snapshots left the loser's
+	// token hash out of the file that authentication actually reads. The
+	// per-client `token-<name>` file still existed, so the failure looked like
+	// a working credential the daemon inexplicably rejects. `make pki-client`
+	// in a loop, or two terminals, is all it takes. The line in clients.allow
+	// gets lost the same way when webDropAllow rewrites that file meanwhile.
+	//
+	// flock, not a lockfile-by-rename: it is released by the kernel when the
+	// process exits, so an interrupted provisioning run cannot wedge every
+	// later one. The temporary name is unique as well, so the two never fight
+	// over it even if the lock is unavailable on some exotic filesystem.
+	unlock, err := pkiLockCreds(credsDir)
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
+
 	// allowlist: "<sha256hex of DER leaf> <name>" — exactly what the
 	// VerifyPeerCertificate hook in auth.go computes over rawCerts[0].
 	fp := sha256.Sum256(der)
@@ -342,25 +362,6 @@ func pkiClient(credsDir, name string, roles []string) (token string, err error) 
 	sum := sha256.Sum256([]byte(token))
 	tokPath := filepath.Join(credsDir, "tokens.json")
 
-	// The read-modify-write is under an INTERPROCESS lock (audit 2026-09-11
-	// L133). Each `koto pki client` invocation read the registry, added its
-	// own entry and renamed a fixed temporary name into place — so two runs
-	// with overlapping snapshots left the loser's token hash out of the file
-	// that authentication actually reads. The per-client `token-<name>` file
-	// still existed, so the failure looked like a working credential the
-	// daemon inexplicably rejects. `make pki-client` in a loop, or two
-	// terminals, is all it takes.
-	//
-	// flock, not a lockfile-by-rename: it is released by the kernel when the
-	// process exits, so an interrupted provisioning run cannot wedge every
-	// later one. The temporary name is unique as well, so the two never fight
-	// over it even if the lock is unavailable on some exotic filesystem.
-	unlock, err := pkiLockCreds(credsDir)
-	if err != nil {
-		return "", err
-	}
-	defer unlock()
-
 	toks := map[string]json.RawMessage{}
 	if b, err := os.ReadFile(tokPath); err == nil {
 		if err := json.Unmarshal(b, &toks); err != nil {
@@ -388,6 +389,29 @@ func pkiClient(credsDir, name string, roles []string) (token string, err error) 
 		return "", err
 	}
 	return token, nil
+}
+
+// allowLines are the fingerprints that clients.allow has for name.
+func allowLines(credsDir, name string) []string {
+	var out []string
+	b, _ := os.ReadFile(filepath.Join(credsDir, "clients.allow"))
+	for _, line := range strings.Split(string(b), "\n") {
+		if f := strings.Fields(line); len(f) >= 2 && f[1] == name && !strings.HasPrefix(f[0], "#") {
+			out = append(out, strings.ToLower(f[0]))
+		}
+	}
+	return out
+}
+
+// olderCertNote says that a name minted again has more than one certificate now.
+// They stay on purpose: several devices may share a name. Only the operator
+// knows whether this was a second device or the replacement of a lost one.
+func olderCertNote(credsDir, name string, older []string) string {
+	return fmt.Sprintf("\nNOTE: %q had a certificate before, and it is STILL VALID (%d older in %s).\n"+
+		"The old token is not: a device with the old pair has to get the new token to log in.\n"+
+		"If the new certificate replaces the old one, delete these lines from that file:\n  %s\n"+
+		"A new call is then refused at once, no restart is needed.\n",
+		name, len(older), filepath.Join(credsDir, "clients.allow"), strings.Join(older, " "+name+"\n  ")+" "+name)
 }
 
 // pkiLockCreds takes an exclusive lock on the credentials directory for the
@@ -455,6 +479,17 @@ func pkiWriteFile(path string, data []byte, mode os.FileMode) error {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC|syscall.O_NOFOLLOW, mode)
 	if err != nil {
 		return pkiSymlinkErr(path, err)
+	}
+	// The mode of OpenFile counts only for a new file. One that is there and more
+	// open than mode gets mode, before anything is in it.
+	if fi, err := f.Stat(); err != nil {
+		f.Close()
+		return err
+	} else if fi.Mode().Perm()&^mode != 0 {
+		if err := f.Chmod(mode); err != nil {
+			f.Close()
+			return err
+		}
 	}
 	if _, err := f.Write(data); err != nil {
 		f.Close()
@@ -617,11 +652,15 @@ server reissues ONLY the server cert — use it to add a name or address
 				roles = append(roles, r)
 			}
 		}
+		older := allowLines(*creds, name)
 		if _, err := pkiClient(*creds, name, roles); err != nil {
 			ctlFatal(1, "pki client: %v", err)
 		}
 		fmt.Printf("client cert %s/client-%s.{crt,key} minted; token in %s/token-%s; roles %v registered\n",
 			*creds, name, *creds, name, roles)
+		if len(older) > 0 {
+			fmt.Print(olderCertNote(*creds, name, older))
+		}
 	default:
 		usage()
 	}
