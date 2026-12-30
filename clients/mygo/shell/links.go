@@ -40,39 +40,34 @@ func DetectURLs(s string) []LinkSpan {
 	})
 }
 
+// detect finds the links of s. The spans are pieces of s, never copies: a
+// long text has thousands of words, and joining them one by one costs the
+// square of its length.
 func detect(s string, classify func(string) (LinkKind, string)) []LinkSpan {
 	var out []LinkSpan
-	plain := func(t string) {
-		if t == "" {
-			return
+	from := 0 // what stands before it is in out
+	plain := func(end int) {
+		if end > from {
+			out = append(out, LinkSpan{Kind: LinkPlain, Text: s[from:end]})
+			from = end
 		}
-		if n := len(out); n > 0 && out[n-1].Kind == LinkPlain {
-			out[n-1].Text += t
-			return
-		}
-		out = append(out, LinkSpan{Kind: LinkPlain, Text: t})
 	}
-	// link appends before and the token t if t holds a link.
-	link := func(before, t string) bool {
-		lead, core, trail := splitToken(t)
+	// link appends the link in s[i:j], and the plain text before it.
+	link := func(i, j int) bool {
+		lead, core, _ := splitToken(s[i:j])
 		kind, target := classify(core)
 		if kind == LinkPlain {
 			return false
 		}
-		plain(before + lead)
+		plain(i + len(lead))
+		from += len(core)
 		out = append(out, LinkSpan{Kind: kind, Text: core, Target: target})
-		plain(trail)
 		return true
 	}
 	image := strings.Index(s, "![")
 	for i := 0; i < len(s); {
 		if isBreak(s[i]) {
-			j := i
-			for j < len(s) && isBreak(s[j]) {
-				j++
-			}
-			plain(s[i:j])
-			i = j
+			i++
 			continue
 		}
 		j := i
@@ -81,16 +76,18 @@ func detect(s string, classify func(string) (LinkKind, string)) []LinkSpan {
 		}
 		// ![alt](target): the target is a link, whatever the alt is.
 		if k := strings.LastIndex(s[i:j], "]("); k >= 0 && image >= 0 && image < i+k {
-			plain(s[i : i+k+2])
 			i += k + 2
 		}
-		t := s[i:j]
-		k := strings.IndexByte(t, '=') + 1 // NAME=https://.. in a command or a setting
-		if !link("", t) && (k == 0 || !strings.Contains(t[k:], "://") || !link(t[:k], t[k:])) {
-			plain(t)
+		if !link(i, j) {
+			t := s[i:j]
+			k := strings.IndexByte(t, '=') + 1 // NAME=https://.. in a command or a setting
+			if k > 0 && strings.Contains(t[k:], "://") {
+				link(i+k, j)
+			}
 		}
 		i = j
 	}
+	plain(len(s))
 	return out
 }
 
