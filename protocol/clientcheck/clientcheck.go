@@ -136,7 +136,7 @@ func Mean(b int, n uint32, sum float64) (float64, bool) {
 	// A sum of many floats is off in the last digits.
 	const slack = 1e-6
 	m := sum / float64(n)
-	if !(m >= lo-slack && m <= hi+slack) {
+	if sum < 0 || !(m >= lo-slack && m <= hi+slack) {
 		return 0, false
 	}
 	if b > 0 && m <= lo {

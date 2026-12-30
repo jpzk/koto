@@ -154,6 +154,7 @@ func TestClientTelemetryRefused(t *testing.T) {
 		},
 		"huge count":    func(b *pb.ClientTelemetryReq) { b.Frames[0].Count[2] = math.MaxUint32 },
 		"wrong bucket":  func(b *pb.ClientTelemetryReq) { b.Frames[0].SumMs[2] = 100 },
+		"negative sum":  func(b *pb.ClientTelemetryReq) { b.Frames[0].Count[0], b.Frames[0].SumMs[0] = 1, -5e-7 },
 		"sum of none":   func(b *pb.ClientTelemetryReq) { b.Frames[0].SumMs[0] = 1 },
 		"few buckets":   func(b *pb.ClientTelemetryReq) { b.Frames[0].Count = b.Frames[0].Count[:9] },
 		"NaN sum":       func(b *pb.ClientTelemetryReq) { b.Frames[0].SumMs[2] = nan },
