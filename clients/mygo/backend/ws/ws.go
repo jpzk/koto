@@ -79,6 +79,8 @@ type Client struct {
 	acts    map[string]backend.Event // every group's live phase, replayed to a new sub
 	inbox   *backend.Event           // the latest inbox snapshot, replayed to a new sub
 	watch   []backend.SessionRef     // what WatchStats last asked for (stats.go)
+	// statsHeld: ShowStats(false), the open session's stats are not shown.
+	statsHeld bool
 	// Calls waiting for their inbox_result or sent frame, by req (ask).
 	actWait map[int]chan error
 	actSeq  int
@@ -220,6 +222,13 @@ func (c *Client) serve(conn Conn) (gotFrame bool) {
 			c.opt.OnState(false)
 		}
 	}()
+	// First that nothing is to be polled, if so: the bridge starts with the sub.
+	c.mu.Lock()
+	held := c.statsHeld
+	c.mu.Unlock()
+	if held {
+		c.sendShown()
+	}
 	// Resubscribe before anything else, then refresh the tree.
 	if sub != nil {
 		if c.writeOn(conn, frame{T: "sub", Group: sub.group, Session: sub.session}) != nil ||

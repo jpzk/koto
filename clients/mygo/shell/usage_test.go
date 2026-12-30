@@ -48,38 +48,59 @@ func (h *harness) usageTexts() (out []string, rects []ui.Rect) {
 	return out, rects
 }
 
+// longNames undoes the short names of a full line on the phone: when they
+// are needed depends on the font.
+func longNames(texts []string) (out []string) {
+	for _, s := range texts {
+		out = append(out, strings.NewReplacer("% ctx", "% context", "mem ", "memory ").Replace(s))
+	}
+	return out
+}
+
 // Under the message box: the context and nothing else, unless a metric is
 // at 80 percent or more; then at most two, the worst first. One line that
-// neither wraps nor is cut, at both widths: the phone drops the reset time
-// when two warnings leave it no room.
+// neither wraps nor is cut, at both widths. The phone has the VM's numbers
+// too, and gives up the reset time, then long names, then a plain number,
+// when there is no room.
 func TestUsageLine(t *testing.T) {
 	with := func(f func(*backend.Stats)) backend.Stats { s := calm; f(&s); return s }
 	cases := []struct {
-		name string
-		ctx  float64
-		s    backend.Stats
-		want []string
+		name  string
+		ctx   float64
+		s     backend.Stats
+		want  []string
+		phone []string // with the VM's numbers, which only its line has
 	}{
-		{"calm", 76, calm, []string{"76% context"}},
-		{"cpu and cache never warn", 20, with(func(s *backend.Stats) { s.CPU, s.Cache = 1, 0 }), []string{"20% context"}},
-		{"just below the mark", 79.4, with(func(s *backend.Stats) { s.RL5h, s.Mem = 0.794, 0.79 }), []string{"79% context"}},
-		{"5h with its reset", 76, with(func(s *backend.Stats) { s.RL5h = 0.86 }), []string{"76% context", "5h limit 86%, resets in 1h 12m"}},
+		{"calm", 76, calm, []string{"76% context"}, []string{"76% context", "cpu 12%", "memory 38%", "disk 72%"}},
+		{"cpu and cache never warn", 20, with(func(s *backend.Stats) { s.CPU, s.Cache = 1, 0 }), []string{"20% context"},
+			[]string{"20% context", "cpu 100%", "memory 38%", "disk 72%"}},
+		{"just below the mark", 79.4, with(func(s *backend.Stats) { s.RL5h, s.Mem = 0.794, 0.79 }), []string{"79% context"},
+			[]string{"79% context", "cpu 12%", "memory 79%", "disk 72%"}},
+		{"5h with its reset", 76, with(func(s *backend.Stats) { s.RL5h = 0.86 }), []string{"76% context", "5h limit 86%, resets in 1h 12m"},
+			[]string{"76% context", "cpu 12%", "memory 38%", "disk 72%", "5h limit 86%"}},
 		{"two of four, worst first", 76, with(func(s *backend.Stats) { s.RL5h, s.RL7d, s.Mem, s.Space = 0.81, 0.88, 0.97, 0.83 }),
-			[]string{"76% context", "memory 97%", "7d limit 88%"}},
-		{"context is one of the two", 91, with(func(s *backend.Stats) { s.RL7d, s.Mem = 0.88, 0.85 }), []string{"91% context", "7d limit 88%"}},
-		{"unknown is not shown", 5, backend.Stats{CPU: -1, Mem: -1, Space: -1, Ctx: -1, Cache: -1, RL5h: -1, RL7d: -1}, []string{"5% context"}},
+			[]string{"76% context", "memory 97%", "7d limit 88%"}, []string{"76% context", "cpu 12%", "memory 97%", "disk 83%", "7d limit 88%"}},
+		{"context is one of the two", 91, with(func(s *backend.Stats) { s.RL7d, s.Mem = 0.88, 0.85 }), []string{"91% context", "7d limit 88%"},
+			[]string{"91% context", "cpu 12%", "memory 85%", "disk 72%", "7d limit 88%"}},
+		{"unknown is not shown", 5, backend.Stats{CPU: -1, Mem: -1, Space: -1, Ctx: -1, Cache: -1, RL5h: -1, RL7d: -1}, []string{"5% context"},
+			[]string{"5% context"}},
 		{"the widest", 99, with(func(s *backend.Stats) { s.RL5h, s.RL7d = 1, 1 }),
-			[]string{"99% context", "5h limit 100%, resets in 1h 12m", "7d limit 100%"}},
+			[]string{"99% context", "5h limit 100%, resets in 1h 12m", "7d limit 100%"},
+			[]string{"99% context", "5h limit 100%", "7d limit 100%"}},
 	}
 	for _, w := range []int{390, 1440} {
 		for _, c := range cases {
 			t.Run(fmt.Sprintf("%d/%s", w, c.name), func(t *testing.T) {
 				h := usageHarness(t, w, c.ctx, c.s)
 				got, rects := h.usageTexts()
+				drawn := slices.Clone(got)
 				want := slices.Clone(c.want)
-				if w == 390 && len(want) == 3 {
-					for i := range want {
-						want[i], _, _ = strings.Cut(want[i], ", resets")
+				if w == 390 {
+					want, got = slices.Clone(c.phone), longNames(got)
+				}
+				if w == 390 && c.name == "the widest" { // how many plain ones go is up to the font
+					for len(got) > 3 {
+						got, drawn, rects = slices.Delete(got, 1, 2), slices.Delete(drawn, 1, 2), slices.Delete(rects, 1, 2)
 					}
 				}
 				if !reflect.DeepEqual(got, want) {
@@ -97,7 +118,7 @@ func TestUsageLine(t *testing.T) {
 					}
 					// Without a system font a character is half its size
 					// wide; a text drawn narrower than that is cut.
-					if need := float32(6 * len([]rune(got[i]))); r.W < need {
+					if need := float32(6 * len([]rune(drawn[i]))); r.W < need {
 						t.Errorf("%q is %v wide of the %v it needs", got[i], r.W, need)
 					}
 				}
@@ -188,8 +209,9 @@ func TestUsageCardShowsAllStats(t *testing.T) {
 
 	h = usageHarness(t, 390, 76, calm)
 	h.wantNot("cache hit")
-	h.tapTarget(line)
-	h.click(line)
+	const phoneLine = line + ", cpu 12%, memory 38%, disk 72%"
+	h.tapTarget(phoneLine)
+	h.click(phoneLine)
 	h.tt.Frame()
 	h.want("Goals")
 	wantCard(h)

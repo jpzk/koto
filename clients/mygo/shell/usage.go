@@ -1,9 +1,10 @@
 package shell
 
 // usage.go: what the session has used. Under the message box there is one
-// quiet line, the context fill, joined by a metric only when it needs
-// attention; every number is in the usage card, which the right panel, the
-// phone's context sheet and the Stats tab share.
+// quiet line, the context fill, on the phone also the VM's cpu, memory and
+// disk, joined by a metric only when it needs attention; every number is in
+// the usage card, which the right panel, the phone's context
+// sheet and the Stats tab share.
 
 import (
 	"fmt"
@@ -72,7 +73,8 @@ type usagePart struct {
 // usageParts is the usage line: the context fill, then what needs
 // attention, worst first. The context counts as one of the usageMaxWarn
 // when it is among the worst. The cpu and the cache never warn: a busy cpu
-// is work, and a cold cache is not a limit.
+// is work, and a cold cache is not a limit. The phone has the VM's numbers
+// after the context in any case (vmParts).
 func (a *App) usageParts(ch *chat) []usagePart {
 	ctx := ch.ctxPercent()
 	const ctxName = "context"
@@ -97,14 +99,52 @@ func (a *App) usageParts(ch *chat) []usagePart {
 		case m.pct < usageWarn:
 		case m.name == ctxName:
 			lead.pct = m.pct
+		case a.mobile && (m.name == "memory" || m.name == "disk"): // vmParts has it
 		default:
 			warn = append(warn, usagePart{fmt.Sprintf("%s %d%%", m.name, m.pct), m.note, m.pct})
 		}
 	}
+	parts := slices.Concat(a.vmParts(ch), warn)
 	if ctx < 0 {
-		return warn
+		return parts
 	}
-	return append([]usagePart{lead}, warn...)
+	return append([]usagePart{lead}, parts...)
+}
+
+// vmParts are the cpu, memory and disk of the group's VM, which the phone's
+// line always has: there the usage card is a screen away. What is not known
+// is left out. Plain they are the first to go when the line is full (-1).
+func (a *App) vmParts(ch *chat) (out []usagePart) {
+	if !a.mobile || !ch.hasStats {
+		return nil
+	}
+	add := func(name string, pct int, warns bool) {
+		if pct < 0 {
+			return
+		}
+		p := usagePart{text: fmt.Sprintf("%s %d%%", name, pct), pct: -1}
+		if warns && pct >= usageWarn {
+			p.pct = pct
+		}
+		out = append(out, p)
+	}
+	add("cpu", percent(ch.stats.CPU), false)
+	add("memory", percent(ch.stats.Mem), true)
+	add("disk", percent(ch.stats.Space), true)
+	return out
+}
+
+// fitPhone is fitUsage with shorter names before a number has to go.
+func fitPhone(parts []usagePart, room, sep float32, width func(string) float32) []usagePart {
+	out := fitUsage(parts, room, sep, width)
+	if len(out) == len(parts) {
+		return out
+	}
+	brief := slices.Clone(parts)
+	for i := range brief {
+		brief[i].text = strings.NewReplacer("context", "ctx", "memory", "mem").Replace(brief[i].text)
+	}
+	return fitUsage(brief, room, sep, width)
 }
 
 // resetsIn is the time to the 5h window's reset, "1h 12m"; "" when it is
@@ -199,7 +239,11 @@ func (a *App) usageStrip(c *ui.Context) {
 			if old { // the mark always stays
 				left -= width("old") + sep
 			}
-			for i, p := range fitUsage(parts, left, sep, width) {
+			fit := fitUsage
+			if a.mobile {
+				fit = fitPhone
+			}
+			for i, p := range fit(parts, left, sep, width) {
 				if i > 0 {
 					ui.Text(c, "·").FontSize(txtS).TextColor(t.TextMuted).NoWrap()
 				}

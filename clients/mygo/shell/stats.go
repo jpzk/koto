@@ -138,9 +138,27 @@ func (a *App) statsCards() (refs []Ref, more int) {
 	return refs, more
 }
 
-// watchStats asks the bridge for the numbers of the cards while the Stats
-// view is on screen, and for none otherwise. Every frame.
+// chatShown reports whether the open session's chat is on the screen, with
+// the line under it, the usage panel or the phone's sheet.
+func (a *App) chatShown() bool {
+	l := a.Layout()
+	return a.hasSel && (l == "desktop" || l == "mobile-chat")
+}
+
+// watchStats asks the bridge for the open session's numbers while its chat
+// is on screen, for those of the cards while the Stats view is, and for none
+// otherwise. Every frame.
 func (a *App) watchStats(c *ui.Context) {
+	if cs, ok := a.be.(backend.ChatStatsBackend); ok {
+		want := int8(-1)
+		if a.chatShown() && !c.WindowHidden() {
+			want = 1
+		}
+		if want != a.chatStats {
+			a.chatStats = want
+			cs.ShowStats(want == 1)
+		}
+	}
 	sb, ok := a.be.(backend.StatsBackend)
 	if !ok {
 		return

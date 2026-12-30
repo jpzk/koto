@@ -555,8 +555,13 @@ type conn struct {
 	models   map[string]string
 	subCan   context.CancelFunc
 	watchCan context.CancelFunc // ends the stats_watch
-	watch    bool
-	sh       *shellConn // the open shared terminal (shell.go), nil when none
+	// The subscribed session's stats: how to start sending them, how to end
+	// it, and whether the client wants none now (holdStats).
+	statsRun  func()
+	statsCan  context.CancelFunc
+	statsHeld bool
+	watch     bool
+	sh        *shellConn // the open shared terminal (shell.go), nil when none
 }
 
 func (c *conn) send(v any) error {
@@ -676,6 +681,8 @@ func (c *conn) handle(raw []byte) {
 		c.sub(f.Group, f.Session)
 	case "stats_watch":
 		c.watchStats(f.Refs)
+	case "stats_hold", "stats_live":
+		c.holdStats(f.T == "stats_hold")
 	case "history":
 		c.history(f)
 	case "send":
@@ -828,7 +835,7 @@ func (c *conn) sub(group, session string) {
 	}
 	go c.pump(ctx, st, group, session)
 	if c.h.activity != nil {
-		go c.statsLoop(ctx, group, session)
+		c.startStats(ctx, group, session)
 	}
 }
 

@@ -126,7 +126,11 @@ Unary, jobs and schedules:
   gRPC status, never truncated:
   - `path` is relative to `/workspace` or absolute inside it; it is cleaned,
     any `..` component and any hidden (dot) component (`.cs`, `.secrets`,
-    `.ssh`, ...) is refused (`InvalidArgument`).
+    `.ssh`, ...) is refused (`InvalidArgument`). One exception: a picture a
+    client sent, under the name the daemon gave it
+    (`.cs/uploads/img-<n>-<hex>.png|jpg|gif|webp`, `readFileUpload`). Its
+    content has to be an image. `ReadFileChunk` follows the same path rule
+    and still serves only videos.
   - The guest opens it from a pinned `/workspace` descriptor with openat2
     `RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS|RESOLVE_NO_MAGICLINKS|RESOLVE_NO_XDEV`
     and `O_NOFOLLOW|O_NONBLOCK`: a symlink in any component, a mount

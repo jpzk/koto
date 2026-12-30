@@ -96,3 +96,33 @@ func (m *Mock) everyStats(stop <-chan struct{}, send func()) {
 		m.mu.Unlock()
 	}
 }
+
+var _ backend.ChatStatsBackend = (*Mock)(nil)
+
+// ShowStats implements backend.ChatStatsBackend: with StatsEvery the stats of
+// the subscribed sessions come again and again while on.
+func (m *Mock) ShowStats(on bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.unshow != nil {
+		m.unshow()
+		m.unshow = nil
+	}
+	if !on || m.opt.StatsEvery <= 0 {
+		return
+	}
+	stop := make(chan struct{})
+	m.unshow = func() { close(stop) }
+	send := func() { // holds mu
+		for k, sd := range m.sess {
+			for _, ch := range sd.subs {
+				select {
+				case ch <- m.sessionStats(k.group, k.session, sd):
+				default:
+				}
+			}
+		}
+	}
+	send()
+	go m.everyStats(stop, send)
+}
