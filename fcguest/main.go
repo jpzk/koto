@@ -796,6 +796,9 @@ func agentHandle(c *vconn) {
 		handleReadFile(c, op.ReadFile)
 	case *pb.AgentRequest_ReadChunk:
 		handleReadChunk(c, op.ReadChunk)
+	case *pb.AgentRequest_PutFile:
+		// The file follows the request: read on in r, as for ShellAttach.
+		handlePutFile(c, r, op.PutFile, csDir)
 	case *pb.AgentRequest_Shutdown:
 		replyOK(c)
 		c.Close()

@@ -8,8 +8,9 @@ package main
 // untrusted and may have been rewritten by its own worker.
 //
 // Rules: the path is relative to /workspace or absolute inside it, holds no
-// ".." component and no hidden (dot) component, and is cleaned; the file is
-// at most readFileMaxSize bytes; its type is decided by its content, never
+// ".." component and no hidden (dot) component (but see sentVideoName), and
+// is cleaned; the file is at most readFileMaxSize
+// bytes; its type is decided by its content, never
 // by its name, and must be one of image/png, image/jpeg, image/gif,
 // image/webp or UTF-8 text (text/plain, or text/markdown when the name ends
 // in .md / .markdown); an image's header must decode and declare at most
@@ -36,6 +37,25 @@ const (
 	readFileMaxDim  = 16384    // pixels per side
 	readFileMaxPath = 4096
 )
+
+// The one exception to "no hidden component": a video a client sent, under
+// the name the daemon gave it. Without it the chat could never play one back.
+const sentVideoDir = ".cs/uploads"
+
+// sentVideoName: vid-<digits>-<16 hex digits>.mp4 or .webm.
+func sentVideoName(name string) bool {
+	name, ok := strings.CutPrefix(name, "vid-")
+	base, mp4 := strings.CutSuffix(name, ".mp4")
+	if !mp4 {
+		var webm bool
+		if base, webm = strings.CutSuffix(name, ".webm"); !webm {
+			return false
+		}
+	}
+	num, id, cut := strings.Cut(base, "-")
+	return ok && cut && num != "" && len(num) <= 20 && len(id) == 16 &&
+		strings.Trim(num, "0123456789") == "" && strings.Trim(id, "0123456789abcdef") == ""
+}
 
 // readFileCleanPath turns a client path into a cleaned path relative to
 // readFileRoot, or refuses it.
@@ -65,6 +85,9 @@ func readFileCleanPath(p string) (string, error) {
 	rel = path.Clean(rel)
 	if rel == "." || rel == ".." || strings.HasPrefix(rel, "/") || strings.HasPrefix(rel, "../") {
 		return "", errors.New("path is outside /workspace")
+	}
+	if name, ok := strings.CutPrefix(rel, sentVideoDir+"/"); ok && sentVideoName(name) {
+		return rel, nil
 	}
 	for _, c := range strings.Split(rel, "/") {
 		if strings.HasPrefix(c, ".") {
