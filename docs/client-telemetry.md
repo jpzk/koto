@@ -98,7 +98,9 @@ sum are exact, and a single time is not kept.
 
 ## Logs
 
-Body `koto web client: <event>`, one record per kind of event and batch. A crash
+Subsystem `client`, one record per kind of event and batch. As with every log of
+the daemon the body (`koto web client: <event>`) is only exported with
+`KOTO_OTEL_CAPTURE_CONTENT=1`; the attributes below have all of it. A crash
 is told by the next start of the client.
 
 - Attributes: `client`, `layout`, `platform`, `version`, `event`, `level`
