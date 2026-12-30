@@ -100,6 +100,11 @@ func (a *App) chatLogList(c *ui.Context, key string, ch *chat, d *dragScroll) ui
 	}
 	d.list.FollowEnd = true
 	d.list.Key = func(i int) any { return row(i).key() }
+	if d.stale {
+		// The place moved: the library builds the view again with the rows
+		// that are there. These would be built for nothing.
+		return ui.List(c.Key(key), &d.list, n, func(int) {}).Grow(1)
+	}
 	a.logFrame++
 	el := ui.List(c.Key(key), &d.list, n, func(i int) { a.logRowView(c, ch, row(i), i == 0, i == n-1) }).Grow(1)
 	if ch != nil {
@@ -163,7 +168,8 @@ func (a *App) message(c *ui.Context, ch *chat, it *item) {
 	case backend.RoleUser:
 		a.bubble(k, it)
 	case backend.RoleAssistant:
-		ui.Column(k).Gap(sp3).Children(func() { a.blocks(k, a.chatBlocks(ch, it), it) })
+		e := ui.Column(k).Gap(sp3)
+		e.Children(func() { a.blocks(k, a.chatBlocks(ch, it), it, a.nearIn(k, e, it, sp3)) })
 	default:
 		a.prose(k, a.sel(ui.RichText(k).FontSize(txtS).TextColor(c.Theme().TextMuted)), a.textRuns(it, shownText(it)))
 	}
@@ -178,21 +184,37 @@ type kept struct {
 	live   bool // with the cursor of a reply that streams
 	agent  bool // blocks are of it, else runs
 	ok     bool
-	blocks []Block  // an agent's message
-	runs   []Inline // any other
+	parser blockParser // of an agent's message: goes on as its text grows
+	blocks []Block     // an agent's message
+	laid   []*laid     // the pieces of its blocks (pieces.go)
+	runs   []Inline    // any other
+}
+
+// piecesOf is what block i was cut into; paints is dragScroll.paints now.
+func (k *kept) piecesOf(i, paints int) *laid {
+	for len(k.laid) <= i {
+		k.laid = append(k.laid, &laid{room: room{since: paints}})
+	}
+	return k.laid[i]
 }
 
 // chatBlocks are the blocks of an agent's message, parsed again only when
-// its text or its cursor changed.
+// its text or its cursor changed, and then only what is not settled.
 func (a *App) chatBlocks(ch *chat, it *item) []Block {
 	text, live := shownText(it), it.ID == ch.streamID
 	if k := &it.kept; !k.ok || !k.agent || k.text != text || k.live != live {
 		a.parses++
-		body := text
+		tail := ""
 		if live {
-			body += Cursor
+			tail = Cursor
 		}
-		*k = kept{text: text, live: live, agent: true, ok: true, blocks: ParseChat(body)}
+		k.text, k.live, k.agent, k.ok, k.runs = text, live, true, true, nil
+		k.parser.paragraph = splitImages
+		k.blocks = k.parser.parse(text, tail)
+		k.laid = k.laid[:min(len(k.laid), len(k.blocks))]
+		for i := k.parser.same; i < len(k.laid); i++ {
+			k.laid[i].room.changed(a.chatLog())
+		}
 	}
 	return it.kept.blocks
 }
@@ -231,8 +253,15 @@ func (a *App) findImages(ch *chat) {
 		if it.looked == len(it.Text) {
 			continue
 		}
+		if it.looked == 0 || it.looked > len(it.Text) {
+			it.looked, it.names = 0, false
+		}
+		came := it.Text[max(0, it.looked-5):] // the longest ending may be half there
 		it.looked = len(it.Text)
-		if it.T == backend.EvTool || it.Role != backend.RoleAssistant || !mayNameImage(it.Text) {
+		if it.T == backend.EvTool || it.Role != backend.RoleAssistant {
+			continue
+		}
+		if it.names = it.names || mayNameImage(came); !it.names {
 			continue
 		}
 		n := 0
@@ -360,4 +389,14 @@ func (a *App) holdLog() {
 	d.pinned = false
 	d.held = 2
 	d.list.HoldPlace()
+}
+
+// grow adds a delta to the message's text, without copying what is there.
+func (it *item) grow(s string) {
+	if b := it.grows.String(); len(b) != len(it.Text) || b != it.Text { // the first one, or the text was replaced
+		it.grows.Reset()
+		it.grows.WriteString(it.Text)
+	}
+	it.grows.WriteString(s)
+	it.Text = it.grows.String()
 }
