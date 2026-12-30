@@ -18,3 +18,13 @@
 #   GO-2026-5932         x/crypto/openpgp; x/crypto v0.61.0 not affected
 #   RUSTSEC-2026-0486    rustix 1.1.6 in fcguest/firecracker/Cargo.lock
 #   GHSA-w3gc-668g-rf8f  cross-spawn 8.0.0 in fcguest/pi/install
+
+[[IgnoredVulns]]
+id = "GHSA-fjhj-hvgg-j937"
+ignoreUntil = 2027-01-29
+reason = "already fixed here: the exporters that wait on Retry-After (otlptracegrpc, otlptracehttp, otlpmetricgrpc, otlpmetrichttp) are at 1.48.0, the fixed version. Only the parent module otlptrace 1.48.0 is still flagged, because the advisory lists no fixed version for it. Operator decision 2026-12-30"
+
+[[IgnoredVulns]]
+id = "GHSA-p9q2-3w37-w9wr"
+ignoreUntil = 2027-01-29
+reason = "affected, contained: minimatch 11.0.21 (fcguest/pi/install) can be slowed down by a crafted glob pattern. It runs only in pi inside the guest VM, so it can cost that guest CPU time, not the host. Fixed in 11.0.25 (2026-12-25), past the 6-week rule on 2027-02-05, so this needs a new decision on 2027-01-29. Operator decision 2026-12-30"
