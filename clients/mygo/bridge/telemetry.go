@@ -98,7 +98,7 @@ func (l *telemetryLimits) line(now time.Time) bool {
 	return l.log.take(now, telemetryLogBurst, telemetryLogEvery)
 }
 
-// handleTelemetry takes one batch of a logged-in client (requireAuth). It is no
+// handleTelemetry takes one batch of a logged-in client (requireLogin). It is no
 // use of the login: it comes by itself. The answer {"metrics":false} tells the
 // client to send errors only. No answer repeats what was sent.
 func (s *server) handleTelemetry(w http.ResponseWriter, r *http.Request) {

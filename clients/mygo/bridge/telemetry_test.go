@@ -179,3 +179,16 @@ func TestTelemetryLimitsBounded(t *testing.T) {
 		t.Errorf("%d logins kept", len(l.login))
 	}
 }
+
+// Batches come by themselves, so they do not keep an unused login alive.
+func TestTelemetryIsNoUseOfTheLogin(t *testing.T) {
+	_, clk, _, post := telemetrySite(t)
+	clk.t = clk.t.Add(4 * day)
+	if w := post(telemetryBatch); w.Code != 200 {
+		t.Fatalf("a live login: %d", w.Code)
+	}
+	clk.t = clk.t.Add(4 * day)
+	if w := post(telemetryBatch); w.Code != 401 {
+		t.Errorf("eight days without use: %d, want 401", w.Code)
+	}
+}

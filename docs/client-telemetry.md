@@ -134,6 +134,7 @@ A client is not trusted, also after the login.
 - koto-web: login (cookie and secret) and same origin, 64 KiB per batch (413),
   only known names and values in range (400), per login 5 batches at once and then
   one each 5 seconds (429). The log takes 60 lines at once, then one a second.
+  A batch is no use of the login: it does not make it last longer.
 - Daemon: 64 rows of frames, 64 waits, 32 events, 40 stack frames of 160 bytes,
   20000 frames per batch (`InvalidArgument`); 20 batches at once, then 2 a second
   (`ResourceExhausted`); 60 log records at once, then one a second.

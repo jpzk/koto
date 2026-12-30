@@ -214,8 +214,14 @@ func newServer(auth *authStore, staticDir string, ws http.Handler) *server {
 // requireAuth: cookie and secret mandatory (401), and Origin==Host with
 // checkOrigin and on any non-GET/HEAD method (403).
 func (s *server) requireAuth(checkOrigin bool, h http.Handler) http.Handler {
+	return s.requireLogin(s.auth.valid, checkOrigin, h)
+}
+
+// requireLogin is requireAuth with the check of the login given: valid, or
+// proves for what is no use of it.
+func (s *server) requireLogin(check func(cred) bool, checkOrigin bool, h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !s.noAuth && !s.auth.valid(credOf(r)) {
+		if !s.noAuth && !check(credOf(r)) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -283,7 +289,7 @@ func (s *server) handler() http.Handler {
 	mux.Handle("/file", ownPage(true, s.requireAuth(false, s.whileSession(s.renew(cutAnswer(s.handleFile))))))
 	mux.Handle("/video", ownPage(true, s.byTicket(cutAnswer(s.handleVideo))))
 	mux.Handle("/video/ticket", ownPage(false, s.requireAuth(true, s.renew(http.HandlerFunc(s.handleTicket)))))
-	mux.Handle("/telemetry", ownPage(false, s.requireAuth(true, http.HandlerFunc(s.handleTelemetry))))
+	mux.Handle("/telemetry", ownPage(false, s.requireLogin(s.auth.proves, true, http.HandlerFunc(s.handleTelemetry))))
 	mux.Handle("/ws", ownPage(false, s.wsGate()))
 	// Static UI is public (it must load to show the code prompt); no
 	// secrets live there. Mutating methods are refused.
