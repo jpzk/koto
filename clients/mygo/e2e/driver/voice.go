@@ -51,6 +51,15 @@ func loadavg() string {
 }
 
 func voiceFlows(c *cdp, ref, sess string) error {
+	// The user said yes to this page's microphone before. Without that the first
+	// hold is the browser's question, which records nothing (shell/voice.go).
+	site, err := c.eval(`location.origin`)
+	if err == nil {
+		_, err = c.call("Browser.setPermission", map[string]any{"origin": site, "setting": "granted", "permission": map[string]any{"name": "microphone"}})
+	}
+	if err != nil {
+		return err
+	}
 	if _, err := c.call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": micSpy}); err != nil {
 		return err
 	}
@@ -67,7 +76,7 @@ func voiceFlows(c *cdp, ref, sess string) error {
 		return
 	}
 
-	err := func() error {
+	err = func() error {
 		x, y, err := send()
 		if err != nil {
 			return err
