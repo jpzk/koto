@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"testing"
 	"time"
@@ -390,7 +391,9 @@ func TestSendVideoACL(t *testing.T) {
 }
 
 // 100 MiB through the RPC, the spool and into the guest, with the client and
-// the guest in this process too: the heap stays far below the file.
+// the guest in this process too: the heap stays far below the file. The
+// collector runs early, so that what counts is memory held, not garbage: that
+// may otherwise grow with the heap the tests before this one left.
 func TestSendVideoFlatMemory(t *testing.T) {
 	cl := vidRig(t)
 	sum := make(chan int64, 1)
@@ -400,6 +403,7 @@ func TestSendVideoFlatMemory(t *testing.T) {
 		return err
 	})
 	turns := vidTurns(t)
+	defer debug.SetGCPercent(debug.SetGCPercent(10))
 	runtime.GC()
 	var m runtime.MemStats
 	runtime.ReadMemStats(&m)
