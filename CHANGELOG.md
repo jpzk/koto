@@ -13,6 +13,15 @@
     itself could read the secret. See [docs/web.md](docs/web.md).
 
 ### Added
+- koto web: attach a video to a prompt: mp4, mov or webm, up to 100 MiB, picked or
+  dropped on the page. The box shows a preview, the upload its progress and Cancel;
+  text can still be sent meanwhile. The video plays in the chat, also after a
+  reload, and the agent gets the path of the file in its workspace (#284).
+  - Location, camera data and extra tracks are removed in the browser, before
+    anything is sent. A file whose structure is not known completely is refused.
+  - It needs this version of the daemon, of koto-web and of the guest image. An
+    older one says that it cannot take videos.
+  - On the page a picture can now be dropped too.
 - koto web on the phone: the line under the message box shows the CPU, memory and
   disk of the group next to the context. Old values say "old", unknown ones are left
   out, and the numbers are only asked for while the chat is on the screen (#285).

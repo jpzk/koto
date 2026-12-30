@@ -141,6 +141,9 @@ type App struct {
 	camera        Picker                        // phone: "Camera" next to the file picker
 	attachMenu    bool                          // the attach menu is open: file, camera, location
 	place         *place                        // the place in the composer (place.go)
+	videoKit      VideoKit                      // nil: pictures only (attachvideo.go)
+	checking      *videoCheck                   // a picked file that is looked at
+	uploading     *upload                       // the video on its way
 	locate        Locator                       // nil: no location in the attach menu
 	inbox         []backend.InboxItem           // the operator inbox (EvInbox)
 	inboxOpen     bool                          // the inbox view shows (center column, or the phone's screen)
@@ -471,14 +474,14 @@ func (a *App) submit() {
 
 // canSubmit reports whether the composer has something to send.
 func (a *App) canSubmit() bool {
-	return a.hasSel && (strings.TrimSpace(a.draft) != "" || a.attach != nil || a.placeReady())
+	return a.hasSel && !a.attachWaits() && (strings.TrimSpace(a.draft) != "" || a.attach != nil || a.placeReady())
 }
 
 // submitText sends text with the attached image and place, or steers the
 // running turn with text and place; it reports whether it went. An image
 // cannot steer: with one the message waits for the turn to end. UI thread.
 func (a *App) submitText(text string) bool {
-	if !a.hasSel || (strings.TrimSpace(text) == "" && a.attach == nil && !a.placeReady()) {
+	if !a.hasSel || a.attachWaits() || (strings.TrimSpace(text) == "" && a.attach == nil && !a.placeReady()) {
 		return false
 	}
 	ref := a.selected
@@ -492,7 +495,7 @@ func (a *App) submitText(text string) bool {
 		im := at.img
 		img = &im
 		a.attach, a.attachErr = nil, ""
-		if ch := a.chats[ref]; ch != nil {
+		if ch := a.chats[ref]; ch != nil && at.video == nil {
 			ch.sentImgs = append(ch.sentImgs, im)
 		}
 	}
@@ -504,6 +507,10 @@ func (a *App) submitText(text string) bool {
 		body = withPlace(text, newPlaceLine(pl.pos, pl.approx))
 	}
 	a.place = nil
+	if at != nil && at.video != nil {
+		a.sendVideo(ref, text, body, at, pl)
+		return true
+	}
 	go func() {
 		var err error
 		if steer {
@@ -525,7 +532,7 @@ func (a *App) submitText(text string) bool {
 // back at once if that session shows and nothing new is begun there, else
 // when both are so (takeBack). UI thread.
 func (a *App) unsend(ref Ref, text string, at *attachment, pl *place) {
-	if ch := a.chats[ref]; ch != nil && at != nil {
+	if ch := a.chats[ref]; ch != nil && at != nil && at.video == nil {
 		ch.sentImgs = slices.DeleteFunc(ch.sentImgs, func(im backend.Image) bool { return &im.Data()[0] == &at.img.Data()[0] })
 	}
 	if a.kept == nil {
