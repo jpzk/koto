@@ -13,6 +13,9 @@
     itself could read the secret. See [docs/web.md](docs/web.md).
 
 ### Added
+- koto web on the phone: the line under the message box shows the CPU, memory and
+  disk of the group next to the context. Old values say "old", unknown ones are left
+  out, and the numbers are only asked for while the chat is on the screen (#285).
 - koto web: the inbox filters by type and severity too, not only by group. The
   filters combine and each choice shows its count. Hidden decisions are always
   counted, "Clear" takes only the notes shown, and on the phone severity and

@@ -85,6 +85,7 @@ type Mock struct {
 	nextID  int
 	subID   int
 	unwatch func() // ends the running WatchStats
+	unshow  func() // ends the running ShowStats
 	inbox   []backend.InboxItem
 	live    []backend.Event              // sent to every subscriber after its replay (seedLayout)
 	conf    map[string]map[string]string // changed group configurations (config.go)

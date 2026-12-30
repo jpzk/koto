@@ -482,3 +482,24 @@ func TestWatchStats(t *testing.T) {
 		t.Fatalf("the end asks for %v", m)
 	}
 }
+
+// ShowStats tells the bridge only what changes, and tells a new socket that
+// nothing is wanted before it subscribes there.
+func TestShowStats(t *testing.T) {
+	fb := newFakeBridge(t)
+	c := fb.client(t)
+	p := fb.accept(t)
+	if _, err := c.Subscribe(context.Background(), "demo", ""); err != nil {
+		t.Fatal(err)
+	}
+	p.expect(t, "sub")
+	c.ShowStats(true) // it is so already
+	c.ShowStats(false)
+	p.expect(t, "stats_hold")
+	_ = p.ws.Close()
+	p = fb.accept(t)
+	p.expect(t, "stats_hold")
+	p.expect(t, "sub")
+	c.ShowStats(true)
+	p.expect(t, "stats_live")
+}
