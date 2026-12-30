@@ -371,7 +371,9 @@ func TestMyGoE2E(t *testing.T) {
 	for time.Now().Before(dl) {
 		if _, err := os.Stat(filepath.Join(dir, "client.done")); err == nil {
 			logf("client.done seen after %d turn(s), shutting down", played.Load())
-			checkDeleted(t, ws)
+			if voiceDir == "" { // the voice flows make and delete no session
+				checkDeleted(t, ws)
+			}
 			if got := loadGroupConfig("tg")["effort"]; voiceDir == "" && got != "max" { // the driver's last config flow
 				t.Errorf("tg's effort is %v, want max", got)
 			}
