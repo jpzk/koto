@@ -201,6 +201,9 @@ type server struct {
 	open map[string]int // open /video answers per session (live.go)
 
 	tickets []byte // MAC key of the video tickets, new in every process (ticket.go)
+
+	telemetry telemetrySink // the daemon ClientTelemetry RPC; nil: errors go to the log only
+	telLimits telemetryLimits
 }
 
 func newServer(auth *authStore, staticDir string, ws http.Handler) *server {
@@ -280,6 +283,7 @@ func (s *server) handler() http.Handler {
 	mux.Handle("/file", ownPage(true, s.requireAuth(false, s.whileSession(s.renew(cutAnswer(s.handleFile))))))
 	mux.Handle("/video", ownPage(true, s.byTicket(cutAnswer(s.handleVideo))))
 	mux.Handle("/video/ticket", ownPage(false, s.requireAuth(true, s.renew(http.HandlerFunc(s.handleTicket)))))
+	mux.Handle("/telemetry", ownPage(false, s.requireAuth(true, http.HandlerFunc(s.handleTelemetry))))
 	mux.Handle("/ws", ownPage(false, s.wsGate()))
 	// Static UI is public (it must load to show the code prompt); no
 	// secrets live there. Mutating methods are refused.
