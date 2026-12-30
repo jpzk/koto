@@ -150,8 +150,8 @@ Defaults: `-creds creds`. `init -san` defaults to `defaultServerSANs` =
     is already present.
   - A 32-byte random hex token in `token-<name>` (0600).
   - `{"hash", "roles"}` under `<name>` in `tokens.json`.
-- The `tokens.json` update holds an flock on the creds directory
-  (`pkiLockCreds`) and writes atomically via a temp file and rename.
+- The changes of `clients.allow` and `tokens.json` hold an flock on the creds directory
+  (`pkiLockCreds`). `tokens.json` is written via a temp file and rename.
 - A file that is there already is written again in place. If it is open to more
   users than a new one would be, it gets the mode of a new one first (`pkiWriteFile`).
 - A corrupt `tokens.json` fails with `tokens.json is corrupt — fix it on disk first: <err>`.

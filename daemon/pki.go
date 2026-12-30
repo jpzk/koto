@@ -307,6 +307,26 @@ func pkiClient(credsDir, name string, roles []string) (token string, err error) 
 		return "", err
 	}
 
+	// Both registries, clients.allow and tokens.json, are written under an
+	// INTERPROCESS lock (audit 2026-09-11 L133). Each `koto pki client`
+	// invocation read tokens.json, added its own entry and renamed the result
+	// into place — so two runs with overlapping snapshots left the loser's
+	// token hash out of the file that authentication actually reads. The
+	// per-client `token-<name>` file still existed, so the failure looked like
+	// a working credential the daemon inexplicably rejects. `make pki-client`
+	// in a loop, or two terminals, is all it takes. The line in clients.allow
+	// gets lost the same way when webDropAllow rewrites that file meanwhile.
+	//
+	// flock, not a lockfile-by-rename: it is released by the kernel when the
+	// process exits, so an interrupted provisioning run cannot wedge every
+	// later one. The temporary name is unique as well, so the two never fight
+	// over it even if the lock is unavailable on some exotic filesystem.
+	unlock, err := pkiLockCreds(credsDir)
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
+
 	// allowlist: "<sha256hex of DER leaf> <name>" — exactly what the
 	// VerifyPeerCertificate hook in auth.go computes over rawCerts[0].
 	fp := sha256.Sum256(der)
@@ -342,24 +362,6 @@ func pkiClient(credsDir, name string, roles []string) (token string, err error) 
 	sum := sha256.Sum256([]byte(token))
 	tokPath := filepath.Join(credsDir, "tokens.json")
 
-	// The read-modify-write is under an INTERPROCESS lock (audit 2026-09-11
-	// L133). Each `koto pki client` invocation read the registry, added its
-	// own entry and renamed a fixed temporary name into place — so two runs
-	// with overlapping snapshots left the loser's token hash out of the file
-	// that authentication actually reads. The per-client `token-<name>` file
-	// still existed, so the failure looked like a working credential the
-	// daemon inexplicably rejects. `make pki-client` in a loop, or two
-	// terminals, is all it takes.
-	//
-	// flock, not a lockfile-by-rename: it is released by the kernel when the
-	// process exits, so an interrupted provisioning run cannot wedge every
-	// later one. The temporary name is unique as well, so the two never fight
-	// over it even if the lock is unavailable on some exotic filesystem.
-	unlock, err := pkiLockCreds(credsDir)
-	if err != nil {
-		return "", err
-	}
-	defer unlock()
 
 	toks := map[string]json.RawMessage{}
 	if b, err := os.ReadFile(tokPath); err == nil {
