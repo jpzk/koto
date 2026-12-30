@@ -423,6 +423,10 @@ func (c *Client) Subscribe(ctx context.Context, group, session string) (<-chan b
 	}
 	s := newSubscription(group, session)
 	c.mu.Lock()
+	if c.ctx.Err() != nil { // closed while this call waited
+		c.mu.Unlock()
+		return nil, ErrClosed
+	}
 	if c.sub != nil {
 		c.sub.end()
 	}
