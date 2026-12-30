@@ -67,17 +67,22 @@ type picture struct {
 	retry       bool // the user asked for it again
 	used        uint64
 	wanted      float32 // how far from the screen it is, 0 on it
+	sent        bool    // the user sent it (sentimage.go)
 }
 
 // picLayout is what a slot's height is made of.
 type picLayout struct {
 	failed bool
 	w, h   int // the image's real size; 0 reserves the largest height
+	sent   bool // a thumbnail, of one size
 }
 
 func (p *picture) layout() picLayout {
 	if p.state == picFailed || p.retry && p.state != picShown {
 		return picLayout{failed: true}
+	}
+	if p.sent {
+		return picLayout{sent: true}
 	}
 	return picLayout{w: p.w, h: p.h}
 }
@@ -152,6 +157,9 @@ func (a *App) imageBox() (w, h float32) {
 func (a *App) slotHeight(l picLayout) float32 {
 	if l.failed {
 		return max(20, a.touchMin())
+	}
+	if l.sent {
+		return thumbH
 	}
 	w, h := a.imageBox()
 	if l.w > 0 {
@@ -255,6 +263,11 @@ func (a *App) chatImage(c *ui.Context, it *item, n int, ref ImageRef) {
 		}
 		ui.Text(c, ref.Caption()).FontSize(txtS).TextColor(t.TextMuted).SingleLine().MaxWidth(maxW).Height(imageCaptionH).Shrink(0)
 	})
+	a.placeSlot(c, s, el)
+}
+
+// placeSlot notes where el shows s, and asks for its picture there.
+func (a *App) placeSlot(c *ui.Context, s *picSlot, el ui.Element) {
 	s.rect = el.Bounds()
 	if s.rect.H <= 0 {
 		if !s.drawn {

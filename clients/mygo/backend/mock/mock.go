@@ -89,6 +89,7 @@ type Mock struct {
 	inbox   []backend.InboxItem
 	live    []backend.Event              // sent to every subscriber after its replay (seedLayout)
 	conf    map[string]map[string]string // changed group configurations (config.go)
+	sent    map[string]backend.File      // pictures of prompts, in the workspace as the daemon leaves them
 }
 
 var (
@@ -139,7 +140,7 @@ func (m *Mock) id() string { m.nextID++; return fmt.Sprintf("m%d", m.nextID) }
 
 // line is one fixture transcript entry: a message, or a tool call if name
 // is set.
-type line struct{ role, text, name, summary string }
+type line struct{ role, text, name, summary, mime string }
 
 func user(t string) line      { return line{role: backend.RoleUser, text: t} }
 func assistant(t string) line { return line{role: backend.RoleAssistant, text: t} }
@@ -155,7 +156,7 @@ func (m *Mock) add(g *backend.Group, s backend.Session, ctxPct float64, in, out 
 		if l.name != "" {
 			ev.T, ev.Name, ev.Summary, ev.Out = backend.EvTool, l.name, l.summary, l.text
 		} else {
-			ev.T, ev.Role, ev.Text = backend.EvMsg, l.role, l.text
+			ev.T, ev.Role, ev.Text, ev.ImageMime = backend.EvMsg, l.role, l.text, l.mime
 		}
 		sd.log = append(sd.log, ev)
 	}
@@ -347,6 +348,12 @@ func (m *Mock) start(sd *sessionData, group, session, text string, img *backend.
 	echo := backend.Event{T: backend.EvMsg, Group: group, Session: session, ID: m.id(), Role: backend.RoleUser, Text: text, TS: m.ts(0), QID: qid}
 	if img != nil {
 		echo.ImageMime = img.Mime()
+		name := fmt.Sprintf(".cs/uploads/img-%d-%x.%s", m.nextID, m.nextID, strings.Replace(strings.TrimPrefix(img.Mime(), "image/"), "jpeg", "jpg", 1))
+		if m.sent == nil {
+			m.sent = map[string]backend.File{}
+		}
+		m.sent[group+"/"+name] = backend.File{Data: img.Data(), Mime: img.Mime()}
+		echo.Text = strings.TrimPrefix(text+"\n[image: "+name+"]", "\n")
 	}
 	m.publish(sd, echo)
 	m.publish(sd, backend.Event{T: backend.EvTurn, Group: group, Session: session, State: backend.TurnRunning})
@@ -470,6 +477,11 @@ func (m *Mock) ReadFile(ctx context.Context, group, path string) (backend.File, 
 		return m.opt.OnReadFile(ctx, group, path)
 	}
 	if f, ok := m.opt.Files[group+"/"+path]; ok {
+		return f, nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if f, ok := m.sent[group+"/"+path]; ok {
 		return f, nil
 	}
 	return backend.File{}, backend.ErrFileNotFound

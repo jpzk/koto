@@ -232,6 +232,10 @@ func (a *App) findImages(ch *chat) {
 			continue
 		}
 		it.looked = len(it.Text)
+		if it.T == backend.EvMsg && a.sentSlot(it) != nil {
+			ch.pics = true
+			continue
+		}
 		if it.T == backend.EvTool || it.Role != backend.RoleAssistant || !mayNameImage(it.Text) {
 			continue
 		}

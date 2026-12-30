@@ -253,6 +253,12 @@ opens the viewer. Web addresses are never fetched, they stay links.
 - A failure is one line: the reason, the path as a link, Retry.
 - Only images on the screen or less than a screen away load, 3 at once, 12 per
   message; decoded pictures keep at most 64 MB.
+- A picture the user sent is a 160 x 120 thumbnail in the message. Only the client
+  that sent it has its bytes; after a reload and in another client it loads from the
+  group's `.cs/uploads`, by the same rules as above (`sentimage.go`). The room is the
+  same in both cases, so nothing moves. The viewer calls it "image" and never shows
+  the internal path. When the file is gone the message has one line: "No picture,
+  file gone", with Retry.
 
 ### Zoom in the viewer
 

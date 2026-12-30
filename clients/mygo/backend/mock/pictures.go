@@ -12,7 +12,8 @@ import (
 
 // seedPictures adds the sessions of the image checks to main
 // (?mock=1&images=1): a landscape picture with a small icon, a portrait
-// one, a file that is gone, and two pictures in one message. The files are
+// one, a file that is gone, two pictures in one message, and pictures the
+// user sent before this client was there, one of them gone. The files are
 // drawn here and join Options.Files.
 func (m *Mock) seedPictures() {
 	files := map[string]backend.File{
@@ -20,6 +21,7 @@ func (m *Mock) seedPictures() {
 		"main/out/drawdn.png":  pngFile(chartPicture(1000, 420, color.RGBA{220, 90, 80, 255})),
 		"main/out/phone.png":   pngFile(phonePicture(780, 1688)),
 		"main/assets/icon.png": pngFile(iconPicture(48)),
+		"main/" + sentFile:      pngFile(chartPicture(800, 600, color.RGBA{60, 160, 110, 255})),
 	}
 	for k, f := range m.opt.Files {
 		files[k] = f
@@ -37,6 +39,17 @@ func (m *Mock) seedPictures() {
 		"Here it is:\n\n![last week](out/last-week.png)\n\nThe job that writes it runs every Monday.")
 	add("two", "compare the two runs",
 		"Run A:\n\n![run A, equity](out/equity.png)\n\nRun B, same axis:\n\n![run B, drawdown](out/drawdn.png)\n\nRun A is the better one.")
+	reply := "The bars go up until the last third, then they stay flat."
+	m.add(g, backend.Session{Name: "sent"}, 12, 24000, 900, sent("what do you see in this chart?", sentFile), assistant(reply),
+		sent("and in the one from last month?", ".cs/uploads/img-1797000000000000000-00000000000000aa.png"), assistant("The same shape, one step lower."))
+}
+
+// sentFile is a picture of a prompt, named as the daemon names them.
+const sentFile = ".cs/uploads/img-1797960000000000000-0123456789abcdef.png"
+
+// sent is a prompt with a picture, as the bridge reads it from the log.
+func sent(text, file string) line {
+	return line{role: backend.RoleUser, text: text + "\n[image: " + file + "]", mime: "image/png"}
 }
 
 func pngFile(img image.Image) backend.File {
