@@ -634,3 +634,21 @@ func (a *App) tidyNotes(c *ui.Context) {
 		c.After(left)
 	}
 }
+
+func (a *App) snapVoice() *SnapVoice {
+	v := &a.voice
+	if !a.voiceReady() {
+		return nil
+	}
+	s := &SnapVoice{Hint: v.hint, Notes: []string{}}
+	if r := v.rec; r != nil {
+		s.Recording, s.Locked = true, r.locked
+		if r.sound != nil {
+			s.Seconds = r.sound.Len().Seconds()
+		}
+	}
+	for _, n := range v.notes {
+		s.Notes = append(s.Notes, [...]string{"waiting", "turning", "sending", "sent", "failed: " + n.why}[n.state])
+	}
+	return s
+}
