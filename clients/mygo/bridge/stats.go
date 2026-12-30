@@ -7,7 +7,8 @@ package main
 //	          every change for every group, so the tree can mark busy ones
 //	stats     {group, session, stats:{...}}           every statsEvery for
 //	          the subscribed session: tok/s, ctx, cache, 5h/7d rate limits,
-//	          the group VM's cpu/mem/space
+//	          the group VM's cpu/mem/space; not between stats_hold
+//	          and stats_live, while the client does not show the chat
 //	fleet     {tok_s, sessions:[{group, session, stats}]}  every statsEvery
 //	          while the client's Stats view is open (stats_watch {refs}): all
 //	          its cards in one message
@@ -268,6 +269,44 @@ func (c *conn) statsLoop(ctx context.Context, group, session string) {
 		}
 		return c.send(statsFrame{T: "stats", Group: group, Session: session, Stats: s})
 	})
+}
+
+// startStats sends the stats of a new subscription until sub ends, unless
+// the client holds them.
+func (c *conn) startStats(sub context.Context, group, session string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.statsCan != nil {
+		c.statsCan()
+		c.statsCan = nil
+	}
+	c.statsRun = func() {
+		ctx, cancel := context.WithCancel(sub)
+		c.statsCan = cancel
+		go c.statsLoop(ctx, group, session)
+	}
+	if !c.statsHeld {
+		c.statsRun()
+	}
+}
+
+// holdStats stops asking the daemon for the subscribed session's stats while
+// the client does not show its chat (stats_hold), and goes on with a new one
+// at once (stats_live). A client from before it never holds.
+func (c *conn) holdStats(hold bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if hold == c.statsHeld {
+		return
+	}
+	c.statsHeld = hold
+	if c.statsCan != nil {
+		c.statsCan()
+		c.statsCan = nil
+	}
+	if !hold && c.statsRun != nil {
+		c.statsRun()
+	}
 }
 
 // maxWatched bounds the sessions of a stats_watch: each costs one Metrics

@@ -8,12 +8,14 @@ package main
 import (
 	"context"
 	"log"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"koto/clients/mygo/backend"
 	"koto/clients/mygo/shell"
+	"koto/clients/mygo/telemetry"
 )
 
 // root switches between the login screen and the shell.
@@ -28,10 +30,12 @@ type root struct {
 	link  link
 	store shell.Store
 	post  func(func())
-	tab   shell.History // the browser's, or nil
+	tab   shell.History        // the browser's, or nil
+	tel   *telemetry.Collector // or nil
 }
 
 func (r *root) View(c *ui.Context) {
+	defer r.tel.Catch()
 	if r.app != nil {
 		// The shell zooms itself (Zoom.Frame).
 		r.app.View(c)
@@ -88,6 +92,10 @@ func (r *root) check(ctx context.Context, l link, wake <-chan struct{}, post fun
 func (r *root) start() {
 	var app *shell.App
 	be := r.link.Backend(func(s string) {
+		if s == "logged out" { // a browser loads a new page now
+			r.tel.Event(telemetry.LoggedOut)
+			r.tel.Save()
+		}
 		r.post(func() {
 			if app != nil && r.app == app { // not one that is over
 				app.SetLink(s)
@@ -97,11 +105,18 @@ func (r *root) start() {
 	app = shell.New(be, r.post)
 	app.SetZoom(r.zoom)
 	app.SetStore(r.store)
+	if r.login != nil { // the time to type a code is not the client's
+		began = time.Time{}
+	}
+	app.SetTelemetry(r.tel, began)
+	began = time.Time{}
 	if r.tab != nil {
 		app.SetHistory(r.tab)
 	}
 	app.SetPicker(pickImage)
 	app.SetCamera(pickCamera)
+	app.SetMicrophone(newMicrophone())
+	app.SetVideoKit(newVideoKit())
 	app.SetLocator(locate)
 	app.SetOpener(newOpener())
 	app.SetVideo(newVideo(r.link, r.post))
@@ -115,6 +130,7 @@ func (r *root) start() {
 	ctx, stop := context.WithCancel(context.Background())
 	r.app, r.login, r.stop = app, nil, stop
 	app.Start(ctx)
+	go r.tel.Run(ctx)
 }
 
 // run asks for the login and goes on from there; again after a logout that
@@ -177,12 +193,17 @@ type pairer interface {
 func main() {
 	store := newStore()
 	r := &root{link: newLink(), store: store, zoom: shell.NewZoom(store)}
+	r.tel = newTelemetry(r.link)
+	defer r.tel.Catch()
 	mygo.App.WhenReady(func() {
 		var win *mygo.Window
 		ready := make(chan struct{})
 		post := func(fn func()) {
 			<-ready
-			win.Update(fn)
+			win.Update(func() {
+				defer r.tel.Catch()
+				fn()
+			})
 		}
 		r.post = post
 		tab, pair := newHistory(post, r.pair)
@@ -199,6 +220,7 @@ func main() {
 		})
 		close(ready)
 		zoomInput(r.zoom, r.pinch, post)
+		dropInput(func() *shell.App { return r.app }, post)
 		exposeState(func() *shell.App { return r.app }, func() *shell.Login { return r.login }, r.zoom, post)
 	})
 	if err := mygo.App.Run(); err != nil {

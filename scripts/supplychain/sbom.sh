@@ -32,7 +32,8 @@
 #     (node, npm, claude-code, codex, tmux/libevent/ncurses, the fedora base by
 #     digest), fcguest/pi/install/package-lock.json (checked against
 #     PI_LOCK_SHA256) and fcguest/guest/rpms.lock (build toolchain, scope
-#     "excluded": not shipped).
+#     "excluded": not shipped). koto-voice (whisper.cpp, static glibc, libstdc++,
+#     libgcc) and its model come from the pins of voice/build.sh.
 #
 # Tool: cyclonedx-gomod from PATH if present (CI installs v1.12.0), else
 # `go run ...@v1.12.0` — an exact version, verified by sum.golang.org. Keep

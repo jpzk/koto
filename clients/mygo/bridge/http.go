@@ -192,27 +192,41 @@ type server struct {
 	ws     http.Handler // set by the WS layer; nil -> 503
 	files  fileReader   // the daemon ReadFile RPC; nil -> /file 501
 	videos videoReader  // the daemon ReadFileChunk RPC; nil -> /video 501
+	sender videoSender  // the daemon SendVideo RPC; nil -> /upload 501
 	hosts  *hostAllow   // Host allowlist wrapping every route
 	// noAuth (-no-auth) skips the login: every request counts as logged
 	// in. Origin==Host still holds. Development only.
 	noAuth bool
 
-	vmu  sync.Mutex
-	open map[string]int // open /video answers per session (live.go)
+	vmu     sync.Mutex
+	open    map[string]int // open /video answers per session (live.go)
+	uploads map[string]int // running uploads per session (upload.go)
+
+	voice  voiceEngine          // nil -> no voice messages (voice.go)
+	voices map[string]*voiceUse // per session, under vmu
 
 	tickets []byte // MAC key of the video tickets, new in every process (ticket.go)
+
+	telemetry telemetrySink // the daemon ClientTelemetry RPC; nil: errors go to the log only
+	telLimits telemetryLimits
 }
 
 func newServer(auth *authStore, staticDir string, ws http.Handler) *server {
 	hosts, _ := newHostAllow(defaultAddr, nil) // defaultAddr is a valid host:port
-	return &server{auth: auth, static: newStaticHandler(staticDir), ws: ws, hosts: hosts, open: map[string]int{}, tickets: newTicketKey()}
+	return &server{auth: auth, static: newStaticHandler(staticDir), ws: ws, hosts: hosts, open: map[string]int{}, uploads: map[string]int{}, voices: map[string]*voiceUse{}, tickets: newTicketKey()}
 }
 
 // requireAuth: cookie and secret mandatory (401), and Origin==Host with
 // checkOrigin and on any non-GET/HEAD method (403).
 func (s *server) requireAuth(checkOrigin bool, h http.Handler) http.Handler {
+	return s.requireLogin(s.auth.valid, checkOrigin, h)
+}
+
+// requireLogin is requireAuth with the check of the login given: valid, or
+// proves for what is no use of it.
+func (s *server) requireLogin(check func(cred) bool, checkOrigin bool, h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !s.noAuth && !s.auth.valid(credOf(r)) {
+		if !s.noAuth && !check(credOf(r)) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -278,8 +292,11 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("/auth", s.handleAuth)
 	mux.Handle("/logout", s.requireAuth(true, http.HandlerFunc(s.handleLogout)))
 	mux.Handle("/file", ownPage(true, s.requireAuth(false, s.whileSession(s.renew(cutAnswer(s.handleFile))))))
+	mux.Handle("/voice", ownPage(false, s.requireAuth(false, s.whileSession(s.renew(cutAnswer(s.handleVoice))))))
 	mux.Handle("/video", ownPage(true, s.byTicket(cutAnswer(s.handleVideo))))
 	mux.Handle("/video/ticket", ownPage(false, s.requireAuth(true, s.renew(http.HandlerFunc(s.handleTicket)))))
+	mux.Handle("/telemetry", ownPage(false, s.requireLogin(s.auth.proves, true, http.HandlerFunc(s.handleTelemetry))))
+	mux.Handle("/upload", ownPage(false, s.requireAuth(true, s.whileSession(s.renew(cutAnswer(s.handleUpload))))))
 	mux.Handle("/ws", ownPage(false, s.wsGate()))
 	// Static UI is public (it must load to show the code prompt); no
 	// secrets live there. Mutating methods are refused.
@@ -294,6 +311,7 @@ func (s *server) handler() http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
+		w.Header().Set("Permissions-Policy", "microphone=(self)") // voice messages: this page, no frame in it
 		s.static.ServeHTTP(w, r)
 	}))
 	return limitBody(s.hosts.wrap(s.ownCookie(mux)))

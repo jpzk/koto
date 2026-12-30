@@ -112,6 +112,9 @@ dir>` and `ExecStart=/usr/local/bin/koto daemon` (`renderUnit`).
   Default `8787` — `daemon/daemon.go` var `PORT_BASE`, `initPaths`.
 - `BIND` (legacy) — bind address for the in-process proxy listeners.
   Default `127.0.0.1` — `daemon/daemon.go` `daemonMain` → `proxyStart`.
+- `KOTO_CLIENT_TELEMETRY`: `0` switches off the metrics and logs of the koto web
+  clients. Default on, and without effect while no OTLP endpoint is set:
+  `daemon/client_telemetry.go`, [client-telemetry.md](client-telemetry.md).
 - `INVOCATION_ID` (set by systemd) — only checked to word a posture finding
   (`the daemon is not running under koto.service`) — `daemon/posture.go`.
 
@@ -126,6 +129,9 @@ dir>` and `ExecStart=/usr/local/bin/koto daemon` (`renderUnit`).
   is **unverified** (no code path loads koto.env into the installer env was
   found).
 - `KOTO_HOME` — default state dir for `stateDirOf` (`daemon/install.go`).
+- `KOTO_VOICE_DIR` — absolute path of the directory with the speech helper
+  and its model. Default `/usr/local/lib/koto/voice` — `daemon/voice.go`
+  `voiceDir`, [voice.md](voice.md).
 
 ### 2.3 Client (`koto ctl`, and the wizard smoke test)
 

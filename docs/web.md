@@ -159,6 +159,18 @@ audit record (`web_logout_all`). If
 koto-web does not confirm, the command fails and says so: treat the sessions
 as still valid.
 
+## Voice messages
+
+Off until you run `koto voice install` ([voice.md](voice.md): size, speed, privacy).
+Then holding the send button records a voice message, your own host turns it into
+text, and the text is sent
+([DESIGN.md](../clients/mygo/docs/DESIGN.md), "Voice messages"). The recording is
+never stored. The browser allows the microphone on https or localhost only.
+
+The daemon gives koto-web its voice socket in `KOTO_VOICE_SOCKET`. A koto-web that
+you run yourself takes the same path with `-voice-socket`
+(`/var/lib/koto/run/voice.sock`, for the daemon's own user only).
+
 ## Guest ports and the koto web hostname
 
 Do not publish a guest port on the hostname browsers use for koto web, on any

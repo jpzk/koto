@@ -123,7 +123,8 @@ stream):
   (one capped, no-follow, read-only file read under /workspace for the
   ReadFile RPC, `fcguest/readfile.go`), `read_chunk` (at most 2 MiB of one
   video under the same path rules, for the ReadFileChunk RPC,
-  `fcguest/readchunk.go`), `shutdown`
+  `fcguest/readchunk.go`), `put_file` (one video into `.cs/uploads` for the
+  SendVideo RPC, raw bytes after the request, `fcguest/putfile.go`), `shutdown`
   (sync + umount + poweroff — dirty-ext4 protection for workspace.img).
 - PID-1 zombie reaping via a central wait4(-1) loop with a tracked-pid table
   (the catatonit role), children in their own process groups.

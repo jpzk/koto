@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"koto/clients/mygo/telemetry"
 )
 
 // Videos of agent messages in the chat (docs/DESIGN.md, "Videos").
@@ -88,6 +90,9 @@ func hasExt(p string, exts []string) bool {
 // videoCaption is the text under a video: its file name, after the alt text
 // if there is one.
 func videoCaption(r ImageRef) string {
+	if strings.HasPrefix(r.Path, ".cs/uploads/") { // sent by a user: the name is koto's
+		return "sent video"
+	}
 	if r.Alt == "" {
 		return path.Base(r.Path)
 	}
@@ -148,6 +153,7 @@ func (a *App) openVideo(s *videoSlot) {
 		}
 		if st.Failed != "" {
 			s.failed = st.Failed
+			a.tel.to.Event(telemetry.VideoFailed)
 			a.closeVideo()
 			return
 		}

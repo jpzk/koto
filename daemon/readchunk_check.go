@@ -19,6 +19,7 @@ import (
 
 const (
 	readVideoMaxSize  = 512 << 20 // bytes, the whole file
+	sentVideoMaxSize  = 100 << 20 // bytes, a video a client sends
 	readChunkMaxBytes = 2 << 20   // bytes per answer; fits gRPC's default 4 MiB receive limit
 	readChunkHeadSize = 512       // leading bytes the type is decided on
 	readChunkIDLen    = 32        // hex digits of an identity

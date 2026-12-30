@@ -18,6 +18,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"koto/clients/mygo/backend"
+	"koto/clients/mygo/telemetry"
 )
 
 // Ref names one session.
@@ -49,12 +50,15 @@ type groupNode struct {
 type item struct {
 	backend.Event
 	toolOpen bool
-	thumb    *thumb       // a sent image, for a user msg with image_mime
-	slots    []*picSlot   // an agent message's images, in order (chatimage.go)
-	videos   []*videoSlot // and its videos (chatvideo.go)
-	kept     kept         // what its text parsed to (chatlog.go)
-	row      rowBox       // where its row of the log is
-	looked   int          // how much of its text was looked through for images (findImages)
+	thumb    *thumb          // a sent image, for a user msg with image_mime
+	slots    []*picSlot      // an agent message's images, in order (chatimage.go)
+	videos   []*videoSlot    // and its videos (chatvideo.go)
+	voice    []float32       // the bars of a message that was spoken (voice.go)
+	kept     kept            // what its text parsed to (chatlog.go)
+	row      rowBox          // where its row of the log is
+	looked   int             // how much of its text was looked through for images (findImages)
+	names    bool            // that much may name an image
+	grows    strings.Builder // Text while deltas come (grow)
 }
 
 type chat struct {
@@ -105,6 +109,7 @@ type App struct {
 	usageW    float32
 	fleet     fleet                // stats.go
 	watched   []backend.SessionRef // what the Stats view asked for
+	chatStats int8                 // the open chat's numbers: 0 nothing said yet, 1 wanted, -1 not (watchStats)
 	errText   string
 	sidebarW  float32
 
@@ -140,6 +145,9 @@ type App struct {
 	camera        Picker                        // phone: "Camera" next to the file picker
 	attachMenu    bool                          // the attach menu is open: file, camera, location
 	place         *place                        // the place in the composer (place.go)
+	videoKit      VideoKit                      // nil: pictures only (attachvideo.go)
+	checking      *videoCheck                   // a picked file that is looked at
+	uploading     *upload                       // the video on its way
 	locate        Locator                       // nil: no location in the attach menu
 	inbox         []backend.InboxItem           // the operator inbox (EvInbox)
 	inboxOpen     bool                          // the inbox view shows (center column, or the phone's screen)
@@ -250,11 +258,14 @@ type App struct {
 	mSearch   bool
 	mSheet    bool
 
+	voice voiceState // voice messages (voice.go)
+
 	nav      navState // the browser's history (nav.go)
 	sessMenu bool     // the desktop header's session menu is open
 
 	rects      map[string][4]float32 // layout marks of the last frame (MeasureLayout, layout.go)
 	statusNeed float32               // the width the desktop header's status needs (Snapshot)
+	tel        measure               // telemetry.go
 }
 
 // New returns the UI state for be. post must run fn on the UI thread and
@@ -296,16 +307,20 @@ func (a *App) zoomAnchor(x, y, from, to float32) {
 // Cancelling ctx ends every subscription.
 func (a *App) Start(ctx context.Context) {
 	a.ctx = ctx
+	a.probeVoice()
 	go func() {
 		groups, err := a.be.Groups(ctx)
 		a.post(func() {
 			if err != nil {
 				a.errText = err.Error()
+				a.tel.fail(telemetry.LoadFailed, err)
 				return
 			}
 			a.setGroups(groups)
 			if !a.hasSel && len(a.groups) > 0 && len(a.groups[0].sessions) > 0 {
 				a.show(a.firstRef())
+			} else if !a.hasSel {
+				a.tel.usable() // there is no session to open
 			}
 		})
 	}()
@@ -368,6 +383,7 @@ func (a *App) show(ref Ref) {
 	if sn := a.node(ref); sn != nil {
 		sn.s.Unread = 0
 	}
+	_, seen := a.chats[ref]
 	ch := a.chatOf(ref)
 	if a.subCancel != nil {
 		if a.subRef == ref {
@@ -380,10 +396,16 @@ func (a *App) show(ref Ref) {
 	}
 	ctx, cancel := context.WithCancel(a.ctx)
 	a.subRef, a.subCancel = ref, cancel
+	a.tel.opening(ch, seen)
 	go func() {
 		events, err := a.be.Subscribe(ctx, ref.Group, ref.Session)
 		if err != nil {
-			a.post(func() { a.errText = err.Error() })
+			a.post(func() {
+				if ctx.Err() == nil { // else another session was picked since
+					a.errText = err.Error()
+					a.tel.fail(telemetry.SubscribeFailed, err)
+				}
+			})
 			return
 		}
 		for ev := range events {
@@ -397,6 +419,8 @@ func (a *App) show(ref Ref) {
 // msg after the deltas, and the transcript after every resubscribe).
 // Unknown kinds are ignored, as the contract asks. UI thread only.
 func (a *App) apply(ch *chat, ev backend.Event) {
+	_, dup := ch.byID[ev.ID]
+	a.tel.event(ch, &ev, dup)
 	switch ev.T {
 	case backend.EvMsg, backend.EvTool:
 		if ev.QID != "" {
@@ -414,12 +438,13 @@ func (a *App) apply(ch *chat, ev backend.Event) {
 		ch.items = append(ch.items, it)
 		ch.byID[ev.ID] = it
 		a.echoImage(ch, it)
+		a.voiceEcho(ch, it)
 		if ev.T == backend.EvMsg && ev.Role == backend.RoleAssistant && ch.turn == backend.TurnRunning {
 			ch.streamID = ev.ID
 		}
 	case backend.EvDelta:
 		if it := ch.byID[ev.ID]; it != nil {
-			it.Text += ev.Text
+			it.grow(ev.Text)
 			return
 		}
 		// The bridge streams a reply as deltas before its final msg.
@@ -466,14 +491,14 @@ func (a *App) submit() {
 
 // canSubmit reports whether the composer has something to send.
 func (a *App) canSubmit() bool {
-	return a.hasSel && (strings.TrimSpace(a.draft) != "" || a.attach != nil || a.placeReady())
+	return a.hasSel && !a.attachWaits() && (strings.TrimSpace(a.draft) != "" || a.attach != nil || a.placeReady())
 }
 
 // submitText sends text with the attached image and place, or steers the
 // running turn with text and place; it reports whether it went. An image
 // cannot steer: with one the message waits for the turn to end. UI thread.
 func (a *App) submitText(text string) bool {
-	if !a.hasSel || (strings.TrimSpace(text) == "" && a.attach == nil && !a.placeReady()) {
+	if !a.hasSel || a.attachWaits() || (strings.TrimSpace(text) == "" && a.attach == nil && !a.placeReady()) {
 		return false
 	}
 	ref := a.selected
@@ -481,13 +506,16 @@ func (a *App) submitText(text string) bool {
 	a.chatScroll.toEnd()
 	a.deskChat.toEnd()
 	steer := a.running() && a.attach == nil
+	if !a.running() {
+		a.tel.sending(a.chats[ref])
+	}
 	var img *backend.Image
 	at := a.attach
 	if at != nil {
 		im := at.img
 		img = &im
 		a.attach, a.attachErr = nil, ""
-		if ch := a.chats[ref]; ch != nil {
+		if ch := a.chats[ref]; ch != nil && at.video == nil {
 			ch.sentImgs = append(ch.sentImgs, im)
 		}
 	}
@@ -499,6 +527,10 @@ func (a *App) submitText(text string) bool {
 		body = withPlace(text, newPlaceLine(pl.pos, pl.approx))
 	}
 	a.place = nil
+	if at != nil && at.video != nil {
+		a.sendVideo(ref, text, body, at, pl)
+		return true
+	}
 	go func() {
 		var err error
 		if steer {
@@ -510,6 +542,8 @@ func (a *App) submitText(text string) bool {
 			a.post(func() {
 				a.errText = err.Error()
 				a.unsend(ref, text, at, pl)
+				a.tel.fail(telemetry.SendFailed, err)
+				a.tel.notSent(a.chats[ref])
 			})
 		}
 	}()
@@ -520,7 +554,7 @@ func (a *App) submitText(text string) bool {
 // back at once if that session shows and nothing new is begun there, else
 // when both are so (takeBack). UI thread.
 func (a *App) unsend(ref Ref, text string, at *attachment, pl *place) {
-	if ch := a.chats[ref]; ch != nil && at != nil {
+	if ch := a.chats[ref]; ch != nil && at != nil && at.video == nil {
 		ch.sentImgs = slices.DeleteFunc(ch.sentImgs, func(im backend.Image) bool { return &im.Data()[0] == &at.img.Data()[0] })
 	}
 	if a.kept == nil {
@@ -534,7 +568,7 @@ func (a *App) interrupt() {
 	ref := a.selected
 	go func() {
 		if err := a.be.Interrupt(a.ctx, ref.Group, ref.Session); err != nil {
-			a.post(func() { a.errText = err.Error() })
+			a.post(func() { a.errText = err.Error(); a.tel.fail(telemetry.InterruptFailed, err) })
 		}
 	}()
 }
@@ -639,14 +673,21 @@ func CtxChip(u backend.Event) string {
 // linkLost is the link state of a dropped connection.
 const linkLost = "reconnecting"
 
+// linkUp is the one of a connection to koto-web.
+const linkUp = "bridge connected"
+
 // SetLink sets the backend/connection part of the status line, such as
 // "bridge connected" or "reconnecting". UI thread only.
 func (a *App) SetLink(s string) {
+	a.tel.link(s)
 	if s == linkLost {
 		a.loseStats()
 		for _, ch := range a.chats {
 			ch.loseQueue()
 		}
+	}
+	if a.link == linkLost && s != linkLost {
+		a.probeVoice() // it may be another koto-web now
 	}
 	a.link = s
 }

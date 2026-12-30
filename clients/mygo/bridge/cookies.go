@@ -33,7 +33,7 @@ func (s *server) ownCookie(h http.Handler) http.Handler {
 			if slices.Contains(live, c.Value) || !s.auth.known(c.Value) {
 				continue
 			}
-			if secret != "" && s.auth.pair(cred{c.Value, secret}) ||
+			if secret != "" && s.auth.proves(cred{c.Value, secret}) ||
 				ticket != "" && s.ticketOK(ticket, sessKey(c.Value), v) {
 				live = slices.Insert(live, 0, c.Value)
 			} else {

@@ -630,6 +630,13 @@ func sendNowTurn(ot *otelTurn, g, session, msg string) error {
 	// Compaction turns are delivered verbatim (turnMessage): the guest keys
 	// off their first bytes.
 	augmented := turnMessage(msg, func() string { return contextBlock(budgetKeyFor(groupProvider(g)), latestMetric(g)) })
+	// A video goes ahead of its message, on a connection of its own
+	// (video.go). An interrupt in the middle discards the prompt.
+	augmented = deliverVideos(g, augmented, cancelC)
+	if turnCanceled(cancelC) {
+		emitLogfG("send", g, "info", "group=%s session=%s: turn canceled before delivery; prompt discarded", g, sessionMarkerName(session))
+		return nil
+	}
 
 	// microVM delivery: the guest agent materializes the per-session
 	// system-prompt + config.json in the guest workspace and writes the

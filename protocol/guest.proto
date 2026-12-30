@@ -250,6 +250,15 @@ message GuestChunk {
   bytes  head     = 7; // first min(total, 512) bytes of the file
 }
 
+// put_file: one video into /workspace/.cs/uploads (fcguest/putfile.go), sent
+// before the turn that names it. The guest answers ok ("ready"), the host
+// writes size raw bytes, the guest answers once more when the file is in its
+// place. size 0 only asks whether this image knows the op.
+message GuestPutFileReq {
+  string name = 1; // vid-<digits>-<16 hex>.mp4|webm, nothing else
+  int64  size = 2;
+}
+
 message AgentRequest {
   oneof op {
     InitReq        init         = 1;
@@ -261,6 +270,7 @@ message AgentRequest {
     ShutdownReq    shutdown     = 7;
     GuestReadFileReq read_file  = 8;
     GuestReadChunkReq read_chunk = 9; // an older guest image answers "unknown op"
+    GuestPutFileReq put_file = 10; // raw bytes follow; an older guest image answers "unknown op"
   }
 }
 

@@ -134,7 +134,7 @@ func withPlace(text string, l placeLine) string {
 // adds its "[image: ..]" line behind it, which stays with the text.
 func splitPlace(text string) (rest string, l placeLine, ok bool) {
 	body, marker := text, ""
-	if i := strings.LastIndexByte(text, '\n'); i >= 0 && strings.HasPrefix(text[i+1:], "[image: .cs/uploads/") {
+	if i := strings.LastIndexByte(text, '\n'); i >= 0 && (strings.HasPrefix(text[i+1:], "[image: .cs/uploads/") || strings.HasPrefix(text[i+1:], "[video not delivered: ")) {
 		body, marker = text[:i], text[i+1:]
 	}
 	i := strings.LastIndexByte(body, '\n')

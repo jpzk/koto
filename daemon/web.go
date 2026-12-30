@@ -546,7 +546,8 @@ type webSupervisor struct {
 	stopped bool
 	stopCh  chan struct{}
 	done    chan struct{}
-	pairMu  sync.Mutex // one `koto web pair` at a time
+	voice   *voiceServer // nil: koto-web gets no voice socket
+	pairMu  sync.Mutex   // one `koto web pair` at a time
 	waiter  chan webPayload
 	waitFor string
 
@@ -618,6 +619,12 @@ func (s *webSupervisor) env(token string) []string {
 		"KOTO_CERT=" + filepath.Join(creds, "client-"+webClientName+".crt"),
 		"KOTO_KEY=" + filepath.Join(creds, "client-"+webClientName+".key"),
 		"KOTO_TOKEN=" + token,
+	}
+	if s.voice != nil {
+		// Always, installed or not: koto-web asks over it (voice.go), so voice
+		// messages come and go with `koto voice`, without a restart. Not a flag,
+		// because an older koto-web would stop at one it does not know.
+		e = append(e, "KOTO_VOICE_SOCKET="+s.voice.sock)
 	}
 	if s.srvName != "" {
 		e = append(e, "KOTO_SERVER_NAME="+s.srvName)

@@ -213,6 +213,16 @@ service Koto {
   // until acl.json grants `providers`; not on the in-guest ctl plane.
   rpc Providers   (ProvidersReq)   returns (ProvidersResp);
 
+  // ClientTelemetry takes one batch of performance numbers, errors and
+  // crashes of a koto web client, forwarded by koto-web, into the daemon's
+  // OpenTelemetry export (daemon/client_telemetry.go, docs/client-telemetry.md).
+  // The client is untrusted: every name is an enum of this file, there is no
+  // free text, and size, count and rate are bounded. metrics=false in the
+  // answer: nothing is collected (no OTLP endpoint, or KOTO_CLIENT_TELEMETRY=0).
+  // UNTARGETED, denied by default to every non-admin role; not on the
+  // in-guest ctl plane.
+  rpc ClientTelemetry (ClientTelemetryReq) returns (ClientTelemetryResp);
+
   // ---- ACL management (HARDCODED admin-only: these verbs can never be
   // granted via acl.json — a role granting itself acl_set_role would be
   // privilege escalation to full control; see daemon/acl.go) ----
@@ -293,6 +303,17 @@ service Koto {
   // (ACL-projected) item set, then a full snapshot on every change. No seq,
   // no cursor — a client that misses frames converges on the next one.
   rpc WatchInbox (InboxReq) returns (stream InboxResp);
+  // SendVideo is Send with one video, streamed (daemon/video.go, guest side
+  // fcguest/putfile.go), so nobody holds all of it in memory. The first
+  // message carries head, the later ones data, and each one the group, since
+  // the ACL looks at every message. The turn is queued only after exactly
+  // head.size bytes arrived; a stream that ends early has queued nothing and
+  // leaves no file behind. head.check asks for the answer without sending
+  // the video. mp4 and webm by content sniff, <= 100 MiB. A refused video is
+  // answered in band (BaseResp.error); a login or grant that is missing or
+  // revoked, a stalled and a broken stream are gRPC status errors.
+  // Authorized as send, not as a verb of its own.
+  rpc SendVideo   (stream VideoPiece) returns (BaseResp);
 }
 
 // ---- streaming frames ----
@@ -1037,6 +1058,97 @@ message ProvidersResp {
   repeated ProviderStatus providers = 3;  // every known provider, display order
 }
 
+// ---- client telemetry (rpc ClientTelemetry) ----
+
+// ClientTelemetryReq is one batch. koto-web takes the same message as JSON
+// (protojson) on POST /telemetry.
+message ClientTelemetryReq {
+  ClientInfo          client  = 1;
+  repeated ClientFrames frames  = 2;
+  repeated ClientTiming timings = 3;
+  repeated ClientEvent  events  = 4;
+  uint32 dropped = 5;  // events the client itself threw away since the last batch
+}
+
+// ClientInfo is the kind of client, in broad terms only.
+message ClientInfo {
+  enum Kind { KIND_UNSPECIFIED = 0; BROWSER = 1; APP = 2; }
+  enum Platform { PLATFORM_UNSPECIFIED = 0; ANDROID = 1; IOS = 2; LINUX = 3; MACOS = 4; WINDOWS = 5; OTHER_PLATFORM = 6; }
+  enum Layout { LAYOUT_UNSPECIFIED = 0; PHONE = 1; DESKTOP = 2; }
+  enum Refresh { REFRESH_UNSPECIFIED = 0; HZ_60 = 1; HZ_90 = 2; HZ_120 = 3; OTHER_REFRESH = 4; }
+  Kind     kind     = 1;
+  Platform platform = 2;
+  Layout   layout   = 3;
+  Refresh  refresh  = 4;  // unspecified: not known
+  string   version  = 5;  // "1.19.1" or "dev"
+}
+
+// ClientFrames counts the frames drawn while the client did one thing.
+message ClientFrames {
+  enum Doing { DOING_UNSPECIFIED = 0; IDLE = 1; SCROLLING = 2; TYPING = 3; STREAMING = 4; OPENING = 5; }
+  // The messages in the open chat, as a range.
+  enum Chat { CHAT_UNSPECIFIED = 0; NONE = 1; UNDER_100 = 2; UNDER_1000 = 3; UNDER_5000 = 4; FROM_5000 = 5; }
+  Doing doing = 1;
+  Chat  chat  = 2;
+  // Per bucket the frames and the sum of their times. Upper borders in ms:
+  // 1 2 4 8 16 33 50 100 250, then the rest: always 10 entries each.
+  repeated uint32 count  = 3;
+  repeated double sum_ms = 4;
+  double worst_ms = 5;
+}
+
+// ClientTiming is one measured value.
+message ClientTiming {
+  enum What {
+    WHAT_UNSPECIFIED = 0;
+    START          = 1;  // ms, start until usable
+    SESSION_OPEN   = 2;  // ms, first show of a session until its messages are there
+    SESSION_SWITCH = 3;  // ms, the same for one shown before
+    SEND           = 4;  // ms, sending until the message shows
+    RECONNECT      = 5;  // ms, connection lost until it is back
+    HEAP           = 6;  // bytes in use
+    GC_PAUSE       = 7;  // ms, longest pause since the last batch
+    GC_RUNS        = 8;  // collections since the last batch
+  }
+  What   what  = 1;
+  double value = 2;
+}
+
+// ClientEvent is an error, a warning or a crash: what kind, never its text.
+message ClientEvent {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    // errors
+    LOAD_FAILED      = 1;   // the list of sessions did not load
+    SUBSCRIBE_FAILED = 2;   // a session did not open
+    SEND_FAILED      = 3;
+    INTERRUPT_FAILED = 4;
+    IMAGE_FAILED     = 5;
+    VIDEO_FAILED     = 6;
+    FILE_FAILED      = 7;
+    CONFIG_FAILED    = 8;
+    SESSION_FAILED   = 9;   // creating or deleting a session
+    DAEMON_ERROR     = 10;  // an error frame of koto-web
+    // warnings
+    LINK_LOST        = 20;
+    LOGGED_OUT       = 21;
+    // crashes, by class of the panic
+    PANIC_NIL        = 40;
+    PANIC_INDEX      = 41;
+    PANIC_MAP        = 42;
+    PANIC_TYPE       = 43;
+    PANIC_OTHER      = 44;
+  }
+  Kind   kind  = 1;
+  uint32 count = 2;  // how often since the last batch, at least 1
+  // Crashes only, innermost first: "package.func file.go:12", or "other".
+  repeated string stack = 3;
+}
+
+message ClientTelemetryResp {
+  bool metrics = 1;  // false: send errors only
+}
+
 // Budget (see the Budget rpc comment and daemon/budget_admin.go).
 //   show:  no other field.
 //   set:   provider, [auth], field, value. field is usd_per_day |
@@ -1200,3 +1312,17 @@ message GoalDecideReq {
 }
 message InboxDismissReq  { repeated string ids = 1; }
 message InboxDismissResp { bool ok = 1; string error = 2; int32 dismissed = 3; }
+
+// SendVideo (see the rpc comment and daemon/video.go).
+message VideoHead {
+  string session = 1; // as SendReq.session
+  string msg     = 2; // the text; may be empty
+  string mime    = 3; // video/mp4 | video/webm; must match the first bytes
+  int64  size    = 4; // exactly how many bytes follow
+  bool   check   = 5; // only ask whether it would be taken; nothing follows
+}
+message VideoPiece {
+  string    group = 1; // in every message, always the same
+  VideoHead head  = 2; // first message only
+  bytes     data  = 3; // later messages, <= 1 MiB each
+}

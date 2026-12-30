@@ -141,7 +141,7 @@ func TestStatsOld(t *testing.T) {
 		}
 		h.app.SetLink("reconnecting")
 		h.tt.Frame()
-		h.want("Usage: 76% context, old")
+		h.want(map[int]string{390: "Usage: 76% context, cpu 12%, memory 38%, disk 72%, old", 1440: "Usage: 76% context, old"}[w])
 		if want := map[int]int{390: 1, 1440: 2}[w]; h.olds() != want { // the line, on the desktop also the card
 			t.Errorf("%d: %d marks, want %d", w, h.olds(), want)
 		}

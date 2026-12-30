@@ -281,9 +281,13 @@ func postureVerb(verb string, req any) string {
 // fileVerb folds ReadFileChunk into read_file: reading a video in pieces is
 // the same permission as reading a file, so a role needs no second grant.
 // Likewise Queue into history: what waits is part of the conversation.
+// And SendVideo into send.
 func fileVerb(verb string) string {
 	if verb == "read_file_chunk" {
 		return "read_file"
+	}
+	if verb == "send_video" {
+		return "send"
 	}
 	if verb == "queue" {
 		return "history"
@@ -296,6 +300,9 @@ func fileVerb(verb string) string {
 // is hundreds of calls, so the allowed line is logged for the first of them
 // only; a denied one is always logged.
 func laterChunk(req any) bool {
+	if p, ok := req.(*pb.VideoPiece); ok {
+		return p.GetHead() == nil // after the first one of an upload
+	}
 	r, ok := req.(*pb.ReadFileChunkReq)
 	return ok && readChunkIDValid(r.GetIdentity())
 }
@@ -558,7 +565,7 @@ func authStream(srv any, ss grpc.ServerStream, info *grpc.StreamServerInfo, hand
 	if err != nil {
 		return err
 	}
-	verb := verbFromMethod(info.FullMethod)
+	verb := fileVerb(verbFromMethod(info.FullMethod))
 	// Verb-level gate now (deny a caller none of whose roles grant the verb
 	// before the handler runs); target-level gate rides RecvMsg once the
 	// request message exists. For targetless streams (watch_state,

@@ -224,13 +224,22 @@ func updateReinstall(v updateVerdict, installed, target string) updateVerdict {
 	return updateVerdict{true, fmt.Sprintf("reinstalling koto %s (installed: %s)", target, installed)}
 }
 
-// updateRun writes the embedded installer to a private temp file and runs it
-// for the target release, with the terminal handed through: its install and
+// updateRun runs the embedded installer for the target release: its install and
 // setup stages are interactive (the daemon stop is asked there).
 func updateRun(target string, assumeYes bool) error {
 	if os.Getuid() == 0 {
 		return errors.New("run as your normal user, not root — koto installs as you and uses sudo where it must")
 	}
+	args := []string{"--version", target, "--no-attach"}
+	if assumeYes {
+		args = append(args, "--yes") // → koto install -y, koto setup -y
+	}
+	return runInstaller(args...)
+}
+
+// runInstaller writes the embedded installer to a private temp file and runs it
+// with the terminal handed through.
+func runInstaller(args ...string) error {
 	f, err := os.CreateTemp("", "koto-install-*.sh")
 	if err != nil {
 		return err
@@ -243,11 +252,7 @@ func updateRun(target string, assumeYes bool) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
-	args := []string{f.Name(), "--version", target, "--no-attach"}
-	if assumeYes {
-		args = append(args, "--yes") // → koto install -y, koto setup -y
-	}
-	cmd := exec.Command("sh", args...)
+	cmd := exec.Command("sh", append([]string{f.Name()}, args...)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	defer ttyGuard()()
 	if err := cmd.Run(); err != nil {

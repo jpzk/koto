@@ -35,6 +35,7 @@ type queuedOut struct {
 	Ts       float64 `json:"ts,omitempty"`
 	Steer    bool    `json:"steer,omitempty"`
 	Image    bool    `json:"image,omitempty"`
+	Video    bool    `json:"video,omitempty"`
 	By       string  `json:"by,omitempty"`
 	Starting bool    `json:"starting,omitempty"`
 }
@@ -76,8 +77,9 @@ func (q *queueFeed) refresh(ctx context.Context) error {
 	f := queueFrame{T: "queue", Group: q.group, Session: q.session, Queue: []queuedOut{}, More: r.GetMore()}
 	q.starting = ""
 	for _, p := range r.GetPrompts() {
-		f.Queue = append(f.Queue, queuedOut{ID: p.GetId(), Text: queuedText(p), Cut: p.GetTruncated(), Bytes: p.GetBytes(),
-			Ts: p.GetTs(), Steer: p.GetSteer(), Image: p.GetImage(), By: p.GetBy(), Starting: p.GetStarting()})
+		text, video := queuedText(p)
+		f.Queue = append(f.Queue, queuedOut{ID: p.GetId(), Text: text, Cut: p.GetTruncated(), Bytes: p.GetBytes(),
+			Ts: p.GetTs(), Steer: p.GetSteer(), Image: p.GetImage() && !video, Video: video, By: p.GetBy(), Starting: p.GetStarting()})
 		if p.GetStarting() {
 			q.starting = p.GetId()
 		}
@@ -108,13 +110,20 @@ func (q *queueFeed) lost() {
 	}
 }
 
-// queuedText is the prompt without the line the daemon adds for its image.
-func queuedText(p *pb.QueuedPrompt) string {
+// queuedText is the prompt without the line the daemon adds for its image or
+// video, and says whether it was a video.
+func queuedText(p *pb.QueuedPrompt) (text string, video bool) {
 	s := p.GetText()
-	if !p.GetImage() || promptImageMime(s) == "" {
-		return s
+	i := strings.LastIndex(s, "\n") + 1
+	switch {
+	case !p.GetImage():
+		return s, false
+	case sentVideoLine(s[i:]):
+		return strings.TrimSuffix(s[:i], "\n"), true
+	case promptImageMime(s) == "":
+		return s, false
 	}
-	return strings.TrimSuffix(s[:strings.LastIndex(s, "[image: ")], "\n")
+	return strings.TrimSuffix(s[:strings.LastIndex(s, "[image: ")], "\n"), false
 }
 
 // ---- send, steer, send now ----

@@ -6,7 +6,8 @@ package main
 // localStorage: that belongs to one origin, port included. Every way in needs
 // the cookie AND the secret of the same session:
 //
-//	/file, /logout, /video/ticket  the header X-Koto-Secret
+//	/file, /logout, /upload,
+//	/video/ticket, /voice          the header X-Koto-Secret
 //	/ws                            the first frame, {"t":"auth","secret":"..."}
 //	/video                         a ticket (ticket.go): <video> sends no headers
 //
@@ -60,29 +61,32 @@ func credOf(r *http.Request) (c cred) {
 	return c
 }
 
-// provedLocked returns the store key of c's session if it is live and the
-// secret is its own. That is a use of it. Caller holds mu.
-func (a *authStore) provedLocked(c cred) (key string, ok bool) {
+// provesLocked returns the store key of c's session if it is live and the
+// secret is its own. Caller holds mu.
+func (a *authStore) provesLocked(c cred) (key string, ok bool) {
 	k := sessKey(c.cookie)
-	if !a.pairLocked(k, c.secret) {
+	s, found := a.liveLocked(k)
+	if !found || subtle.ConstantTimeCompare([]byte(sessKey(c.secret)), []byte(s.secret)) != 1 {
 		return "", false
 	}
-	a.useLocked(k)
 	return k, true
 }
 
-// pairLocked reports whether k is a live session and secret its own. No use of
-// it. Caller holds mu.
-func (a *authStore) pairLocked(k, secret string) bool {
-	s, found := a.liveLocked(k)
-	return found && subtle.ConstantTimeCompare([]byte(sessKey(secret)), []byte(s.secret)) == 1
+// provedLocked is provesLocked, and a use of the session. Caller holds mu.
+func (a *authStore) provedLocked(c cred) (key string, ok bool) {
+	if key, ok = a.provesLocked(c); ok {
+		a.useLocked(key)
+	}
+	return key, ok
 }
 
-// pair is pairLocked for a login as shown.
-func (a *authStore) pair(c cred) bool {
+// proves is valid without being a use of the login: for a request that comes by
+// itself, and to see which of several cookies is meant (cookies.go).
+func (a *authStore) proves(c cred) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.pairLocked(sessKey(c.cookie), c.secret)
+	_, ok := a.provesLocked(c)
+	return ok
 }
 
 // valid reports whether c is a live login: cookie and secret of one session.
@@ -196,7 +200,7 @@ func (a *authStore) prove(ws *websocket.Conn, cookies []string) (ctx context.Con
 	if err != nil || json.Unmarshal(raw, &f) != nil || f.T != "auth" {
 		return nil, nil, false
 	}
-	i := slices.IndexFunc(cookies, func(c string) bool { return a.pair(cred{c, f.Secret}) })
+	i := slices.IndexFunc(cookies, func(c string) bool { return a.proves(cred{c, f.Secret}) })
 	if i < 0 {
 		return nil, nil, false
 	}

@@ -200,3 +200,48 @@ func TestTimedOutTickIsSkipped(t *testing.T) {
 		}
 	})
 }
+
+// Between stats_hold and stats_live the daemon is not asked for the
+// subscribed session's stats, a new subscription included; then they come at
+// once, for the session of the last one.
+func TestStatsHold(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		api := &fleetAPI{fakeAPI: &fakeAPI{}, tokS: map[string]float64{"a": 10, "b": 5}}
+		c, frames := recConn(api)
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		c.ctx = ctx
+		sub, unsub := context.WithCancel(ctx)
+		c.startStats(sub, "a", "")
+		stats := func() (n int, last any) {
+			synctest.Wait()
+			for _, f := range frames() {
+				if f["t"] == "stats" {
+					n, last = n+1, f["group"]
+				}
+			}
+			return n, last
+		}
+		time.Sleep(statsEvery + statsEvery/2)
+		if n, _ := stats(); n != 2 {
+			t.Fatalf("%d stats frames before the hold, want 2", n)
+		}
+		c.handle([]byte(`{"t":"stats_hold"}`))
+		c.handle([]byte(`{"t":"stats_hold"}`))
+		unsub()
+		c.startStats(ctx, "b", "")
+		calls := api.count("List")
+		time.Sleep(10 * statsEvery)
+		if n, _ := stats(); n != 2 || api.count("List") != calls {
+			t.Fatalf("held: %d frames and %d List calls, want 2 and %d", n, api.count("List"), calls)
+		}
+		c.handle([]byte(`{"t":"stats_live"}`))
+		if n, last := stats(); n != 3 || last != "b" {
+			t.Fatalf("live again: %d frames, the last of %v, want 3 and b", n, last)
+		}
+		time.Sleep(statsEvery + statsEvery/2)
+		if n, _ := stats(); n != 4 {
+			t.Fatalf("%d frames a tick later, want 4", n)
+		}
+	})
+}

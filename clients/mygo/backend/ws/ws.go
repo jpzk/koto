@@ -71,6 +71,7 @@ type Client struct {
 
 	wmu     sync.Mutex // serialises Conn.Write
 	watchMu sync.Mutex // orders the stats_watch frames
+	subMu   sync.Mutex // orders the sub frames; taken before mu
 	mu      sync.Mutex
 	conn    Conn
 	sub     *subscription
@@ -79,6 +80,8 @@ type Client struct {
 	acts    map[string]backend.Event // every group's live phase, replayed to a new sub
 	inbox   *backend.Event           // the latest inbox snapshot, replayed to a new sub
 	watch   []backend.SessionRef     // what WatchStats last asked for (stats.go)
+	// statsHeld: ShowStats(false), the open session's stats are not shown.
+	statsHeld bool
 	// Calls waiting for their inbox_result or sent frame, by req (ask).
 	actWait map[int]chan error
 	actSeq  int
@@ -220,12 +223,16 @@ func (c *Client) serve(conn Conn) (gotFrame bool) {
 			c.opt.OnState(false)
 		}
 	}()
+	// First that nothing is to be polled, if so: the bridge starts with the sub.
+	c.mu.Lock()
+	held := c.statsHeld
+	c.mu.Unlock()
+	if held {
+		c.sendShown()
+	}
 	// Resubscribe before anything else, then refresh the tree.
-	if sub != nil {
-		if c.writeOn(conn, frame{T: "sub", Group: sub.group, Session: sub.session}) != nil ||
-			c.writeOn(conn, frame{T: "history", Group: sub.group, Session: sub.session}) != nil {
-			return false
-		}
+	if sub != nil && !c.resubscribe(conn, sub) {
+		return false
 	}
 	if c.writeOn(conn, frame{T: "list"}) != nil {
 		return false
@@ -244,6 +251,19 @@ func (c *Client) serve(conn Conn) (gotFrame bool) {
 		gotFrame = true
 		c.dispatch(raw)
 	}
+}
+
+// resubscribe sends sub on a new socket, unless a Subscribe since then
+// replaced it: that one has sent its own frames.
+func (c *Client) resubscribe(conn Conn, sub *subscription) bool {
+	c.subMu.Lock()
+	defer c.subMu.Unlock()
+	c.mu.Lock()
+	current := c.sub == sub
+	c.mu.Unlock()
+	return !current ||
+		c.writeOn(conn, frame{T: "sub", Group: sub.group, Session: sub.session}) == nil &&
+			c.writeOn(conn, frame{T: "history", Group: sub.group, Session: sub.session}) == nil
 }
 
 // dispatch routes one bridge frame. Unknown kinds and frames that do not
@@ -399,13 +419,23 @@ func (c *Client) drop(w chan []backend.Group) {
 // (and closing) any previous one. The transcript is requested with
 // "history" and arrives as msg/tool events, as after every reconnect, so
 // subscribers must treat a repeated id as an update. Offline, the sub is
-// sent when the socket comes back.
+// sent when the socket comes back. Callers may race: a call whose ctx is
+// done by its turn replaces nothing and returns ctx's error.
 func (c *Client) Subscribe(ctx context.Context, group, session string) (<-chan backend.Event, error) {
 	if c.ctx.Err() != nil {
 		return nil, ErrClosed
 	}
+	c.subMu.Lock()
+	defer c.subMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	s := newSubscription(group, session)
 	c.mu.Lock()
+	if c.ctx.Err() != nil { // closed while this call waited
+		c.mu.Unlock()
+		return nil, ErrClosed
+	}
 	if c.sub != nil {
 		c.sub.end()
 	}

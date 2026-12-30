@@ -41,6 +41,45 @@
   so it cannot use up the tries of a pairing code by itself.
 
 ### Added
+- Voice messages in koto web (#275). Hold the send button, talk, let go: your own
+  host turns it into text, and the text is sent like a typed prompt. English, up to
+  30 seconds. See [docs/voice.md](docs/voice.md).
+  - **Off until you run `koto voice install`**, which downloads 60 MB from the signed
+    release: the speech helper (whisper.cpp 1.9.5) and its model. `koto voice remove`
+    deletes them. Both work while the daemon runs, then reload koto web. `koto update`
+    renews the files where they are installed, `koto uninstall` removes them.
+  - It needs x86-64 with AVX2. Without it nothing is downloaded.
+  - Slide left to cancel, up to lock and talk hands free. It stops after 30 seconds
+    and sends. A finger the system takes away, a second finger or a page that goes
+    to the background sends nothing. What you typed stays in the box.
+  - No speech recognition of the device or browser and no cloud service. The helper
+    runs in a jail without network, files or environment. The sound is in memory only
+    and is never stored or logged.
+  - The native build has no microphone yet.
+- Releases carry the speech helper, its model and their licence texts, as `# voice:`
+  and `# voice-licenses:` lines of the signed SHA256SUMS. The build stops when a file
+  is not the one in `daemon/voice.sha256`. The SBOM lists whisper.cpp, the model and
+  the static glibc, libstdc++ and libgcc (#275).
+- koto web: attach a video to a prompt: mp4, mov or webm, up to 100 MiB, picked or
+  dropped on the page. The box shows a preview, the upload its progress and Cancel;
+  text can still be sent meanwhile. The video plays in the chat, also after a
+  reload, and the agent gets the path of the file in its workspace (#284).
+  - Location, camera data and extra tracks are removed in the browser, before
+    anything is sent. A file whose structure is not known completely is refused.
+  - It needs this version of the daemon, of koto-web and of the guest image. An
+    older one says that it cannot take videos.
+  - On the page a picture can now be dropped too.
+- koto web on the phone: the line under the message box shows the CPU, memory and
+  disk of the group next to the context. Old values say "old", unknown ones are left
+  out, and the numbers are only asked for while the chat is on the screen (#285).
+- koto web: scrolled up in a chat, a round button with a down arrow goes back to the
+  end, and the chat follows new messages again. A dot marks that something new came
+  in below. The keyboard stays as it is (#286).
+- koto web: a picture you sent stays in the chat after a reload and shows in your
+  other clients too, loaded from the group's workspace. If the file is gone there is
+  one line that says so (#283).
+  - `ReadFile` serves these pictures now, and nothing else in `.cs`. The guest needs
+    the new agent for it: until a group runs on the new image, the line shows instead.
 - koto web: the inbox filters by type and severity too, not only by group. The
   filters combine and each choice shows its count. Hidden decisions are always
   counted, "Clear" takes only the notes shown, and on the phone severity and
@@ -130,6 +169,12 @@
   [docs/images.md](docs/images.md).
 - fcjail: the read-only bind remount keeps the locked nosuid/nodev/noexec/atime
   flags of the source mount (EPERM inside the user namespace otherwise).
+- koto web reports how it runs on real devices: time per frame, opening sessions,
+  start, reconnects, memory, and errors and crashes with their stack. They go to
+  your own daemon and from there only into the OpenTelemetry export you configured.
+  No prompts, names, files, addresses or texts of errors are in it. Switch it off
+  with `KOTO_CLIENT_TELEMETRY=0`. Every metric and log is in
+  [docs/client-telemetry.md](docs/client-telemetry.md) (#288).
 
 ### Changed
 - koto web: a login ends after 7 days without use, not 7 days after pairing. A
@@ -143,11 +188,20 @@
   warnings before a VM restart and a session delete still name running ones.
 
 ### Fixed
+- koto web: two session switches right after each other no longer leave the chat
+  dead, with no message arriving until the next switch or reconnect (#293).
+- koto web: opening the page again no longer compiles the whole app each time. The
+  progress bar shows only when something is really downloaded (#289).
 - koto web: long conversations no longer slow the client down (#272). Every frame
   built and laid out the whole chat, also what was far off the screen. Now only
   the messages near the screen are built, and a message is parsed again only when
   its text changes. The chat still follows its end, and holds its place when you
   have scrolled up. Opening a tool fold at the end keeps the fold in place.
+- koto web: the chat stays smooth while a long answer streams in and in a fast
+  scroll (#287). Each new word made the client parse and lay out the whole answer
+  again, so a long code block or paragraph got slower with every line. Now only
+  the new part is, and the phone builds only the parts of a long message near the
+  screen. What is shown, linked and copied is the same.
 - koto web, Stats view: live while it is open. Every group has a card, opened
   before or not. "Fleet" is the current speed and falls back to 0; it used to
   stick at the highest value ever seen. Numbers without a new value for 15 s, or

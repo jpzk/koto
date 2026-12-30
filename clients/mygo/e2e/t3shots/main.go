@@ -29,10 +29,11 @@ import (
 )
 
 type cdp struct {
-	ws   *websocket.Conn
-	mu   sync.Mutex
-	id   int
-	wait map[int]chan reply
+	scale int // of the device's pixels, in the pictures
+	ws    *websocket.Conn
+	mu    sync.Mutex
+	id    int
+	wait  map[int]chan reply
 }
 
 type reply struct {
@@ -148,7 +149,18 @@ type snap struct {
 			Box  [4]float64 `json:"box"`
 			Need float64    `json:"need"`
 		} `json:"usage_line"`
+		Running bool   `json:"running"`
+		Draft   string `json:"draft"`
+		Voice   *struct {
+			Recording bool     `json:"recording"`
+			Locked    bool     `json:"locked"`
+			Seconds   float64  `json:"seconds"`
+			Hint      string   `json:"hint"`
+			Notes     []string `json:"notes"`
+		} `json:"voice"`
 		Messages []struct {
+			Role   string    `json:"role"`
+			Text   string    `json:"text"`
 			Images []picture `json:"images"`
 		} `json:"messages"`
 	} `json:"app"`
@@ -212,8 +224,8 @@ func (c *cdp) shot(name string, w, h int) {
 		fail("%s: %v", name, err)
 	}
 	bd := img.Bounds()
-	if bd.Dx() != 2*w || bd.Dy() != 2*h {
-		fail("%s: %dx%d px, want %dx%d (dsf 2)", name, bd.Dx(), bd.Dy(), 2*w, 2*h)
+	if bd.Dx() != c.scale*w || bd.Dy() != c.scale*h {
+		fail("%s: %dx%d px, want %dx%d (dsf %d)", name, bd.Dx(), bd.Dy(), c.scale*w, c.scale*h, c.scale)
 	}
 	if err := os.WriteFile(filepath.Join(*outDir, name), b, 0o644); err != nil {
 		fail("%s: %v", name, err)
@@ -243,7 +255,7 @@ func page(base, url string, w, h int, mobile bool) *cdp {
 		fail("dial: %v", err)
 	}
 	ws.MaxPayloadBytes = 64 << 20
-	c := &cdp{ws: ws, wait: map[int]chan reply{}}
+	c := &cdp{ws: ws, wait: map[int]chan reply{}, scale: 2}
 	go c.read()
 	if _, err := c.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": w, "height": h, "deviceScaleFactor": 2, "mobile": mobile}); err != nil {
 		fail("metrics: %v", err)
@@ -264,8 +276,10 @@ func main() {
 	dist := flag.String("dist", "dist/e2e", "-tags e2e web build to serve")
 	only := flag.Bool("layout", false, "only the layout scenes (?list=long)")
 	images := flag.Bool("images", false, "only the chat image scenes (?images=1)")
+	voice := flag.Bool("voice", false, "only voice messages (?voice=N); wants Chromium with --use-fake-device-for-media-stream")
 	inbox := flag.String("inbox", "", "only the inbox scenes (?inbox=mixed): \"all\", or \"plain\" for a build without rows and filters")
 	long := flag.Bool("long", false, "only the long conversations (?long=N), with the time of a frame")
+	chat := flag.Bool("chat", false, "only what the phone's chat has around its messages (phonechat.go)")
 	flag.Parse()
 	if err := os.MkdirAll(*outDir, 0o755); err != nil {
 		fail("%v", err)
@@ -278,8 +292,18 @@ func main() {
 	url := "http://" + ln.Addr().String() + "/?mock=1"
 	fmt.Println("serving", *dist, "at", url)
 
+	if *voice {
+		voiceScenes(*base, url)
+		fmt.Println("T3SHOTS PASS")
+		return
+	}
 	if *inbox != "" {
 		inboxScenes(*base, url+"&inbox=mixed", *inbox == "plain")
+		fmt.Println("T3SHOTS PASS")
+		return
+	}
+	if *chat {
+		phoneChatScenes(*base, url)
 		fmt.Println("T3SHOTS PASS")
 		return
 	}

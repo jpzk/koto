@@ -31,6 +31,9 @@ the same way (see "Native builds"). `?mock=1`, natively `-mock`, runs over the m
                     re-subscribes, entries merge by id.
                     `zoom.go` the app zoom (below), `viewzoom.go` the zoom of
                     the picture in the viewer.
+- `voice/`          the sound of a voice message in plain Go: to 16 kHz, levelled,
+                    silence refused. The hold on the send button is
+                    `shell/voice.go`, the browser's microphone `voice_js.go`
 - `qrscan/`         the QR decoder of the login screen (github.com/makiuchi-d/gozxing)
 - `web/index.html`  page template: loads the hashed `wasm_exec.<hash>.js` +
                     `app.<hash>.wasm`, links the manifest, registers `sw.js`
@@ -38,7 +41,7 @@ the same way (see "Native builds"). `?mock=1`, natively `-mock`, runs over the m
 - `web/sw.js`       hand-written service worker: caches the app shell
                     (index.html, hashed wasm_exec/app.wasm, manifest, icons)
                     in a cache named by the content-hash version; NEVER
-                    intercepts `/ws`, `/auth`, `/logout`, `/file` or `/video`
+                    intercepts `/ws`, `/auth`, `/logout`, `/file`, `/video` or `/voice`
                     (always network)
 - `web/manifest.webmanifest` PWA manifest (standalone, theme #1e1e2e)
 - `cmd/genicons`    writes the PWA icons with image/png (no external tools):
@@ -58,7 +61,8 @@ the same way (see "Native builds"). `?mock=1`, natively `-mock`, runs over the m
   protected store (`mygo.Secrets`: Keychain, Credential Manager, a Secret Service on
   Linux, on Android app storage under a key of its keystore). Where there is
   none they stay in memory until the app ends, and the login screen says so.
-- Not there yet: scanning the QR code, taking a photo, videos, the location. The
+- Not there yet: scanning the QR code, taking a photo, videos, the location, voice
+  messages. The
   zoom is not kept.
 - `native_test.go` runs the app against the bridge's own handler over https, in a
   process of its own (`bridge/native_serve_test.go`). `KOTO_SHOTS=<dir> go test
@@ -226,6 +230,23 @@ Not covered:
 - Images from an agent to the client.
 - What is visible in the picture, and data hidden inside its compressed
   stream, which is not decoded here.
+
+## Videos are sent without location and device data
+
+`backend.NewVideo` (backend/video.go) is the same rule for mp4, mov and webm, and
+the only way to make a `backend.Video`. It overwrites in place: the file keeps its
+length, so no table of positions has to be written anew, and the browser puts it
+together from slices of the picked file without reading it into memory.
+
+- Three kinds of box or element: needed to play (stays), known to be droppable
+  (udta with ©xyz and loci, meta, uuid, tags, attachments, chapters), and anything
+  else, which refuses the file.
+- Tracks other than picture and sound (GPS, sensors, time code) go, and with them
+  every byte of the picture data that no kept track names.
+- Dates, names and the free texts of the encoder are blanked. The turn of a
+  phone's video stays.
+- Not covered: what is visible or audible, and data hidden inside the compressed
+  picture and sound.
 
 ## End to end in a real browser
 

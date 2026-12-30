@@ -17,6 +17,8 @@
         touch-action: none; -webkit-text-size-adjust: 100%; }
       body { position: fixed; inset: 0; }
       #mygo { position: fixed; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; touch-action: none; }
+      /* A long press, as on the send button, is the app's. Not on the text field over it. */
+      #mygo canvas { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
       #kload { --bg: #1e1e2e; --fg: #cdd6f4; --dim: #a6adc8; --track: #313244; --fill: #89b4fa; --err: #f38ba8;
         position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
         background: var(--bg); color: var(--fg); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -112,6 +114,22 @@
           });
           return new Response(stream, { headers: { "Content-Type": "application/wasm" } });
         }
+        // load asks the caches first: the service worker's when it controls
+        // the page, else the browser's. A hit goes to the compiler as it is,
+        // because the browser keeps compiled code with that response and not
+        // with one made by a script (#289). Only a real download is counted.
+        // A controlled page can download too (new deploy), so the controller
+        // alone does not tell.
+        async function load(u) {
+          if ("cache" in Request.prototype) {
+            const hit = await fetch(u, { cache: "only-if-cached", mode: "same-origin" }).catch(() => null);
+            if (hit && hit.ok) {
+              bar(100, mb(SIZE) + " MB · starting…", "starting");
+              return hit;
+            }
+          }
+          return counted(await fetch(u));
+        }
         // The Go app takes over once its window is shown with a canvas. A
         // MutationObserver (not a timer) sees that: the Go runtime can hold
         // the main thread for seconds after showing it, starving timers.
@@ -130,7 +148,7 @@
           check();
         }
         const go = new Go();
-        WebAssembly.instantiateStreaming(fetch("__APP_WASM__").then(counted), go.importObject)
+        WebAssembly.instantiateStreaming(load("__APP_WASM__"), go.importObject)
           .then((r) => {
             bar(100, mb(SIZE) + " MB · starting…", "starting");
             waitApp();

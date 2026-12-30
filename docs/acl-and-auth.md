@@ -252,7 +252,8 @@ The full verb set, derived mechanically from the RPCs (so names like `goal_list`
 - **Lifecycle:** `spawn`, `send`, `list`, `stop`, `interrupt`, `destroy`,
   `restart`, `history`, `config`, `metrics`, `clear`, `drain`. `history`
   also covers the Queue RPC (`fileVerb` in `daemon/auth.go`): what waits is
-  part of the conversation, and there is no `queue` verb to grant
+  part of the conversation, and there is no `queue` verb to grant.
+  `send` also covers the SendVideo RPC; there is no `send_video` verb
 - **Jobs:** `jobs`, `job_logs`, `job_tail`
 - **Files:** `read_file` (also covers the ReadFileChunk RPC, `fileVerb` in
   `daemon/auth.go`; there is no `read_file_chunk` verb to grant)
@@ -261,7 +262,8 @@ The full verb set, derived mechanically from the RPCs (so names like `goal_list`
 - **Goals:** `goal_set`, `goal_list`, `goal_approve`, `goal_pause`,
   `goal_interrupt`, `goal_resume`, `goal_cancel`
 - **Sessions:** `session_create`
-- **Inspection:** `resources`, `models`, `providers`
+- **Inspection:** `resources`, `models`, `providers`, `client_telemetry`
+  (what the koto web clients report, [client-telemetry.md](client-telemetry.md))
 - **Budgets and images:** `budget`, `image`
 - **ACL management:** `acl_get`, `acl_set_role`, `acl_del_role`
 - **Execution and streams:** `run_script`, `attach_shell`, `subscribe_group`,
@@ -318,6 +320,7 @@ Targeted request types, with the RPCs that use them:
 - `JobTailReq`: JobTail
 - `ReadFileReq`: ReadFile
 - `ReadFileChunkReq`: ReadFileChunk (as `read_file`)
+- `VideoPiece`: SendVideo (as `send`), checked for every message
 - `SchedAddReq`: SchedAdd
 - `SchedListReq`: SchedList
 - `GoalSetReq`: GoalSet
