@@ -21,7 +21,7 @@ func (m *Mock) seedPictures() {
 		"main/out/drawdn.png":  pngFile(chartPicture(1000, 420, color.RGBA{220, 90, 80, 255})),
 		"main/out/phone.png":   pngFile(phonePicture(780, 1688)),
 		"main/assets/icon.png": pngFile(iconPicture(48)),
-		"main/" + sentFile:      pngFile(chartPicture(800, 600, color.RGBA{60, 160, 110, 255})),
+		"main/" + sentFile:     pngFile(chartPicture(800, 600, color.RGBA{60, 160, 110, 255})),
 	}
 	for k, f := range m.opt.Files {
 		files[k] = f

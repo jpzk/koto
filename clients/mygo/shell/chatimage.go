@@ -73,7 +73,7 @@ type picture struct {
 // picLayout is what a slot's height is made of.
 type picLayout struct {
 	failed bool
-	w, h   int // the image's real size; 0 reserves the largest height
+	w, h   int  // the image's real size; 0 reserves the largest height
 	sent   bool // a thumbnail, of one size
 }
 
