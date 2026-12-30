@@ -31,6 +31,9 @@ type Options struct {
 	OnReadFile func(ctx context.Context, group, path string) (backend.File, error)
 	// OnSend, when set, sees every Send (tests check what was sent).
 	OnSend func(group, session, text string, img *backend.Image)
+	// OnSendVideo, when set, sees every SendVideo first; its error is the
+	// answer. It may block.
+	OnSendVideo func(ctx context.Context, group, session, text string, v backend.Video, sent func(int64)) error
 	// OnSendNow, when set, sees every SendNow first; its error is the answer.
 	OnSendNow func(group, session string, q backend.Queued) error
 	// OnSession, when set, sees every CreateSession ("create") and
@@ -351,7 +354,11 @@ func (m *Mock) start(sd *sessionData, group, session, text string, img *backend.
 	m.publish(sd, backend.Event{T: backend.EvTurn, Group: group, Session: session, State: backend.TurnRunning})
 	sd.interrupted = false
 	sd.stop = make(chan struct{})
-	go m.turn(sd, sd.stop, group, session, m.id(), m.id(), text)
+	said, _, video := strings.Cut("\n"+text, "\n[video: ") // the agent talks of the words, not of the file
+	if said = strings.TrimSpace(said); said == "" && video {
+		said = "a video"
+	}
+	go m.turn(sd, sd.stop, group, session, m.id(), m.id(), said)
 }
 
 // Steer implements backend.Backend: the text shows as a system note.

@@ -288,6 +288,9 @@ func (a *App) startingBubble(c *ui.Context, ch *chat) {
 			text := p.Text
 			if text == "" {
 				text = "image"
+				if p.Video {
+					text = "video"
+				}
 			}
 			ui.Text(c, text).FontSize(a.metrics().body).LineHeight(bodyLine)
 		})
@@ -308,7 +311,7 @@ type refused struct {
 // message box once that is empty. UI thread.
 func (a *App) takeBack() {
 	k := a.kept[a.selected]
-	if !a.hasSel || len(k) == 0 || a.draft != "" || a.attach != nil || a.place != nil {
+	if !a.hasSel || a.checking != nil || len(k) == 0 || a.draft != "" || a.attach != nil || a.place != nil {
 		return
 	}
 	if len(k) == 1 {

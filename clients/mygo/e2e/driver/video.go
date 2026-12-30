@@ -264,8 +264,11 @@ func (r *videoRun) flows() error {
 		run  func() (string, error)
 	}{
 		{"video-idle", r.idle}, {"video-play", r.play}, {"video-pause", r.pause}, {"video-seek", r.seek}, {"video-scroll", r.follow},
-		{"video-zoom", r.zoom}, {"video-one", r.one}, {"video-leave", r.leave}, {"video-gone", r.gone}, {"video-codec", r.codec}, {"video-fit", r.fit},
+		{"video-zoom", r.zoom}, {"video-one", r.one}, {"video-leave", r.leave}, {"video-gone", r.gone}, {"video-codec", r.codec}, {"video-fit", r.fit}, {"video-send", r.send},
 	} {
+		if strings.HasPrefix(*only, "video-") && *only != f.name {
+			continue
+		}
 		detail, err := f.run()
 		flow(f.name+"-"+r.tag, err, detail)
 		if err != nil {

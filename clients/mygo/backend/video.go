@@ -2,6 +2,7 @@ package backend
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -197,4 +198,16 @@ func inPlace(b []byte, f func(s *scrub) error) error {
 		}
 	}
 	return nil
+}
+
+// Source is the picked file that Parts points into.
+func (v Video) Source() io.ReaderAt { return v.src }
+
+// VideoSender is a Backend that takes a prompt with a video.
+type VideoSender interface {
+	// SendVideo sends text with v and returns once koto has all of it. An
+	// error, or an end of ctx before that, means that nothing was sent,
+	// unless the error says otherwise. sent hears how many bytes have gone,
+	// from any goroutine and in any order.
+	SendVideo(ctx context.Context, group, session, text string, v Video, sent func(int64)) error
 }

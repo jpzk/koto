@@ -20,6 +20,7 @@ type attachment struct {
 	w, h   int
 	bmp    *ui.Bitmap
 	frames int
+	video  *attachedVideo // a video instead of img (attachvideo.go)
 }
 
 // thumb is an image shown in the chat. Only images this client sent have
@@ -89,7 +90,8 @@ func (a *App) Attach(name string, data []byte) error {
 		return err
 	}
 	at := &attachment{name: name, img: img, w: w, h: h}
-	a.attach, a.attachErr = at, ""
+	a.setAttach(at)
+	a.attachErr = ""
 	go func() {
 		bmp, err := ui.DecodeBitmap(img.Data())
 		a.post(func() {
@@ -118,7 +120,13 @@ func (a *App) Attached() string {
 func (a *App) AttachError() string { return a.attachErr }
 
 // pick runs the picker and attaches what it returns.
-func (a *App) pick() { a.pickWith(a.picker) }
+func (a *App) pick() {
+	if a.videoKit != nil {
+		a.pickAny()
+		return
+	}
+	a.pickWith(a.picker)
+}
 
 // pickWith runs picker p (the file dialog or the camera).
 func (a *App) pickWith(p Picker) {
@@ -158,8 +166,13 @@ func (a *App) attachChip(c *ui.Context, touch bool) {
 			ui.Text(c, a.attachErr).TextColor(t.Danger).FontSize(txtS)
 		})
 	}
+	a.videoRows(c)
 	at := a.attach
 	if at == nil {
+		return
+	}
+	if at.video != nil {
+		a.videoChip(c, at)
 		return
 	}
 	var hmin float32
@@ -246,7 +259,12 @@ func (a *App) ThumbCount() int {
 // as a thumbnail drops the daemon's trailing "[image: .cs/uploads/..]"
 // marker line: the thumbnail stands for it and the internal path is not
 // the user's business. Without a thumbnail the marker is all there is.
+// A video is a tile of its own (itemVideo), so its line goes the same way.
 func shownText(it *item) string {
+	if itemVideo(it) != "" {
+		rest, _ := sentVideo(it.Text)
+		return rest
+	}
 	if it.thumb == nil || it.thumb.bmp == nil || it.Role != backend.RoleUser {
 		return it.Text
 	}

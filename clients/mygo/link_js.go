@@ -35,7 +35,7 @@ func newLink() link {
 	loc := js.Global().Get("location")
 	q, _ := url.ParseQuery(strings.TrimPrefix(loc.Get("search").String(), "?"))
 	chat, _ := strconv.Atoi(q.Get("long"))
-	site := ws.Site{Fetch: ws.BrowserFetch, Base: loc.Get("origin").String(), Secrets: ws.NewSecrets(secretCell{})}
+	site := ws.Site{Fetch: ws.BrowserFetch, Base: loc.Get("origin").String(), Secrets: ws.NewSecrets(secretCell{}), Uploads: ws.BrowserUpload}
 	return bridgeLink{site: site, mock: q.Get("mock") == "1", long: q.Get("inbox") == "long", mixed: q.Get("inbox") == "mixed", list: q.Get("list") == "long", high: q.Get("usage") == "high", pics: q.Get("images") == "1", links: q.Get("links") == "1", held: q.Get("turn") == "held", chat: min(chat, 20000)}
 }
 

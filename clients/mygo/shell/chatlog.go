@@ -341,6 +341,9 @@ func (a *App) keepVideo(ch *chat) {
 
 // namesVideo reports whether the n-th video of a message is still path.
 func (a *App) namesVideo(ch *chat, it *item, n int, path string) bool {
+	if it.Role == backend.RoleUser {
+		return itemVideo(it) == path
+	}
 	for _, b := range a.chatBlocks(ch, it) {
 		if b.Image != nil && b.Image.Video() {
 			if n == 0 {
