@@ -371,3 +371,43 @@ func TestParserGoesOn(t *testing.T) {
 		}
 	}
 }
+
+// TestPiecesFitAnyWidth: a paragraph in pieces wraps as the whole one does, at
+// every width. A line that is full up to its last space must not end a piece.
+func TestPiecesFitAnyWidth(t *testing.T) {
+	a := &App{}
+	runs := ParseInline(words(400))
+	cuts := 0
+	for w := float32(300); w < 720; w += 7 {
+		var hw, hp float32
+		p := &para{}
+		rest := p.cut(runs, w, 14, true)
+		cuts += len(p.done)
+		rich := func(c *ui.Context, k any, r []Inline) ui.Element {
+			kc := c.Key(k)
+			return ui.RichText(kc).FontSize(14).LineHeight(bodyLine).Children(func() { a.inlineRuns(kc, r) })
+		}
+		tt := ui.NewTester(func(c *ui.Context) {
+			a.links = nil
+			ui.Column(c).Width(w).Children(func() {
+				e := ui.Column(c.Key("w")).Shrink(0).Children(func() { rich(c, "whole", runs) })
+				e.Draw(func(_ *ui.Painter, r ui.Rect) { hw = r.H })
+				e = ui.Column(c.Key("p")).Shrink(0).Children(func() {
+					for i, d := range p.done {
+						rich(c, i, d)
+					}
+					rich(c, "rest", rest)
+				})
+				e.Draw(func(_ *ui.Painter, r ui.Rect) { hp = r.H })
+			})
+		}, 800, 6000)
+		tt.Frame()
+		tt.Frame()
+		if !near(hw, hp) {
+			t.Errorf("width %v: whole %v pieces %v (%d)", w, hw, hp, len(p.done))
+		}
+	}
+	if cuts < 60 {
+		t.Errorf("only %d pieces", cuts)
+	}
+}

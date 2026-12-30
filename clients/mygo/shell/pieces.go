@@ -159,11 +159,12 @@ func (p *para) cut(runs []Inline, width, size float32, live bool) []Inline {
 	if !live || width <= 0 {
 		return rest
 	}
-	for n := runBytes(rest); n > max(openBytes, p.next); n = runBytes(rest) {
-		at := lineCut(rest, width, size)
+	for runBytes(rest) > max(openBytes, p.next) {
+		most := max(openBytes, p.next)
+		at := lineCut(rest, most, width, size)
 		if at == 0 {
-			p.next = n + openBytes
-			break
+			p.next = 2 * most // no place in that much: look in more
+			continue
 		}
 		piece, after := splitRuns(rest, at)
 		p.runs = append(p.runs, piece...)
@@ -225,17 +226,17 @@ func splitRuns(runs []Inline, at int) (head, rest []Inline) {
 	return runs, nil
 }
 
-// lineCut is where the first openBytes of runs can be cut so that both parts
+// lineCut is where the first most bytes of runs can be cut so that both parts
 // show as they do in one: at the start of a line, between two words of plain
 // text; 0 if there is no such place. The last lines may still change and are
 // not taken.
-func lineCut(runs []Inline, width, size float32) int {
+func lineCut(runs []Inline, most int, width, size float32) int {
 	var spans []ui.Span
 	var text strings.Builder
 	ends := make([]int, 0, len(runs)) // of the runs in text
 	for _, r := range runs {
 		s := r.Text
-		if n := openBytes - text.Len(); len(s) > n {
+		if n := most - text.Len(); len(s) > n {
 			if s = s[:n]; strings.LastIndexByte(s, ' ') > 0 {
 				s = s[:strings.LastIndexByte(s, ' ')]
 			}
@@ -255,7 +256,7 @@ func lineCut(runs []Inline, width, size float32) int {
 		spans = append(spans, sp)
 		text.WriteString(s)
 		ends = append(ends, text.Len())
-		if len(s) < len(r.Text) || text.Len() >= openBytes {
+		if len(s) < len(r.Text) || text.Len() >= most {
 			break
 		}
 	}
@@ -274,6 +275,11 @@ func lineCut(runs []Inline, width, size float32) int {
 	}
 	for i := min(len(starts), len(lines)-2) - 1; i > 0; i-- {
 		at := starts[i]
+		// The space a piece ends in counts there, at the end of a text: if it
+		// does not fit in the line, the last word would go on a line of its own.
+		if lines[i-1].Rect.W > width-0.5 {
+			continue
+		}
 		if at < 2 || s[at-1] != ' ' && (s[at-1] != '\n' || s[at-2] == ' ') || s[at] == ' ' || s[at] == '\n' {
 			continue
 		}

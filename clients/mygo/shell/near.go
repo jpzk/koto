@@ -8,6 +8,9 @@ import "github.com/egoist/mygo/ui"
 // high as it was. Only on the phone: on desktop text is selected and copied
 // over what is not on the screen, and for that it has to be there.
 
+// longScreens: a message less screens high than this is built whole.
+const longScreens = 4
+
 // room is how high a part of a message was in a message w wide.
 type room struct {
 	h, w float32
@@ -32,7 +35,7 @@ type nearby struct {
 // nearIn is the way down message it, whose parts are in e.
 func (a *App) nearIn(c *ui.Context, e ui.Element, it *item, gap float32) nearby {
 	d := a.chatLog()
-	if !a.mobile || d.painted.H <= 0 {
+	if !a.mobile || d.painted.H <= 0 || it.row.h < longScreens*d.painted.H {
 		return nearby{}
 	}
 	half := d.painted.H / 2
