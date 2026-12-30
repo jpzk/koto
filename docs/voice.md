@@ -85,7 +85,39 @@ A daemon that runs from a clone can take another directory from `KOTO_VOICE_DIR`
   libgcc that are linked into the helper, although the release's SBOM lists them. The
   maintainers have to follow those by hand.
 
-@@MEASURED@@
+## Measured
+
+On the 8-core x86-64 machine koto is developed on, other work running at the same
+time, with an 11 second recording of a speech from 1961 (`samples/jfk.wav` of
+whisper.cpp). All words were right each time.
+
+- The daemon as a service, the recording given to its socket: 13.7, 14.6 and 15.8 s
+  at a load of about 5.7.
+
+A free machine is faster. The end to end run is repeatable, see "Voice" in
+`clients/mygo/e2e/run.sh`:
+
+    E2E_ONLY=voice KOTO_VOICE_DIR=<dir with both files> KOTO_VOICE_CLIP=<16 kHz mono wav> \
+      clients/mygo/e2e/run.sh
+
+## Under systemd
+
+Tried: `koto.service` as `koto install` writes it (with the koto web line that its
+comment shows), started by systemd 259 as an ordinary user, in a container without
+network. The unit's limits were in force: its seccomp filters, its four capabilities,
+its namespaces, the read-only file system. The daemon put the helper into its jail and
+the text was right. Files that were taken away and put back while it ran were noticed
+without a restart.
+
+**Not proven:**
+
+- An installed host. The container had koto's files put in place by hand, and more
+  rights around the unit than a host gives. `sudo` and the signed release were only
+  tried in tests, with a test key.
+- Distributions that restrict user namespaces further (AppArmor on Ubuntu 23.10 and
+  later), and other versions of systemd. The jail needs the same rights as the jail of
+  the microVMs, so where those start it should start as well.
+- Running next to microVMs: none ran in the container.
 
 ## Build
 

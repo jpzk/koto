@@ -252,9 +252,8 @@ root (sudo is used only for the system files)` (`runUninstall`).
 Order (`runUninstall`):
 
 1. If none of the unit, `/usr/local/bin/koto`, `/usr/local/bin/koto-tui`, the files
-   of voice messages or
-   `/etc/koto/koto.env` exist, it prints `nothing installed — …` and stops,
-   unless `--purge` was given.
+   of voice messages or `/etc/koto/koto.env` exist, it prints
+   `nothing installed — …` and stops, unless `--purge` was given.
 2. **Stop first.** If the unit file `/etc/systemd/system/koto.service`
    (`unitPath`) exists **or** `systemctl is-active koto` says `active`
    (`systemctlIsActive`), it runs `systemctl stop koto`, `disable`, removes
