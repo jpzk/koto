@@ -194,19 +194,23 @@ func (m *browserMic) start(h *hearing) {
 	m.watchQuestion(h)
 }
 
-// watchQuestion tells the shell when the browser asks the user.
+// watchQuestion tells the shell when the browser asks the user. A microphone
+// that is only slow to open is no question.
 func (m *browserMic) watchQuestion(h *hearing) {
-	time.AfterFunc(askAfter, h.asking)
 	if m.granted {
 		return
 	}
+	slow := time.AfterFunc(askAfter, h.asking)
 	perms := js.Global().Get("navigator").Get("permissions")
 	if !perms.Truthy() {
 		return
 	}
 	perms.Call("query", map[string]any{"name": "microphone"}).Call("then", h.fn(func(st js.Value) {
-		if st.Get("state").String() == "prompt" {
+		switch st.Get("state").String() {
+		case "prompt":
 			h.asking()
+		case "granted":
+			slow.Stop()
 		}
 	}), ignore)
 }
