@@ -36,13 +36,16 @@ func front(t *testing.T, br *browser) (status *atomic.Int32) {
 // koto-web restarts behind its proxy, or the network hangs: the secret stays
 // and the running app goes on by itself.
 func TestErrorsAreNoLogout(t *testing.T) {
-	defer func(d time.Duration) { probeWait = d }(probeWait)
-	probeWait = 100 * time.Millisecond
 	b := newAuthBridge(t)
 	br := newBrowser(t, b)
 	status := front(t, br)
 	s := br.load()
 	br.login(s)
+	// Short only here, for the one that hangs: a real answer may take longer on a
+	// loaded machine, and the checks before and after want one.
+	wait := probeWait
+	defer func() { probeWait = wait }()
+	probeWait = 100 * time.Millisecond
 	for _, n := range []int32{500, 502, 503, 504, 200, 302, 403, 404, 429, -1} {
 		status.Store(n)
 		start := time.Now()
@@ -53,6 +56,7 @@ func TestErrorsAreNoLogout(t *testing.T) {
 			t.Errorf("%d held it %v", n, d)
 		}
 	}
+	probeWait = wait
 	status.Store(502)
 	c, out := br.open(s)
 	time.Sleep(200 * time.Millisecond)

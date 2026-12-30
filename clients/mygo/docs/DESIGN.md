@@ -373,6 +373,14 @@ address only ever shows something. Anything else is the list with a quiet line.
 A pairing link's code (`#pair=`) is taken off with replaceState before the app
 writes its first entry (`TestPairingCodeNeverInHistory`).
 
+## Start of the web page
+
+The page shows a bar with the bytes only for a real download: the first visit, or a
+new version. When the app is in the cache of the service worker or of the browser,
+the bar is full at once and says "starting…", and the browser gets the response as it
+came, so it can use the code it compiled before. A response wrapped for counting is
+compiled again each time (#289). `e2e/loadbar` checks both.
+
 ## Pairing
 
 Until koto has answered whether the browser is logged in there is no login screen:
