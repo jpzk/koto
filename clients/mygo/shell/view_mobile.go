@@ -235,6 +235,7 @@ func (a *App) mobileChatPane(c *ui.Context) {
 	chat := func() {
 		a.settleImages(c, ch, &a.chatScroll)
 		a.chatScroll.beforeLog()
+		a.chatScroll.ahead(c)
 		sc := a.chatLogList(c, "m/chat", ch, &a.chatScroll)
 		a.chatScroll.attach(c, sc)
 		a.takeDrops(sc)

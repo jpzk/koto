@@ -32,6 +32,15 @@
   and `# voice-licenses:` lines of the signed SHA256SUMS. The build stops when a file
   is not the one in `daemon/voice.sha256`. The SBOM lists whisper.cpp, the model and
   the static glibc, libstdc++ and libgcc (#275).
+- koto web: attach a video to a prompt: mp4, mov or webm, up to 100 MiB, picked or
+  dropped on the page. The box shows a preview, the upload its progress and Cancel;
+  text can still be sent meanwhile. The video plays in the chat, also after a
+  reload, and the agent gets the path of the file in its workspace (#284).
+  - Location, camera data and extra tracks are removed in the browser, before
+    anything is sent. A file whose structure is not known completely is refused.
+  - It needs this version of the daemon, of koto-web and of the guest image. An
+    older one says that it cannot take videos.
+  - On the page a picture can now be dropped too.
 - koto web on the phone: the line under the message box shows the CPU, memory and
   disk of the group next to the context. Old values say "old", unknown ones are left
   out, and the numbers are only asked for while the chat is on the screen (#285).
@@ -154,6 +163,11 @@
   the messages near the screen are built, and a message is parsed again only when
   its text changes. The chat still follows its end, and holds its place when you
   have scrolled up. Opening a tool fold at the end keeps the fold in place.
+- koto web: the chat stays smooth while a long answer streams in and in a fast
+  scroll (#287). Each new word made the client parse and lay out the whole answer
+  again, so a long code block or paragraph got slower with every line. Now only
+  the new part is, and the phone builds only the parts of a long message near the
+  screen. What is shown, linked and copied is the same.
 - koto web, Stats view: live while it is open. Every group has a card, opened
   before or not. "Fleet" is the current speed and falls back to 0; it used to
   stick at the highest value ever seen. Numbers without a new value for 15 s, or

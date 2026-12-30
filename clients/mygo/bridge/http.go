@@ -192,13 +192,15 @@ type server struct {
 	ws     http.Handler // set by the WS layer; nil -> 503
 	files  fileReader   // the daemon ReadFile RPC; nil -> /file 501
 	videos videoReader  // the daemon ReadFileChunk RPC; nil -> /video 501
+	sender videoSender  // the daemon SendVideo RPC; nil -> /upload 501
 	hosts  *hostAllow   // Host allowlist wrapping every route
 	// noAuth (-no-auth) skips the login: every request counts as logged
 	// in. Origin==Host still holds. Development only.
 	noAuth bool
 
-	vmu  sync.Mutex
-	open map[string]int // open /video answers per session (live.go)
+	vmu     sync.Mutex
+	open    map[string]int // open /video answers per session (live.go)
+	uploads map[string]int // running uploads per session (upload.go)
 
 	voice  voiceEngine          // nil -> no voice messages (voice.go)
 	voices map[string]*voiceUse // per session, under vmu
@@ -208,7 +210,7 @@ type server struct {
 
 func newServer(auth *authStore, staticDir string, ws http.Handler) *server {
 	hosts, _ := newHostAllow(defaultAddr, nil) // defaultAddr is a valid host:port
-	return &server{auth: auth, static: newStaticHandler(staticDir), ws: ws, hosts: hosts, open: map[string]int{}, voices: map[string]*voiceUse{}, tickets: newTicketKey()}
+	return &server{auth: auth, static: newStaticHandler(staticDir), ws: ws, hosts: hosts, open: map[string]int{}, uploads: map[string]int{}, voices: map[string]*voiceUse{}, tickets: newTicketKey()}
 }
 
 // requireAuth: cookie and secret mandatory (401), and Origin==Host with
@@ -284,6 +286,7 @@ func (s *server) handler() http.Handler {
 	mux.Handle("/voice", ownPage(false, s.requireAuth(false, s.whileSession(s.renew(cutAnswer(s.handleVoice))))))
 	mux.Handle("/video", ownPage(true, s.byTicket(cutAnswer(s.handleVideo))))
 	mux.Handle("/video/ticket", ownPage(false, s.requireAuth(true, s.renew(http.HandlerFunc(s.handleTicket)))))
+	mux.Handle("/upload", ownPage(false, s.requireAuth(true, s.whileSession(s.renew(cutAnswer(s.handleUpload))))))
 	mux.Handle("/ws", ownPage(false, s.wsGate()))
 	// Static UI is public (it must load to show the code prompt); no
 	// secrets live there. Mutating methods are refused.

@@ -6867,6 +6867,143 @@ func (x *InboxDismissResp) GetDismissed() int32 {
 	return 0
 }
 
+// SendVideo (see the rpc comment and daemon/video.go).
+type VideoHead struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Session       string                 `protobuf:"bytes,1,opt,name=session,proto3" json:"session,omitempty"` // as SendReq.session
+	Msg           string                 `protobuf:"bytes,2,opt,name=msg,proto3" json:"msg,omitempty"`         // the text; may be empty
+	Mime          string                 `protobuf:"bytes,3,opt,name=mime,proto3" json:"mime,omitempty"`       // video/mp4 | video/webm; must match the first bytes
+	Size          int64                  `protobuf:"varint,4,opt,name=size,proto3" json:"size,omitempty"`      // exactly how many bytes follow
+	Check         bool                   `protobuf:"varint,5,opt,name=check,proto3" json:"check,omitempty"`    // only ask whether it would be taken; nothing follows
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VideoHead) Reset() {
+	*x = VideoHead{}
+	mi := &file_koto_proto_msgTypes[89]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VideoHead) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VideoHead) ProtoMessage() {}
+
+func (x *VideoHead) ProtoReflect() protoreflect.Message {
+	mi := &file_koto_proto_msgTypes[89]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VideoHead.ProtoReflect.Descriptor instead.
+func (*VideoHead) Descriptor() ([]byte, []int) {
+	return file_koto_proto_rawDescGZIP(), []int{89}
+}
+
+func (x *VideoHead) GetSession() string {
+	if x != nil {
+		return x.Session
+	}
+	return ""
+}
+
+func (x *VideoHead) GetMsg() string {
+	if x != nil {
+		return x.Msg
+	}
+	return ""
+}
+
+func (x *VideoHead) GetMime() string {
+	if x != nil {
+		return x.Mime
+	}
+	return ""
+}
+
+func (x *VideoHead) GetSize() int64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+func (x *VideoHead) GetCheck() bool {
+	if x != nil {
+		return x.Check
+	}
+	return false
+}
+
+type VideoPiece struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Group         string                 `protobuf:"bytes,1,opt,name=group,proto3" json:"group,omitempty"` // in every message, always the same
+	Head          *VideoHead             `protobuf:"bytes,2,opt,name=head,proto3" json:"head,omitempty"`   // first message only
+	Data          []byte                 `protobuf:"bytes,3,opt,name=data,proto3" json:"data,omitempty"`   // later messages, <= 1 MiB each
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VideoPiece) Reset() {
+	*x = VideoPiece{}
+	mi := &file_koto_proto_msgTypes[90]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VideoPiece) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VideoPiece) ProtoMessage() {}
+
+func (x *VideoPiece) ProtoReflect() protoreflect.Message {
+	mi := &file_koto_proto_msgTypes[90]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VideoPiece.ProtoReflect.Descriptor instead.
+func (*VideoPiece) Descriptor() ([]byte, []int) {
+	return file_koto_proto_rawDescGZIP(), []int{90}
+}
+
+func (x *VideoPiece) GetGroup() string {
+	if x != nil {
+		return x.Group
+	}
+	return ""
+}
+
+func (x *VideoPiece) GetHead() *VideoHead {
+	if x != nil {
+		return x.Head
+	}
+	return nil
+}
+
+func (x *VideoPiece) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
 var File_koto_proto protoreflect.FileDescriptor
 
 const file_koto_proto_rawDesc = "" +
@@ -7444,7 +7581,18 @@ const file_koto_proto_rawDesc = "" +
 	"\x10InboxDismissResp\x12\x0e\n" +
 	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x14\n" +
 	"\x05error\x18\x02 \x01(\tR\x05error\x12\x1c\n" +
-	"\tdismissed\x18\x03 \x01(\x05R\tdismissed2\xa9\x14\n" +
+	"\tdismissed\x18\x03 \x01(\x05R\tdismissed\"u\n" +
+	"\tVideoHead\x12\x18\n" +
+	"\asession\x18\x01 \x01(\tR\asession\x12\x10\n" +
+	"\x03msg\x18\x02 \x01(\tR\x03msg\x12\x12\n" +
+	"\x04mime\x18\x03 \x01(\tR\x04mime\x12\x12\n" +
+	"\x04size\x18\x04 \x01(\x03R\x04size\x12\x14\n" +
+	"\x05check\x18\x05 \x01(\bR\x05check\"[\n" +
+	"\n" +
+	"VideoPiece\x12\x14\n" +
+	"\x05group\x18\x01 \x01(\tR\x05group\x12#\n" +
+	"\x04head\x18\x02 \x01(\v2\x0f.koto.VideoHeadR\x04head\x12\x12\n" +
+	"\x04data\x18\x03 \x01(\fR\x04data2\xda\x14\n" +
 	"\x04Koto\x12(\n" +
 	"\x05Spawn\x12\x0e.koto.SpawnReq\x1a\x0f.koto.SpawnResp\x12%\n" +
 	"\x04Send\x12\r.koto.SendReq\x1a\x0e.koto.BaseResp\x12%\n" +
@@ -7506,7 +7654,8 @@ const file_koto_proto_rawDesc = "" +
 	"\n" +
 	"WatchState\x12\x0e.koto.WatchReq\x1a\x10.koto.StateFrame0\x01\x12/\n" +
 	"\n" +
-	"WatchInbox\x12\x0e.koto.InboxReq\x1a\x0f.koto.InboxResp0\x01B\x15Z\x13koto-protocol/pb;pbb\x06proto3"
+	"WatchInbox\x12\x0e.koto.InboxReq\x1a\x0f.koto.InboxResp0\x01\x12/\n" +
+	"\tSendVideo\x12\x10.koto.VideoPiece\x1a\x0e.koto.BaseResp(\x01B\x15Z\x13koto-protocol/pb;pbb\x06proto3"
 
 var (
 	file_koto_proto_rawDescOnce sync.Once
@@ -7520,7 +7669,7 @@ func file_koto_proto_rawDescGZIP() []byte {
 	return file_koto_proto_rawDescData
 }
 
-var file_koto_proto_msgTypes = make([]protoimpl.MessageInfo, 96)
+var file_koto_proto_msgTypes = make([]protoimpl.MessageInfo, 98)
 var file_koto_proto_goTypes = []any{
 	(*Event)(nil),             // 0: koto.Event
 	(*RunScriptReq)(nil),      // 1: koto.RunScriptReq
@@ -7611,167 +7760,172 @@ var file_koto_proto_goTypes = []any{
 	(*GoalDecideReq)(nil),     // 86: koto.GoalDecideReq
 	(*InboxDismissReq)(nil),   // 87: koto.InboxDismissReq
 	(*InboxDismissResp)(nil),  // 88: koto.InboxDismissResp
-	nil,                       // 89: koto.GroupInfo.SessionOriginsEntry
-	nil,                       // 90: koto.GroupInfo.SessionModesEntry
-	nil,                       // 91: koto.GroupInfo.PendingApprovalsEntry
-	nil,                       // 92: koto.GroupInfo.QueuedSessionsEntry
-	nil,                       // 93: koto.StateFrame.GroupsEntry
-	nil,                       // 94: koto.ListResp.GroupsEntry
-	nil,                       // 95: koto.BudgetReq.PricesEntry
-	(*structpb.Struct)(nil),   // 96: google.protobuf.Struct
+	(*VideoHead)(nil),         // 89: koto.VideoHead
+	(*VideoPiece)(nil),        // 90: koto.VideoPiece
+	nil,                       // 91: koto.GroupInfo.SessionOriginsEntry
+	nil,                       // 92: koto.GroupInfo.SessionModesEntry
+	nil,                       // 93: koto.GroupInfo.PendingApprovalsEntry
+	nil,                       // 94: koto.GroupInfo.QueuedSessionsEntry
+	nil,                       // 95: koto.StateFrame.GroupsEntry
+	nil,                       // 96: koto.ListResp.GroupsEntry
+	nil,                       // 97: koto.BudgetReq.PricesEntry
+	(*structpb.Struct)(nil),   // 98: google.protobuf.Struct
 }
 var file_koto_proto_depIdxs = []int32{
 	0,  // 0: koto.ScriptEvent.parsed:type_name -> koto.Event
 	4,  // 1: koto.ShellInput.open:type_name -> koto.ShellOpen
 	5,  // 2: koto.ShellInput.resize:type_name -> koto.ShellResize
 	9,  // 3: koto.GroupInfo.jobs:type_name -> koto.JobInfo
-	89, // 4: koto.GroupInfo.session_origins:type_name -> koto.GroupInfo.SessionOriginsEntry
-	90, // 5: koto.GroupInfo.session_modes:type_name -> koto.GroupInfo.SessionModesEntry
-	91, // 6: koto.GroupInfo.pending_approvals:type_name -> koto.GroupInfo.PendingApprovalsEntry
-	92, // 7: koto.GroupInfo.queued_sessions:type_name -> koto.GroupInfo.QueuedSessionsEntry
-	93, // 8: koto.StateFrame.groups:type_name -> koto.StateFrame.GroupsEntry
+	91, // 4: koto.GroupInfo.session_origins:type_name -> koto.GroupInfo.SessionOriginsEntry
+	92, // 5: koto.GroupInfo.session_modes:type_name -> koto.GroupInfo.SessionModesEntry
+	93, // 6: koto.GroupInfo.pending_approvals:type_name -> koto.GroupInfo.PendingApprovalsEntry
+	94, // 7: koto.GroupInfo.queued_sessions:type_name -> koto.GroupInfo.QueuedSessionsEntry
+	95, // 8: koto.StateFrame.groups:type_name -> koto.StateFrame.GroupsEntry
 	21, // 9: koto.QueueResp.prompts:type_name -> koto.QueuedPrompt
 	9,  // 10: koto.JobsResp.jobs:type_name -> koto.JobInfo
 	9,  // 11: koto.JobLogsResp.job:type_name -> koto.JobInfo
 	38, // 12: koto.GoalResp.item:type_name -> koto.GoalItem
 	38, // 13: koto.GoalListResp.goals:type_name -> koto.GoalItem
-	94, // 14: koto.ListResp.groups:type_name -> koto.ListResp.GroupsEntry
+	96, // 14: koto.ListResp.groups:type_name -> koto.ListResp.GroupsEntry
 	0,  // 15: koto.HistoryResp.events:type_name -> koto.Event
-	96, // 16: koto.ConfigResp.config:type_name -> google.protobuf.Struct
-	96, // 17: koto.MetricsResp.metric:type_name -> google.protobuf.Struct
-	96, // 18: koto.MetricsResp.global_metric:type_name -> google.protobuf.Struct
+	98, // 16: koto.ConfigResp.config:type_name -> google.protobuf.Struct
+	98, // 17: koto.MetricsResp.metric:type_name -> google.protobuf.Struct
+	98, // 18: koto.MetricsResp.global_metric:type_name -> google.protobuf.Struct
 	10, // 19: koto.SchedAddResp.item:type_name -> koto.ScheduleItem
 	10, // 20: koto.SchedListResp.schedules:type_name -> koto.ScheduleItem
 	58, // 21: koto.ResourcesResp.groups:type_name -> koto.GroupResources
 	59, // 22: koto.ResourcesResp.host:type_name -> koto.HostResources
-	96, // 23: koto.AclSetRoleReq.grants:type_name -> google.protobuf.Struct
-	96, // 24: koto.AclResp.acl:type_name -> google.protobuf.Struct
+	98, // 23: koto.AclSetRoleReq.grants:type_name -> google.protobuf.Struct
+	98, // 24: koto.AclResp.acl:type_name -> google.protobuf.Struct
 	65, // 25: koto.ModelsResp.models:type_name -> koto.ModelInfo
 	68, // 26: koto.ProvidersResp.providers:type_name -> koto.ProviderStatus
-	95, // 27: koto.BudgetReq.prices:type_name -> koto.BudgetReq.PricesEntry
-	96, // 28: koto.BudgetResp.budget:type_name -> google.protobuf.Struct
-	96, // 29: koto.McpResp.view:type_name -> google.protobuf.Struct
+	97, // 27: koto.BudgetReq.prices:type_name -> koto.BudgetReq.PricesEntry
+	98, // 28: koto.BudgetResp.budget:type_name -> google.protobuf.Struct
+	98, // 29: koto.McpResp.view:type_name -> google.protobuf.Struct
 	76, // 30: koto.ImageEvent.progress:type_name -> koto.ImageProgress
 	80, // 31: koto.ListPendingResp.pending:type_name -> koto.PendingApproval
 	80, // 32: koto.InboxItem.approval:type_name -> koto.PendingApproval
 	38, // 33: koto.InboxItem.goal_plan:type_name -> koto.GoalItem
 	83, // 34: koto.InboxItem.notification:type_name -> koto.InboxNotification
 	82, // 35: koto.InboxResp.items:type_name -> koto.InboxItem
-	8,  // 36: koto.StateFrame.GroupsEntry.value:type_name -> koto.GroupInfo
-	8,  // 37: koto.ListResp.GroupsEntry.value:type_name -> koto.GroupInfo
-	11, // 38: koto.Koto.Spawn:input_type -> koto.SpawnReq
-	12, // 39: koto.Koto.Send:input_type -> koto.SendReq
-	14, // 40: koto.Koto.List:input_type -> koto.ListReq
-	13, // 41: koto.Koto.Stop:input_type -> koto.GroupReq
-	13, // 42: koto.Koto.Interrupt:input_type -> koto.GroupReq
-	12, // 43: koto.Koto.Steer:input_type -> koto.SendReq
-	13, // 44: koto.Koto.Destroy:input_type -> koto.GroupReq
-	13, // 45: koto.Koto.Restart:input_type -> koto.GroupReq
-	19, // 46: koto.Koto.History:input_type -> koto.HistoryReq
-	20, // 47: koto.Koto.Queue:input_type -> koto.QueueReq
-	23, // 48: koto.Koto.Config:input_type -> koto.ConfigReq
-	33, // 49: koto.Koto.Metrics:input_type -> koto.MetricsReq
-	13, // 50: koto.Koto.Clear:input_type -> koto.GroupReq
-	13, // 51: koto.Koto.Drain:input_type -> koto.GroupReq
-	13, // 52: koto.Koto.SessionCreate:input_type -> koto.GroupReq
-	77, // 53: koto.Koto.Approve:input_type -> koto.ApproveReq
-	79, // 54: koto.Koto.ListPending:input_type -> koto.ListPendingReq
-	24, // 55: koto.Koto.Jobs:input_type -> koto.JobsReq
-	26, // 56: koto.Koto.JobLogs:input_type -> koto.JobLogsReq
-	31, // 57: koto.Koto.JobTail:input_type -> koto.JobTailReq
-	27, // 58: koto.Koto.ReadFile:input_type -> koto.ReadFileReq
-	29, // 59: koto.Koto.ReadFileChunk:input_type -> koto.ReadFileChunkReq
-	34, // 60: koto.Koto.SchedAdd:input_type -> koto.SchedAddReq
-	35, // 61: koto.Koto.SchedList:input_type -> koto.SchedListReq
-	36, // 62: koto.Koto.SchedDel:input_type -> koto.SchedIDReq
-	37, // 63: koto.Koto.SchedToggle:input_type -> koto.SchedToggleReq
-	36, // 64: koto.Koto.SchedRun:input_type -> koto.SchedIDReq
-	39, // 65: koto.Koto.GoalSet:input_type -> koto.GoalSetReq
-	42, // 66: koto.Koto.GoalList:input_type -> koto.GoalListReq
-	43, // 67: koto.Koto.GoalApprove:input_type -> koto.GoalGroupReq
-	43, // 68: koto.Koto.GoalPause:input_type -> koto.GoalGroupReq
-	43, // 69: koto.Koto.GoalInterrupt:input_type -> koto.GoalGroupReq
-	43, // 70: koto.Koto.GoalResume:input_type -> koto.GoalGroupReq
-	43, // 71: koto.Koto.GoalCancel:input_type -> koto.GoalGroupReq
-	40, // 72: koto.Koto.GoalSteer:input_type -> koto.GoalSteerReq
-	41, // 73: koto.Koto.GoalAmend:input_type -> koto.GoalAmendReq
-	84, // 74: koto.Koto.Inbox:input_type -> koto.InboxReq
-	86, // 75: koto.Koto.GoalDecide:input_type -> koto.GoalDecideReq
-	87, // 76: koto.Koto.InboxDismiss:input_type -> koto.InboxDismissReq
-	56, // 77: koto.Koto.Resources:input_type -> koto.ResourcesReq
-	64, // 78: koto.Koto.Models:input_type -> koto.ModelsReq
-	67, // 79: koto.Koto.Providers:input_type -> koto.ProvidersReq
-	60, // 80: koto.Koto.AclGet:input_type -> koto.AclGetReq
-	61, // 81: koto.Koto.AclSetRole:input_type -> koto.AclSetRoleReq
-	62, // 82: koto.Koto.AclDelRole:input_type -> koto.AclDelRoleReq
-	70, // 83: koto.Koto.Budget:input_type -> koto.BudgetReq
-	72, // 84: koto.Koto.Mcp:input_type -> koto.McpReq
-	74, // 85: koto.Koto.Image:input_type -> koto.ImageReq
-	1,  // 86: koto.Koto.RunScript:input_type -> koto.RunScriptReq
-	3,  // 87: koto.Koto.AttachShell:input_type -> koto.ShellInput
-	17, // 88: koto.Koto.SubscribeGroup:input_type -> koto.SubscribeReq
-	15, // 89: koto.Koto.SubscribeLogs:input_type -> koto.LogsReq
-	16, // 90: koto.Koto.WatchState:input_type -> koto.WatchReq
-	84, // 91: koto.Koto.WatchInbox:input_type -> koto.InboxReq
-	48, // 92: koto.Koto.Spawn:output_type -> koto.SpawnResp
-	46, // 93: koto.Koto.Send:output_type -> koto.BaseResp
-	50, // 94: koto.Koto.List:output_type -> koto.ListResp
-	46, // 95: koto.Koto.Stop:output_type -> koto.BaseResp
-	46, // 96: koto.Koto.Interrupt:output_type -> koto.BaseResp
-	47, // 97: koto.Koto.Steer:output_type -> koto.SteerResp
-	46, // 98: koto.Koto.Destroy:output_type -> koto.BaseResp
-	48, // 99: koto.Koto.Restart:output_type -> koto.SpawnResp
-	51, // 100: koto.Koto.History:output_type -> koto.HistoryResp
-	22, // 101: koto.Koto.Queue:output_type -> koto.QueueResp
-	52, // 102: koto.Koto.Config:output_type -> koto.ConfigResp
-	53, // 103: koto.Koto.Metrics:output_type -> koto.MetricsResp
-	46, // 104: koto.Koto.Clear:output_type -> koto.BaseResp
-	49, // 105: koto.Koto.Drain:output_type -> koto.DrainResp
-	46, // 106: koto.Koto.SessionCreate:output_type -> koto.BaseResp
-	78, // 107: koto.Koto.Approve:output_type -> koto.ApproveResp
-	81, // 108: koto.Koto.ListPending:output_type -> koto.ListPendingResp
-	25, // 109: koto.Koto.Jobs:output_type -> koto.JobsResp
-	32, // 110: koto.Koto.JobLogs:output_type -> koto.JobLogsResp
-	2,  // 111: koto.Koto.JobTail:output_type -> koto.ScriptEvent
-	28, // 112: koto.Koto.ReadFile:output_type -> koto.ReadFileResp
-	30, // 113: koto.Koto.ReadFileChunk:output_type -> koto.ReadFileChunkResp
-	54, // 114: koto.Koto.SchedAdd:output_type -> koto.SchedAddResp
-	55, // 115: koto.Koto.SchedList:output_type -> koto.SchedListResp
-	46, // 116: koto.Koto.SchedDel:output_type -> koto.BaseResp
-	46, // 117: koto.Koto.SchedToggle:output_type -> koto.BaseResp
-	46, // 118: koto.Koto.SchedRun:output_type -> koto.BaseResp
-	44, // 119: koto.Koto.GoalSet:output_type -> koto.GoalResp
-	45, // 120: koto.Koto.GoalList:output_type -> koto.GoalListResp
-	44, // 121: koto.Koto.GoalApprove:output_type -> koto.GoalResp
-	44, // 122: koto.Koto.GoalPause:output_type -> koto.GoalResp
-	44, // 123: koto.Koto.GoalInterrupt:output_type -> koto.GoalResp
-	44, // 124: koto.Koto.GoalResume:output_type -> koto.GoalResp
-	44, // 125: koto.Koto.GoalCancel:output_type -> koto.GoalResp
-	44, // 126: koto.Koto.GoalSteer:output_type -> koto.GoalResp
-	44, // 127: koto.Koto.GoalAmend:output_type -> koto.GoalResp
-	85, // 128: koto.Koto.Inbox:output_type -> koto.InboxResp
-	44, // 129: koto.Koto.GoalDecide:output_type -> koto.GoalResp
-	88, // 130: koto.Koto.InboxDismiss:output_type -> koto.InboxDismissResp
-	57, // 131: koto.Koto.Resources:output_type -> koto.ResourcesResp
-	66, // 132: koto.Koto.Models:output_type -> koto.ModelsResp
-	69, // 133: koto.Koto.Providers:output_type -> koto.ProvidersResp
-	63, // 134: koto.Koto.AclGet:output_type -> koto.AclResp
-	63, // 135: koto.Koto.AclSetRole:output_type -> koto.AclResp
-	63, // 136: koto.Koto.AclDelRole:output_type -> koto.AclResp
-	71, // 137: koto.Koto.Budget:output_type -> koto.BudgetResp
-	73, // 138: koto.Koto.Mcp:output_type -> koto.McpResp
-	75, // 139: koto.Koto.Image:output_type -> koto.ImageEvent
-	2,  // 140: koto.Koto.RunScript:output_type -> koto.ScriptEvent
-	6,  // 141: koto.Koto.AttachShell:output_type -> koto.ShellFrame
-	0,  // 142: koto.Koto.SubscribeGroup:output_type -> koto.Event
-	7,  // 143: koto.Koto.SubscribeLogs:output_type -> koto.LogEvent
-	18, // 144: koto.Koto.WatchState:output_type -> koto.StateFrame
-	85, // 145: koto.Koto.WatchInbox:output_type -> koto.InboxResp
-	92, // [92:146] is the sub-list for method output_type
-	38, // [38:92] is the sub-list for method input_type
-	38, // [38:38] is the sub-list for extension type_name
-	38, // [38:38] is the sub-list for extension extendee
-	0,  // [0:38] is the sub-list for field type_name
+	89, // 36: koto.VideoPiece.head:type_name -> koto.VideoHead
+	8,  // 37: koto.StateFrame.GroupsEntry.value:type_name -> koto.GroupInfo
+	8,  // 38: koto.ListResp.GroupsEntry.value:type_name -> koto.GroupInfo
+	11, // 39: koto.Koto.Spawn:input_type -> koto.SpawnReq
+	12, // 40: koto.Koto.Send:input_type -> koto.SendReq
+	14, // 41: koto.Koto.List:input_type -> koto.ListReq
+	13, // 42: koto.Koto.Stop:input_type -> koto.GroupReq
+	13, // 43: koto.Koto.Interrupt:input_type -> koto.GroupReq
+	12, // 44: koto.Koto.Steer:input_type -> koto.SendReq
+	13, // 45: koto.Koto.Destroy:input_type -> koto.GroupReq
+	13, // 46: koto.Koto.Restart:input_type -> koto.GroupReq
+	19, // 47: koto.Koto.History:input_type -> koto.HistoryReq
+	20, // 48: koto.Koto.Queue:input_type -> koto.QueueReq
+	23, // 49: koto.Koto.Config:input_type -> koto.ConfigReq
+	33, // 50: koto.Koto.Metrics:input_type -> koto.MetricsReq
+	13, // 51: koto.Koto.Clear:input_type -> koto.GroupReq
+	13, // 52: koto.Koto.Drain:input_type -> koto.GroupReq
+	13, // 53: koto.Koto.SessionCreate:input_type -> koto.GroupReq
+	77, // 54: koto.Koto.Approve:input_type -> koto.ApproveReq
+	79, // 55: koto.Koto.ListPending:input_type -> koto.ListPendingReq
+	24, // 56: koto.Koto.Jobs:input_type -> koto.JobsReq
+	26, // 57: koto.Koto.JobLogs:input_type -> koto.JobLogsReq
+	31, // 58: koto.Koto.JobTail:input_type -> koto.JobTailReq
+	27, // 59: koto.Koto.ReadFile:input_type -> koto.ReadFileReq
+	29, // 60: koto.Koto.ReadFileChunk:input_type -> koto.ReadFileChunkReq
+	34, // 61: koto.Koto.SchedAdd:input_type -> koto.SchedAddReq
+	35, // 62: koto.Koto.SchedList:input_type -> koto.SchedListReq
+	36, // 63: koto.Koto.SchedDel:input_type -> koto.SchedIDReq
+	37, // 64: koto.Koto.SchedToggle:input_type -> koto.SchedToggleReq
+	36, // 65: koto.Koto.SchedRun:input_type -> koto.SchedIDReq
+	39, // 66: koto.Koto.GoalSet:input_type -> koto.GoalSetReq
+	42, // 67: koto.Koto.GoalList:input_type -> koto.GoalListReq
+	43, // 68: koto.Koto.GoalApprove:input_type -> koto.GoalGroupReq
+	43, // 69: koto.Koto.GoalPause:input_type -> koto.GoalGroupReq
+	43, // 70: koto.Koto.GoalInterrupt:input_type -> koto.GoalGroupReq
+	43, // 71: koto.Koto.GoalResume:input_type -> koto.GoalGroupReq
+	43, // 72: koto.Koto.GoalCancel:input_type -> koto.GoalGroupReq
+	40, // 73: koto.Koto.GoalSteer:input_type -> koto.GoalSteerReq
+	41, // 74: koto.Koto.GoalAmend:input_type -> koto.GoalAmendReq
+	84, // 75: koto.Koto.Inbox:input_type -> koto.InboxReq
+	86, // 76: koto.Koto.GoalDecide:input_type -> koto.GoalDecideReq
+	87, // 77: koto.Koto.InboxDismiss:input_type -> koto.InboxDismissReq
+	56, // 78: koto.Koto.Resources:input_type -> koto.ResourcesReq
+	64, // 79: koto.Koto.Models:input_type -> koto.ModelsReq
+	67, // 80: koto.Koto.Providers:input_type -> koto.ProvidersReq
+	60, // 81: koto.Koto.AclGet:input_type -> koto.AclGetReq
+	61, // 82: koto.Koto.AclSetRole:input_type -> koto.AclSetRoleReq
+	62, // 83: koto.Koto.AclDelRole:input_type -> koto.AclDelRoleReq
+	70, // 84: koto.Koto.Budget:input_type -> koto.BudgetReq
+	72, // 85: koto.Koto.Mcp:input_type -> koto.McpReq
+	74, // 86: koto.Koto.Image:input_type -> koto.ImageReq
+	1,  // 87: koto.Koto.RunScript:input_type -> koto.RunScriptReq
+	3,  // 88: koto.Koto.AttachShell:input_type -> koto.ShellInput
+	17, // 89: koto.Koto.SubscribeGroup:input_type -> koto.SubscribeReq
+	15, // 90: koto.Koto.SubscribeLogs:input_type -> koto.LogsReq
+	16, // 91: koto.Koto.WatchState:input_type -> koto.WatchReq
+	84, // 92: koto.Koto.WatchInbox:input_type -> koto.InboxReq
+	90, // 93: koto.Koto.SendVideo:input_type -> koto.VideoPiece
+	48, // 94: koto.Koto.Spawn:output_type -> koto.SpawnResp
+	46, // 95: koto.Koto.Send:output_type -> koto.BaseResp
+	50, // 96: koto.Koto.List:output_type -> koto.ListResp
+	46, // 97: koto.Koto.Stop:output_type -> koto.BaseResp
+	46, // 98: koto.Koto.Interrupt:output_type -> koto.BaseResp
+	47, // 99: koto.Koto.Steer:output_type -> koto.SteerResp
+	46, // 100: koto.Koto.Destroy:output_type -> koto.BaseResp
+	48, // 101: koto.Koto.Restart:output_type -> koto.SpawnResp
+	51, // 102: koto.Koto.History:output_type -> koto.HistoryResp
+	22, // 103: koto.Koto.Queue:output_type -> koto.QueueResp
+	52, // 104: koto.Koto.Config:output_type -> koto.ConfigResp
+	53, // 105: koto.Koto.Metrics:output_type -> koto.MetricsResp
+	46, // 106: koto.Koto.Clear:output_type -> koto.BaseResp
+	49, // 107: koto.Koto.Drain:output_type -> koto.DrainResp
+	46, // 108: koto.Koto.SessionCreate:output_type -> koto.BaseResp
+	78, // 109: koto.Koto.Approve:output_type -> koto.ApproveResp
+	81, // 110: koto.Koto.ListPending:output_type -> koto.ListPendingResp
+	25, // 111: koto.Koto.Jobs:output_type -> koto.JobsResp
+	32, // 112: koto.Koto.JobLogs:output_type -> koto.JobLogsResp
+	2,  // 113: koto.Koto.JobTail:output_type -> koto.ScriptEvent
+	28, // 114: koto.Koto.ReadFile:output_type -> koto.ReadFileResp
+	30, // 115: koto.Koto.ReadFileChunk:output_type -> koto.ReadFileChunkResp
+	54, // 116: koto.Koto.SchedAdd:output_type -> koto.SchedAddResp
+	55, // 117: koto.Koto.SchedList:output_type -> koto.SchedListResp
+	46, // 118: koto.Koto.SchedDel:output_type -> koto.BaseResp
+	46, // 119: koto.Koto.SchedToggle:output_type -> koto.BaseResp
+	46, // 120: koto.Koto.SchedRun:output_type -> koto.BaseResp
+	44, // 121: koto.Koto.GoalSet:output_type -> koto.GoalResp
+	45, // 122: koto.Koto.GoalList:output_type -> koto.GoalListResp
+	44, // 123: koto.Koto.GoalApprove:output_type -> koto.GoalResp
+	44, // 124: koto.Koto.GoalPause:output_type -> koto.GoalResp
+	44, // 125: koto.Koto.GoalInterrupt:output_type -> koto.GoalResp
+	44, // 126: koto.Koto.GoalResume:output_type -> koto.GoalResp
+	44, // 127: koto.Koto.GoalCancel:output_type -> koto.GoalResp
+	44, // 128: koto.Koto.GoalSteer:output_type -> koto.GoalResp
+	44, // 129: koto.Koto.GoalAmend:output_type -> koto.GoalResp
+	85, // 130: koto.Koto.Inbox:output_type -> koto.InboxResp
+	44, // 131: koto.Koto.GoalDecide:output_type -> koto.GoalResp
+	88, // 132: koto.Koto.InboxDismiss:output_type -> koto.InboxDismissResp
+	57, // 133: koto.Koto.Resources:output_type -> koto.ResourcesResp
+	66, // 134: koto.Koto.Models:output_type -> koto.ModelsResp
+	69, // 135: koto.Koto.Providers:output_type -> koto.ProvidersResp
+	63, // 136: koto.Koto.AclGet:output_type -> koto.AclResp
+	63, // 137: koto.Koto.AclSetRole:output_type -> koto.AclResp
+	63, // 138: koto.Koto.AclDelRole:output_type -> koto.AclResp
+	71, // 139: koto.Koto.Budget:output_type -> koto.BudgetResp
+	73, // 140: koto.Koto.Mcp:output_type -> koto.McpResp
+	75, // 141: koto.Koto.Image:output_type -> koto.ImageEvent
+	2,  // 142: koto.Koto.RunScript:output_type -> koto.ScriptEvent
+	6,  // 143: koto.Koto.AttachShell:output_type -> koto.ShellFrame
+	0,  // 144: koto.Koto.SubscribeGroup:output_type -> koto.Event
+	7,  // 145: koto.Koto.SubscribeLogs:output_type -> koto.LogEvent
+	18, // 146: koto.Koto.WatchState:output_type -> koto.StateFrame
+	85, // 147: koto.Koto.WatchInbox:output_type -> koto.InboxResp
+	46, // 148: koto.Koto.SendVideo:output_type -> koto.BaseResp
+	94, // [94:149] is the sub-list for method output_type
+	39, // [39:94] is the sub-list for method input_type
+	39, // [39:39] is the sub-list for extension type_name
+	39, // [39:39] is the sub-list for extension extendee
+	0,  // [0:39] is the sub-list for field type_name
 }
 
 func init() { file_koto_proto_init() }
@@ -7799,7 +7953,7 @@ func file_koto_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_koto_proto_rawDesc), len(file_koto_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   96,
+			NumMessages:   98,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

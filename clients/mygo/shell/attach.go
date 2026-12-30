@@ -20,6 +20,7 @@ type attachment struct {
 	w, h   int
 	bmp    *ui.Bitmap
 	frames int
+	video  *attachedVideo // a video instead of img (attachvideo.go)
 }
 
 // thumb is an image this client sent and still has the bytes of. In any other
@@ -89,7 +90,8 @@ func (a *App) Attach(name string, data []byte) error {
 		return err
 	}
 	at := &attachment{name: name, img: img, w: w, h: h}
-	a.attach, a.attachErr = at, ""
+	a.setAttach(at)
+	a.attachErr = ""
 	go func() {
 		bmp, err := ui.DecodeBitmap(img.Data())
 		a.post(func() {
@@ -118,7 +120,13 @@ func (a *App) Attached() string {
 func (a *App) AttachError() string { return a.attachErr }
 
 // pick runs the picker and attaches what it returns.
-func (a *App) pick() { a.pickWith(a.picker) }
+func (a *App) pick() {
+	if a.videoKit != nil {
+		a.pickAny()
+		return
+	}
+	a.pickWith(a.picker)
+}
 
 // pickWith runs picker p (the file dialog or the camera).
 func (a *App) pickWith(p Picker) {
@@ -158,8 +166,13 @@ func (a *App) attachChip(c *ui.Context, touch bool) {
 			ui.Text(c, a.attachErr).TextColor(t.Danger).FontSize(txtS)
 		})
 	}
+	a.videoRows(c)
 	at := a.attach
 	if at == nil {
+		return
+	}
+	if at.video != nil {
+		a.videoChip(c, at)
 		return
 	}
 	var hmin float32
@@ -182,7 +195,7 @@ func (a *App) attachChip(c *ui.Context, touch bool) {
 	})
 	if at.img.PersonalRemoved() {
 		ui.Row(c).PaddingX(12).Children(func() {
-			ui.Text(c, "location and camera data removed").FontSize(txtS).TextColor(t.TextMuted)
+			ui.Text(c, "personal data removed").FontSize(txtS).TextColor(t.TextMuted)
 		})
 	}
 }
@@ -252,6 +265,10 @@ func (a *App) ThumbCount() int {
 // the user's business. The same goes for a picture that loads from there, or
 // the line that says why not. Else the marker is all there is.
 func shownText(it *item) string {
+	if itemVideo(it) != "" { // a tile of its own
+		rest, _ := sentVideo(it.Text)
+		return rest
+	}
 	if it.Role != backend.RoleUser || (it.thumb == nil || it.thumb.bmp == nil) && uploadPath(it) == "" {
 		return it.Text
 	}

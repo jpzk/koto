@@ -47,6 +47,9 @@
 #            Videos (VIDEO, e2e/driver/video.go) at 1440x900 and 390x844: nothing
 #            asked for before the tap, play, pause, seek by Range, scroll, zoom,
 #            one at a time, gone with the session, missing file, codec, 320.
+#            A clip with a place in its tags dropped (phone: picked), cancelled in the
+#            middle, sent: the file in the workspace has the pictures and no
+#            place, and plays after a reload (e2e/driver/videosend.go).
 #            And the mock with turns held (?mock=1&turn=held) at 390x844: taps
 #            on the message box's buttons never close the keyboard.
 #            A place shared from the attach menu, exact and approximate: the
@@ -68,6 +71,7 @@
 #                 its jail. Needs KOTO_VOICE_DIR (make voice: koto-voice and the model),
 #                 KOTO_VOICE_CLIP (samples/jfk.wav of whisper.cpp: 16 kHz mono, 16 bit),
 #                 KOTO_VOICE_WORDS for another clip, newuidmap and a range in /etc/subuid,
+#        E2E_ONLY=video-send  of those only the sent clip,
 #        E2E_OUT  screenshots + state dumps (default: a fresh dir, printed),
 #        GOMODCACHE_HOST / GOCACHE_HOST (default /workspace/.cache/go-mygo/...)
 # Exit 0 = pass (the log ends with "E2E PASS"), anything else = fail.
@@ -245,8 +249,9 @@ treeflows() {
   local f
   for f in {fold,session,config}-$1; do echo "$f"; done
 }
-VIDEOS=$(for s in desktop mobile; do for f in idle play pause seek scroll zoom one leave gone codec fit; do echo "video-$f-$s"; done; done)
-if [ "${E2E_ONLY:-}" = video ]; then
+FLOWS="idle play pause seek scroll zoom one leave gone codec fit send"; [ "${E2E_ONLY:-}" != video-send ] || FLOWS=send
+VIDEOS=$(for s in desktop mobile; do for f in $FLOWS; do echo "video-$f-$s"; done; done)
+if [[ "${E2E_ONLY:-}" == video* ]]; then
   for f in login-qr login tree select $VIDEOS; do
     grep -q "^FLOW $f: PASS" "$WORK/driver.log" || die "flow $f did not pass"
   done

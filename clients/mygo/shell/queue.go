@@ -125,11 +125,11 @@ func (a *App) queueCount(c *ui.Context, name string, n int) {
 
 // ---- send now ----
 
-// canSendNow: a waiting text can cut the running turn. An image stays in the
+// canSendNow: a waiting text can cut the running turn. An attachment stays in the
 // queue, a steer goes first anyway, and goal sessions take no steer.
 func (a *App) canSendNow(ref Ref, p backend.Queued) bool {
 	_, ok := a.be.(backend.QueueBackend)
-	return ok && !p.Steer && !p.Image && !strings.HasPrefix(ref.Session, goalPrefix)
+	return ok && !p.Steer && !p.Image && !p.Video && !strings.HasPrefix(ref.Session, goalPrefix)
 }
 
 func (a *App) sendNow(ref Ref, ch *chat, p backend.Queued) {
@@ -256,6 +256,9 @@ func (a *App) queueMeta(p backend.Queued, open bool) string {
 	if p.Image {
 		s = append(s, "image")
 	}
+	if p.Video {
+		s = append(s, "video")
+	}
 	if p.By != "" {
 		s = append(s, "from "+firstLine(p.By))
 	}
@@ -285,6 +288,9 @@ func (a *App) startingBubble(c *ui.Context, ch *chat) {
 			text := p.Text
 			if text == "" {
 				text = "image"
+				if p.Video {
+					text = "video"
+				}
 			}
 			ui.Text(c, text).FontSize(a.metrics().body).LineHeight(bodyLine)
 		})
@@ -305,7 +311,7 @@ type refused struct {
 // message box once that is empty. UI thread.
 func (a *App) takeBack() {
 	k := a.kept[a.selected]
-	if !a.hasSel || len(k) == 0 || a.draft != "" || a.attach != nil || a.place != nil {
+	if !a.hasSel || a.checking != nil || len(k) == 0 || a.draft != "" || a.attach != nil || a.place != nil {
 		return
 	}
 	if len(k) == 1 {

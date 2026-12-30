@@ -221,7 +221,12 @@ type state struct {
 			Hint      string   `json:"hint"`
 			Notes     []string `json:"notes"`
 		} `json:"voice"` // nil: no engine
-		AttachErr  string     `json:"attach_error"`
+		AttachErr   string `json:"attach_error"`
+		AttachStill bool   `json:"attach_still"`
+		Upload      *struct {
+			Sent int64 `json:"sent"`
+			Size int64 `json:"size"`
+		} `json:"upload"`
 		Error      string     `json:"error"`
 		NavNote    string     `json:"nav_note"`
 		Status     string     `json:"status"`
@@ -258,7 +263,7 @@ var (
 	link    = flag.String("link", "https://example.com/koto-e2e", "https URL in the reply")
 	path    = flag.String("path", "e2e/chart.png", "workspace png path in the reply")
 	wsDir   = flag.String("ws", "", "the directory the daemon half serves as the group's /workspace")
-	only    = flag.String("only", "", "after login run only these flows: video, voice, or real-video (e2e/video.sh)")
+	only    = flag.String("only", "", "after login run only these flows: video, video-send, voice, or real-video (e2e/video.sh)")
 
 	kbDist  = flag.String("keyboard", "", "run only the keyboard flow, on the e2e build in this directory (no daemon)")
 	locDist = flag.String("location", "", "run only the location flows, on the e2e build in this directory (no daemon)")
@@ -542,7 +547,7 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 	if *only == "voice" {
 		return voiceFlows(c, ref, sess)
 	}
-	if *only == "video" {
+	if strings.HasPrefix(*only, "video") {
 		return videoFlows(c, sess, "peer")
 	}
 

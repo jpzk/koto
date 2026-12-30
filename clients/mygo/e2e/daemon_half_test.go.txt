@@ -86,6 +86,10 @@ func TestMyGoE2E(t *testing.T) {
 		if voiceDir != "" {
 			inboxReceive(t, dir, inboxReceived{What: "prompt", Group: g, Session: sess, OK: true, Got: msg})
 		}
+		// The turn's first step on the host: a sent video goes into the guest.
+		if out := deliverVideos(g, msg, nil); out != msg {
+			return fmt.Errorf("video: %s", truncateBytes(out, 300))
+		}
 		// A place the user shared: the prompt as the guest reads it, for the
 		// driver to compare with what it tapped.
 		if name, _, ok := strings.Cut(msg, "\n[location: "); ok {
@@ -371,10 +375,11 @@ func TestMyGoE2E(t *testing.T) {
 	for time.Now().Before(dl) {
 		if _, err := os.Stat(filepath.Join(dir, "client.done")); err == nil {
 			logf("client.done seen after %d turn(s), shutting down", played.Load())
-			if voiceDir == "" { // the voice flows make and delete no session
-				checkDeleted(t, ws)
+			if voiceDir != "" || strings.HasPrefix(os.Getenv("E2E_ONLY"), "video") {
+				return // the flows that leave what is checked below did not run
 			}
-			if got := loadGroupConfig("tg")["effort"]; voiceDir == "" && got != "max" { // the driver's last config flow
+			checkDeleted(t, ws)
+			if got := loadGroupConfig("tg")["effort"]; got != "max" { // the driver's last config flow
 				t.Errorf("tg's effort is %v, want max", got)
 			}
 			return
@@ -397,6 +402,24 @@ func fakeGuest(t *testing.T, ws string, logf func(string, ...any)) {
 		defer c.Close()
 		req := &pb.AgentRequest{}
 		if port != fcPortAgent || fcReadFrame(c, fcFrameMaxHost, req) != nil {
+			return
+		}
+		if p := req.GetPutFile(); p != nil { // as fcguest/putfile.go answers
+			_ = fcWriteFrame(c, &pb.AgentResponse{Ok: true})
+			if p.Size == 0 { // only asked whether it can
+				return
+			}
+			data := make([]byte, p.Size)
+			_, err := io.ReadFull(c, data)
+			if err == nil {
+				err = guestWrite(filepath.Join(ws, ".cs/uploads", filepath.Base(p.Name)), string(data))
+			}
+			logf("put_file %s, %d bytes: %v", p.Name, p.Size, err)
+			if err != nil {
+				_ = fcWriteFrame(c, &pb.AgentResponse{Error: err.Error()})
+				return
+			}
+			_ = fcWriteFrame(c, &pb.AgentResponse{Ok: true})
 			return
 		}
 		ex := req.GetExec()

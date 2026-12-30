@@ -103,6 +103,7 @@ func (r *root) start() {
 	app.SetPicker(pickImage)
 	app.SetCamera(pickCamera)
 	app.SetMicrophone(newMicrophone())
+	app.SetVideoKit(newVideoKit())
 	app.SetLocator(locate)
 	app.SetOpener(newOpener())
 	app.SetVideo(newVideo(r.link, r.post))
@@ -200,6 +201,7 @@ func main() {
 		})
 		close(ready)
 		zoomInput(r.zoom, r.pinch, post)
+		dropInput(func() *shell.App { return r.app }, post)
 		exposeState(func() *shell.App { return r.app }, func() *shell.Login { return r.login }, r.zoom, post)
 	})
 	if err := mygo.App.Run(); err != nil {

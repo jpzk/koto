@@ -231,6 +231,23 @@ Not covered:
 - What is visible in the picture, and data hidden inside its compressed
   stream, which is not decoded here.
 
+## Videos are sent without location and device data
+
+`backend.NewVideo` (backend/video.go) is the same rule for mp4, mov and webm, and
+the only way to make a `backend.Video`. It overwrites in place: the file keeps its
+length, so no table of positions has to be written anew, and the browser puts it
+together from slices of the picked file without reading it into memory.
+
+- Three kinds of box or element: needed to play (stays), known to be droppable
+  (udta with ©xyz and loci, meta, uuid, tags, attachments, chapters), and anything
+  else, which refuses the file.
+- Tracks other than picture and sound (GPS, sensors, time code) go, and with them
+  every byte of the picture data that no kept track names.
+- Dates, names and the free texts of the encoder are blanked. The turn of a
+  phone's video stays.
+- Not covered: what is visible or audible, and data hidden inside the compressed
+  picture and sound.
+
 ## End to end in a real browser
 
     clients/mygo/e2e/run.sh [log file]          # exits 0 and ends with E2E PASS

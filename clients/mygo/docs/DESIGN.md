@@ -212,6 +212,17 @@ draws the whole window, so a frame must not cost more in a long chat
   since the log last followed its end, also more text of the same reply.
 - Images in rows that are not built keep their slots and load when they are less
   than a screen away. A video that is scrolled away stops, and stays open.
+- A reply that streams costs what is new, not all of it again (`smooth_test.go`).
+  The parser goes on at the block that is still open (`blockParser`). A block of
+  code, and a paragraph that got long, are laid out in pieces one under the other
+  (`pieces.go`), so only the last piece changes. A paragraph is cut where a line
+  ends anyway. It is not cut in text from right to left or at a picture.
+- Pieces are one text to select and copy, with the newlines they were cut at.
+- On the phone a long message builds only its parts near the screen (`near.go`).
+  The others leave room as high as they were. On desktop all parts are there,
+  because a selection can reach over what is not on the screen.
+- A fling moves before the rows are built (`dragScroll.ahead`). The library runs
+  the view again for a new place, and the first run then builds no rows.
 - `?mock=1&long=5000` adds the session main/long with that many entries.
 
 ## Queued prompts
@@ -311,6 +322,36 @@ Web addresses are never fetched, they stay links.
 - A failure is one line in the tile: the reason and Retry.
 - `ui/video` of the library is not used: it starts a frame after the tap, where
   an iPhone has no sound, and draws the whole chat for every video frame.
+
+## Attach a video
+
+The paperclip and a file dropped on the page take pictures and videos (mp4, mov,
+webm, up to 100 MiB). `shell/attachvideo.go` has all of it that is not the
+platform's.
+
+- The file is checked and cleaned before it can go (`backend.NewVideo`). A
+  message over the box says "Checking", with Cancel. Location, camera data and
+  tracks that are neither picture nor sound go; a file whose structure is not
+  known completely is refused, with the reason.
+- Then it is a chip: a still from the cleaned file, name, length, size, a line
+  "personal data removed" if there was any, and Remove. Without a
+  still (a codec this browser does not play) there is a play sign.
+- It goes with Send, with text or alone. A video cannot steer: during a turn the
+  button says Queue, as for a picture.
+- While it uploads a row has the name, how much has gone, a bar and Cancel. The
+  message box is free: text goes past it. One video uploads at a time, a second
+  one waits in its chip.
+- Koto queues the message once it has the last byte. Cancel or a failure sends
+  nothing and puts text, video and place back. Only when the connection ends
+  after the last byte is it not known, and the message then says to look.
+- In the user's message the daemon's line `[video: .cs/uploads/vid-..]` is a
+  tile as under "Videos", also after a reload. Only this exact form, only in a
+  user's message: the directory is hidden for all other paths. In a text of an
+  agent it stays text. Until its turn starts the file is not in the guest, and
+  koto keeps only the newest uploads; the tile then says "file gone".
+- What a platform has to bring is behind two small interfaces: `shell.VideoKit`
+  (the file dialog, the still) and `ws.Uploader` (the request with its
+  progress). The browser has both. An app without them attaches pictures only.
 
 ## Back
 
@@ -424,11 +465,12 @@ none.
 
 ## Privacy
 
-Private by default: photos never carry location. It is possible to share a
+Private by default: photos and videos never carry location. It is possible to share a
 location, but only explicitly, with Location in the attach menu, visible before
-it goes. It is never read from a photo and never added to one.
+it goes. It is never read from a photo or a video and never added to one.
 `backend.NewImage` removes it with all other metadata (README, "Images are sent
-without metadata"); `TestPrivateByDefault` and `TestPhotoNeverBringsPlace` hold
+without metadata"), `backend.NewVideo` from a video. `TestPrivateByDefault`,
+`TestPhotoNeverBringsPlace` and `TestVideoNoPlace` hold
 the rule.
 
 ## Location

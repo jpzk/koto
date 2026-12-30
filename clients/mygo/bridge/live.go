@@ -115,21 +115,26 @@ func cutAnswer(h http.HandlerFunc) http.Handler {
 // takeVideo counts one open /video of the request's session, false at the cap.
 // With -no-auth all browsers share one count.
 func (s *server) takeVideo(r *http.Request) (release func(), ok bool) {
+	return s.take(s.open, maxSessionVideos, r)
+}
+
+// take counts one more request of r's session in open, false at the limit.
+func (s *server) take(open map[string]int, limit int, r *http.Request) (release func(), ok bool) {
 	k := ""
 	if c, err := r.Cookie(cookieName); err == nil && !s.noAuth {
 		k = sessKey(c.Value)
 	}
 	s.vmu.Lock()
 	defer s.vmu.Unlock()
-	if s.open[k] >= maxSessionVideos {
+	if open[k] >= limit {
 		return nil, false
 	}
-	s.open[k]++
+	open[k]++
 	return func() {
 		s.vmu.Lock()
 		defer s.vmu.Unlock()
-		if s.open[k]--; s.open[k] == 0 {
-			delete(s.open, k)
+		if open[k]--; open[k] == 0 {
+			delete(open, k)
 		}
 	}, true
 }
@@ -152,8 +157,8 @@ func ownPage(allowNone bool, h http.Handler) http.Handler {
 	})
 }
 
-// bodyTimeout is how long a client may take to send a request body. The only
-// body koto-web wants before a login is its code; /voice sets its own.
+// bodyTimeout is how long a client may take to send a request body. The one
+// large body is a video, which has its own (upload.go), as has /voice.
 var bodyTimeout = 10 * time.Second
 
 // limitBody sets that deadline ahead of every handler: net/http also reads a
