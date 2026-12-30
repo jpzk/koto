@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -19,6 +20,7 @@ const (
 	rowTools            // a run of tool calls
 	rowLive             // the running turn's state
 	rowStarting         // a prompt on its way
+	rowVoice            // a spoken message on its way (voice.go)
 	rowNone             // no session picked
 )
 
@@ -27,6 +29,7 @@ type logRow struct {
 	kind       rowKind
 	items      []*item // the message, or the run's tool calls
 	start, end float64 // a run's turn began, and what came after it
+	note       *voiceNote
 }
 
 // logKey is a row's identity: a run of tools goes by its first call.
@@ -36,6 +39,9 @@ type logKey struct {
 }
 
 func (r *logRow) key() logKey {
+	if r.note != nil {
+		return logKey{r.kind, strconv.Itoa(r.note.id)}
+	}
 	if len(r.items) == 0 {
 		return logKey{kind: r.kind}
 	}
@@ -89,6 +95,9 @@ func (a *App) chatLogList(c *ui.Context, key string, ch *chat, d *dragScroll) ui
 		}
 		if ch.queue.start != nil {
 			more = append(more, logRow{kind: rowStarting})
+		}
+		for _, n := range a.chatNotes(ch) {
+			more = append(more, logRow{kind: rowVoice, note: n})
 		}
 	}
 	n := len(rows) + len(more)
@@ -147,6 +156,8 @@ func (a *App) logRowView(c *ui.Context, ch *chat, r *logRow, first, last bool) {
 			a.liveLine(c)
 		case rowStarting:
 			a.startingBubble(c, ch)
+		case rowVoice:
+			a.noteBubble(c, r.note)
 		case rowNone:
 			ui.Column(c).PaddingY(80).AlignItems(ui.Center).Gap(sp2).Children(func() {
 				ui.Text(c, "koto").FontSize(txtXL).Bold()
