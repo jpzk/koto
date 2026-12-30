@@ -395,8 +395,9 @@ func TestPlanVoiceUpdate(t *testing.T) {
 	}{
 		"nothing":           {},
 		"handed over":       {root: good, lib: voiceOldLib, swap: true},
-		"other bytes":       {root: map[string]string{"voice-assets/" + voiceHelperName: "x", "voice-assets/" + voiceModelName: "the model"}, bad: true},
-		"one file missing":  {root: map[string]string{"voice-assets/" + voiceHelperName: "the helper"}, bad: true},
+		"removed since":     {root: good},
+		"other bytes":       {root: map[string]string{"voice-assets/" + voiceHelperName: "x", "voice-assets/" + voiceModelName: "the model"}, lib: voiceOldLib, bad: true},
+		"one file missing":  {root: map[string]string{"voice-assets/" + voiceHelperName: "the helper"}, lib: voiceOldLib, bad: true},
 		"installed and old": {lib: voiceOldLib, says: "koto voice install"},
 		"installed and right": {lib: map[string]string{"voice/" + voiceHelperName: "the helper",
 			"voice/" + voiceModelName: "the model"}},

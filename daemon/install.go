@@ -316,6 +316,9 @@ func runInstall(o installOpts) error {
 			u.ok("voice messages updated in %s", voiceDefaultDir)
 		}
 	}
+	if err := os.RemoveAll(filepath.Join(o.root, voiceHandover)); err != nil {
+		u.warn("%v", err)
+	}
 
 	// 2b. The AppArmor profile, if the operator accepted it at the gate. It
 	// has to happen HERE and not in the preflight: the profile attaches by

@@ -174,7 +174,9 @@ func checkVoiceFiles(dir string) error {
 // planVoiceUpdate is the `koto install` side: the directory to swap in ("" =
 // nothing to do) and what to tell the operator at the end. It changes nothing.
 func planVoiceUpdate(root, lib string) (dir string, notes []string, err error) {
-	if hand := filepath.Join(root, voiceHandover); isThere(hand) {
+	// Only where voice messages are installed: a hand-over that an earlier run left
+	// behind must not bring them back after `koto voice remove`.
+	if hand := filepath.Join(root, voiceHandover); isThere(hand) && voiceInstalledIn(lib) {
 		return hand, nil, checkVoiceFiles(hand)
 	}
 	cur, _, _ := voiceDirs(lib)
