@@ -88,11 +88,12 @@ func mcpOnboard(serverURL, js string) (*mcpreg.OAuth, error) {
 		ClientID     string `json:"client_id"`
 		ClientSecret string `json:"client_secret"`
 		RedirectURI  string `json:"redirect_uri"`
+		Issuer       string `json:"issuer"`
 	}
 	d := json.NewDecoder(strings.NewReader(js))
 	d.DisallowUnknownFields()
 	if err := d.Decode(&q); err != nil {
-		return nil, errors.New("oauth: bad request JSON (grant, scope, client_id, client_secret, redirect_uri)")
+		return nil, errors.New("oauth: bad request JSON (grant, scope, client_id, client_secret, redirect_uri, issuer)")
 	}
 	if q.Grant == "" {
 		q.Grant = mcpreg.GrantClientCredentials
@@ -101,7 +102,7 @@ func mcpOnboard(serverURL, js string) (*mcpreg.OAuth, error) {
 	defer cancel()
 	hc := mcpgw.HTTPClient(30 * time.Second) // no redirects; https dials public addresses only
 	o, err := mcpOAuthOnboard(ctx, hc, serverURL, mcpgw.OnboardReq{Grant: q.Grant, Scope: q.Scope,
-		ClientID: q.ClientID, ClientSecret: q.ClientSecret, RedirectURI: q.RedirectURI})
+		ClientID: q.ClientID, ClientSecret: q.ClientSecret, RedirectURI: q.RedirectURI, Issuer: q.Issuer})
 	if err != nil {
 		return nil, fmt.Errorf("oauth onboarding: %v", err)
 	}

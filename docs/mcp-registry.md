@@ -133,7 +133,11 @@ following:
    client with PKCE and redirect `http://127.0.0.1:8976/koto/oauth/callback`.
    If the AS has no `registration_endpoint` (GitHub, for example), pass a
    pre-registered client with `--oauth-client-file`, a file (or `-` for
-   stdin) holding `{"client_id":"..","client_secret":".."}`.
+   stdin) holding `{"client_id":"..","client_secret":"..","issuer":"https://.."}`.
+   `issuer` is the authorization server where you registered the client. It is
+   required with a secret, and `add` sends nothing if the MCP server names
+   another one: which one it uses is only what that server says. The message
+   names it.
 3. First grant. Every token request carries `resource=<url>` (RFC 8707),
    so the AS binds the token's audience to this server.
    - `client_credentials`: one token is minted to prove the client works.

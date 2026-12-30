@@ -27,6 +27,9 @@
   (0600 for keys and tokens), also when the file had been opened up to others.
 - `koto pki client` says when the name had a certificate before. The older one stays
   valid, and the output has the lines to delete from `clients.allow` to end that.
+- `koto ctl mcp add --oauth-client-file` sends a client secret only to the
+  authorization server it was registered at. **The file needs an `issuer` now**;
+  without it `add` stops and names the one the MCP server uses.
 
 ### Added
 - koto web: the inbox filters by type and severity too, not only by group. The
