@@ -17,6 +17,17 @@
   itself, with whisper.cpp 1.9.5 in a jail without network, files or environment
   (#275). Optional, and off until the helper and the model are installed; there is
   no installer for them yet. See [docs/voice.md](docs/voice.md).
+- koto web: voice messages (#275). Hold the send button, talk, let go: the operator's
+  own koto-web turns it into text and the text is sent like a typed prompt.
+  - Slide left to cancel, up to lock and talk hands free. It stops after 30 seconds
+    and sends. A finger the system takes away, a second finger or a page that goes
+    to the background sends nothing. What you typed stays in the box.
+  - No speech recognition of the device or browser and no cloud service. The sound
+    is in memory only and is never stored or logged.
+  - **It is off until an engine is installed**, and none is part of this change:
+    koto-web asks the socket of `-voice-socket`. Without one the send button works
+    as before.
+  - The native build has no microphone yet.
 - koto web: the inbox filters by type and severity too, not only by group. The
   filters combine and each choice shows its count. Hidden decisions are always
   counted, "Clear" takes only the notes shown, and on the phone severity and

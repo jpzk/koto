@@ -200,12 +200,15 @@ type server struct {
 	vmu  sync.Mutex
 	open map[string]int // open /video answers per session (live.go)
 
+	voice  voiceEngine          // nil -> no voice messages (voice.go)
+	voices map[string]*voiceUse // per session, under vmu
+
 	tickets []byte // MAC key of the video tickets, new in every process (ticket.go)
 }
 
 func newServer(auth *authStore, staticDir string, ws http.Handler) *server {
 	hosts, _ := newHostAllow(defaultAddr, nil) // defaultAddr is a valid host:port
-	return &server{auth: auth, static: newStaticHandler(staticDir), ws: ws, hosts: hosts, open: map[string]int{}, tickets: newTicketKey()}
+	return &server{auth: auth, static: newStaticHandler(staticDir), ws: ws, hosts: hosts, open: map[string]int{}, voices: map[string]*voiceUse{}, tickets: newTicketKey()}
 }
 
 // requireAuth: cookie and secret mandatory (401), and Origin==Host with
@@ -278,6 +281,7 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("/auth", s.handleAuth)
 	mux.Handle("/logout", s.requireAuth(true, http.HandlerFunc(s.handleLogout)))
 	mux.Handle("/file", ownPage(true, s.requireAuth(false, s.whileSession(s.renew(cutAnswer(s.handleFile))))))
+	mux.Handle("/voice", ownPage(false, s.requireAuth(false, s.whileSession(s.renew(cutAnswer(s.handleVoice))))))
 	mux.Handle("/video", ownPage(true, s.byTicket(cutAnswer(s.handleVideo))))
 	mux.Handle("/video/ticket", ownPage(false, s.requireAuth(true, s.renew(http.HandlerFunc(s.handleTicket)))))
 	mux.Handle("/ws", ownPage(false, s.wsGate()))
@@ -291,6 +295,7 @@ func (s *server) handler() http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
+		w.Header().Set("Permissions-Policy", "microphone=(self)") // voice messages: this page, no frame in it
 		s.static.ServeHTTP(w, r)
 	}))
 	return limitBody(s.hosts.wrap(mux))

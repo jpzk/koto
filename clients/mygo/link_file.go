@@ -7,7 +7,7 @@ import (
 	"koto/clients/mygo/backend/ws"
 )
 
-// fileBackend adds GET /file to the ws backend for the file viewer. It embeds
+// fileBackend adds GET /file and /voice to the ws backend. It embeds
 // the client itself, not the Backend interface: that would hide every optional
 // interface from the app, and with it the "+", Delete and Configure.
 type fileBackend struct {
@@ -19,6 +19,12 @@ func (f fileBackend) ReadFile(ctx context.Context, group, path string) (backend.
 	return f.site.ReadFile(ctx, group, path)
 }
 
+func (f fileBackend) Voice(ctx context.Context) (bool, error) { return f.site.Voice(ctx) }
+
+func (f fileBackend) Transcribe(ctx context.Context, pcm []byte) (string, error) {
+	return f.site.Transcribe(ctx, pcm)
+}
+
 // What the app asks its backend for with a type assertion.
 var (
 	_ backend.Backend        = fileBackend{}
@@ -28,4 +34,5 @@ var (
 	_ backend.SessionBackend = fileBackend{}
 	_ backend.StatsBackend   = fileBackend{}
 	_ backend.ConfigBackend  = fileBackend{}
+	_ backend.VoiceBackend   = fileBackend{}
 )

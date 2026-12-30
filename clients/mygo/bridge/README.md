@@ -77,6 +77,11 @@ dropped, and open sockets and videos end. Under the daemon use
   It has each login's last use, written at most about once an hour, so after a
   restart a login can end up to an hour early. A last use in the future is no
   login.
+- `-voice-socket` (default none: no voice messages): absolute path of the koto
+  daemon's unix socket that turns recordings into text (`voicesock.go` has the
+  protocol). koto-web has no engine of its own.
+- `-voice-fake` (default off): answer every recording with a made-up text.
+  Development only; excludes `-voice-socket`.
 - `-creds` (default `/koto-creds`): mTLS creds dir with `ca.crt`,
   `client.crt`, `client.key` (same as koto-tui).
 
@@ -110,7 +115,7 @@ included. With storage blocked it stays in memory until the page is reloaded.
 
 - `POST /auth`: 200 with `{"secret":"<64 hex>"}`, `Cache-Control: no-store`,
   and the cookie.
-- `/file`, `/logout`, `/video/ticket`: the secret in the header
+- `/file`, `/logout`, `/video/ticket`, `/voice`: the secret in the header
   `X-Koto-Secret`. 401 if a half is missing, wrong or of another session.
 - `/ws`: the first frame is `{"t":"auth","secret":"..."}`, at most 1 KiB, within
   5 s. The bridge answers `{"t":"ready"}`; otherwise it closes the socket without
@@ -180,6 +185,20 @@ cookie, and script running in the koto-web page itself could read the secret.
   the body is <= 10 MiB (else 502). Responses carry `X-Content-Type-Options:
   nosniff`, `Cache-Control: no-store` and `Content-Security-Policy:
   default-src 'none'; sandbox`. GET and HEAD only.
+- `GET /voice` answers `{"installed":bool}`: whether there is an engine for voice
+  messages. `POST /voice` takes a recording, raw 16 kHz mono samples of 16 bit
+  little endian, at most 30 s (960000 bytes), and answers `{"text":"..."}` or
+  `{"reason":"..."}`. Cookie, secret, Host, Origin and `Sec-Fetch-Site` as for
+  `/file`.
+  - Reasons: `not_installed` 501, `too_long` 413, `busy` 409, `rate` 429,
+    `bad_request` 400, `nothing_heard` 422, `timeout` 408 (upload, 1 min) or 504
+    (engine, 90 s), `failed` 502.
+  - One recording at a time and 12 a minute for each login.
+  - The recording is in memory while the request runs, never in a file. Neither it
+    nor the text is logged.
+  - The text is not trusted: control and invisible characters are removed, it is
+    one line and at most 4000 characters.
+  - The page is served with `Permissions-Policy: microphone=(self)`.
 - `GET /video?group=G&path=P[&session=S]` streams a guest `/workspace` video
   (mp4, webm, up to 512 MiB) for a video element, through the daemon's
   ReadFileChunk RPC. One chunk (at most 2 MiB) is in memory at a time: the

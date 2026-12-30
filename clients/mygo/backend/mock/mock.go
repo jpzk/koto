@@ -61,6 +61,9 @@ type Options struct {
 	Long int
 	// Links adds sessions and inbox items with links (?mock=1&links=1).
 	Links bool
+	// Voice, when set, is the engine for voice messages: it turns a recording
+	// into text. It may block.
+	Voice func(ctx context.Context, pcm []byte) (string, error)
 }
 
 type key struct{ group, session string }

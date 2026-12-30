@@ -148,7 +148,18 @@ type snap struct {
 			Box  [4]float64 `json:"box"`
 			Need float64    `json:"need"`
 		} `json:"usage_line"`
+		Running bool   `json:"running"`
+		Draft   string `json:"draft"`
+		Voice   *struct {
+			Recording bool     `json:"recording"`
+			Locked    bool     `json:"locked"`
+			Seconds   float64  `json:"seconds"`
+			Hint      string   `json:"hint"`
+			Notes     []string `json:"notes"`
+		} `json:"voice"`
 		Messages []struct {
+			Role   string    `json:"role"`
+			Text   string    `json:"text"`
 			Images []picture `json:"images"`
 		} `json:"messages"`
 	} `json:"app"`
@@ -264,6 +275,7 @@ func main() {
 	dist := flag.String("dist", "dist/e2e", "-tags e2e web build to serve")
 	only := flag.Bool("layout", false, "only the layout scenes (?list=long)")
 	images := flag.Bool("images", false, "only the chat image scenes (?images=1)")
+	voice := flag.Bool("voice", false, "only voice messages (?voice=N); wants Chromium with --use-fake-device-for-media-stream")
 	inbox := flag.String("inbox", "", "only the inbox scenes (?inbox=mixed): \"all\", or \"plain\" for a build without rows and filters")
 	long := flag.Bool("long", false, "only the long conversations (?long=N), with the time of a frame")
 	flag.Parse()
@@ -278,6 +290,11 @@ func main() {
 	url := "http://" + ln.Addr().String() + "/?mock=1"
 	fmt.Println("serving", *dist, "at", url)
 
+	if *voice {
+		voiceScenes(*base, url)
+		fmt.Println("T3SHOTS PASS")
+		return
+	}
 	if *inbox != "" {
 		inboxScenes(*base, url+"&inbox=mixed", *inbox == "plain")
 		fmt.Println("T3SHOTS PASS")
