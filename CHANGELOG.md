@@ -16,6 +16,13 @@
   every open stream shows nothing more after 5 seconds at most. A log, inbox or
   state stream whose role now covers other groups ends, and the TUI opens it again
   with the new ones. See [docs/acl-and-auth.md](docs/acl-and-auth.md).
+- `koto install` takes only signed files from a source tree. The system prompt
+  `global.md` and the `/prompt` templates are built into the `koto` binary now.
+  - A `fcassets/rootfs.img` in the tree is not installed any more, and install says
+    so. One that the host already has stays. See [docs/images.md](docs/images.md)
+    for what still uses it.
+  - A symlink in place of an artifact stops the install before anything changes.
+  - A template you edited in `<state>/prompts/` stays yours, as before.
 
 ### Added
 - koto web: the inbox filters by type and severity too, not only by group. The

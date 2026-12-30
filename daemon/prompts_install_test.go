@@ -14,7 +14,7 @@ const (
 	harnessV2 = "You are the agent.\n\n## Rules of v2\n\n- first harness rule\n- third harness rule\n"
 )
 
-// promptFix is a clone and a state dir with only prompts in them.
+// promptFix is a set of shipped prompts and a state dir with only prompts in it.
 type promptFix struct {
 	t        *testing.T
 	src, dst string
@@ -70,7 +70,7 @@ func (f promptFix) backups() []string {
 func (f promptFix) install() (string, error) {
 	f.t.Helper()
 	var err error
-	out := captureStdout(f.t, func() { err = seedPrompts(newSetupUI(true, true), f.src, f.dst) })
+	out := captureStdout(f.t, func() { err = seedPrompts(newSetupUI(true, true), os.DirFS(f.src), f.dst) })
 	return out, err
 }
 

@@ -32,6 +32,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -174,21 +175,48 @@ var artifacts = []string{
 }
 
 // installAssetNames are the fcassets install copies from the clone into the
-// state dir when the clone has them. rootfs.img is optional from 1.9.0: a
-// clone that still builds it (`make rootfs`) refreshes the legacy fallback,
-// and one that does not leaves the state dir's copy alone. Install NEVER
-// deletes rootfs.img: it is what image=koto-default and the offline fallback
-// boot, and what a rollback to 1.8.x boots (design.md, migration).
-var installAssetNames = []string{"firecracker", "vmlinux", "guest.img", "rootfs.img"}
+// state dir: those a release signs. rootfs.img is not one of them since 1.9.0,
+// so install does not take it from a clone (leaveCloneRootfs). It never deletes
+// the state dir's own either: that is what image=koto-default and the offline
+// fallback boot, and what a rollback to 1.8.x boots (design.md, migration).
+var installAssetNames = []string{"firecracker", "vmlinux", "guest.img"}
 
 // requiredAssetNames must be in the state dir after install.
-var requiredAssetNames = []string{"firecracker", "vmlinux", "guest.img"}
+var requiredAssetNames = installAssetNames
+
+// cloneFile is the path of rel in the clone, for a regular file that is reached
+// without a symlink. A tag can commit links, and what they point at is a file of
+// this host, not a part of the release.
+func cloneFile(root, rel string) (string, error) {
+	p, parts := root, strings.Split(filepath.Clean(rel), string(filepath.Separator))
+	for i, name := range parts {
+		p = filepath.Join(p, name)
+		fi, err := os.Lstat(p)
+		if err != nil {
+			return "", err
+		}
+		if fi.Mode()&fs.ModeSymlink != 0 {
+			return "", fmt.Errorf("%s is a symlink: koto install takes only real files from a clone, put the file itself there", p)
+		}
+		ok := fi.IsDir()
+		if i == len(parts)-1 {
+			ok = fi.Mode().IsRegular()
+		}
+		if !ok {
+			return "", fmt.Errorf("%s is not what a release has there (%s)", p, fi.Mode().Type())
+		}
+	}
+	return p, nil
+}
 
 func requireArtifacts(root string) error {
 	var missing []string
 	for _, a := range artifacts {
-		if !exists(filepath.Join(root, a)) {
+		switch _, err := cloneFile(root, a); {
+		case errors.Is(err, fs.ErrNotExist):
 			missing = append(missing, a)
+		case err != nil:
+			return err
 		}
 	}
 	if len(missing) == 0 {
@@ -422,8 +450,8 @@ func stateDirTrusted(fi os.FileInfo, me *user.User) error {
 	return nil
 }
 
-// seedStateDir creates the state tree and fills it from the clone: creds and
-// fcassets are moved in (or built there), prompts are copied.
+// seedStateDir creates the state tree and fills it: the assets come from the
+// clone, the prompts from this binary, daemon state from neither.
 func seedStateDir(o installOpts, me *user.User) error {
 	u := o.ui
 	if fi, err := os.Lstat(o.stateDir); err != nil {
@@ -481,9 +509,9 @@ func seedStateDir(o installOpts, me *user.User) error {
 	// An install with no PKI is expected — the unit is enabled but stopped,
 	// and `koto setup` mints before the first start.
 
-	// prompts: global.md is koto's and always refreshed, operator.md is the
-	// operator's and never written over (prompts_install.go).
-	if err := seedPrompts(u, filepath.Join(o.root, "prompts"), filepath.Join(o.stateDir, "prompts")); err != nil {
+	// prompts, built into this binary: global.md is koto's and always refreshed,
+	// operator.md is the operator's and never written over (prompts_install.go).
+	if err := seedPrompts(u, shippedPrompts(), filepath.Join(o.stateDir, "prompts")); err != nil {
 		return err
 	}
 
@@ -496,10 +524,13 @@ func seedStateDir(o installOpts, me *user.User) error {
 	// booting from these files.
 	dstAssets := filepath.Join(o.stateDir, "fcassets")
 	for _, a := range installAssetNames {
-		src := filepath.Join(o.root, "fcassets", a)
 		dst := filepath.Join(dstAssets, a)
-		if !exists(src) {
+		src, err := cloneFile(o.root, filepath.Join("fcassets", a))
+		if errors.Is(err, fs.ErrNotExist) {
 			continue
+		}
+		if err != nil {
+			return err
 		}
 		replaced, err := installAsset(src, dst)
 		if err != nil {
@@ -509,6 +540,7 @@ func seedStateDir(o installOpts, me *user.User) error {
 			u.ok("fcassets/%s updated", a)
 		}
 	}
+	leaveCloneRootfs(o)
 	var missing []string
 	for _, a := range requiredAssetNames {
 		if !exists(filepath.Join(dstAssets, a)) {
@@ -1545,6 +1577,22 @@ func openRegular(path string) (*os.File, error) {
 		return nil, fmt.Errorf("%s: not a regular file (%s)", path, fi.Mode().Type())
 	}
 	return f, nil
+}
+
+// leaveCloneRootfs says that a rootfs.img in the clone stays there. Only
+// image=koto-default and the offline first boot of a group need one, and
+// nothing signs the one in a clone.
+func leaveCloneRootfs(o installOpts) {
+	src := filepath.Join(o.root, "fcassets", "rootfs.img")
+	if _, err := os.Lstat(src); err != nil {
+		return
+	}
+	dst := filepath.Join(o.stateDir, "fcassets", "rootfs.img")
+	has := "This host has none: groups with image=koto-default do not boot (move them: koto image apply fedora <group>), and the first group needs the network."
+	if exists(dst) {
+		has = "The one this host has stays as it is."
+	}
+	o.ui.warn("not installing fcassets/rootfs.img: it is not part of a signed release. %s If you built it yourself, copy it to %s by hand while the daemon is stopped.", has, dst)
 }
 
 // cloneStateItems are the clone paths that carry daemon state. creds/ is
