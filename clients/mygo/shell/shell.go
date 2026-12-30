@@ -383,7 +383,11 @@ func (a *App) show(ref Ref) {
 	go func() {
 		events, err := a.be.Subscribe(ctx, ref.Group, ref.Session)
 		if err != nil {
-			a.post(func() { a.errText = err.Error() })
+			a.post(func() {
+				if ctx.Err() == nil { // else another session was picked since
+					a.errText = err.Error()
+				}
+			})
 			return
 		}
 		for ev := range events {
