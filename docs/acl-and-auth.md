@@ -254,7 +254,8 @@ The full verb set, derived mechanically from the RPCs (so names like `goal_list`
 - **Goals:** `goal_set`, `goal_list`, `goal_approve`, `goal_pause`,
   `goal_interrupt`, `goal_resume`, `goal_cancel`
 - **Sessions:** `session_create`
-- **Inspection:** `resources`, `models`, `providers`
+- **Inspection:** `resources`, `models`, `providers`, `client_telemetry`
+  (what the koto web clients report, [client-telemetry.md](client-telemetry.md))
 - **Budgets and images:** `budget`, `image`
 - **ACL management:** `acl_get`, `acl_set_role`, `acl_del_role`
 - **Execution and streams:** `run_script`, `attach_shell`, `subscribe_group`,

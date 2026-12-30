@@ -191,6 +191,9 @@ These appear in `daemon/` code but are set by koto itself; do not set them.
   `daemon/groups.go`. Also injected: `ANTHROPIC_BASE_URL=http://127.0.0.1:18888`
   (`fcGuestProxyTCP`), and `NO_PROXY`/`no_proxy=127.0.0.1,localhost` when
   the group's network is not `none`.
+- `KOTO_CLIENT_TELEMETRY` — `0` switches off the metrics and logs of the koto web
+  clients. Default on, and without effect while no OTLP endpoint is set —
+  `daemon/client_telemetry.go`, [client-telemetry.md](client-telemetry.md).
 - `KOTO_SESSION` — exported per turn inside the guest by `entrypoint.sh`;
   the daemon reads it from guest process environments to attribute jobs —
   `daemon/jobs.go`, `daemon/send.go`.

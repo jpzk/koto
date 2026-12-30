@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +14,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 
 	"koto/otlprecv"
 
@@ -285,6 +288,38 @@ func TestClientTelemetryACL(t *testing.T) {
 	for role, want := range map[string]bool{"admin": true, "web": true, "agent": false, "nobody": false} {
 		if got := roleAllowed(acl, role, verb, target, targeted); got != want {
 			t.Errorf("%s allowed = %v, want %v", role, got, want)
+		}
+	}
+}
+
+// docs/client-telemetry.md lists every metric, label value and event.
+func TestClientTelemetryDocumented(t *testing.T) {
+	b, err := os.ReadFile("../docs/client-telemetry.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := os.ReadFile("client_telemetry.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, m := range regexp.MustCompile(`"(koto\.client\.[a-z._]+)"`).FindAllStringSubmatch(string(src), -1) {
+		names = append(names, m[1])
+	}
+	if len(names) != 14 {
+		t.Fatalf("metrics in the source: %q", names)
+	}
+	for _, e := range []protoreflect.EnumDescriptor{
+		pb.ClientInfo_Kind(0).Descriptor(), pb.ClientInfo_Platform(0).Descriptor(), pb.ClientInfo_Layout(0).Descriptor(), pb.ClientInfo_Refresh(0).Descriptor(),
+		pb.ClientFrames_Doing(0).Descriptor(), pb.ClientFrames_Chat(0).Descriptor(), pb.ClientEvent_Kind(0).Descriptor(),
+	} {
+		for i := 1; i < e.Values().Len(); i++ { // 0 is unspecified
+			names = append(names, strings.ToLower(string(e.Values().Get(i).Name())))
+		}
+	}
+	for _, n := range names {
+		if !strings.Contains(string(b), "`"+n+"`") {
+			t.Errorf("%s is not in docs/client-telemetry.md", n)
 		}
 	}
 }
