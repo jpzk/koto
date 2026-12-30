@@ -284,6 +284,18 @@ func daemonMain() {
 		if err := webSup.servePair(); err != nil {
 			emitLogf("web", "error", "koto web pair socket: %v", err)
 		}
+		// Voice messages (voice.go): only koto-web uses them.
+		v := newVoiceServer(HERE, voiceDir())
+		if err := v.start(); err != nil {
+			emitLogf("voice", "error", "voice socket: %v", err)
+		} else {
+			webSup.voice = v
+			if err := v.installed(); err != nil {
+				emitLogf("voice", "info", "voice messages are off: %v", err)
+			} else {
+				emitLogf("voice", "info", "voice messages are on (%s)", voiceDir())
+			}
+		}
 		webSup.start()
 	}
 	authBindingPreflight()
@@ -323,6 +335,9 @@ func daemonMain() {
 		// it is bounded (SIGTERM, SIGKILL after 3s) well inside the 12s.
 		if webSup != nil {
 			webSup.stop()
+			if webSup.voice != nil {
+				webSup.voice.stop()
+			}
 		}
 		// Stop, not GracefulStop: graceful waits for active RPCs, and the
 		// subscribe/watch streams stay open for as long as a TUI is attached

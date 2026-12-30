@@ -552,7 +552,8 @@ type webSupervisor struct {
 	stopped bool
 	stopCh  chan struct{}
 	done    chan struct{}
-	pairMu  sync.Mutex // one `koto web pair` at a time
+	voice   *voiceServer // nil: koto-web gets no voice socket
+	pairMu  sync.Mutex   // one `koto web pair` at a time
 	waiter  chan webPayload
 	waitFor string
 
@@ -671,6 +672,15 @@ func (s *webSupervisor) loop() {
 	}
 }
 
+// voiceArgs tells koto-web about the voice socket (voice.go), only when voice
+// messages are installed: a koto-web that does not know the flag stops at it.
+func (s *webSupervisor) voiceArgs() []string {
+	if s.voice == nil || s.voice.installed() != nil {
+		return nil
+	}
+	return []string{"-voice-socket", s.voice.sock}
+}
+
 func (s *webSupervisor) runOnce() error {
 	webDir := filepath.Join(s.stateDir, "web")
 	if err := os.MkdirAll(webDir, 0o700); err != nil {
@@ -682,7 +692,7 @@ func (s *webSupervisor) runOnce() error {
 		return err
 	}
 	bin := s.cfg.bin()
-	cmd := exec.Command(bin, s.cfg.childArgs(s.stateDir)...)
+	cmd := exec.Command(bin, append(s.cfg.childArgs(s.stateDir), s.voiceArgs()...)...)
 	cmd.Dir = webDir
 	cmd.Env = s.env(token)
 	// Dies with the daemon even on a SIGKILL'd daemon (no orphaned listener

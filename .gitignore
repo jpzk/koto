@@ -52,3 +52,7 @@ todo.txt
 
 # notes/e2e/fixes-1171.sh caches and output
 .e2e/
+
+# voice/build.sh: downloads and the built speech helper
+/.voicecache/
+/dist-voice/
