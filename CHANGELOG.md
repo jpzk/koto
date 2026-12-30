@@ -126,6 +126,10 @@
   warnings before a VM restart and a session delete still name running ones.
 
 ### Fixed
+- koto web: two session switches right after each other no longer leave the chat
+  dead, with no message arriving until the next switch or reconnect (#293).
+- koto web: opening the page again no longer compiles the whole app each time. The
+  progress bar shows only when something is really downloaded (#289).
 - koto web: long conversations no longer slow the client down (#272). Every frame
   built and laid out the whole chat, also what was far off the screen. Now only
   the messages near the screen are built, and a message is parsed again only when
