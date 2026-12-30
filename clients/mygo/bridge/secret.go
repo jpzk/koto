@@ -61,9 +61,9 @@ func credOf(r *http.Request) (c cred) {
 	return c
 }
 
-// provedLocked returns the store key of c's session if it is live and the
-// secret is its own. That is a use of it. Caller holds mu.
-func (a *authStore) provedLocked(c cred) (key string, ok bool) {
+// provesLocked returns the store key of c's session if it is live and the
+// secret is its own. Caller holds mu.
+func (a *authStore) provesLocked(c cred) (key string, ok bool) {
 	k := sessKey(c.cookie)
 	s, found := a.liveLocked(k)
 	if !found {
@@ -72,8 +72,23 @@ func (a *authStore) provedLocked(c cred) (key string, ok bool) {
 	if subtle.ConstantTimeCompare([]byte(sessKey(c.secret)), []byte(s.secret)) != 1 {
 		return "", false
 	}
-	a.useLocked(k)
 	return k, true
+}
+
+// provedLocked is provesLocked, and a use of the session. Caller holds mu.
+func (a *authStore) provedLocked(c cred) (key string, ok bool) {
+	if key, ok = a.provesLocked(c); ok {
+		a.useLocked(key)
+	}
+	return key, ok
+}
+
+// proves is valid for a request that comes by itself: it is no use of the login.
+func (a *authStore) proves(c cred) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	_, ok := a.provesLocked(c)
+	return ok
 }
 
 // valid reports whether c is a live login: cookie and secret of one session.

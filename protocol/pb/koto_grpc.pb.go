@@ -33,61 +33,62 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Koto_Spawn_FullMethodName          = "/koto.Koto/Spawn"
-	Koto_Send_FullMethodName           = "/koto.Koto/Send"
-	Koto_List_FullMethodName           = "/koto.Koto/List"
-	Koto_Stop_FullMethodName           = "/koto.Koto/Stop"
-	Koto_Interrupt_FullMethodName      = "/koto.Koto/Interrupt"
-	Koto_Steer_FullMethodName          = "/koto.Koto/Steer"
-	Koto_Destroy_FullMethodName        = "/koto.Koto/Destroy"
-	Koto_Restart_FullMethodName        = "/koto.Koto/Restart"
-	Koto_History_FullMethodName        = "/koto.Koto/History"
-	Koto_Queue_FullMethodName          = "/koto.Koto/Queue"
-	Koto_Config_FullMethodName         = "/koto.Koto/Config"
-	Koto_Metrics_FullMethodName        = "/koto.Koto/Metrics"
-	Koto_Clear_FullMethodName          = "/koto.Koto/Clear"
-	Koto_Drain_FullMethodName          = "/koto.Koto/Drain"
-	Koto_SessionCreate_FullMethodName  = "/koto.Koto/SessionCreate"
-	Koto_Approve_FullMethodName        = "/koto.Koto/Approve"
-	Koto_ListPending_FullMethodName    = "/koto.Koto/ListPending"
-	Koto_Jobs_FullMethodName           = "/koto.Koto/Jobs"
-	Koto_JobLogs_FullMethodName        = "/koto.Koto/JobLogs"
-	Koto_JobTail_FullMethodName        = "/koto.Koto/JobTail"
-	Koto_ReadFile_FullMethodName       = "/koto.Koto/ReadFile"
-	Koto_ReadFileChunk_FullMethodName  = "/koto.Koto/ReadFileChunk"
-	Koto_SchedAdd_FullMethodName       = "/koto.Koto/SchedAdd"
-	Koto_SchedList_FullMethodName      = "/koto.Koto/SchedList"
-	Koto_SchedDel_FullMethodName       = "/koto.Koto/SchedDel"
-	Koto_SchedToggle_FullMethodName    = "/koto.Koto/SchedToggle"
-	Koto_SchedRun_FullMethodName       = "/koto.Koto/SchedRun"
-	Koto_GoalSet_FullMethodName        = "/koto.Koto/GoalSet"
-	Koto_GoalList_FullMethodName       = "/koto.Koto/GoalList"
-	Koto_GoalApprove_FullMethodName    = "/koto.Koto/GoalApprove"
-	Koto_GoalPause_FullMethodName      = "/koto.Koto/GoalPause"
-	Koto_GoalInterrupt_FullMethodName  = "/koto.Koto/GoalInterrupt"
-	Koto_GoalResume_FullMethodName     = "/koto.Koto/GoalResume"
-	Koto_GoalCancel_FullMethodName     = "/koto.Koto/GoalCancel"
-	Koto_GoalSteer_FullMethodName      = "/koto.Koto/GoalSteer"
-	Koto_GoalAmend_FullMethodName      = "/koto.Koto/GoalAmend"
-	Koto_Inbox_FullMethodName          = "/koto.Koto/Inbox"
-	Koto_GoalDecide_FullMethodName     = "/koto.Koto/GoalDecide"
-	Koto_InboxDismiss_FullMethodName   = "/koto.Koto/InboxDismiss"
-	Koto_Resources_FullMethodName      = "/koto.Koto/Resources"
-	Koto_Models_FullMethodName         = "/koto.Koto/Models"
-	Koto_Providers_FullMethodName      = "/koto.Koto/Providers"
-	Koto_AclGet_FullMethodName         = "/koto.Koto/AclGet"
-	Koto_AclSetRole_FullMethodName     = "/koto.Koto/AclSetRole"
-	Koto_AclDelRole_FullMethodName     = "/koto.Koto/AclDelRole"
-	Koto_Budget_FullMethodName         = "/koto.Koto/Budget"
-	Koto_Mcp_FullMethodName            = "/koto.Koto/Mcp"
-	Koto_Image_FullMethodName          = "/koto.Koto/Image"
-	Koto_RunScript_FullMethodName      = "/koto.Koto/RunScript"
-	Koto_AttachShell_FullMethodName    = "/koto.Koto/AttachShell"
-	Koto_SubscribeGroup_FullMethodName = "/koto.Koto/SubscribeGroup"
-	Koto_SubscribeLogs_FullMethodName  = "/koto.Koto/SubscribeLogs"
-	Koto_WatchState_FullMethodName     = "/koto.Koto/WatchState"
-	Koto_WatchInbox_FullMethodName     = "/koto.Koto/WatchInbox"
-	Koto_SendVideo_FullMethodName      = "/koto.Koto/SendVideo"
+	Koto_Spawn_FullMethodName           = "/koto.Koto/Spawn"
+	Koto_Send_FullMethodName            = "/koto.Koto/Send"
+	Koto_List_FullMethodName            = "/koto.Koto/List"
+	Koto_Stop_FullMethodName            = "/koto.Koto/Stop"
+	Koto_Interrupt_FullMethodName       = "/koto.Koto/Interrupt"
+	Koto_Steer_FullMethodName           = "/koto.Koto/Steer"
+	Koto_Destroy_FullMethodName         = "/koto.Koto/Destroy"
+	Koto_Restart_FullMethodName         = "/koto.Koto/Restart"
+	Koto_History_FullMethodName         = "/koto.Koto/History"
+	Koto_Queue_FullMethodName           = "/koto.Koto/Queue"
+	Koto_Config_FullMethodName          = "/koto.Koto/Config"
+	Koto_Metrics_FullMethodName         = "/koto.Koto/Metrics"
+	Koto_Clear_FullMethodName           = "/koto.Koto/Clear"
+	Koto_Drain_FullMethodName           = "/koto.Koto/Drain"
+	Koto_SessionCreate_FullMethodName   = "/koto.Koto/SessionCreate"
+	Koto_Approve_FullMethodName         = "/koto.Koto/Approve"
+	Koto_ListPending_FullMethodName     = "/koto.Koto/ListPending"
+	Koto_Jobs_FullMethodName            = "/koto.Koto/Jobs"
+	Koto_JobLogs_FullMethodName         = "/koto.Koto/JobLogs"
+	Koto_JobTail_FullMethodName         = "/koto.Koto/JobTail"
+	Koto_ReadFile_FullMethodName        = "/koto.Koto/ReadFile"
+	Koto_ReadFileChunk_FullMethodName   = "/koto.Koto/ReadFileChunk"
+	Koto_SchedAdd_FullMethodName        = "/koto.Koto/SchedAdd"
+	Koto_SchedList_FullMethodName       = "/koto.Koto/SchedList"
+	Koto_SchedDel_FullMethodName        = "/koto.Koto/SchedDel"
+	Koto_SchedToggle_FullMethodName     = "/koto.Koto/SchedToggle"
+	Koto_SchedRun_FullMethodName        = "/koto.Koto/SchedRun"
+	Koto_GoalSet_FullMethodName         = "/koto.Koto/GoalSet"
+	Koto_GoalList_FullMethodName        = "/koto.Koto/GoalList"
+	Koto_GoalApprove_FullMethodName     = "/koto.Koto/GoalApprove"
+	Koto_GoalPause_FullMethodName       = "/koto.Koto/GoalPause"
+	Koto_GoalInterrupt_FullMethodName   = "/koto.Koto/GoalInterrupt"
+	Koto_GoalResume_FullMethodName      = "/koto.Koto/GoalResume"
+	Koto_GoalCancel_FullMethodName      = "/koto.Koto/GoalCancel"
+	Koto_GoalSteer_FullMethodName       = "/koto.Koto/GoalSteer"
+	Koto_GoalAmend_FullMethodName       = "/koto.Koto/GoalAmend"
+	Koto_Inbox_FullMethodName           = "/koto.Koto/Inbox"
+	Koto_GoalDecide_FullMethodName      = "/koto.Koto/GoalDecide"
+	Koto_InboxDismiss_FullMethodName    = "/koto.Koto/InboxDismiss"
+	Koto_Resources_FullMethodName       = "/koto.Koto/Resources"
+	Koto_Models_FullMethodName          = "/koto.Koto/Models"
+	Koto_Providers_FullMethodName       = "/koto.Koto/Providers"
+	Koto_ClientTelemetry_FullMethodName = "/koto.Koto/ClientTelemetry"
+	Koto_AclGet_FullMethodName          = "/koto.Koto/AclGet"
+	Koto_AclSetRole_FullMethodName      = "/koto.Koto/AclSetRole"
+	Koto_AclDelRole_FullMethodName      = "/koto.Koto/AclDelRole"
+	Koto_Budget_FullMethodName          = "/koto.Koto/Budget"
+	Koto_Mcp_FullMethodName             = "/koto.Koto/Mcp"
+	Koto_Image_FullMethodName           = "/koto.Koto/Image"
+	Koto_RunScript_FullMethodName       = "/koto.Koto/RunScript"
+	Koto_AttachShell_FullMethodName     = "/koto.Koto/AttachShell"
+	Koto_SubscribeGroup_FullMethodName  = "/koto.Koto/SubscribeGroup"
+	Koto_SubscribeLogs_FullMethodName   = "/koto.Koto/SubscribeLogs"
+	Koto_WatchState_FullMethodName      = "/koto.Koto/WatchState"
+	Koto_WatchInbox_FullMethodName      = "/koto.Koto/WatchInbox"
+	Koto_SendVideo_FullMethodName       = "/koto.Koto/SendVideo"
 )
 
 // KotoClient is the client API for Koto service.
@@ -281,6 +282,15 @@ type KotoClient interface {
 	// Models: UNTARGETED, not admin-only, denied by default to non-admin roles
 	// until acl.json grants `providers`; not on the in-guest ctl plane.
 	Providers(ctx context.Context, in *ProvidersReq, opts ...grpc.CallOption) (*ProvidersResp, error)
+	// ClientTelemetry takes one batch of performance numbers, errors and
+	// crashes of a koto web client, forwarded by koto-web, into the daemon's
+	// OpenTelemetry export (daemon/client_telemetry.go, docs/client-telemetry.md).
+	// The client is untrusted: every name is an enum of this file, there is no
+	// free text, and size, count and rate are bounded. metrics=false in the
+	// answer: nothing is collected (no OTLP endpoint, or KOTO_CLIENT_TELEMETRY=0).
+	// UNTARGETED, denied by default to every non-admin role; not on the
+	// in-guest ctl plane.
+	ClientTelemetry(ctx context.Context, in *ClientTelemetryReq, opts ...grpc.CallOption) (*ClientTelemetryResp, error)
 	// ---- ACL management (HARDCODED admin-only: these verbs can never be
 	// granted via acl.json — a role granting itself acl_set_role would be
 	// privilege escalation to full control; see daemon/acl.go) ----
@@ -361,8 +371,10 @@ type KotoClient interface {
 	// the ACL looks at every message. The turn is queued only after exactly
 	// head.size bytes arrived; a stream that ends early has queued nothing and
 	// leaves no file behind. head.check asks for the answer without sending
-	// the video. mp4 and webm by content sniff, <= 100 MiB. Refusals come in
-	// band (BaseResp.error). Authorized as send, not as a verb of its own.
+	// the video. mp4 and webm by content sniff, <= 100 MiB. A refused video is
+	// answered in band (BaseResp.error); a login or grant that is missing or
+	// revoked, a stalled and a broken stream are gRPC status errors.
+	// Authorized as send, not as a verb of its own.
 	SendVideo(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[VideoPiece, BaseResp], error)
 }
 
@@ -803,6 +815,16 @@ func (c *kotoClient) Providers(ctx context.Context, in *ProvidersReq, opts ...gr
 	return out, nil
 }
 
+func (c *kotoClient) ClientTelemetry(ctx context.Context, in *ClientTelemetryReq, opts ...grpc.CallOption) (*ClientTelemetryResp, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ClientTelemetryResp)
+	err := c.cc.Invoke(ctx, Koto_ClientTelemetry_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *kotoClient) AclGet(ctx context.Context, in *AclGetReq, opts ...grpc.CallOption) (*AclResp, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(AclResp)
@@ -1184,6 +1206,15 @@ type KotoServer interface {
 	// Models: UNTARGETED, not admin-only, denied by default to non-admin roles
 	// until acl.json grants `providers`; not on the in-guest ctl plane.
 	Providers(context.Context, *ProvidersReq) (*ProvidersResp, error)
+	// ClientTelemetry takes one batch of performance numbers, errors and
+	// crashes of a koto web client, forwarded by koto-web, into the daemon's
+	// OpenTelemetry export (daemon/client_telemetry.go, docs/client-telemetry.md).
+	// The client is untrusted: every name is an enum of this file, there is no
+	// free text, and size, count and rate are bounded. metrics=false in the
+	// answer: nothing is collected (no OTLP endpoint, or KOTO_CLIENT_TELEMETRY=0).
+	// UNTARGETED, denied by default to every non-admin role; not on the
+	// in-guest ctl plane.
+	ClientTelemetry(context.Context, *ClientTelemetryReq) (*ClientTelemetryResp, error)
 	// ---- ACL management (HARDCODED admin-only: these verbs can never be
 	// granted via acl.json — a role granting itself acl_set_role would be
 	// privilege escalation to full control; see daemon/acl.go) ----
@@ -1264,8 +1295,10 @@ type KotoServer interface {
 	// the ACL looks at every message. The turn is queued only after exactly
 	// head.size bytes arrived; a stream that ends early has queued nothing and
 	// leaves no file behind. head.check asks for the answer without sending
-	// the video. mp4 and webm by content sniff, <= 100 MiB. Refusals come in
-	// band (BaseResp.error). Authorized as send, not as a verb of its own.
+	// the video. mp4 and webm by content sniff, <= 100 MiB. A refused video is
+	// answered in band (BaseResp.error); a login or grant that is missing or
+	// revoked, a stalled and a broken stream are gRPC status errors.
+	// Authorized as send, not as a verb of its own.
 	SendVideo(grpc.ClientStreamingServer[VideoPiece, BaseResp]) error
 	mustEmbedUnimplementedKotoServer()
 }
@@ -1402,6 +1435,9 @@ func (UnimplementedKotoServer) Models(context.Context, *ModelsReq) (*ModelsResp,
 }
 func (UnimplementedKotoServer) Providers(context.Context, *ProvidersReq) (*ProvidersResp, error) {
 	return nil, status.Error(codes.Unimplemented, "method Providers not implemented")
+}
+func (UnimplementedKotoServer) ClientTelemetry(context.Context, *ClientTelemetryReq) (*ClientTelemetryResp, error) {
+	return nil, status.Error(codes.Unimplemented, "method ClientTelemetry not implemented")
 }
 func (UnimplementedKotoServer) AclGet(context.Context, *AclGetReq) (*AclResp, error) {
 	return nil, status.Error(codes.Unimplemented, "method AclGet not implemented")
@@ -2212,6 +2248,24 @@ func _Koto_Providers_Handler(srv interface{}, ctx context.Context, dec func(inte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Koto_ClientTelemetry_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ClientTelemetryReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(KotoServer).ClientTelemetry(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Koto_ClientTelemetry_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(KotoServer).ClientTelemetry(ctx, req.(*ClientTelemetryReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Koto_AclGet_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(AclGetReq)
 	if err := dec(in); err != nil {
@@ -2552,6 +2606,10 @@ var Koto_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Providers",
 			Handler:    _Koto_Providers_Handler,
+		},
+		{
+			MethodName: "ClientTelemetry",
+			Handler:    _Koto_ClientTelemetry_Handler,
 		},
 		{
 			MethodName: "AclGet",

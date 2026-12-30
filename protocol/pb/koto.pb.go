@@ -36,6 +36,501 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type ClientInfo_Kind int32
+
+const (
+	ClientInfo_KIND_UNSPECIFIED ClientInfo_Kind = 0
+	ClientInfo_BROWSER          ClientInfo_Kind = 1
+	ClientInfo_APP              ClientInfo_Kind = 2
+)
+
+// Enum value maps for ClientInfo_Kind.
+var (
+	ClientInfo_Kind_name = map[int32]string{
+		0: "KIND_UNSPECIFIED",
+		1: "BROWSER",
+		2: "APP",
+	}
+	ClientInfo_Kind_value = map[string]int32{
+		"KIND_UNSPECIFIED": 0,
+		"BROWSER":          1,
+		"APP":              2,
+	}
+)
+
+func (x ClientInfo_Kind) Enum() *ClientInfo_Kind {
+	p := new(ClientInfo_Kind)
+	*p = x
+	return p
+}
+
+func (x ClientInfo_Kind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ClientInfo_Kind) Descriptor() protoreflect.EnumDescriptor {
+	return file_koto_proto_enumTypes[0].Descriptor()
+}
+
+func (ClientInfo_Kind) Type() protoreflect.EnumType {
+	return &file_koto_proto_enumTypes[0]
+}
+
+func (x ClientInfo_Kind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ClientInfo_Kind.Descriptor instead.
+func (ClientInfo_Kind) EnumDescriptor() ([]byte, []int) {
+	return file_koto_proto_rawDescGZIP(), []int{71, 0}
+}
+
+type ClientInfo_Platform int32
+
+const (
+	ClientInfo_PLATFORM_UNSPECIFIED ClientInfo_Platform = 0
+	ClientInfo_ANDROID              ClientInfo_Platform = 1
+	ClientInfo_IOS                  ClientInfo_Platform = 2
+	ClientInfo_LINUX                ClientInfo_Platform = 3
+	ClientInfo_MACOS                ClientInfo_Platform = 4
+	ClientInfo_WINDOWS              ClientInfo_Platform = 5
+	ClientInfo_OTHER_PLATFORM       ClientInfo_Platform = 6
+)
+
+// Enum value maps for ClientInfo_Platform.
+var (
+	ClientInfo_Platform_name = map[int32]string{
+		0: "PLATFORM_UNSPECIFIED",
+		1: "ANDROID",
+		2: "IOS",
+		3: "LINUX",
+		4: "MACOS",
+		5: "WINDOWS",
+		6: "OTHER_PLATFORM",
+	}
+	ClientInfo_Platform_value = map[string]int32{
+		"PLATFORM_UNSPECIFIED": 0,
+		"ANDROID":              1,
+		"IOS":                  2,
+		"LINUX":                3,
+		"MACOS":                4,
+		"WINDOWS":              5,
+		"OTHER_PLATFORM":       6,
+	}
+)
+
+func (x ClientInfo_Platform) Enum() *ClientInfo_Platform {
+	p := new(ClientInfo_Platform)
+	*p = x
+	return p
+}
+
+func (x ClientInfo_Platform) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ClientInfo_Platform) Descriptor() protoreflect.EnumDescriptor {
+	return file_koto_proto_enumTypes[1].Descriptor()
+}
+
+func (ClientInfo_Platform) Type() protoreflect.EnumType {
+	return &file_koto_proto_enumTypes[1]
+}
+
+func (x ClientInfo_Platform) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ClientInfo_Platform.Descriptor instead.
+func (ClientInfo_Platform) EnumDescriptor() ([]byte, []int) {
+	return file_koto_proto_rawDescGZIP(), []int{71, 1}
+}
+
+type ClientInfo_Layout int32
+
+const (
+	ClientInfo_LAYOUT_UNSPECIFIED ClientInfo_Layout = 0
+	ClientInfo_PHONE              ClientInfo_Layout = 1
+	ClientInfo_DESKTOP            ClientInfo_Layout = 2
+)
+
+// Enum value maps for ClientInfo_Layout.
+var (
+	ClientInfo_Layout_name = map[int32]string{
+		0: "LAYOUT_UNSPECIFIED",
+		1: "PHONE",
+		2: "DESKTOP",
+	}
+	ClientInfo_Layout_value = map[string]int32{
+		"LAYOUT_UNSPECIFIED": 0,
+		"PHONE":              1,
+		"DESKTOP":            2,
+	}
+)
+
+func (x ClientInfo_Layout) Enum() *ClientInfo_Layout {
+	p := new(ClientInfo_Layout)
+	*p = x
+	return p
+}
+
+func (x ClientInfo_Layout) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ClientInfo_Layout) Descriptor() protoreflect.EnumDescriptor {
+	return file_koto_proto_enumTypes[2].Descriptor()
+}
+
+func (ClientInfo_Layout) Type() protoreflect.EnumType {
+	return &file_koto_proto_enumTypes[2]
+}
+
+func (x ClientInfo_Layout) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ClientInfo_Layout.Descriptor instead.
+func (ClientInfo_Layout) EnumDescriptor() ([]byte, []int) {
+	return file_koto_proto_rawDescGZIP(), []int{71, 2}
+}
+
+type ClientInfo_Refresh int32
+
+const (
+	ClientInfo_REFRESH_UNSPECIFIED ClientInfo_Refresh = 0
+	ClientInfo_HZ_60               ClientInfo_Refresh = 1
+	ClientInfo_HZ_90               ClientInfo_Refresh = 2
+	ClientInfo_HZ_120              ClientInfo_Refresh = 3
+	ClientInfo_OTHER_REFRESH       ClientInfo_Refresh = 4
+)
+
+// Enum value maps for ClientInfo_Refresh.
+var (
+	ClientInfo_Refresh_name = map[int32]string{
+		0: "REFRESH_UNSPECIFIED",
+		1: "HZ_60",
+		2: "HZ_90",
+		3: "HZ_120",
+		4: "OTHER_REFRESH",
+	}
+	ClientInfo_Refresh_value = map[string]int32{
+		"REFRESH_UNSPECIFIED": 0,
+		"HZ_60":               1,
+		"HZ_90":               2,
+		"HZ_120":              3,
+		"OTHER_REFRESH":       4,
+	}
+)
+
+func (x ClientInfo_Refresh) Enum() *ClientInfo_Refresh {
+	p := new(ClientInfo_Refresh)
+	*p = x
+	return p
+}
+
+func (x ClientInfo_Refresh) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ClientInfo_Refresh) Descriptor() protoreflect.EnumDescriptor {
+	return file_koto_proto_enumTypes[3].Descriptor()
+}
+
+func (ClientInfo_Refresh) Type() protoreflect.EnumType {
+	return &file_koto_proto_enumTypes[3]
+}
+
+func (x ClientInfo_Refresh) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ClientInfo_Refresh.Descriptor instead.
+func (ClientInfo_Refresh) EnumDescriptor() ([]byte, []int) {
+	return file_koto_proto_rawDescGZIP(), []int{71, 3}
+}
+
+type ClientFrames_Doing int32
+
+const (
+	ClientFrames_DOING_UNSPECIFIED ClientFrames_Doing = 0
+	ClientFrames_IDLE              ClientFrames_Doing = 1
+	ClientFrames_SCROLLING         ClientFrames_Doing = 2
+	ClientFrames_TYPING            ClientFrames_Doing = 3
+	ClientFrames_STREAMING         ClientFrames_Doing = 4
+	ClientFrames_OPENING           ClientFrames_Doing = 5
+)
+
+// Enum value maps for ClientFrames_Doing.
+var (
+	ClientFrames_Doing_name = map[int32]string{
+		0: "DOING_UNSPECIFIED",
+		1: "IDLE",
+		2: "SCROLLING",
+		3: "TYPING",
+		4: "STREAMING",
+		5: "OPENING",
+	}
+	ClientFrames_Doing_value = map[string]int32{
+		"DOING_UNSPECIFIED": 0,
+		"IDLE":              1,
+		"SCROLLING":         2,
+		"TYPING":            3,
+		"STREAMING":         4,
+		"OPENING":           5,
+	}
+)
+
+func (x ClientFrames_Doing) Enum() *ClientFrames_Doing {
+	p := new(ClientFrames_Doing)
+	*p = x
+	return p
+}
+
+func (x ClientFrames_Doing) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ClientFrames_Doing) Descriptor() protoreflect.EnumDescriptor {
+	return file_koto_proto_enumTypes[4].Descriptor()
+}
+
+func (ClientFrames_Doing) Type() protoreflect.EnumType {
+	return &file_koto_proto_enumTypes[4]
+}
+
+func (x ClientFrames_Doing) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ClientFrames_Doing.Descriptor instead.
+func (ClientFrames_Doing) EnumDescriptor() ([]byte, []int) {
+	return file_koto_proto_rawDescGZIP(), []int{72, 0}
+}
+
+// The messages in the open chat, as a range.
+type ClientFrames_Chat int32
+
+const (
+	ClientFrames_CHAT_UNSPECIFIED ClientFrames_Chat = 0
+	ClientFrames_NONE             ClientFrames_Chat = 1
+	ClientFrames_UNDER_100        ClientFrames_Chat = 2
+	ClientFrames_UNDER_1000       ClientFrames_Chat = 3
+	ClientFrames_UNDER_5000       ClientFrames_Chat = 4
+	ClientFrames_FROM_5000        ClientFrames_Chat = 5
+)
+
+// Enum value maps for ClientFrames_Chat.
+var (
+	ClientFrames_Chat_name = map[int32]string{
+		0: "CHAT_UNSPECIFIED",
+		1: "NONE",
+		2: "UNDER_100",
+		3: "UNDER_1000",
+		4: "UNDER_5000",
+		5: "FROM_5000",
+	}
+	ClientFrames_Chat_value = map[string]int32{
+		"CHAT_UNSPECIFIED": 0,
+		"NONE":             1,
+		"UNDER_100":        2,
+		"UNDER_1000":       3,
+		"UNDER_5000":       4,
+		"FROM_5000":        5,
+	}
+)
+
+func (x ClientFrames_Chat) Enum() *ClientFrames_Chat {
+	p := new(ClientFrames_Chat)
+	*p = x
+	return p
+}
+
+func (x ClientFrames_Chat) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ClientFrames_Chat) Descriptor() protoreflect.EnumDescriptor {
+	return file_koto_proto_enumTypes[5].Descriptor()
+}
+
+func (ClientFrames_Chat) Type() protoreflect.EnumType {
+	return &file_koto_proto_enumTypes[5]
+}
+
+func (x ClientFrames_Chat) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ClientFrames_Chat.Descriptor instead.
+func (ClientFrames_Chat) EnumDescriptor() ([]byte, []int) {
+	return file_koto_proto_rawDescGZIP(), []int{72, 1}
+}
+
+type ClientTiming_What int32
+
+const (
+	ClientTiming_WHAT_UNSPECIFIED ClientTiming_What = 0
+	ClientTiming_START            ClientTiming_What = 1 // ms, start until usable
+	ClientTiming_SESSION_OPEN     ClientTiming_What = 2 // ms, first show of a session until its messages are there
+	ClientTiming_SESSION_SWITCH   ClientTiming_What = 3 // ms, the same for one shown before
+	ClientTiming_SEND             ClientTiming_What = 4 // ms, sending until the message shows
+	ClientTiming_RECONNECT        ClientTiming_What = 5 // ms, connection lost until it is back
+	ClientTiming_HEAP             ClientTiming_What = 6 // bytes in use
+	ClientTiming_GC_PAUSE         ClientTiming_What = 7 // ms, longest pause since the last batch
+	ClientTiming_GC_RUNS          ClientTiming_What = 8 // collections since the last batch
+)
+
+// Enum value maps for ClientTiming_What.
+var (
+	ClientTiming_What_name = map[int32]string{
+		0: "WHAT_UNSPECIFIED",
+		1: "START",
+		2: "SESSION_OPEN",
+		3: "SESSION_SWITCH",
+		4: "SEND",
+		5: "RECONNECT",
+		6: "HEAP",
+		7: "GC_PAUSE",
+		8: "GC_RUNS",
+	}
+	ClientTiming_What_value = map[string]int32{
+		"WHAT_UNSPECIFIED": 0,
+		"START":            1,
+		"SESSION_OPEN":     2,
+		"SESSION_SWITCH":   3,
+		"SEND":             4,
+		"RECONNECT":        5,
+		"HEAP":             6,
+		"GC_PAUSE":         7,
+		"GC_RUNS":          8,
+	}
+)
+
+func (x ClientTiming_What) Enum() *ClientTiming_What {
+	p := new(ClientTiming_What)
+	*p = x
+	return p
+}
+
+func (x ClientTiming_What) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ClientTiming_What) Descriptor() protoreflect.EnumDescriptor {
+	return file_koto_proto_enumTypes[6].Descriptor()
+}
+
+func (ClientTiming_What) Type() protoreflect.EnumType {
+	return &file_koto_proto_enumTypes[6]
+}
+
+func (x ClientTiming_What) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ClientTiming_What.Descriptor instead.
+func (ClientTiming_What) EnumDescriptor() ([]byte, []int) {
+	return file_koto_proto_rawDescGZIP(), []int{73, 0}
+}
+
+type ClientEvent_Kind int32
+
+const (
+	ClientEvent_KIND_UNSPECIFIED ClientEvent_Kind = 0
+	// errors
+	ClientEvent_LOAD_FAILED      ClientEvent_Kind = 1 // the list of sessions did not load
+	ClientEvent_SUBSCRIBE_FAILED ClientEvent_Kind = 2 // a session did not open
+	ClientEvent_SEND_FAILED      ClientEvent_Kind = 3
+	ClientEvent_INTERRUPT_FAILED ClientEvent_Kind = 4
+	ClientEvent_IMAGE_FAILED     ClientEvent_Kind = 5
+	ClientEvent_VIDEO_FAILED     ClientEvent_Kind = 6
+	ClientEvent_FILE_FAILED      ClientEvent_Kind = 7
+	ClientEvent_CONFIG_FAILED    ClientEvent_Kind = 8
+	ClientEvent_SESSION_FAILED   ClientEvent_Kind = 9  // creating or deleting a session
+	ClientEvent_DAEMON_ERROR     ClientEvent_Kind = 10 // an error frame of koto-web
+	// warnings
+	ClientEvent_LINK_LOST  ClientEvent_Kind = 20
+	ClientEvent_LOGGED_OUT ClientEvent_Kind = 21
+	// crashes, by class of the panic
+	ClientEvent_PANIC_NIL   ClientEvent_Kind = 40
+	ClientEvent_PANIC_INDEX ClientEvent_Kind = 41
+	ClientEvent_PANIC_MAP   ClientEvent_Kind = 42
+	ClientEvent_PANIC_TYPE  ClientEvent_Kind = 43
+	ClientEvent_PANIC_OTHER ClientEvent_Kind = 44
+)
+
+// Enum value maps for ClientEvent_Kind.
+var (
+	ClientEvent_Kind_name = map[int32]string{
+		0:  "KIND_UNSPECIFIED",
+		1:  "LOAD_FAILED",
+		2:  "SUBSCRIBE_FAILED",
+		3:  "SEND_FAILED",
+		4:  "INTERRUPT_FAILED",
+		5:  "IMAGE_FAILED",
+		6:  "VIDEO_FAILED",
+		7:  "FILE_FAILED",
+		8:  "CONFIG_FAILED",
+		9:  "SESSION_FAILED",
+		10: "DAEMON_ERROR",
+		20: "LINK_LOST",
+		21: "LOGGED_OUT",
+		40: "PANIC_NIL",
+		41: "PANIC_INDEX",
+		42: "PANIC_MAP",
+		43: "PANIC_TYPE",
+		44: "PANIC_OTHER",
+	}
+	ClientEvent_Kind_value = map[string]int32{
+		"KIND_UNSPECIFIED": 0,
+		"LOAD_FAILED":      1,
+		"SUBSCRIBE_FAILED": 2,
+		"SEND_FAILED":      3,
+		"INTERRUPT_FAILED": 4,
+		"IMAGE_FAILED":     5,
+		"VIDEO_FAILED":     6,
+		"FILE_FAILED":      7,
+		"CONFIG_FAILED":    8,
+		"SESSION_FAILED":   9,
+		"DAEMON_ERROR":     10,
+		"LINK_LOST":        20,
+		"LOGGED_OUT":       21,
+		"PANIC_NIL":        40,
+		"PANIC_INDEX":      41,
+		"PANIC_MAP":        42,
+		"PANIC_TYPE":       43,
+		"PANIC_OTHER":      44,
+	}
+)
+
+func (x ClientEvent_Kind) Enum() *ClientEvent_Kind {
+	p := new(ClientEvent_Kind)
+	*p = x
+	return p
+}
+
+func (x ClientEvent_Kind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ClientEvent_Kind) Descriptor() protoreflect.EnumDescriptor {
+	return file_koto_proto_enumTypes[7].Descriptor()
+}
+
+func (ClientEvent_Kind) Type() protoreflect.EnumType {
+	return &file_koto_proto_enumTypes[7]
+}
+
+func (x ClientEvent_Kind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ClientEvent_Kind.Descriptor instead.
+func (ClientEvent_Kind) EnumDescriptor() ([]byte, []int) {
+	return file_koto_proto_rawDescGZIP(), []int{74, 0}
+}
+
 type Event struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	Event      string                 `protobuf:"bytes,1,opt,name=event,proto3" json:"event,omitempty"`
@@ -5417,6 +5912,399 @@ func (x *ProvidersResp) GetProviders() []*ProviderStatus {
 	return nil
 }
 
+// ClientTelemetryReq is one batch. koto-web takes the same message as JSON
+// (protojson) on POST /telemetry.
+type ClientTelemetryReq struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Client        *ClientInfo            `protobuf:"bytes,1,opt,name=client,proto3" json:"client,omitempty"`
+	Frames        []*ClientFrames        `protobuf:"bytes,2,rep,name=frames,proto3" json:"frames,omitempty"`
+	Timings       []*ClientTiming        `protobuf:"bytes,3,rep,name=timings,proto3" json:"timings,omitempty"`
+	Events        []*ClientEvent         `protobuf:"bytes,4,rep,name=events,proto3" json:"events,omitempty"`
+	Dropped       uint32                 `protobuf:"varint,5,opt,name=dropped,proto3" json:"dropped,omitempty"` // events the client itself threw away since the last batch
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClientTelemetryReq) Reset() {
+	*x = ClientTelemetryReq{}
+	mi := &file_koto_proto_msgTypes[70]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClientTelemetryReq) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClientTelemetryReq) ProtoMessage() {}
+
+func (x *ClientTelemetryReq) ProtoReflect() protoreflect.Message {
+	mi := &file_koto_proto_msgTypes[70]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClientTelemetryReq.ProtoReflect.Descriptor instead.
+func (*ClientTelemetryReq) Descriptor() ([]byte, []int) {
+	return file_koto_proto_rawDescGZIP(), []int{70}
+}
+
+func (x *ClientTelemetryReq) GetClient() *ClientInfo {
+	if x != nil {
+		return x.Client
+	}
+	return nil
+}
+
+func (x *ClientTelemetryReq) GetFrames() []*ClientFrames {
+	if x != nil {
+		return x.Frames
+	}
+	return nil
+}
+
+func (x *ClientTelemetryReq) GetTimings() []*ClientTiming {
+	if x != nil {
+		return x.Timings
+	}
+	return nil
+}
+
+func (x *ClientTelemetryReq) GetEvents() []*ClientEvent {
+	if x != nil {
+		return x.Events
+	}
+	return nil
+}
+
+func (x *ClientTelemetryReq) GetDropped() uint32 {
+	if x != nil {
+		return x.Dropped
+	}
+	return 0
+}
+
+// ClientInfo is the kind of client, in broad terms only.
+type ClientInfo struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Kind          ClientInfo_Kind        `protobuf:"varint,1,opt,name=kind,proto3,enum=koto.ClientInfo_Kind" json:"kind,omitempty"`
+	Platform      ClientInfo_Platform    `protobuf:"varint,2,opt,name=platform,proto3,enum=koto.ClientInfo_Platform" json:"platform,omitempty"`
+	Layout        ClientInfo_Layout      `protobuf:"varint,3,opt,name=layout,proto3,enum=koto.ClientInfo_Layout" json:"layout,omitempty"`
+	Refresh       ClientInfo_Refresh     `protobuf:"varint,4,opt,name=refresh,proto3,enum=koto.ClientInfo_Refresh" json:"refresh,omitempty"` // unspecified: not known
+	Version       string                 `protobuf:"bytes,5,opt,name=version,proto3" json:"version,omitempty"`                               // "1.19.1" or "dev"
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClientInfo) Reset() {
+	*x = ClientInfo{}
+	mi := &file_koto_proto_msgTypes[71]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClientInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClientInfo) ProtoMessage() {}
+
+func (x *ClientInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_koto_proto_msgTypes[71]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClientInfo.ProtoReflect.Descriptor instead.
+func (*ClientInfo) Descriptor() ([]byte, []int) {
+	return file_koto_proto_rawDescGZIP(), []int{71}
+}
+
+func (x *ClientInfo) GetKind() ClientInfo_Kind {
+	if x != nil {
+		return x.Kind
+	}
+	return ClientInfo_KIND_UNSPECIFIED
+}
+
+func (x *ClientInfo) GetPlatform() ClientInfo_Platform {
+	if x != nil {
+		return x.Platform
+	}
+	return ClientInfo_PLATFORM_UNSPECIFIED
+}
+
+func (x *ClientInfo) GetLayout() ClientInfo_Layout {
+	if x != nil {
+		return x.Layout
+	}
+	return ClientInfo_LAYOUT_UNSPECIFIED
+}
+
+func (x *ClientInfo) GetRefresh() ClientInfo_Refresh {
+	if x != nil {
+		return x.Refresh
+	}
+	return ClientInfo_REFRESH_UNSPECIFIED
+}
+
+func (x *ClientInfo) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+// ClientFrames counts the frames drawn while the client did one thing.
+type ClientFrames struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Doing ClientFrames_Doing     `protobuf:"varint,1,opt,name=doing,proto3,enum=koto.ClientFrames_Doing" json:"doing,omitempty"`
+	Chat  ClientFrames_Chat      `protobuf:"varint,2,opt,name=chat,proto3,enum=koto.ClientFrames_Chat" json:"chat,omitempty"`
+	// Per bucket the frames and the sum of their times. Upper borders in ms:
+	// 1 2 4 8 16 33 50 100 250, then the rest: always 10 entries each.
+	Count         []uint32  `protobuf:"varint,3,rep,packed,name=count,proto3" json:"count,omitempty"`
+	SumMs         []float64 `protobuf:"fixed64,4,rep,packed,name=sum_ms,json=sumMs,proto3" json:"sum_ms,omitempty"`
+	WorstMs       float64   `protobuf:"fixed64,5,opt,name=worst_ms,json=worstMs,proto3" json:"worst_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClientFrames) Reset() {
+	*x = ClientFrames{}
+	mi := &file_koto_proto_msgTypes[72]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClientFrames) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClientFrames) ProtoMessage() {}
+
+func (x *ClientFrames) ProtoReflect() protoreflect.Message {
+	mi := &file_koto_proto_msgTypes[72]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClientFrames.ProtoReflect.Descriptor instead.
+func (*ClientFrames) Descriptor() ([]byte, []int) {
+	return file_koto_proto_rawDescGZIP(), []int{72}
+}
+
+func (x *ClientFrames) GetDoing() ClientFrames_Doing {
+	if x != nil {
+		return x.Doing
+	}
+	return ClientFrames_DOING_UNSPECIFIED
+}
+
+func (x *ClientFrames) GetChat() ClientFrames_Chat {
+	if x != nil {
+		return x.Chat
+	}
+	return ClientFrames_CHAT_UNSPECIFIED
+}
+
+func (x *ClientFrames) GetCount() []uint32 {
+	if x != nil {
+		return x.Count
+	}
+	return nil
+}
+
+func (x *ClientFrames) GetSumMs() []float64 {
+	if x != nil {
+		return x.SumMs
+	}
+	return nil
+}
+
+func (x *ClientFrames) GetWorstMs() float64 {
+	if x != nil {
+		return x.WorstMs
+	}
+	return 0
+}
+
+// ClientTiming is one measured value.
+type ClientTiming struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	What          ClientTiming_What      `protobuf:"varint,1,opt,name=what,proto3,enum=koto.ClientTiming_What" json:"what,omitempty"`
+	Value         float64                `protobuf:"fixed64,2,opt,name=value,proto3" json:"value,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClientTiming) Reset() {
+	*x = ClientTiming{}
+	mi := &file_koto_proto_msgTypes[73]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClientTiming) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClientTiming) ProtoMessage() {}
+
+func (x *ClientTiming) ProtoReflect() protoreflect.Message {
+	mi := &file_koto_proto_msgTypes[73]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClientTiming.ProtoReflect.Descriptor instead.
+func (*ClientTiming) Descriptor() ([]byte, []int) {
+	return file_koto_proto_rawDescGZIP(), []int{73}
+}
+
+func (x *ClientTiming) GetWhat() ClientTiming_What {
+	if x != nil {
+		return x.What
+	}
+	return ClientTiming_WHAT_UNSPECIFIED
+}
+
+func (x *ClientTiming) GetValue() float64 {
+	if x != nil {
+		return x.Value
+	}
+	return 0
+}
+
+// ClientEvent is an error, a warning or a crash: what kind, never its text.
+type ClientEvent struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Kind  ClientEvent_Kind       `protobuf:"varint,1,opt,name=kind,proto3,enum=koto.ClientEvent_Kind" json:"kind,omitempty"`
+	Count uint32                 `protobuf:"varint,2,opt,name=count,proto3" json:"count,omitempty"` // how often since the last batch, at least 1
+	// Crashes only, innermost first: "package.func file.go:12", or "other".
+	Stack         []string `protobuf:"bytes,3,rep,name=stack,proto3" json:"stack,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClientEvent) Reset() {
+	*x = ClientEvent{}
+	mi := &file_koto_proto_msgTypes[74]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClientEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClientEvent) ProtoMessage() {}
+
+func (x *ClientEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_koto_proto_msgTypes[74]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClientEvent.ProtoReflect.Descriptor instead.
+func (*ClientEvent) Descriptor() ([]byte, []int) {
+	return file_koto_proto_rawDescGZIP(), []int{74}
+}
+
+func (x *ClientEvent) GetKind() ClientEvent_Kind {
+	if x != nil {
+		return x.Kind
+	}
+	return ClientEvent_KIND_UNSPECIFIED
+}
+
+func (x *ClientEvent) GetCount() uint32 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
+func (x *ClientEvent) GetStack() []string {
+	if x != nil {
+		return x.Stack
+	}
+	return nil
+}
+
+type ClientTelemetryResp struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Metrics       bool                   `protobuf:"varint,1,opt,name=metrics,proto3" json:"metrics,omitempty"` // false: send errors only
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClientTelemetryResp) Reset() {
+	*x = ClientTelemetryResp{}
+	mi := &file_koto_proto_msgTypes[75]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClientTelemetryResp) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClientTelemetryResp) ProtoMessage() {}
+
+func (x *ClientTelemetryResp) ProtoReflect() protoreflect.Message {
+	mi := &file_koto_proto_msgTypes[75]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClientTelemetryResp.ProtoReflect.Descriptor instead.
+func (*ClientTelemetryResp) Descriptor() ([]byte, []int) {
+	return file_koto_proto_rawDescGZIP(), []int{75}
+}
+
+func (x *ClientTelemetryResp) GetMetrics() bool {
+	if x != nil {
+		return x.Metrics
+	}
+	return false
+}
+
 // Budget (see the Budget rpc comment and daemon/budget_admin.go).
 //
 //	show:  no other field.
@@ -5441,7 +6329,7 @@ type BudgetReq struct {
 
 func (x *BudgetReq) Reset() {
 	*x = BudgetReq{}
-	mi := &file_koto_proto_msgTypes[70]
+	mi := &file_koto_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5453,7 +6341,7 @@ func (x *BudgetReq) String() string {
 func (*BudgetReq) ProtoMessage() {}
 
 func (x *BudgetReq) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[70]
+	mi := &file_koto_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5466,7 +6354,7 @@ func (x *BudgetReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BudgetReq.ProtoReflect.Descriptor instead.
 func (*BudgetReq) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{70}
+	return file_koto_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *BudgetReq) GetOp() string {
@@ -5529,7 +6417,7 @@ type BudgetResp struct {
 
 func (x *BudgetResp) Reset() {
 	*x = BudgetResp{}
-	mi := &file_koto_proto_msgTypes[71]
+	mi := &file_koto_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5541,7 +6429,7 @@ func (x *BudgetResp) String() string {
 func (*BudgetResp) ProtoMessage() {}
 
 func (x *BudgetResp) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[71]
+	mi := &file_koto_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5554,7 +6442,7 @@ func (x *BudgetResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BudgetResp.ProtoReflect.Descriptor instead.
 func (*BudgetResp) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{71}
+	return file_koto_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *BudgetResp) GetOk() bool {
@@ -5614,7 +6502,7 @@ type McpReq struct {
 
 func (x *McpReq) Reset() {
 	*x = McpReq{}
-	mi := &file_koto_proto_msgTypes[72]
+	mi := &file_koto_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5626,7 +6514,7 @@ func (x *McpReq) String() string {
 func (*McpReq) ProtoMessage() {}
 
 func (x *McpReq) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[72]
+	mi := &file_koto_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5639,7 +6527,7 @@ func (x *McpReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use McpReq.ProtoReflect.Descriptor instead.
 func (*McpReq) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{72}
+	return file_koto_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *McpReq) GetOp() string {
@@ -5744,7 +6632,7 @@ type McpResp struct {
 
 func (x *McpResp) Reset() {
 	*x = McpResp{}
-	mi := &file_koto_proto_msgTypes[73]
+	mi := &file_koto_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5756,7 +6644,7 @@ func (x *McpResp) String() string {
 func (*McpResp) ProtoMessage() {}
 
 func (x *McpResp) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[73]
+	mi := &file_koto_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5769,7 +6657,7 @@ func (x *McpResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use McpResp.ProtoReflect.Descriptor instead.
 func (*McpResp) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{73}
+	return file_koto_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *McpResp) GetOk() bool {
@@ -5805,7 +6693,7 @@ type ImageReq struct {
 
 func (x *ImageReq) Reset() {
 	*x = ImageReq{}
-	mi := &file_koto_proto_msgTypes[74]
+	mi := &file_koto_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5817,7 +6705,7 @@ func (x *ImageReq) String() string {
 func (*ImageReq) ProtoMessage() {}
 
 func (x *ImageReq) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[74]
+	mi := &file_koto_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5830,7 +6718,7 @@ func (x *ImageReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageReq.ProtoReflect.Descriptor instead.
 func (*ImageReq) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{74}
+	return file_koto_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *ImageReq) GetOp() string {
@@ -5869,7 +6757,7 @@ type ImageEvent struct {
 
 func (x *ImageEvent) Reset() {
 	*x = ImageEvent{}
-	mi := &file_koto_proto_msgTypes[75]
+	mi := &file_koto_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5881,7 +6769,7 @@ func (x *ImageEvent) String() string {
 func (*ImageEvent) ProtoMessage() {}
 
 func (x *ImageEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[75]
+	mi := &file_koto_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5894,7 +6782,7 @@ func (x *ImageEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageEvent.ProtoReflect.Descriptor instead.
 func (*ImageEvent) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{75}
+	return file_koto_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *ImageEvent) GetEvent() string {
@@ -5944,7 +6832,7 @@ type ImageProgress struct {
 
 func (x *ImageProgress) Reset() {
 	*x = ImageProgress{}
-	mi := &file_koto_proto_msgTypes[76]
+	mi := &file_koto_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5956,7 +6844,7 @@ func (x *ImageProgress) String() string {
 func (*ImageProgress) ProtoMessage() {}
 
 func (x *ImageProgress) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[76]
+	mi := &file_koto_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5969,7 +6857,7 @@ func (x *ImageProgress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageProgress.ProtoReflect.Descriptor instead.
 func (*ImageProgress) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{76}
+	return file_koto_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *ImageProgress) GetPhase() string {
@@ -6034,7 +6922,7 @@ type ApproveReq struct {
 
 func (x *ApproveReq) Reset() {
 	*x = ApproveReq{}
-	mi := &file_koto_proto_msgTypes[77]
+	mi := &file_koto_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6046,7 +6934,7 @@ func (x *ApproveReq) String() string {
 func (*ApproveReq) ProtoMessage() {}
 
 func (x *ApproveReq) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[77]
+	mi := &file_koto_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6059,7 +6947,7 @@ func (x *ApproveReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApproveReq.ProtoReflect.Descriptor instead.
 func (*ApproveReq) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{77}
+	return file_koto_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *ApproveReq) GetGroup() string {
@@ -6116,7 +7004,7 @@ type ApproveResp struct {
 
 func (x *ApproveResp) Reset() {
 	*x = ApproveResp{}
-	mi := &file_koto_proto_msgTypes[78]
+	mi := &file_koto_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6128,7 +7016,7 @@ func (x *ApproveResp) String() string {
 func (*ApproveResp) ProtoMessage() {}
 
 func (x *ApproveResp) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[78]
+	mi := &file_koto_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6141,7 +7029,7 @@ func (x *ApproveResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApproveResp.ProtoReflect.Descriptor instead.
 func (*ApproveResp) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{78}
+	return file_koto_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *ApproveResp) GetOk() bool {
@@ -6181,7 +7069,7 @@ type ListPendingReq struct {
 
 func (x *ListPendingReq) Reset() {
 	*x = ListPendingReq{}
-	mi := &file_koto_proto_msgTypes[79]
+	mi := &file_koto_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6193,7 +7081,7 @@ func (x *ListPendingReq) String() string {
 func (*ListPendingReq) ProtoMessage() {}
 
 func (x *ListPendingReq) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[79]
+	mi := &file_koto_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6206,7 +7094,7 @@ func (x *ListPendingReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPendingReq.ProtoReflect.Descriptor instead.
 func (*ListPendingReq) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{79}
+	return file_koto_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *ListPendingReq) GetGroup() string {
@@ -6235,7 +7123,7 @@ type PendingApproval struct {
 
 func (x *PendingApproval) Reset() {
 	*x = PendingApproval{}
-	mi := &file_koto_proto_msgTypes[80]
+	mi := &file_koto_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6247,7 +7135,7 @@ func (x *PendingApproval) String() string {
 func (*PendingApproval) ProtoMessage() {}
 
 func (x *PendingApproval) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[80]
+	mi := &file_koto_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6260,7 +7148,7 @@ func (x *PendingApproval) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PendingApproval.ProtoReflect.Descriptor instead.
 func (*PendingApproval) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{80}
+	return file_koto_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *PendingApproval) GetGroup() string {
@@ -6351,7 +7239,7 @@ type ListPendingResp struct {
 
 func (x *ListPendingResp) Reset() {
 	*x = ListPendingResp{}
-	mi := &file_koto_proto_msgTypes[81]
+	mi := &file_koto_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6363,7 +7251,7 @@ func (x *ListPendingResp) String() string {
 func (*ListPendingResp) ProtoMessage() {}
 
 func (x *ListPendingResp) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[81]
+	mi := &file_koto_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6376,7 +7264,7 @@ func (x *ListPendingResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPendingResp.ProtoReflect.Descriptor instead.
 func (*ListPendingResp) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{81}
+	return file_koto_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *ListPendingResp) GetOk() bool {
@@ -6417,7 +7305,7 @@ type InboxItem struct {
 
 func (x *InboxItem) Reset() {
 	*x = InboxItem{}
-	mi := &file_koto_proto_msgTypes[82]
+	mi := &file_koto_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6429,7 +7317,7 @@ func (x *InboxItem) String() string {
 func (*InboxItem) ProtoMessage() {}
 
 func (x *InboxItem) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[82]
+	mi := &file_koto_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6442,7 +7330,7 @@ func (x *InboxItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxItem.ProtoReflect.Descriptor instead.
 func (*InboxItem) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{82}
+	return file_koto_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *InboxItem) GetItem() isInboxItem_Item {
@@ -6523,7 +7411,7 @@ type InboxNotification struct {
 
 func (x *InboxNotification) Reset() {
 	*x = InboxNotification{}
-	mi := &file_koto_proto_msgTypes[83]
+	mi := &file_koto_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6535,7 +7423,7 @@ func (x *InboxNotification) String() string {
 func (*InboxNotification) ProtoMessage() {}
 
 func (x *InboxNotification) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[83]
+	mi := &file_koto_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6548,7 +7436,7 @@ func (x *InboxNotification) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxNotification.ProtoReflect.Descriptor instead.
 func (*InboxNotification) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{83}
+	return file_koto_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *InboxNotification) GetId() string {
@@ -6615,7 +7503,7 @@ type InboxReq struct {
 
 func (x *InboxReq) Reset() {
 	*x = InboxReq{}
-	mi := &file_koto_proto_msgTypes[84]
+	mi := &file_koto_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6627,7 +7515,7 @@ func (x *InboxReq) String() string {
 func (*InboxReq) ProtoMessage() {}
 
 func (x *InboxReq) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[84]
+	mi := &file_koto_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6640,7 +7528,7 @@ func (x *InboxReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxReq.ProtoReflect.Descriptor instead.
 func (*InboxReq) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{84}
+	return file_koto_proto_rawDescGZIP(), []int{90}
 }
 
 type InboxResp struct {
@@ -6653,7 +7541,7 @@ type InboxResp struct {
 
 func (x *InboxResp) Reset() {
 	*x = InboxResp{}
-	mi := &file_koto_proto_msgTypes[85]
+	mi := &file_koto_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6665,7 +7553,7 @@ func (x *InboxResp) String() string {
 func (*InboxResp) ProtoMessage() {}
 
 func (x *InboxResp) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[85]
+	mi := &file_koto_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6678,7 +7566,7 @@ func (x *InboxResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxResp.ProtoReflect.Descriptor instead.
 func (*InboxResp) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{85}
+	return file_koto_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *InboxResp) GetItems() []*InboxItem {
@@ -6707,7 +7595,7 @@ type GoalDecideReq struct {
 
 func (x *GoalDecideReq) Reset() {
 	*x = GoalDecideReq{}
-	mi := &file_koto_proto_msgTypes[86]
+	mi := &file_koto_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6719,7 +7607,7 @@ func (x *GoalDecideReq) String() string {
 func (*GoalDecideReq) ProtoMessage() {}
 
 func (x *GoalDecideReq) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[86]
+	mi := &file_koto_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6732,7 +7620,7 @@ func (x *GoalDecideReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GoalDecideReq.ProtoReflect.Descriptor instead.
 func (*GoalDecideReq) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{86}
+	return file_koto_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *GoalDecideReq) GetGroup() string {
@@ -6772,7 +7660,7 @@ type InboxDismissReq struct {
 
 func (x *InboxDismissReq) Reset() {
 	*x = InboxDismissReq{}
-	mi := &file_koto_proto_msgTypes[87]
+	mi := &file_koto_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6784,7 +7672,7 @@ func (x *InboxDismissReq) String() string {
 func (*InboxDismissReq) ProtoMessage() {}
 
 func (x *InboxDismissReq) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[87]
+	mi := &file_koto_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6797,7 +7685,7 @@ func (x *InboxDismissReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxDismissReq.ProtoReflect.Descriptor instead.
 func (*InboxDismissReq) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{87}
+	return file_koto_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *InboxDismissReq) GetIds() []string {
@@ -6818,7 +7706,7 @@ type InboxDismissResp struct {
 
 func (x *InboxDismissResp) Reset() {
 	*x = InboxDismissResp{}
-	mi := &file_koto_proto_msgTypes[88]
+	mi := &file_koto_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6830,7 +7718,7 @@ func (x *InboxDismissResp) String() string {
 func (*InboxDismissResp) ProtoMessage() {}
 
 func (x *InboxDismissResp) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[88]
+	mi := &file_koto_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6843,7 +7731,7 @@ func (x *InboxDismissResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxDismissResp.ProtoReflect.Descriptor instead.
 func (*InboxDismissResp) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{88}
+	return file_koto_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *InboxDismissResp) GetOk() bool {
@@ -6881,7 +7769,7 @@ type VideoHead struct {
 
 func (x *VideoHead) Reset() {
 	*x = VideoHead{}
-	mi := &file_koto_proto_msgTypes[89]
+	mi := &file_koto_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6893,7 +7781,7 @@ func (x *VideoHead) String() string {
 func (*VideoHead) ProtoMessage() {}
 
 func (x *VideoHead) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[89]
+	mi := &file_koto_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6906,7 +7794,7 @@ func (x *VideoHead) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VideoHead.ProtoReflect.Descriptor instead.
 func (*VideoHead) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{89}
+	return file_koto_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *VideoHead) GetSession() string {
@@ -6955,7 +7843,7 @@ type VideoPiece struct {
 
 func (x *VideoPiece) Reset() {
 	*x = VideoPiece{}
-	mi := &file_koto_proto_msgTypes[90]
+	mi := &file_koto_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6967,7 +7855,7 @@ func (x *VideoPiece) String() string {
 func (*VideoPiece) ProtoMessage() {}
 
 func (x *VideoPiece) ProtoReflect() protoreflect.Message {
-	mi := &file_koto_proto_msgTypes[90]
+	mi := &file_koto_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6980,7 +7868,7 @@ func (x *VideoPiece) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VideoPiece.ProtoReflect.Descriptor instead.
 func (*VideoPiece) Descriptor() ([]byte, []int) {
-	return file_koto_proto_rawDescGZIP(), []int{90}
+	return file_koto_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *VideoPiece) GetGroup() string {
@@ -7462,7 +8350,107 @@ const file_koto_proto_rawDesc = "" +
 	"\rProvidersResp\x12\x0e\n" +
 	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x14\n" +
 	"\x05error\x18\x02 \x01(\tR\x05error\x122\n" +
-	"\tproviders\x18\x03 \x03(\v2\x14.koto.ProviderStatusR\tproviders\"\xfd\x01\n" +
+	"\tproviders\x18\x03 \x03(\v2\x14.koto.ProviderStatusR\tproviders\"\xdd\x01\n" +
+	"\x12ClientTelemetryReq\x12(\n" +
+	"\x06client\x18\x01 \x01(\v2\x10.koto.ClientInfoR\x06client\x12*\n" +
+	"\x06frames\x18\x02 \x03(\v2\x12.koto.ClientFramesR\x06frames\x12,\n" +
+	"\atimings\x18\x03 \x03(\v2\x12.koto.ClientTimingR\atimings\x12)\n" +
+	"\x06events\x18\x04 \x03(\v2\x11.koto.ClientEventR\x06events\x12\x18\n" +
+	"\adropped\x18\x05 \x01(\rR\adropped\"\xa7\x04\n" +
+	"\n" +
+	"ClientInfo\x12)\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\x15.koto.ClientInfo.KindR\x04kind\x125\n" +
+	"\bplatform\x18\x02 \x01(\x0e2\x19.koto.ClientInfo.PlatformR\bplatform\x12/\n" +
+	"\x06layout\x18\x03 \x01(\x0e2\x17.koto.ClientInfo.LayoutR\x06layout\x122\n" +
+	"\arefresh\x18\x04 \x01(\x0e2\x18.koto.ClientInfo.RefreshR\arefresh\x12\x18\n" +
+	"\aversion\x18\x05 \x01(\tR\aversion\"2\n" +
+	"\x04Kind\x12\x14\n" +
+	"\x10KIND_UNSPECIFIED\x10\x00\x12\v\n" +
+	"\aBROWSER\x10\x01\x12\a\n" +
+	"\x03APP\x10\x02\"q\n" +
+	"\bPlatform\x12\x18\n" +
+	"\x14PLATFORM_UNSPECIFIED\x10\x00\x12\v\n" +
+	"\aANDROID\x10\x01\x12\a\n" +
+	"\x03IOS\x10\x02\x12\t\n" +
+	"\x05LINUX\x10\x03\x12\t\n" +
+	"\x05MACOS\x10\x04\x12\v\n" +
+	"\aWINDOWS\x10\x05\x12\x12\n" +
+	"\x0eOTHER_PLATFORM\x10\x06\"8\n" +
+	"\x06Layout\x12\x16\n" +
+	"\x12LAYOUT_UNSPECIFIED\x10\x00\x12\t\n" +
+	"\x05PHONE\x10\x01\x12\v\n" +
+	"\aDESKTOP\x10\x02\"W\n" +
+	"\aRefresh\x12\x17\n" +
+	"\x13REFRESH_UNSPECIFIED\x10\x00\x12\t\n" +
+	"\x05HZ_60\x10\x01\x12\t\n" +
+	"\x05HZ_90\x10\x02\x12\n" +
+	"\n" +
+	"\x06HZ_120\x10\x03\x12\x11\n" +
+	"\rOTHER_REFRESH\x10\x04\"\xfa\x02\n" +
+	"\fClientFrames\x12.\n" +
+	"\x05doing\x18\x01 \x01(\x0e2\x18.koto.ClientFrames.DoingR\x05doing\x12+\n" +
+	"\x04chat\x18\x02 \x01(\x0e2\x17.koto.ClientFrames.ChatR\x04chat\x12\x14\n" +
+	"\x05count\x18\x03 \x03(\rR\x05count\x12\x15\n" +
+	"\x06sum_ms\x18\x04 \x03(\x01R\x05sumMs\x12\x19\n" +
+	"\bworst_ms\x18\x05 \x01(\x01R\aworstMs\"_\n" +
+	"\x05Doing\x12\x15\n" +
+	"\x11DOING_UNSPECIFIED\x10\x00\x12\b\n" +
+	"\x04IDLE\x10\x01\x12\r\n" +
+	"\tSCROLLING\x10\x02\x12\n" +
+	"\n" +
+	"\x06TYPING\x10\x03\x12\r\n" +
+	"\tSTREAMING\x10\x04\x12\v\n" +
+	"\aOPENING\x10\x05\"d\n" +
+	"\x04Chat\x12\x14\n" +
+	"\x10CHAT_UNSPECIFIED\x10\x00\x12\b\n" +
+	"\x04NONE\x10\x01\x12\r\n" +
+	"\tUNDER_100\x10\x02\x12\x0e\n" +
+	"\n" +
+	"UNDER_1000\x10\x03\x12\x0e\n" +
+	"\n" +
+	"UNDER_5000\x10\x04\x12\r\n" +
+	"\tFROM_5000\x10\x05\"\xdf\x01\n" +
+	"\fClientTiming\x12+\n" +
+	"\x04what\x18\x01 \x01(\x0e2\x17.koto.ClientTiming.WhatR\x04what\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x01R\x05value\"\x8b\x01\n" +
+	"\x04What\x12\x14\n" +
+	"\x10WHAT_UNSPECIFIED\x10\x00\x12\t\n" +
+	"\x05START\x10\x01\x12\x10\n" +
+	"\fSESSION_OPEN\x10\x02\x12\x12\n" +
+	"\x0eSESSION_SWITCH\x10\x03\x12\b\n" +
+	"\x04SEND\x10\x04\x12\r\n" +
+	"\tRECONNECT\x10\x05\x12\b\n" +
+	"\x04HEAP\x10\x06\x12\f\n" +
+	"\bGC_PAUSE\x10\a\x12\v\n" +
+	"\aGC_RUNS\x10\b\"\xaf\x03\n" +
+	"\vClientEvent\x12*\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\x16.koto.ClientEvent.KindR\x04kind\x12\x14\n" +
+	"\x05count\x18\x02 \x01(\rR\x05count\x12\x14\n" +
+	"\x05stack\x18\x03 \x03(\tR\x05stack\"\xc7\x02\n" +
+	"\x04Kind\x12\x14\n" +
+	"\x10KIND_UNSPECIFIED\x10\x00\x12\x0f\n" +
+	"\vLOAD_FAILED\x10\x01\x12\x14\n" +
+	"\x10SUBSCRIBE_FAILED\x10\x02\x12\x0f\n" +
+	"\vSEND_FAILED\x10\x03\x12\x14\n" +
+	"\x10INTERRUPT_FAILED\x10\x04\x12\x10\n" +
+	"\fIMAGE_FAILED\x10\x05\x12\x10\n" +
+	"\fVIDEO_FAILED\x10\x06\x12\x0f\n" +
+	"\vFILE_FAILED\x10\a\x12\x11\n" +
+	"\rCONFIG_FAILED\x10\b\x12\x12\n" +
+	"\x0eSESSION_FAILED\x10\t\x12\x10\n" +
+	"\fDAEMON_ERROR\x10\n" +
+	"\x12\r\n" +
+	"\tLINK_LOST\x10\x14\x12\x0e\n" +
+	"\n" +
+	"LOGGED_OUT\x10\x15\x12\r\n" +
+	"\tPANIC_NIL\x10(\x12\x0f\n" +
+	"\vPANIC_INDEX\x10)\x12\r\n" +
+	"\tPANIC_MAP\x10*\x12\x0e\n" +
+	"\n" +
+	"PANIC_TYPE\x10+\x12\x0f\n" +
+	"\vPANIC_OTHER\x10,\"/\n" +
+	"\x13ClientTelemetryResp\x12\x18\n" +
+	"\ametrics\x18\x01 \x01(\bR\ametrics\"\xfd\x01\n" +
 	"\tBudgetReq\x12\x0e\n" +
 	"\x02op\x18\x01 \x01(\tR\x02op\x12\x1a\n" +
 	"\bprovider\x18\x02 \x01(\tR\bprovider\x12\x12\n" +
@@ -7592,7 +8580,7 @@ const file_koto_proto_rawDesc = "" +
 	"VideoPiece\x12\x14\n" +
 	"\x05group\x18\x01 \x01(\tR\x05group\x12#\n" +
 	"\x04head\x18\x02 \x01(\v2\x0f.koto.VideoHeadR\x04head\x12\x12\n" +
-	"\x04data\x18\x03 \x01(\fR\x04data2\xda\x14\n" +
+	"\x04data\x18\x03 \x01(\fR\x04data2\xa2\x15\n" +
 	"\x04Koto\x12(\n" +
 	"\x05Spawn\x12\x0e.koto.SpawnReq\x1a\x0f.koto.SpawnResp\x12%\n" +
 	"\x04Send\x12\r.koto.SendReq\x1a\x0e.koto.BaseResp\x12%\n" +
@@ -7638,7 +8626,8 @@ const file_koto_proto_rawDesc = "" +
 	"\fInboxDismiss\x12\x15.koto.InboxDismissReq\x1a\x16.koto.InboxDismissResp\x124\n" +
 	"\tResources\x12\x12.koto.ResourcesReq\x1a\x13.koto.ResourcesResp\x12+\n" +
 	"\x06Models\x12\x0f.koto.ModelsReq\x1a\x10.koto.ModelsResp\x124\n" +
-	"\tProviders\x12\x12.koto.ProvidersReq\x1a\x13.koto.ProvidersResp\x12(\n" +
+	"\tProviders\x12\x12.koto.ProvidersReq\x1a\x13.koto.ProvidersResp\x12F\n" +
+	"\x0fClientTelemetry\x12\x18.koto.ClientTelemetryReq\x1a\x19.koto.ClientTelemetryResp\x12(\n" +
 	"\x06AclGet\x12\x0f.koto.AclGetReq\x1a\r.koto.AclResp\x120\n" +
 	"\n" +
 	"AclSetRole\x12\x13.koto.AclSetRoleReq\x1a\r.koto.AclResp\x120\n" +
@@ -7669,263 +8658,292 @@ func file_koto_proto_rawDescGZIP() []byte {
 	return file_koto_proto_rawDescData
 }
 
-var file_koto_proto_msgTypes = make([]protoimpl.MessageInfo, 98)
+var file_koto_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
+var file_koto_proto_msgTypes = make([]protoimpl.MessageInfo, 104)
 var file_koto_proto_goTypes = []any{
-	(*Event)(nil),             // 0: koto.Event
-	(*RunScriptReq)(nil),      // 1: koto.RunScriptReq
-	(*ScriptEvent)(nil),       // 2: koto.ScriptEvent
-	(*ShellInput)(nil),        // 3: koto.ShellInput
-	(*ShellOpen)(nil),         // 4: koto.ShellOpen
-	(*ShellResize)(nil),       // 5: koto.ShellResize
-	(*ShellFrame)(nil),        // 6: koto.ShellFrame
-	(*LogEvent)(nil),          // 7: koto.LogEvent
-	(*GroupInfo)(nil),         // 8: koto.GroupInfo
-	(*JobInfo)(nil),           // 9: koto.JobInfo
-	(*ScheduleItem)(nil),      // 10: koto.ScheduleItem
-	(*SpawnReq)(nil),          // 11: koto.SpawnReq
-	(*SendReq)(nil),           // 12: koto.SendReq
-	(*GroupReq)(nil),          // 13: koto.GroupReq
-	(*ListReq)(nil),           // 14: koto.ListReq
-	(*LogsReq)(nil),           // 15: koto.LogsReq
-	(*WatchReq)(nil),          // 16: koto.WatchReq
-	(*SubscribeReq)(nil),      // 17: koto.SubscribeReq
-	(*StateFrame)(nil),        // 18: koto.StateFrame
-	(*HistoryReq)(nil),        // 19: koto.HistoryReq
-	(*QueueReq)(nil),          // 20: koto.QueueReq
-	(*QueuedPrompt)(nil),      // 21: koto.QueuedPrompt
-	(*QueueResp)(nil),         // 22: koto.QueueResp
-	(*ConfigReq)(nil),         // 23: koto.ConfigReq
-	(*JobsReq)(nil),           // 24: koto.JobsReq
-	(*JobsResp)(nil),          // 25: koto.JobsResp
-	(*JobLogsReq)(nil),        // 26: koto.JobLogsReq
-	(*ReadFileReq)(nil),       // 27: koto.ReadFileReq
-	(*ReadFileResp)(nil),      // 28: koto.ReadFileResp
-	(*ReadFileChunkReq)(nil),  // 29: koto.ReadFileChunkReq
-	(*ReadFileChunkResp)(nil), // 30: koto.ReadFileChunkResp
-	(*JobTailReq)(nil),        // 31: koto.JobTailReq
-	(*JobLogsResp)(nil),       // 32: koto.JobLogsResp
-	(*MetricsReq)(nil),        // 33: koto.MetricsReq
-	(*SchedAddReq)(nil),       // 34: koto.SchedAddReq
-	(*SchedListReq)(nil),      // 35: koto.SchedListReq
-	(*SchedIDReq)(nil),        // 36: koto.SchedIDReq
-	(*SchedToggleReq)(nil),    // 37: koto.SchedToggleReq
-	(*GoalItem)(nil),          // 38: koto.GoalItem
-	(*GoalSetReq)(nil),        // 39: koto.GoalSetReq
-	(*GoalSteerReq)(nil),      // 40: koto.GoalSteerReq
-	(*GoalAmendReq)(nil),      // 41: koto.GoalAmendReq
-	(*GoalListReq)(nil),       // 42: koto.GoalListReq
-	(*GoalGroupReq)(nil),      // 43: koto.GoalGroupReq
-	(*GoalResp)(nil),          // 44: koto.GoalResp
-	(*GoalListResp)(nil),      // 45: koto.GoalListResp
-	(*BaseResp)(nil),          // 46: koto.BaseResp
-	(*SteerResp)(nil),         // 47: koto.SteerResp
-	(*SpawnResp)(nil),         // 48: koto.SpawnResp
-	(*DrainResp)(nil),         // 49: koto.DrainResp
-	(*ListResp)(nil),          // 50: koto.ListResp
-	(*HistoryResp)(nil),       // 51: koto.HistoryResp
-	(*ConfigResp)(nil),        // 52: koto.ConfigResp
-	(*MetricsResp)(nil),       // 53: koto.MetricsResp
-	(*SchedAddResp)(nil),      // 54: koto.SchedAddResp
-	(*SchedListResp)(nil),     // 55: koto.SchedListResp
-	(*ResourcesReq)(nil),      // 56: koto.ResourcesReq
-	(*ResourcesResp)(nil),     // 57: koto.ResourcesResp
-	(*GroupResources)(nil),    // 58: koto.GroupResources
-	(*HostResources)(nil),     // 59: koto.HostResources
-	(*AclGetReq)(nil),         // 60: koto.AclGetReq
-	(*AclSetRoleReq)(nil),     // 61: koto.AclSetRoleReq
-	(*AclDelRoleReq)(nil),     // 62: koto.AclDelRoleReq
-	(*AclResp)(nil),           // 63: koto.AclResp
-	(*ModelsReq)(nil),         // 64: koto.ModelsReq
-	(*ModelInfo)(nil),         // 65: koto.ModelInfo
-	(*ModelsResp)(nil),        // 66: koto.ModelsResp
-	(*ProvidersReq)(nil),      // 67: koto.ProvidersReq
-	(*ProviderStatus)(nil),    // 68: koto.ProviderStatus
-	(*ProvidersResp)(nil),     // 69: koto.ProvidersResp
-	(*BudgetReq)(nil),         // 70: koto.BudgetReq
-	(*BudgetResp)(nil),        // 71: koto.BudgetResp
-	(*McpReq)(nil),            // 72: koto.McpReq
-	(*McpResp)(nil),           // 73: koto.McpResp
-	(*ImageReq)(nil),          // 74: koto.ImageReq
-	(*ImageEvent)(nil),        // 75: koto.ImageEvent
-	(*ImageProgress)(nil),     // 76: koto.ImageProgress
-	(*ApproveReq)(nil),        // 77: koto.ApproveReq
-	(*ApproveResp)(nil),       // 78: koto.ApproveResp
-	(*ListPendingReq)(nil),    // 79: koto.ListPendingReq
-	(*PendingApproval)(nil),   // 80: koto.PendingApproval
-	(*ListPendingResp)(nil),   // 81: koto.ListPendingResp
-	(*InboxItem)(nil),         // 82: koto.InboxItem
-	(*InboxNotification)(nil), // 83: koto.InboxNotification
-	(*InboxReq)(nil),          // 84: koto.InboxReq
-	(*InboxResp)(nil),         // 85: koto.InboxResp
-	(*GoalDecideReq)(nil),     // 86: koto.GoalDecideReq
-	(*InboxDismissReq)(nil),   // 87: koto.InboxDismissReq
-	(*InboxDismissResp)(nil),  // 88: koto.InboxDismissResp
-	(*VideoHead)(nil),         // 89: koto.VideoHead
-	(*VideoPiece)(nil),        // 90: koto.VideoPiece
-	nil,                       // 91: koto.GroupInfo.SessionOriginsEntry
-	nil,                       // 92: koto.GroupInfo.SessionModesEntry
-	nil,                       // 93: koto.GroupInfo.PendingApprovalsEntry
-	nil,                       // 94: koto.GroupInfo.QueuedSessionsEntry
-	nil,                       // 95: koto.StateFrame.GroupsEntry
-	nil,                       // 96: koto.ListResp.GroupsEntry
-	nil,                       // 97: koto.BudgetReq.PricesEntry
-	(*structpb.Struct)(nil),   // 98: google.protobuf.Struct
+	(ClientInfo_Kind)(0),        // 0: koto.ClientInfo.Kind
+	(ClientInfo_Platform)(0),    // 1: koto.ClientInfo.Platform
+	(ClientInfo_Layout)(0),      // 2: koto.ClientInfo.Layout
+	(ClientInfo_Refresh)(0),     // 3: koto.ClientInfo.Refresh
+	(ClientFrames_Doing)(0),     // 4: koto.ClientFrames.Doing
+	(ClientFrames_Chat)(0),      // 5: koto.ClientFrames.Chat
+	(ClientTiming_What)(0),      // 6: koto.ClientTiming.What
+	(ClientEvent_Kind)(0),       // 7: koto.ClientEvent.Kind
+	(*Event)(nil),               // 8: koto.Event
+	(*RunScriptReq)(nil),        // 9: koto.RunScriptReq
+	(*ScriptEvent)(nil),         // 10: koto.ScriptEvent
+	(*ShellInput)(nil),          // 11: koto.ShellInput
+	(*ShellOpen)(nil),           // 12: koto.ShellOpen
+	(*ShellResize)(nil),         // 13: koto.ShellResize
+	(*ShellFrame)(nil),          // 14: koto.ShellFrame
+	(*LogEvent)(nil),            // 15: koto.LogEvent
+	(*GroupInfo)(nil),           // 16: koto.GroupInfo
+	(*JobInfo)(nil),             // 17: koto.JobInfo
+	(*ScheduleItem)(nil),        // 18: koto.ScheduleItem
+	(*SpawnReq)(nil),            // 19: koto.SpawnReq
+	(*SendReq)(nil),             // 20: koto.SendReq
+	(*GroupReq)(nil),            // 21: koto.GroupReq
+	(*ListReq)(nil),             // 22: koto.ListReq
+	(*LogsReq)(nil),             // 23: koto.LogsReq
+	(*WatchReq)(nil),            // 24: koto.WatchReq
+	(*SubscribeReq)(nil),        // 25: koto.SubscribeReq
+	(*StateFrame)(nil),          // 26: koto.StateFrame
+	(*HistoryReq)(nil),          // 27: koto.HistoryReq
+	(*QueueReq)(nil),            // 28: koto.QueueReq
+	(*QueuedPrompt)(nil),        // 29: koto.QueuedPrompt
+	(*QueueResp)(nil),           // 30: koto.QueueResp
+	(*ConfigReq)(nil),           // 31: koto.ConfigReq
+	(*JobsReq)(nil),             // 32: koto.JobsReq
+	(*JobsResp)(nil),            // 33: koto.JobsResp
+	(*JobLogsReq)(nil),          // 34: koto.JobLogsReq
+	(*ReadFileReq)(nil),         // 35: koto.ReadFileReq
+	(*ReadFileResp)(nil),        // 36: koto.ReadFileResp
+	(*ReadFileChunkReq)(nil),    // 37: koto.ReadFileChunkReq
+	(*ReadFileChunkResp)(nil),   // 38: koto.ReadFileChunkResp
+	(*JobTailReq)(nil),          // 39: koto.JobTailReq
+	(*JobLogsResp)(nil),         // 40: koto.JobLogsResp
+	(*MetricsReq)(nil),          // 41: koto.MetricsReq
+	(*SchedAddReq)(nil),         // 42: koto.SchedAddReq
+	(*SchedListReq)(nil),        // 43: koto.SchedListReq
+	(*SchedIDReq)(nil),          // 44: koto.SchedIDReq
+	(*SchedToggleReq)(nil),      // 45: koto.SchedToggleReq
+	(*GoalItem)(nil),            // 46: koto.GoalItem
+	(*GoalSetReq)(nil),          // 47: koto.GoalSetReq
+	(*GoalSteerReq)(nil),        // 48: koto.GoalSteerReq
+	(*GoalAmendReq)(nil),        // 49: koto.GoalAmendReq
+	(*GoalListReq)(nil),         // 50: koto.GoalListReq
+	(*GoalGroupReq)(nil),        // 51: koto.GoalGroupReq
+	(*GoalResp)(nil),            // 52: koto.GoalResp
+	(*GoalListResp)(nil),        // 53: koto.GoalListResp
+	(*BaseResp)(nil),            // 54: koto.BaseResp
+	(*SteerResp)(nil),           // 55: koto.SteerResp
+	(*SpawnResp)(nil),           // 56: koto.SpawnResp
+	(*DrainResp)(nil),           // 57: koto.DrainResp
+	(*ListResp)(nil),            // 58: koto.ListResp
+	(*HistoryResp)(nil),         // 59: koto.HistoryResp
+	(*ConfigResp)(nil),          // 60: koto.ConfigResp
+	(*MetricsResp)(nil),         // 61: koto.MetricsResp
+	(*SchedAddResp)(nil),        // 62: koto.SchedAddResp
+	(*SchedListResp)(nil),       // 63: koto.SchedListResp
+	(*ResourcesReq)(nil),        // 64: koto.ResourcesReq
+	(*ResourcesResp)(nil),       // 65: koto.ResourcesResp
+	(*GroupResources)(nil),      // 66: koto.GroupResources
+	(*HostResources)(nil),       // 67: koto.HostResources
+	(*AclGetReq)(nil),           // 68: koto.AclGetReq
+	(*AclSetRoleReq)(nil),       // 69: koto.AclSetRoleReq
+	(*AclDelRoleReq)(nil),       // 70: koto.AclDelRoleReq
+	(*AclResp)(nil),             // 71: koto.AclResp
+	(*ModelsReq)(nil),           // 72: koto.ModelsReq
+	(*ModelInfo)(nil),           // 73: koto.ModelInfo
+	(*ModelsResp)(nil),          // 74: koto.ModelsResp
+	(*ProvidersReq)(nil),        // 75: koto.ProvidersReq
+	(*ProviderStatus)(nil),      // 76: koto.ProviderStatus
+	(*ProvidersResp)(nil),       // 77: koto.ProvidersResp
+	(*ClientTelemetryReq)(nil),  // 78: koto.ClientTelemetryReq
+	(*ClientInfo)(nil),          // 79: koto.ClientInfo
+	(*ClientFrames)(nil),        // 80: koto.ClientFrames
+	(*ClientTiming)(nil),        // 81: koto.ClientTiming
+	(*ClientEvent)(nil),         // 82: koto.ClientEvent
+	(*ClientTelemetryResp)(nil), // 83: koto.ClientTelemetryResp
+	(*BudgetReq)(nil),           // 84: koto.BudgetReq
+	(*BudgetResp)(nil),          // 85: koto.BudgetResp
+	(*McpReq)(nil),              // 86: koto.McpReq
+	(*McpResp)(nil),             // 87: koto.McpResp
+	(*ImageReq)(nil),            // 88: koto.ImageReq
+	(*ImageEvent)(nil),          // 89: koto.ImageEvent
+	(*ImageProgress)(nil),       // 90: koto.ImageProgress
+	(*ApproveReq)(nil),          // 91: koto.ApproveReq
+	(*ApproveResp)(nil),         // 92: koto.ApproveResp
+	(*ListPendingReq)(nil),      // 93: koto.ListPendingReq
+	(*PendingApproval)(nil),     // 94: koto.PendingApproval
+	(*ListPendingResp)(nil),     // 95: koto.ListPendingResp
+	(*InboxItem)(nil),           // 96: koto.InboxItem
+	(*InboxNotification)(nil),   // 97: koto.InboxNotification
+	(*InboxReq)(nil),            // 98: koto.InboxReq
+	(*InboxResp)(nil),           // 99: koto.InboxResp
+	(*GoalDecideReq)(nil),       // 100: koto.GoalDecideReq
+	(*InboxDismissReq)(nil),     // 101: koto.InboxDismissReq
+	(*InboxDismissResp)(nil),    // 102: koto.InboxDismissResp
+	(*VideoHead)(nil),           // 103: koto.VideoHead
+	(*VideoPiece)(nil),          // 104: koto.VideoPiece
+	nil,                         // 105: koto.GroupInfo.SessionOriginsEntry
+	nil,                         // 106: koto.GroupInfo.SessionModesEntry
+	nil,                         // 107: koto.GroupInfo.PendingApprovalsEntry
+	nil,                         // 108: koto.GroupInfo.QueuedSessionsEntry
+	nil,                         // 109: koto.StateFrame.GroupsEntry
+	nil,                         // 110: koto.ListResp.GroupsEntry
+	nil,                         // 111: koto.BudgetReq.PricesEntry
+	(*structpb.Struct)(nil),     // 112: google.protobuf.Struct
 }
 var file_koto_proto_depIdxs = []int32{
-	0,  // 0: koto.ScriptEvent.parsed:type_name -> koto.Event
-	4,  // 1: koto.ShellInput.open:type_name -> koto.ShellOpen
-	5,  // 2: koto.ShellInput.resize:type_name -> koto.ShellResize
-	9,  // 3: koto.GroupInfo.jobs:type_name -> koto.JobInfo
-	91, // 4: koto.GroupInfo.session_origins:type_name -> koto.GroupInfo.SessionOriginsEntry
-	92, // 5: koto.GroupInfo.session_modes:type_name -> koto.GroupInfo.SessionModesEntry
-	93, // 6: koto.GroupInfo.pending_approvals:type_name -> koto.GroupInfo.PendingApprovalsEntry
-	94, // 7: koto.GroupInfo.queued_sessions:type_name -> koto.GroupInfo.QueuedSessionsEntry
-	95, // 8: koto.StateFrame.groups:type_name -> koto.StateFrame.GroupsEntry
-	21, // 9: koto.QueueResp.prompts:type_name -> koto.QueuedPrompt
-	9,  // 10: koto.JobsResp.jobs:type_name -> koto.JobInfo
-	9,  // 11: koto.JobLogsResp.job:type_name -> koto.JobInfo
-	38, // 12: koto.GoalResp.item:type_name -> koto.GoalItem
-	38, // 13: koto.GoalListResp.goals:type_name -> koto.GoalItem
-	96, // 14: koto.ListResp.groups:type_name -> koto.ListResp.GroupsEntry
-	0,  // 15: koto.HistoryResp.events:type_name -> koto.Event
-	98, // 16: koto.ConfigResp.config:type_name -> google.protobuf.Struct
-	98, // 17: koto.MetricsResp.metric:type_name -> google.protobuf.Struct
-	98, // 18: koto.MetricsResp.global_metric:type_name -> google.protobuf.Struct
-	10, // 19: koto.SchedAddResp.item:type_name -> koto.ScheduleItem
-	10, // 20: koto.SchedListResp.schedules:type_name -> koto.ScheduleItem
-	58, // 21: koto.ResourcesResp.groups:type_name -> koto.GroupResources
-	59, // 22: koto.ResourcesResp.host:type_name -> koto.HostResources
-	98, // 23: koto.AclSetRoleReq.grants:type_name -> google.protobuf.Struct
-	98, // 24: koto.AclResp.acl:type_name -> google.protobuf.Struct
-	65, // 25: koto.ModelsResp.models:type_name -> koto.ModelInfo
-	68, // 26: koto.ProvidersResp.providers:type_name -> koto.ProviderStatus
-	97, // 27: koto.BudgetReq.prices:type_name -> koto.BudgetReq.PricesEntry
-	98, // 28: koto.BudgetResp.budget:type_name -> google.protobuf.Struct
-	98, // 29: koto.McpResp.view:type_name -> google.protobuf.Struct
-	76, // 30: koto.ImageEvent.progress:type_name -> koto.ImageProgress
-	80, // 31: koto.ListPendingResp.pending:type_name -> koto.PendingApproval
-	80, // 32: koto.InboxItem.approval:type_name -> koto.PendingApproval
-	38, // 33: koto.InboxItem.goal_plan:type_name -> koto.GoalItem
-	83, // 34: koto.InboxItem.notification:type_name -> koto.InboxNotification
-	82, // 35: koto.InboxResp.items:type_name -> koto.InboxItem
-	89, // 36: koto.VideoPiece.head:type_name -> koto.VideoHead
-	8,  // 37: koto.StateFrame.GroupsEntry.value:type_name -> koto.GroupInfo
-	8,  // 38: koto.ListResp.GroupsEntry.value:type_name -> koto.GroupInfo
-	11, // 39: koto.Koto.Spawn:input_type -> koto.SpawnReq
-	12, // 40: koto.Koto.Send:input_type -> koto.SendReq
-	14, // 41: koto.Koto.List:input_type -> koto.ListReq
-	13, // 42: koto.Koto.Stop:input_type -> koto.GroupReq
-	13, // 43: koto.Koto.Interrupt:input_type -> koto.GroupReq
-	12, // 44: koto.Koto.Steer:input_type -> koto.SendReq
-	13, // 45: koto.Koto.Destroy:input_type -> koto.GroupReq
-	13, // 46: koto.Koto.Restart:input_type -> koto.GroupReq
-	19, // 47: koto.Koto.History:input_type -> koto.HistoryReq
-	20, // 48: koto.Koto.Queue:input_type -> koto.QueueReq
-	23, // 49: koto.Koto.Config:input_type -> koto.ConfigReq
-	33, // 50: koto.Koto.Metrics:input_type -> koto.MetricsReq
-	13, // 51: koto.Koto.Clear:input_type -> koto.GroupReq
-	13, // 52: koto.Koto.Drain:input_type -> koto.GroupReq
-	13, // 53: koto.Koto.SessionCreate:input_type -> koto.GroupReq
-	77, // 54: koto.Koto.Approve:input_type -> koto.ApproveReq
-	79, // 55: koto.Koto.ListPending:input_type -> koto.ListPendingReq
-	24, // 56: koto.Koto.Jobs:input_type -> koto.JobsReq
-	26, // 57: koto.Koto.JobLogs:input_type -> koto.JobLogsReq
-	31, // 58: koto.Koto.JobTail:input_type -> koto.JobTailReq
-	27, // 59: koto.Koto.ReadFile:input_type -> koto.ReadFileReq
-	29, // 60: koto.Koto.ReadFileChunk:input_type -> koto.ReadFileChunkReq
-	34, // 61: koto.Koto.SchedAdd:input_type -> koto.SchedAddReq
-	35, // 62: koto.Koto.SchedList:input_type -> koto.SchedListReq
-	36, // 63: koto.Koto.SchedDel:input_type -> koto.SchedIDReq
-	37, // 64: koto.Koto.SchedToggle:input_type -> koto.SchedToggleReq
-	36, // 65: koto.Koto.SchedRun:input_type -> koto.SchedIDReq
-	39, // 66: koto.Koto.GoalSet:input_type -> koto.GoalSetReq
-	42, // 67: koto.Koto.GoalList:input_type -> koto.GoalListReq
-	43, // 68: koto.Koto.GoalApprove:input_type -> koto.GoalGroupReq
-	43, // 69: koto.Koto.GoalPause:input_type -> koto.GoalGroupReq
-	43, // 70: koto.Koto.GoalInterrupt:input_type -> koto.GoalGroupReq
-	43, // 71: koto.Koto.GoalResume:input_type -> koto.GoalGroupReq
-	43, // 72: koto.Koto.GoalCancel:input_type -> koto.GoalGroupReq
-	40, // 73: koto.Koto.GoalSteer:input_type -> koto.GoalSteerReq
-	41, // 74: koto.Koto.GoalAmend:input_type -> koto.GoalAmendReq
-	84, // 75: koto.Koto.Inbox:input_type -> koto.InboxReq
-	86, // 76: koto.Koto.GoalDecide:input_type -> koto.GoalDecideReq
-	87, // 77: koto.Koto.InboxDismiss:input_type -> koto.InboxDismissReq
-	56, // 78: koto.Koto.Resources:input_type -> koto.ResourcesReq
-	64, // 79: koto.Koto.Models:input_type -> koto.ModelsReq
-	67, // 80: koto.Koto.Providers:input_type -> koto.ProvidersReq
-	60, // 81: koto.Koto.AclGet:input_type -> koto.AclGetReq
-	61, // 82: koto.Koto.AclSetRole:input_type -> koto.AclSetRoleReq
-	62, // 83: koto.Koto.AclDelRole:input_type -> koto.AclDelRoleReq
-	70, // 84: koto.Koto.Budget:input_type -> koto.BudgetReq
-	72, // 85: koto.Koto.Mcp:input_type -> koto.McpReq
-	74, // 86: koto.Koto.Image:input_type -> koto.ImageReq
-	1,  // 87: koto.Koto.RunScript:input_type -> koto.RunScriptReq
-	3,  // 88: koto.Koto.AttachShell:input_type -> koto.ShellInput
-	17, // 89: koto.Koto.SubscribeGroup:input_type -> koto.SubscribeReq
-	15, // 90: koto.Koto.SubscribeLogs:input_type -> koto.LogsReq
-	16, // 91: koto.Koto.WatchState:input_type -> koto.WatchReq
-	84, // 92: koto.Koto.WatchInbox:input_type -> koto.InboxReq
-	90, // 93: koto.Koto.SendVideo:input_type -> koto.VideoPiece
-	48, // 94: koto.Koto.Spawn:output_type -> koto.SpawnResp
-	46, // 95: koto.Koto.Send:output_type -> koto.BaseResp
-	50, // 96: koto.Koto.List:output_type -> koto.ListResp
-	46, // 97: koto.Koto.Stop:output_type -> koto.BaseResp
-	46, // 98: koto.Koto.Interrupt:output_type -> koto.BaseResp
-	47, // 99: koto.Koto.Steer:output_type -> koto.SteerResp
-	46, // 100: koto.Koto.Destroy:output_type -> koto.BaseResp
-	48, // 101: koto.Koto.Restart:output_type -> koto.SpawnResp
-	51, // 102: koto.Koto.History:output_type -> koto.HistoryResp
-	22, // 103: koto.Koto.Queue:output_type -> koto.QueueResp
-	52, // 104: koto.Koto.Config:output_type -> koto.ConfigResp
-	53, // 105: koto.Koto.Metrics:output_type -> koto.MetricsResp
-	46, // 106: koto.Koto.Clear:output_type -> koto.BaseResp
-	49, // 107: koto.Koto.Drain:output_type -> koto.DrainResp
-	46, // 108: koto.Koto.SessionCreate:output_type -> koto.BaseResp
-	78, // 109: koto.Koto.Approve:output_type -> koto.ApproveResp
-	81, // 110: koto.Koto.ListPending:output_type -> koto.ListPendingResp
-	25, // 111: koto.Koto.Jobs:output_type -> koto.JobsResp
-	32, // 112: koto.Koto.JobLogs:output_type -> koto.JobLogsResp
-	2,  // 113: koto.Koto.JobTail:output_type -> koto.ScriptEvent
-	28, // 114: koto.Koto.ReadFile:output_type -> koto.ReadFileResp
-	30, // 115: koto.Koto.ReadFileChunk:output_type -> koto.ReadFileChunkResp
-	54, // 116: koto.Koto.SchedAdd:output_type -> koto.SchedAddResp
-	55, // 117: koto.Koto.SchedList:output_type -> koto.SchedListResp
-	46, // 118: koto.Koto.SchedDel:output_type -> koto.BaseResp
-	46, // 119: koto.Koto.SchedToggle:output_type -> koto.BaseResp
-	46, // 120: koto.Koto.SchedRun:output_type -> koto.BaseResp
-	44, // 121: koto.Koto.GoalSet:output_type -> koto.GoalResp
-	45, // 122: koto.Koto.GoalList:output_type -> koto.GoalListResp
-	44, // 123: koto.Koto.GoalApprove:output_type -> koto.GoalResp
-	44, // 124: koto.Koto.GoalPause:output_type -> koto.GoalResp
-	44, // 125: koto.Koto.GoalInterrupt:output_type -> koto.GoalResp
-	44, // 126: koto.Koto.GoalResume:output_type -> koto.GoalResp
-	44, // 127: koto.Koto.GoalCancel:output_type -> koto.GoalResp
-	44, // 128: koto.Koto.GoalSteer:output_type -> koto.GoalResp
-	44, // 129: koto.Koto.GoalAmend:output_type -> koto.GoalResp
-	85, // 130: koto.Koto.Inbox:output_type -> koto.InboxResp
-	44, // 131: koto.Koto.GoalDecide:output_type -> koto.GoalResp
-	88, // 132: koto.Koto.InboxDismiss:output_type -> koto.InboxDismissResp
-	57, // 133: koto.Koto.Resources:output_type -> koto.ResourcesResp
-	66, // 134: koto.Koto.Models:output_type -> koto.ModelsResp
-	69, // 135: koto.Koto.Providers:output_type -> koto.ProvidersResp
-	63, // 136: koto.Koto.AclGet:output_type -> koto.AclResp
-	63, // 137: koto.Koto.AclSetRole:output_type -> koto.AclResp
-	63, // 138: koto.Koto.AclDelRole:output_type -> koto.AclResp
-	71, // 139: koto.Koto.Budget:output_type -> koto.BudgetResp
-	73, // 140: koto.Koto.Mcp:output_type -> koto.McpResp
-	75, // 141: koto.Koto.Image:output_type -> koto.ImageEvent
-	2,  // 142: koto.Koto.RunScript:output_type -> koto.ScriptEvent
-	6,  // 143: koto.Koto.AttachShell:output_type -> koto.ShellFrame
-	0,  // 144: koto.Koto.SubscribeGroup:output_type -> koto.Event
-	7,  // 145: koto.Koto.SubscribeLogs:output_type -> koto.LogEvent
-	18, // 146: koto.Koto.WatchState:output_type -> koto.StateFrame
-	85, // 147: koto.Koto.WatchInbox:output_type -> koto.InboxResp
-	46, // 148: koto.Koto.SendVideo:output_type -> koto.BaseResp
-	94, // [94:149] is the sub-list for method output_type
-	39, // [39:94] is the sub-list for method input_type
-	39, // [39:39] is the sub-list for extension type_name
-	39, // [39:39] is the sub-list for extension extendee
-	0,  // [0:39] is the sub-list for field type_name
+	8,   // 0: koto.ScriptEvent.parsed:type_name -> koto.Event
+	12,  // 1: koto.ShellInput.open:type_name -> koto.ShellOpen
+	13,  // 2: koto.ShellInput.resize:type_name -> koto.ShellResize
+	17,  // 3: koto.GroupInfo.jobs:type_name -> koto.JobInfo
+	105, // 4: koto.GroupInfo.session_origins:type_name -> koto.GroupInfo.SessionOriginsEntry
+	106, // 5: koto.GroupInfo.session_modes:type_name -> koto.GroupInfo.SessionModesEntry
+	107, // 6: koto.GroupInfo.pending_approvals:type_name -> koto.GroupInfo.PendingApprovalsEntry
+	108, // 7: koto.GroupInfo.queued_sessions:type_name -> koto.GroupInfo.QueuedSessionsEntry
+	109, // 8: koto.StateFrame.groups:type_name -> koto.StateFrame.GroupsEntry
+	29,  // 9: koto.QueueResp.prompts:type_name -> koto.QueuedPrompt
+	17,  // 10: koto.JobsResp.jobs:type_name -> koto.JobInfo
+	17,  // 11: koto.JobLogsResp.job:type_name -> koto.JobInfo
+	46,  // 12: koto.GoalResp.item:type_name -> koto.GoalItem
+	46,  // 13: koto.GoalListResp.goals:type_name -> koto.GoalItem
+	110, // 14: koto.ListResp.groups:type_name -> koto.ListResp.GroupsEntry
+	8,   // 15: koto.HistoryResp.events:type_name -> koto.Event
+	112, // 16: koto.ConfigResp.config:type_name -> google.protobuf.Struct
+	112, // 17: koto.MetricsResp.metric:type_name -> google.protobuf.Struct
+	112, // 18: koto.MetricsResp.global_metric:type_name -> google.protobuf.Struct
+	18,  // 19: koto.SchedAddResp.item:type_name -> koto.ScheduleItem
+	18,  // 20: koto.SchedListResp.schedules:type_name -> koto.ScheduleItem
+	66,  // 21: koto.ResourcesResp.groups:type_name -> koto.GroupResources
+	67,  // 22: koto.ResourcesResp.host:type_name -> koto.HostResources
+	112, // 23: koto.AclSetRoleReq.grants:type_name -> google.protobuf.Struct
+	112, // 24: koto.AclResp.acl:type_name -> google.protobuf.Struct
+	73,  // 25: koto.ModelsResp.models:type_name -> koto.ModelInfo
+	76,  // 26: koto.ProvidersResp.providers:type_name -> koto.ProviderStatus
+	79,  // 27: koto.ClientTelemetryReq.client:type_name -> koto.ClientInfo
+	80,  // 28: koto.ClientTelemetryReq.frames:type_name -> koto.ClientFrames
+	81,  // 29: koto.ClientTelemetryReq.timings:type_name -> koto.ClientTiming
+	82,  // 30: koto.ClientTelemetryReq.events:type_name -> koto.ClientEvent
+	0,   // 31: koto.ClientInfo.kind:type_name -> koto.ClientInfo.Kind
+	1,   // 32: koto.ClientInfo.platform:type_name -> koto.ClientInfo.Platform
+	2,   // 33: koto.ClientInfo.layout:type_name -> koto.ClientInfo.Layout
+	3,   // 34: koto.ClientInfo.refresh:type_name -> koto.ClientInfo.Refresh
+	4,   // 35: koto.ClientFrames.doing:type_name -> koto.ClientFrames.Doing
+	5,   // 36: koto.ClientFrames.chat:type_name -> koto.ClientFrames.Chat
+	6,   // 37: koto.ClientTiming.what:type_name -> koto.ClientTiming.What
+	7,   // 38: koto.ClientEvent.kind:type_name -> koto.ClientEvent.Kind
+	111, // 39: koto.BudgetReq.prices:type_name -> koto.BudgetReq.PricesEntry
+	112, // 40: koto.BudgetResp.budget:type_name -> google.protobuf.Struct
+	112, // 41: koto.McpResp.view:type_name -> google.protobuf.Struct
+	90,  // 42: koto.ImageEvent.progress:type_name -> koto.ImageProgress
+	94,  // 43: koto.ListPendingResp.pending:type_name -> koto.PendingApproval
+	94,  // 44: koto.InboxItem.approval:type_name -> koto.PendingApproval
+	46,  // 45: koto.InboxItem.goal_plan:type_name -> koto.GoalItem
+	97,  // 46: koto.InboxItem.notification:type_name -> koto.InboxNotification
+	96,  // 47: koto.InboxResp.items:type_name -> koto.InboxItem
+	103, // 48: koto.VideoPiece.head:type_name -> koto.VideoHead
+	16,  // 49: koto.StateFrame.GroupsEntry.value:type_name -> koto.GroupInfo
+	16,  // 50: koto.ListResp.GroupsEntry.value:type_name -> koto.GroupInfo
+	19,  // 51: koto.Koto.Spawn:input_type -> koto.SpawnReq
+	20,  // 52: koto.Koto.Send:input_type -> koto.SendReq
+	22,  // 53: koto.Koto.List:input_type -> koto.ListReq
+	21,  // 54: koto.Koto.Stop:input_type -> koto.GroupReq
+	21,  // 55: koto.Koto.Interrupt:input_type -> koto.GroupReq
+	20,  // 56: koto.Koto.Steer:input_type -> koto.SendReq
+	21,  // 57: koto.Koto.Destroy:input_type -> koto.GroupReq
+	21,  // 58: koto.Koto.Restart:input_type -> koto.GroupReq
+	27,  // 59: koto.Koto.History:input_type -> koto.HistoryReq
+	28,  // 60: koto.Koto.Queue:input_type -> koto.QueueReq
+	31,  // 61: koto.Koto.Config:input_type -> koto.ConfigReq
+	41,  // 62: koto.Koto.Metrics:input_type -> koto.MetricsReq
+	21,  // 63: koto.Koto.Clear:input_type -> koto.GroupReq
+	21,  // 64: koto.Koto.Drain:input_type -> koto.GroupReq
+	21,  // 65: koto.Koto.SessionCreate:input_type -> koto.GroupReq
+	91,  // 66: koto.Koto.Approve:input_type -> koto.ApproveReq
+	93,  // 67: koto.Koto.ListPending:input_type -> koto.ListPendingReq
+	32,  // 68: koto.Koto.Jobs:input_type -> koto.JobsReq
+	34,  // 69: koto.Koto.JobLogs:input_type -> koto.JobLogsReq
+	39,  // 70: koto.Koto.JobTail:input_type -> koto.JobTailReq
+	35,  // 71: koto.Koto.ReadFile:input_type -> koto.ReadFileReq
+	37,  // 72: koto.Koto.ReadFileChunk:input_type -> koto.ReadFileChunkReq
+	42,  // 73: koto.Koto.SchedAdd:input_type -> koto.SchedAddReq
+	43,  // 74: koto.Koto.SchedList:input_type -> koto.SchedListReq
+	44,  // 75: koto.Koto.SchedDel:input_type -> koto.SchedIDReq
+	45,  // 76: koto.Koto.SchedToggle:input_type -> koto.SchedToggleReq
+	44,  // 77: koto.Koto.SchedRun:input_type -> koto.SchedIDReq
+	47,  // 78: koto.Koto.GoalSet:input_type -> koto.GoalSetReq
+	50,  // 79: koto.Koto.GoalList:input_type -> koto.GoalListReq
+	51,  // 80: koto.Koto.GoalApprove:input_type -> koto.GoalGroupReq
+	51,  // 81: koto.Koto.GoalPause:input_type -> koto.GoalGroupReq
+	51,  // 82: koto.Koto.GoalInterrupt:input_type -> koto.GoalGroupReq
+	51,  // 83: koto.Koto.GoalResume:input_type -> koto.GoalGroupReq
+	51,  // 84: koto.Koto.GoalCancel:input_type -> koto.GoalGroupReq
+	48,  // 85: koto.Koto.GoalSteer:input_type -> koto.GoalSteerReq
+	49,  // 86: koto.Koto.GoalAmend:input_type -> koto.GoalAmendReq
+	98,  // 87: koto.Koto.Inbox:input_type -> koto.InboxReq
+	100, // 88: koto.Koto.GoalDecide:input_type -> koto.GoalDecideReq
+	101, // 89: koto.Koto.InboxDismiss:input_type -> koto.InboxDismissReq
+	64,  // 90: koto.Koto.Resources:input_type -> koto.ResourcesReq
+	72,  // 91: koto.Koto.Models:input_type -> koto.ModelsReq
+	75,  // 92: koto.Koto.Providers:input_type -> koto.ProvidersReq
+	78,  // 93: koto.Koto.ClientTelemetry:input_type -> koto.ClientTelemetryReq
+	68,  // 94: koto.Koto.AclGet:input_type -> koto.AclGetReq
+	69,  // 95: koto.Koto.AclSetRole:input_type -> koto.AclSetRoleReq
+	70,  // 96: koto.Koto.AclDelRole:input_type -> koto.AclDelRoleReq
+	84,  // 97: koto.Koto.Budget:input_type -> koto.BudgetReq
+	86,  // 98: koto.Koto.Mcp:input_type -> koto.McpReq
+	88,  // 99: koto.Koto.Image:input_type -> koto.ImageReq
+	9,   // 100: koto.Koto.RunScript:input_type -> koto.RunScriptReq
+	11,  // 101: koto.Koto.AttachShell:input_type -> koto.ShellInput
+	25,  // 102: koto.Koto.SubscribeGroup:input_type -> koto.SubscribeReq
+	23,  // 103: koto.Koto.SubscribeLogs:input_type -> koto.LogsReq
+	24,  // 104: koto.Koto.WatchState:input_type -> koto.WatchReq
+	98,  // 105: koto.Koto.WatchInbox:input_type -> koto.InboxReq
+	104, // 106: koto.Koto.SendVideo:input_type -> koto.VideoPiece
+	56,  // 107: koto.Koto.Spawn:output_type -> koto.SpawnResp
+	54,  // 108: koto.Koto.Send:output_type -> koto.BaseResp
+	58,  // 109: koto.Koto.List:output_type -> koto.ListResp
+	54,  // 110: koto.Koto.Stop:output_type -> koto.BaseResp
+	54,  // 111: koto.Koto.Interrupt:output_type -> koto.BaseResp
+	55,  // 112: koto.Koto.Steer:output_type -> koto.SteerResp
+	54,  // 113: koto.Koto.Destroy:output_type -> koto.BaseResp
+	56,  // 114: koto.Koto.Restart:output_type -> koto.SpawnResp
+	59,  // 115: koto.Koto.History:output_type -> koto.HistoryResp
+	30,  // 116: koto.Koto.Queue:output_type -> koto.QueueResp
+	60,  // 117: koto.Koto.Config:output_type -> koto.ConfigResp
+	61,  // 118: koto.Koto.Metrics:output_type -> koto.MetricsResp
+	54,  // 119: koto.Koto.Clear:output_type -> koto.BaseResp
+	57,  // 120: koto.Koto.Drain:output_type -> koto.DrainResp
+	54,  // 121: koto.Koto.SessionCreate:output_type -> koto.BaseResp
+	92,  // 122: koto.Koto.Approve:output_type -> koto.ApproveResp
+	95,  // 123: koto.Koto.ListPending:output_type -> koto.ListPendingResp
+	33,  // 124: koto.Koto.Jobs:output_type -> koto.JobsResp
+	40,  // 125: koto.Koto.JobLogs:output_type -> koto.JobLogsResp
+	10,  // 126: koto.Koto.JobTail:output_type -> koto.ScriptEvent
+	36,  // 127: koto.Koto.ReadFile:output_type -> koto.ReadFileResp
+	38,  // 128: koto.Koto.ReadFileChunk:output_type -> koto.ReadFileChunkResp
+	62,  // 129: koto.Koto.SchedAdd:output_type -> koto.SchedAddResp
+	63,  // 130: koto.Koto.SchedList:output_type -> koto.SchedListResp
+	54,  // 131: koto.Koto.SchedDel:output_type -> koto.BaseResp
+	54,  // 132: koto.Koto.SchedToggle:output_type -> koto.BaseResp
+	54,  // 133: koto.Koto.SchedRun:output_type -> koto.BaseResp
+	52,  // 134: koto.Koto.GoalSet:output_type -> koto.GoalResp
+	53,  // 135: koto.Koto.GoalList:output_type -> koto.GoalListResp
+	52,  // 136: koto.Koto.GoalApprove:output_type -> koto.GoalResp
+	52,  // 137: koto.Koto.GoalPause:output_type -> koto.GoalResp
+	52,  // 138: koto.Koto.GoalInterrupt:output_type -> koto.GoalResp
+	52,  // 139: koto.Koto.GoalResume:output_type -> koto.GoalResp
+	52,  // 140: koto.Koto.GoalCancel:output_type -> koto.GoalResp
+	52,  // 141: koto.Koto.GoalSteer:output_type -> koto.GoalResp
+	52,  // 142: koto.Koto.GoalAmend:output_type -> koto.GoalResp
+	99,  // 143: koto.Koto.Inbox:output_type -> koto.InboxResp
+	52,  // 144: koto.Koto.GoalDecide:output_type -> koto.GoalResp
+	102, // 145: koto.Koto.InboxDismiss:output_type -> koto.InboxDismissResp
+	65,  // 146: koto.Koto.Resources:output_type -> koto.ResourcesResp
+	74,  // 147: koto.Koto.Models:output_type -> koto.ModelsResp
+	77,  // 148: koto.Koto.Providers:output_type -> koto.ProvidersResp
+	83,  // 149: koto.Koto.ClientTelemetry:output_type -> koto.ClientTelemetryResp
+	71,  // 150: koto.Koto.AclGet:output_type -> koto.AclResp
+	71,  // 151: koto.Koto.AclSetRole:output_type -> koto.AclResp
+	71,  // 152: koto.Koto.AclDelRole:output_type -> koto.AclResp
+	85,  // 153: koto.Koto.Budget:output_type -> koto.BudgetResp
+	87,  // 154: koto.Koto.Mcp:output_type -> koto.McpResp
+	89,  // 155: koto.Koto.Image:output_type -> koto.ImageEvent
+	10,  // 156: koto.Koto.RunScript:output_type -> koto.ScriptEvent
+	14,  // 157: koto.Koto.AttachShell:output_type -> koto.ShellFrame
+	8,   // 158: koto.Koto.SubscribeGroup:output_type -> koto.Event
+	15,  // 159: koto.Koto.SubscribeLogs:output_type -> koto.LogEvent
+	26,  // 160: koto.Koto.WatchState:output_type -> koto.StateFrame
+	99,  // 161: koto.Koto.WatchInbox:output_type -> koto.InboxResp
+	54,  // 162: koto.Koto.SendVideo:output_type -> koto.BaseResp
+	107, // [107:163] is the sub-list for method output_type
+	51,  // [51:107] is the sub-list for method input_type
+	51,  // [51:51] is the sub-list for extension type_name
+	51,  // [51:51] is the sub-list for extension extendee
+	0,   // [0:51] is the sub-list for field type_name
 }
 
 func init() { file_koto_proto_init() }
@@ -7942,7 +8960,7 @@ func file_koto_proto_init() {
 	file_koto_proto_msgTypes[23].OneofWrappers = []any{}
 	file_koto_proto_msgTypes[39].OneofWrappers = []any{}
 	file_koto_proto_msgTypes[41].OneofWrappers = []any{}
-	file_koto_proto_msgTypes[82].OneofWrappers = []any{
+	file_koto_proto_msgTypes[88].OneofWrappers = []any{
 		(*InboxItem_Approval)(nil),
 		(*InboxItem_GoalPlan)(nil),
 		(*InboxItem_Notification)(nil),
@@ -7952,13 +8970,14 @@ func file_koto_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_koto_proto_rawDesc), len(file_koto_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   98,
+			NumEnums:      8,
+			NumMessages:   104,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_koto_proto_goTypes,
 		DependencyIndexes: file_koto_proto_depIdxs,
+		EnumInfos:         file_koto_proto_enumTypes,
 		MessageInfos:      file_koto_proto_msgTypes,
 	}.Build()
 	File_koto_proto = out.File

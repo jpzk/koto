@@ -15,7 +15,7 @@ src=$(pwd)
 rm -rf "$out"
 mkdir -p "$out"
 GOWORK=off CGO_ENABLED=0 GOOS=js GOARCH=wasm \
-  go build -trimpath -ldflags=-s -tags "mygo_noinspector ${KOTO_TAGS:-}" -o "$out/app.wasm" .
+  go build -trimpath -ldflags "-s -X main.version=${KOTO_VERSION:-dev}" -tags "mygo_noinspector ${KOTO_TAGS:-}" -o "$out/app.wasm" .
 cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" "$out/wasm_exec.js"
 GOWORK=off CGO_ENABLED=0 go run ./cmd/genicons -out "$out"
 cp web/manifest.webmanifest "$out/"

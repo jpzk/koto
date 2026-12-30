@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"koto/clients/mygo/backend"
+	"koto/clients/mygo/telemetry"
 )
 
 // attachment is the image waiting in the composer: checked, and decoded
@@ -239,7 +240,10 @@ func (a *App) openImage(it *item) {
 	data := it.thumb.img
 	go func() {
 		bmp, err := ui.DecodeBitmap(data.Data())
-		a.post(func() { v.loading, v.err, v.mime, v.img = false, err, data.Mime(), bmp })
+		a.post(func() {
+			v.loading, v.err, v.mime, v.img = false, err, data.Mime(), bmp
+			a.tel.fail(telemetry.ImageFailed, err)
+		})
 	}()
 }
 

@@ -19,6 +19,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"koto/clients/mygo/backend"
+	"koto/clients/mygo/telemetry"
 )
 
 // confField is one field of the form.
@@ -100,6 +101,7 @@ func (a *App) EditGroup(group string) {
 		defer cancel()
 		got, err := cb.GroupConfig(ctx, group)
 		a.post(func() {
+			a.tel.fail(telemetry.ConfigFailed, err)
 			if a.conf != f {
 				return
 			}
@@ -273,6 +275,7 @@ func (a *App) saveGroup() {
 		defer cancel()
 		got, err := cb.SetGroupConfig(ctx, f.group, set, restart)
 		a.post(func() {
+			a.tel.fail(telemetry.ConfigFailed, err)
 			f.busy = false
 			mine := a.conf == f && f.open
 			switch {

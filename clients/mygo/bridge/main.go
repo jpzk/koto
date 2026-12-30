@@ -96,7 +96,7 @@ func main() {
 		log.Print("koto-web: -shell on: logged-in browsers can open a shell in the guest VMs")
 	}
 	srv := newServer(auth, *static, newWSHandlerOpts(cli, hub, *shellOn, true))
-	srv.files, srv.videos, srv.sender = cli, cli, cli
+	srv.files, srv.videos, srv.sender, srv.telemetry = cli, cli, cli, cli
 	switch {
 	case *voiceSock != "" && *voiceFake:
 		log.Fatal("-voice-socket and -voice-fake exclude each other")

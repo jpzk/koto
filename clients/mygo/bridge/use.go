@@ -2,7 +2,8 @@ package main
 
 // How long a login lasts: -session-ttl without use. A use is a request or a
 // socket that proved the cookie AND the secret; a proved socket is one for as
-// long as it is open. The cookie alone, or a video ticket, moves nothing.
+// long as it is open. The cookie alone, a video ticket or a telemetry batch
+// moves nothing.
 // So a device in use stays logged in until logout or logout-all.
 
 import (

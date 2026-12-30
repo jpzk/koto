@@ -473,6 +473,15 @@ without metadata"), `backend.NewVideo` from a video. `TestPrivateByDefault`,
 `TestPhotoNeverBringsPlace` and `TestVideoNoPlace` hold
 the rule.
 
+### Telemetry
+
+The client tells the operator's own koto how it runs: names from a fixed list and
+numbers, never a text (`telemetry/`, docs/client-telemetry.md in the root). To
+measure something new, add its name to `protocol/koto.proto`, the collector and
+that doc. Never pass an error's text or a name along. Measuring a frame must
+allocate nothing (`TestTelemetryFrameAllocatesNothing`). It has no part of the
+screen: there is nothing to see.
+
 ## Location
 
 "+" (the paperclip on the desktop), then Location. The browser is asked for the

@@ -15,6 +15,8 @@ const mono = "ui-monospace, SF Mono, Menlo, monospace"
 
 // View builds the window. Give it to ui.View, or to ui.NewTester.
 func (a *App) View(c *ui.Context) {
+	a.tel.frameBegin()
+	defer a.frameEnd(c) // the last one to run
 	c.SetTheme(theme)
 	clear(a.rects)
 	a.links = a.links[:0]

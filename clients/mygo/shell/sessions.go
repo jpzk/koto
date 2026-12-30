@@ -15,6 +15,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"koto/clients/mygo/backend"
+	"koto/clients/mygo/telemetry"
 )
 
 // newSession is the open form.
@@ -150,6 +151,7 @@ func (a *App) createSession() {
 		defer cancel()
 		made, err := sb.CreateSession(ctx, ref.Group, ref.Session)
 		a.post(func() {
+			a.tel.fail(telemetry.SessionFailed, err)
 			// Closed, or opened again for another one, in the meantime?
 			mine := f.open && f.busy && f.group == ref.Group && f.name == ref.Session
 			if err != nil {
@@ -201,6 +203,7 @@ func (a *App) deleteSession() {
 		defer cancel()
 		err := sb.DeleteSession(ctx, ref.Group, ref.Session)
 		a.post(func() {
+			a.tel.fail(telemetry.SessionFailed, err)
 			mine := d.open && d.ref == ref
 			if err != nil {
 				if mine {

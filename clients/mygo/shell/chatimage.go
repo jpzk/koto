@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"koto/clients/mygo/backend"
+	"koto/clients/mygo/telemetry"
 )
 
 // Images of agent messages in the chat (docs/DESIGN.md, "Images").
@@ -427,6 +428,7 @@ func (a *App) loadImage(p *picture) {
 			a.imgBusy--
 			if err != nil {
 				p.state, p.err, p.w, p.h = picFailed, err, 0, 0
+				a.tel.fail(telemetry.ImageFailed, err)
 				return
 			}
 			p.state, p.err, p.bmp, p.bytes, p.w, p.h = picShown, nil, d.bmp, d.bytes, d.w, d.h

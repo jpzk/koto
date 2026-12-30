@@ -16,6 +16,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"koto/clients/mygo/backend"
+	"koto/clients/mygo/telemetry"
 	"koto/clients/mygo/voice"
 )
 
@@ -527,6 +528,7 @@ func (a *App) sendNote(n *voiceNote) {
 			n.state, n.sentAt = noteSent, time.Time{}
 			if err != nil {
 				n.state, n.why, n.retry = noteFailed, "Not sent: "+err.Error(), true
+				a.tel.fail(telemetry.SendFailed, err)
 			}
 			a.nextNote()
 		})

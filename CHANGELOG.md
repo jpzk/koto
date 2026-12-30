@@ -141,6 +141,12 @@
   [docs/images.md](docs/images.md).
 - fcjail: the read-only bind remount keeps the locked nosuid/nodev/noexec/atime
   flags of the source mount (EPERM inside the user namespace otherwise).
+- koto web reports how it runs on real devices: time per frame, opening sessions,
+  start, reconnects, memory, and errors and crashes with their stack. They go to
+  your own daemon and from there only into the OpenTelemetry export you configured.
+  No prompts, names, files, addresses or texts of errors are in it. Switch it off
+  with `KOTO_CLIENT_TELEMETRY=0`. Every metric and log is in
+  [docs/client-telemetry.md](docs/client-telemetry.md) (#288).
 
 ### Changed
 - koto web: a login ends after 7 days without use, not 7 days after pairing. A

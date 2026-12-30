@@ -17,6 +17,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"koto/clients/mygo/backend"
+	"koto/clients/mygo/telemetry"
 )
 
 // PickedFile is a file the user chose, read piece by piece.
@@ -220,6 +221,7 @@ func (a *App) sendVideo(ref Ref, text, body string, at *attachment, pl *place) {
 		return
 	}
 	ctx, cancel := context.WithCancel(a.ctx)
+	a.tel.notSent(a.chats[ref]) // an upload takes minutes: it is no message to measure
 	u := &upload{ref: ref, name: at.name, size: at.video.v.Size(), cancel: cancel}
 	a.uploading = u
 	go func() {
@@ -237,6 +239,7 @@ func (a *App) sendVideo(ref Ref, text, body string, at *attachment, pl *place) {
 			switch {
 			case !cancelled:
 				a.attachErr = errVideo(at.name, err).Error()
+				a.tel.fail(telemetry.SendFailed, err)
 			case u.sent == u.size: // koto may have had all of it by then
 				a.attachErr = "cancelled at the end of the upload; look at the chat before you send the video again"
 			}

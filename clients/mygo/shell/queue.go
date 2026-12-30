@@ -15,6 +15,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"koto/clients/mygo/backend"
+	"koto/clients/mygo/telemetry"
 )
 
 // queueState is a chat's waiting prompts.
@@ -148,6 +149,7 @@ func (a *App) sendNow(ref Ref, ch *chat, p backend.Queued) {
 			delete(ch.queue.sending, p.ID)
 			if err != nil {
 				a.errText = err.Error()
+				a.tel.fail(telemetry.SendFailed, err)
 			}
 		})
 	}()
