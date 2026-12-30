@@ -362,7 +362,6 @@ func pkiClient(credsDir, name string, roles []string) (token string, err error) 
 	sum := sha256.Sum256([]byte(token))
 	tokPath := filepath.Join(credsDir, "tokens.json")
 
-
 	toks := map[string]json.RawMessage{}
 	if b, err := os.ReadFile(tokPath); err == nil {
 		if err := json.Unmarshal(b, &toks); err != nil {
@@ -390,6 +389,29 @@ func pkiClient(credsDir, name string, roles []string) (token string, err error) 
 		return "", err
 	}
 	return token, nil
+}
+
+// allowLines are the fingerprints that clients.allow has for name.
+func allowLines(credsDir, name string) []string {
+	var out []string
+	b, _ := os.ReadFile(filepath.Join(credsDir, "clients.allow"))
+	for _, line := range strings.Split(string(b), "\n") {
+		if f := strings.Fields(line); len(f) >= 2 && f[1] == name && !strings.HasPrefix(f[0], "#") {
+			out = append(out, strings.ToLower(f[0]))
+		}
+	}
+	return out
+}
+
+// olderCertNote says that a name minted again has more than one certificate now.
+// They stay on purpose: several devices may share a name. Only the operator
+// knows whether this was a second device or the replacement of a lost one.
+func olderCertNote(credsDir, name string, older []string) string {
+	return fmt.Sprintf("\nNOTE: %q had a certificate before, and it is STILL VALID (%d older in %s).\n"+
+		"The old token is not: a device with the old pair has to get the new token to log in.\n"+
+		"If the new certificate replaces the old one, delete these lines from that file:\n  %s\n"+
+		"A new call is then refused at once, no restart is needed.\n",
+		name, len(older), filepath.Join(credsDir, "clients.allow"), strings.Join(older, " "+name+"\n  ")+" "+name)
 }
 
 // pkiLockCreds takes an exclusive lock on the credentials directory for the
@@ -630,11 +652,15 @@ server reissues ONLY the server cert — use it to add a name or address
 				roles = append(roles, r)
 			}
 		}
+		older := allowLines(*creds, name)
 		if _, err := pkiClient(*creds, name, roles); err != nil {
 			ctlFatal(1, "pki client: %v", err)
 		}
 		fmt.Printf("client cert %s/client-%s.{crt,key} minted; token in %s/token-%s; roles %v registered\n",
 			*creds, name, *creds, name, roles)
+		if len(older) > 0 {
+			fmt.Print(olderCertNote(*creds, name, older))
+		}
 	default:
 		usage()
 	}

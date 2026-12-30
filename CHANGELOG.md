@@ -25,6 +25,8 @@
   - A template you edited in `<state>/prompts/` stays yours, as before.
 - A key, token or certificate that koto writes again gets the mode of a new one
   (0600 for keys and tokens), also when the file had been opened up to others.
+- `koto pki client` says when the name had a certificate before. The older one stays
+  valid, and the output has the lines to delete from `clients.allow` to end that.
 
 ### Added
 - koto web: the inbox filters by type and severity too, not only by group. The

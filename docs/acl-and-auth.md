@@ -154,6 +154,11 @@ Defaults: `-creds creds`. `init -san` defaults to `defaultServerSANs` =
   (`pkiLockCreds`). `tokens.json` is written via a temp file and rename.
 - A file that is there already is written again in place. If it is open to more
   users than a new one would be, it gets the mode of a new one first (`pkiWriteFile`).
+- **Minting a name again** makes a second certificate and replaces the token. The
+  older certificate stays valid until it expires, because several devices may share
+  a name; it needs the new token to log in. The command says so and prints the
+  lines to delete from `clients.allow` if the new certificate replaces the old one.
+  koto web's own identity `web` drops its old line by itself.
 - A corrupt `tokens.json` fails with `tokens.json is corrupt — fix it on disk first: <err>`.
 - A missing CA key fails with ``ca.key (run `koto pki init` first): <err>``.
 
@@ -438,7 +443,8 @@ koto ctl acl set agent list:main send:main history:main subscribe_group:main wat
 
 **Revoke a device.** Delete its line in `creds/clients.allow`, **or** its
 entry in `creds/tokens.json`. Either is enough because of the cert/token
-binding. New calls fail right away. An open shell takes no more input, and an open
+binding. If the name was minted more than once, delete all of its lines, or its
+`tokens.json` entry. New calls fail right away. An open shell takes no more input, and an open
 stream shows nothing more after at most 5s (`aclStreamRecheck`).
 
 **Reach the daemon from another machine.** Add a SAN without touching the CA,

@@ -86,3 +86,38 @@ func TestPKIClientWaitsWithTheAllowlist(t *testing.T) {
 		t.Errorf("clients.allow lost a line:\n%s", b)
 	}
 }
+
+// Minting a name again leaves its older certificate valid. The command says so
+// and names the lines to delete, and deleting them is enough.
+func TestPKIClientSaysThatTheOlderCertificateStays(t *testing.T) {
+	creds := filepath.Join(t.TempDir(), "creds")
+	if err := pkiInit(creds, nil); err != nil {
+		t.Fatal(err)
+	}
+	mint := func(name string) string {
+		t.Helper()
+		return captureStdout(t, func() { pkiCliMain([]string{"client", "-creds", creds, name}) })
+	}
+	read := func() string {
+		t.Helper()
+		b, err := os.ReadFile(filepath.Join(creds, "clients.allow"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	if out := mint("phone") + mint("phone2"); strings.Contains(out, "STILL VALID") {
+		t.Errorf("a first certificate was announced as an older one:\n%s", out)
+	}
+	older, _, _ := strings.Cut(read(), "\n") // the line of phone
+	out := mint("phone")
+	if !strings.Contains(out, "STILL VALID") || !strings.Contains(out, "  "+older+"\n") || !strings.Contains(out, "clients.allow") {
+		t.Errorf("the output does not name the older line %q:\n%s", older, out)
+	}
+	if strings.Contains(out, " phone2") {
+		t.Errorf("the output names a line of another client:\n%s", out)
+	}
+	if n := strings.Count(read(), "\n"); n != 3 || !strings.Contains(read(), older) {
+		t.Errorf("clients.allow has %d lines, want all 3 kept:\n%s", n, read())
+	}
+}
