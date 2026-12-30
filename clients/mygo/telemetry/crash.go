@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 )
 
 const (
@@ -99,8 +101,9 @@ func (c *Collector) Catch() {
 }
 
 func (c *Collector) crash(kind string, st []string) {
-	// The panic may have come out of a method of c, with a lock held by it.
-	if !c.mu.TryLock() {
+	// The panic may have come out of a method of c, with a lock held by it, so
+	// this must not wait for one for ever.
+	if !soon(&c.mu) {
 		return
 	}
 	again := c.crashed
@@ -109,10 +112,21 @@ func (c *Collector) crash(kind string, st []string) {
 		c.giveEvents([]event{{Kind: kind, Count: 1, Stack: st}})
 	}
 	c.mu.Unlock()
-	if !again && c.io.TryLock() {
+	if !again && soon(&c.io) {
 		defer c.io.Unlock()
 		c.save()
 	}
+}
+
+// soon takes l if it is free within a moment: a batch under way may hold it.
+func soon(l *sync.Mutex) bool {
+	for range 20 {
+		if l.TryLock() {
+			return true
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	return false
 }
 
 // Save keeps the events for the next start: the page is about to go.
@@ -167,7 +181,10 @@ func (c *Collector) load() {
 func (c *Collector) forget() {
 	c.io.Lock()
 	defer c.io.Unlock()
-	if c.kept {
+	c.mu.Lock()
+	crashed := c.crashed // after that batch was taken: it is still to be told
+	c.mu.Unlock()
+	if c.kept && !crashed {
 		c.kept = false
 		c.opt.Keep.Set(keepKey, "")
 	}

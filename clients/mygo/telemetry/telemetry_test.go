@@ -234,3 +234,17 @@ func BenchmarkFrame(b *testing.B) {
 		c.Frame(Scrolling, 5000, true, at, 7*time.Millisecond)
 	}
 }
+
+// A batch that is under way when the client crashes neither keeps the crash
+// from being kept nor clears it away.
+func TestCrashDuringABatch(t *testing.T) {
+	k := mem{}
+	c, _ := collector(k)
+	c.io.Lock()
+	time.AfterFunc(20*time.Millisecond, c.io.Unlock)
+	c.crash("PANIC_NIL", nil)
+	c.forget() // the end of that batch
+	if !strings.Contains(k[keepKey], "PANIC_NIL") {
+		t.Errorf("kept: %q", k[keepKey])
+	}
+}
