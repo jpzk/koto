@@ -56,7 +56,7 @@ wins — please fix the doc.
 - [audit-events.md](audit-events.md) — security audit events: schema,
   OTLP mapping, redaction, hash-chained spool, rotation bound,
   `koto audit verify`, threat notes.
-- [client-telemetry.md](client-telemetry.md) — performance numbers, errors and
+- [client-telemetry.md](client-telemetry.md): performance numbers, errors and
   crashes of the koto web client in your OpenTelemetry export: every metric,
   log, label and limit, privacy, switching it off.
 
