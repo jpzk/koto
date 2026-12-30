@@ -173,7 +173,8 @@ a secret the browser keeps for koto web's own address, port included.
 - Protected: the cookie alone, or the secret alone, opens nothing. No chat, no
   file, no video, no shell, and it cannot log you out.
 - Not protected: a guest page on the same hostname can delete or replace the
-  cookie, which logs you out. Script running inside the koto web page itself
+  cookie, which logs you out; pairing again brings you back. A cookie that it adds
+  next to yours does nothing. Script running inside the koto web page itself
   could read the secret and act as you.
 
 **After the update that brings this, every browser has to pair once more.** Old

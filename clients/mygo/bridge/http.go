@@ -293,7 +293,7 @@ func (s *server) handler() http.Handler {
 		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
 		s.static.ServeHTTP(w, r)
 	}))
-	return limitBody(s.hosts.wrap(mux))
+	return limitBody(s.hosts.wrap(s.ownCookie(mux)))
 }
 
 // evictOldestLocked drops the longest unused session, one with an open socket

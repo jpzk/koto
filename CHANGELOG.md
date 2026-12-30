@@ -32,6 +32,8 @@
   without it `add` stops and names the one the MCP server uses.
 - `koto ctl mcp add` on an existing connection keeps the stored credential only
   while the URL is on the same server. For another one it asks for a new credential.
+- koto web: a second `koto_web` cookie, set by a page on another port of the same
+  hostname, no longer keeps a browser from logging in.
 
 ### Added
 - koto web: the inbox filters by type and severity too, not only by group. The
