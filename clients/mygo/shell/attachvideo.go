@@ -319,7 +319,7 @@ func (a *App) videoChip(c *ui.Context, at *attachment) {
 				if a.uploading != nil {
 					ui.Text(c, "waits for the other upload").FontSize(txtS).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 				} else if av.v.PersonalRemoved() {
-					ui.Text(c, "location and camera data removed").FontSize(txtS).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+					ui.Text(c, "personal data removed").FontSize(txtS).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 				}
 			})
 			if a.attachText(c, "attach/remove", "Remove", "Remove video") {

@@ -94,7 +94,7 @@ func TestVideoPickSendPlay(t *testing.T) {
 			h.pickVideo(k, "gone.webm", file)
 			h.want("gone.webm")
 			h.want("0:12 · 1920x1080 · " + kBytes(len(file)))
-			h.want("location and camera data removed")
+			h.want("personal data removed")
 			h.click("Remove video")
 			if h.app.Attached() != "" || k.closed["gone.webm"] != 1 {
 				t.Fatalf("after Remove: attached %q, closed %v", h.app.Attached(), k.closed)

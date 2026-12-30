@@ -127,7 +127,7 @@ func TestSentImageHasNoMetadata(t *testing.T) {
 				way.attach(h, f)
 				h.drainUntil("attached", func() bool { return h.app.Attached() == f.Name && h.app.attach.bmp != nil })
 				kept := h.app.attach.img.Data()
-				h.want("location and camera data removed")
+				h.want("personal data removed")
 				h.want(kBytes(len(kept)))
 				h.app.Submit()
 				if h.app.Attached() != "" {
@@ -181,7 +181,7 @@ func TestAttachUnparsable(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tt.Frame()
-	h.wantNot("location and camera data removed")
+	h.wantNot("personal data removed")
 }
 
 // The preview shows a cleaned photo turned as the original, for all eight

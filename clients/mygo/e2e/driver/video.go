@@ -150,13 +150,17 @@ func (r *videoRun) scroll(dy float64) error {
 	return err
 }
 
-// bring scrolls until path's picture is centred, as far as the log goes.
+// underHeader is where the log starts, at most: the header is 48 high, on the
+// phone 56. The first message cannot be scrolled further down than that.
+const underHeader = 56
+
+// bring scrolls until all of path's picture and its controls show.
 func (r *videoRun) bring(path string) (v chatVideo, err error) {
 	for range 25 {
 		if v, err = r.still(path); err != nil {
 			return v, err
 		}
-		if v.Box[1] > 90 && v.Box[1]+v.Box[3]+50 < float64(r.h)-190 {
+		if v.Box[1] >= underHeader && v.Box[1]+v.Box[3]+50 < float64(r.h)-190 {
 			return v, nil
 		}
 		if err = r.scroll(v.Box[1] + v.Box[3]/2 - float64(r.h)*0.42); err != nil {

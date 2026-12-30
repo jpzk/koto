@@ -195,7 +195,7 @@ func (a *App) attachChip(c *ui.Context, touch bool) {
 	})
 	if at.img.PersonalRemoved() {
 		ui.Row(c).PaddingX(12).Children(func() {
-			ui.Text(c, "location and camera data removed").FontSize(txtS).TextColor(t.TextMuted)
+			ui.Text(c, "personal data removed").FontSize(txtS).TextColor(t.TextMuted)
 		})
 	}
 }

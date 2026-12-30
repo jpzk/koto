@@ -312,7 +312,7 @@ platform's.
   tracks that are neither picture nor sound go; a file whose structure is not
   known completely is refused, with the reason.
 - Then it is a chip: a still from the cleaned file, name, length, size, a line
-  "location and camera data removed" if there was any, and Remove. Without a
+  "personal data removed" if there was any, and Remove. Without a
   still (a codec this browser does not play) there is a play sign.
 - It goes with Send, with text or alone. A video cannot steer: during a turn the
   button says Queue, as for a picture.
