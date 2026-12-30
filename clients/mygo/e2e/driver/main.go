@@ -495,8 +495,11 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 		_, _ = c.shot("fail-boot.png", 0)
 		return err
 	}
-	st, err := c.typedLogin(inApp)
-	flow("login", err, "code typed as shown (a3f 9c1) + Enter accepted, field fits 320 px")
+	st, err := c.state()
+	if *only != "voice" { // its made-up camera opens the login screen on the scanner, without the field
+		st, err = c.typedLogin(inApp)
+		flow("login", err, "code typed as shown (a3f 9c1) + Enter accepted, field fits 320 px")
+	}
 	if err != nil {
 		return err
 	}

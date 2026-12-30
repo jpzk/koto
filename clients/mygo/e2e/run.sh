@@ -213,7 +213,8 @@ drc=0
   -out "$OUT" -received "$X/received.jsonl" -only "${E2E_ONLY:-}" ${VARGS[@]+"${VARGS[@]}"} >"$WORK/driver.log" 2>&1 || drc=$?
 # Every code of the run, plain and as shown; none may be in a log.
 sed -n 's/^koto-web login code.*: \([0-9a-f]\{3\}\)\([0-9a-f]\{3\}\)$/\1\2\n\1 \2/p' "$WORK/bridge.out" >"$WORK/bridge.codes"
-[ "$drc" -ne 0 ] || [ "$(wc -l <"$WORK/bridge.codes")" -eq 4 ] || die "want 2 codes from koto-web: one for the QR link, one to type"
+NCODES=$([ "$VOICE" ] && echo 1 || echo 2) # one for the QR link, one to type
+[ "$drc" -ne 0 ] || [ "$(wc -l <"$WORK/bridge.codes")" -eq $((2 * NCODES)) ] || die "want $NCODES codes from koto-web"
 for f in "$WORK/driver.log" "$WORK/bridge.log" "$OUT/console.log"; do
   lrc=0; grep -qFf "$WORK/bridge.codes" "$f" || lrc=$?
   [ "$lrc" -eq 1 ] || die "a login code is in ${f##*/}, or it cannot be read (grep rc=$lrc)"
@@ -253,7 +254,7 @@ if [ "${E2E_ONLY:-}" = video ]; then
   exit 0
 fi
 if [ "$VOICE" ]; then
-  for f in login-qr login tree select voice-none voice; do
+  for f in login-qr tree select voice-none voice; do
     grep -q "^FLOW $f: PASS" "$WORK/driver.log" || die "flow $f did not pass"
   done
   grep 'voice message of' "$WORK/daemon.log" | tee -a "$LOG"
