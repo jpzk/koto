@@ -446,23 +446,30 @@ func (s *aclStream) revalidate() error {
 	target, targeted := s.target, s.targeted
 	s.mu.Unlock()
 
+	return stillAllowed(s.ServerStream.Context(), s.id.Name, s.verb, target, targeted)
+}
+
+// stillAllowed asks again, for a call that is already running, what its start
+// was asked. SendVideo (video.go) uses it too: it receives for up to an hour
+// and sends once.
+func stillAllowed(ctx context.Context, name, verb, target string, targeted bool) error {
 	// Re-resolve the identity by name: a deleted tokens.json entry revokes the
 	// device, and an edited one may have narrowed its roles. Falling back to
 	// the connect-time roles would defeat the point.
-	id, ok := identityByName(s.id.Name)
+	id, ok := identityByName(name)
 	if !ok {
-		emitLogf("acl", "warn", "%s: identity no longer in tokens.json — closing %s stream", s.id.Name, s.verb)
-		return status.Errorf(codes.Unauthenticated, "identity %s has been revoked", s.id.Name)
+		emitLogf("acl", "warn", "%s: identity no longer in tokens.json — closing %s stream", name, verb)
+		return status.Errorf(codes.Unauthenticated, "identity %s has been revoked", name)
 	}
-	if err := certStillAllowed(s.ServerStream.Context()); err != nil {
-		emitLogf("acl", "warn", "%s: %v — closing %s stream", s.id.Name, err, s.verb)
-		return status.Errorf(codes.Unauthenticated, "client certificate of %s has been revoked", s.id.Name)
+	if err := certStillAllowed(ctx); err != nil {
+		emitLogf("acl", "warn", "%s: %v — closing %s stream", name, err, verb)
+		return status.Errorf(codes.Unauthenticated, "client certificate of %s has been revoked", name)
 	}
-	if !rolesAllowed(loadACL(), id.Roles, s.verb, target, targeted) {
+	if !rolesAllowed(loadACL(), id.Roles, verb, target, targeted) {
 		emitLogfG("acl", aclLogGroup(target), "warn", "%s (roles %s) lost %s on %q — closing the stream",
-			id.Name, strings.Join(id.Roles, ","), s.verb, target)
+			id.Name, strings.Join(id.Roles, ","), verb, target)
 		return status.Errorf(codes.PermissionDenied, "roles %s may no longer call %s on %q",
-			strings.Join(id.Roles, ","), s.verb, target)
+			strings.Join(id.Roles, ","), verb, target)
 	}
 	return nil
 }

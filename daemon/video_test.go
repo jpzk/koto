@@ -461,3 +461,54 @@ func TestSentVideoPath(t *testing.T) {
 		}
 	}
 }
+
+// A login revoked while its video uploads gets no turn, although every piece
+// was authorized when the upload began.
+func TestSendVideoRevoked(t *testing.T) {
+	cl := vidRig(t)
+	turns := vidTurns(t)
+	v := rcVideo(1000)
+	st, err := cl.SendVideo(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = st.Send(&pb.VideoPiece{Group: "tg", Head: vidHead(len(v))})
+	_ = st.Send(&pb.VideoPiece{Group: "tg", Data: v})
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		videoMu.Lock()
+		n := len(videoSpools)
+		videoMu.Unlock()
+		if n == 1 {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("the upload never started")
+		}
+	}
+	if err := os.WriteFile(credFile("tokens.json"), []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CloseAndRecv(); rfCode(err) != codes.Unauthenticated {
+		t.Fatalf("a revoked login: %v", err)
+	}
+	vidGone(t)
+	if len(turns) != 0 {
+		t.Fatal("a turn was queued")
+	}
+}
+
+// Small videos count too: each one that waits is an open file.
+func TestSendVideoCount(t *testing.T) {
+	cl := vidRig(t)
+	v := rcVideo(1000)
+	for range videoGroupFiles {
+		s, err := openVideoSpool("tg", ".mp4", 1000)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.close()
+	}
+	if err := vidSend(t.Context(), cl, vidHead(len(v)), bytes.NewReader(v)); err == nil || !strings.Contains(err.Error(), "max 16") {
+		t.Fatalf("one more: %v", err)
+	}
+}

@@ -110,3 +110,20 @@ func TestPutFileLeavesNothing(t *testing.T) {
 		t.Fatalf("link: %q, outside %q, uploads %q", a, putNames(t, out), putNames(t, up))
 	}
 }
+
+// Pictures of another turn may push out old files, not the one arriving.
+func TestPutFileNotPruned(t *testing.T) {
+	_, cs := putRig(t)
+	up := filepath.Join(cs, "uploads")
+	f, err := openPutFile(up, putName, 100)
+	rcMust(t, err)
+	defer f.drop()
+	_, err = f.Write(make([]byte, 100))
+	rcMust(t, err)
+	rfWrite(t, cs, "uploads/img-1.png", make([]byte, 100))
+	pruneUploads(up, 50)
+	rcMust(t, f.keep())
+	if n := putNames(t, up); n != putName {
+		t.Fatalf("uploads holds %q", n)
+	}
+}

@@ -36,11 +36,13 @@ import (
 )
 
 const (
-	videoPieceMax  = 1 << 20   // bytes in one message
-	videoGroupMax  = 200 << 20 // bytes waiting per group
-	videoTotalMax  = 1 << 30   // and for all groups
-	videoFrameMax  = 64 << 10  // the guest's answers to put_file
-	videoReasonMax = 200       // of an error told to the agent
+	videoPieceMax   = 1 << 20   // bytes in one message
+	videoGroupMax   = 200 << 20 // bytes waiting per group
+	videoTotalMax   = 1 << 30   // and for all groups
+	videoGroupFiles = 16        // videos waiting per group: each is an open file
+	videoTotalFiles = 64        // and for all groups
+	videoFrameMax   = 64 << 10  // the guest's answers to put_file
+	videoReasonMax  = 200       // of an error told to the agent
 )
 
 // Variables for tests.
@@ -70,10 +72,19 @@ var (
 
 // videoRoomLocked says whether size more bytes may wait. Caller holds videoMu.
 func videoRoomLocked(g string, size int64) error {
+	n := 0
+	for _, v := range videoSpools {
+		if v.group == g {
+			n++
+		}
+	}
+	if n >= videoGroupFiles {
+		return fmt.Errorf("too many videos are waiting in %s (max %d); try again when they are delivered", g, videoGroupFiles)
+	}
 	if videoHeld[g]+size > videoGroupMax {
 		return fmt.Errorf("too many videos are waiting in %s (max %d MiB); try again when they are delivered", g, videoGroupMax>>20)
 	}
-	if videoTotal+size > videoTotalMax {
+	if videoTotal+size > videoTotalMax || len(videoSpools) >= videoTotalFiles {
 		return errors.New("too many videos are waiting on this host; try again later")
 	}
 	var fs syscall.Statfs_t
@@ -268,13 +279,23 @@ func receiveVideo(st grpc.ClientStreamingServer[pb.VideoPiece, pb.BaseResp]) err
 		}
 	}()
 
-	at, known := int64(0), false
+	// Whoever loses the login or the grant while it runs is cut off within
+	// seconds, and never gets to queue the turn.
+	allowed := func() error { return stillAllowed(ctx, identityOf(ctx).Name, "send", g, true) }
+	at, known, asked := int64(0), false, time.Now()
+
 	for {
 		p, err := next()
 		if err == io.EOF {
 			break
 		} else if err != nil {
 			return err
+		}
+		if time.Since(asked) >= aclStreamRecheck {
+			if err := allowed(); err != nil {
+				return err
+			}
+			asked = time.Now()
 		}
 		n := int64(len(p.GetData()))
 		switch {
@@ -300,6 +321,9 @@ func receiveVideo(st grpc.ClientStreamingServer[pb.VideoPiece, pb.BaseResp]) err
 	}
 	if err := ctx.Err(); err != nil {
 		return status.FromContextError(err).Err()
+	}
+	if err := allowed(); err != nil {
+		return err
 	}
 	msg := h.GetMsg() + "\n[video: " + sentVideoDir + "/" + v.name + "]"
 	done, err := enqueueSendFrom(g, session, msg, identityOf(ctx).Name, true)

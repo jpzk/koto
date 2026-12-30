@@ -269,7 +269,13 @@ func (s *scrub) segment(at, end int64) error {
 		case idSeekHead:
 			err = s.master(at, h, size, cleanSeek)
 		case idInfo:
-			err = s.master(at, h, size, func(b []byte) error { return webmInfo.clean(b, "the file information", nil) })
+			err = s.master(at, h, size, func(b []byte) error {
+				_ = elements(b, func(id uint32, _, _ []byte) error {
+					s.personal = s.personal || id == 0x7ba9 // the title, free text
+					return nil
+				})
+				return webmInfo.clean(b, "the file information", nil)
+			})
 		case idCues:
 			err = s.master(at, h, size, func(b []byte) error { return webmCues.clean(b, "the index", nil) })
 		case idTracks:
@@ -364,7 +370,12 @@ func (s *scrub) webmTracks(b []byte, tracks map[uint64]videoCodec) error {
 		var no, kind uint64
 		var codec string
 		var private []byte
+		seen := map[uint32]bool{}
 		err := elements(p, func(id uint32, _, p []byte) error {
+			if seen[id] && (id == idTrackNo || id == idKind || id == idCodecID || id == idPrivate) {
+				return errors.New("a track that says the same thing twice") // only the last would be looked at
+			}
+			seen[id] = true
 			switch id {
 			case idTrackNo:
 				no = webmNumber(p)

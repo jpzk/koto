@@ -1390,7 +1390,9 @@ func pruneUploads(dir string, max int64) {
 		if unix.Fstatat(dfd, n, &st, unix.AT_SYMLINK_NOFOLLOW) != nil || st.Mode&unix.S_IFMT != unix.S_IFREG {
 			continue
 		}
-		files = append(files, up{n, time.Unix(st.Mtim.Unix()), st.Size})
+		if !strings.HasPrefix(n, putFileTmp) { // a video still arriving (putfile.go)
+			files = append(files, up{n, time.Unix(st.Mtim.Unix()), st.Size})
+		}
 		total += st.Size
 	}
 	if total <= max {

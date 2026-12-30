@@ -308,10 +308,11 @@ func TestVideoRefused(t *testing.T) {
 	}
 	cases := map[string][]byte{"empty": nil, "text": []byte("hello, this is not a video"),
 		"fragmented": mp4("file", box("moof")), "fragmented index": mp4("moov", box("mvex")), "compressed index": mp4("moov", box("cmov")),
-		"other codec": bytes.ReplaceAll(mp4("", nil), []byte("avc1"), []byte("encv")),
-		"other file":  bytes.Replace(mp4("", nil), []byte("url \x00\x00\x00\x01"), []byte("url \x00\x00\x00\x00"), 1),
-		"encrypted":   webm("track", el(0x6d80)),
-		"matroska":    bytes.Replace(webm("", nil), []byte("webm"), []byte("mkv\x00"), 1),
+		"other codec":        bytes.ReplaceAll(mp4("", nil), []byte("avc1"), []byte("encv")),
+		"other file":         bytes.Replace(mp4("", nil), []byte("url \x00\x00\x00\x01"), []byte("url \x00\x00\x00\x00"), 1),
+		"encrypted":          webm("track", el(0x6d80)),
+		"two configurations": webm("track", el(idPrivate, []byte{1, 1, 0})), // the first one, long and dirty, would stay
+		"matroska":           bytes.Replace(webm("", nil), []byte("webm"), []byte("mkv\x00"), 1),
 	}
 	for _, in := range []string{"file", "moov", "trak", "mdia", "minf", "stbl", "entry"} {
 		cases["unknown box in "+in] = mp4(in, box("GPSx", []byte(dirt)))
@@ -382,6 +383,25 @@ func TestVideoFill(t *testing.T) {
 					t.Fatalf("a unit of %d bytes: % x", l, b)
 				}
 			}
+		}
+	}
+}
+
+// A place in the title alone is removed and said to be; without one the
+// preview claims nothing.
+func TestVideoTitleIsPersonal(t *testing.T) {
+	for _, title := range []string{place, ""} {
+		info := el(0x2ad7b1, u32(1000000))
+		if title != "" {
+			info = cat(info, el(0x7ba9, []byte(title)))
+		}
+		v, out := cleaned(t, cat(
+			el(0x1a45dfa3, el(idDocType, []byte("webm"))),
+			el(idSegment, el(idInfo, info),
+				el(idTracks, el(idTrack, el(idTrackNo, []byte{1}), el(idKind, []byte{1}), el(idCodecID, []byte("V_VP8")))),
+				el(idCluster, el(0xe7, []byte{0}), el(0xa3, []byte{0x81, 0, 0, 0x80}, coded(0x10, 100))))))
+		if v.PersonalRemoved() != (title != "") || bytes.Contains(out, []byte(place)) {
+			t.Errorf("title %q: personal %v", title, v.PersonalRemoved())
 		}
 	}
 }

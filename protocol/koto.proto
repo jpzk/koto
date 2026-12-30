@@ -299,8 +299,10 @@ service Koto {
   // the ACL looks at every message. The turn is queued only after exactly
   // head.size bytes arrived; a stream that ends early has queued nothing and
   // leaves no file behind. head.check asks for the answer without sending
-  // the video. mp4 and webm by content sniff, <= 100 MiB. Refusals come in
-  // band (BaseResp.error). Authorized as send, not as a verb of its own.
+  // the video. mp4 and webm by content sniff, <= 100 MiB. A refused video is
+  // answered in band (BaseResp.error); a login or grant that is missing or
+  // revoked, a stalled and a broken stream are gRPC status errors.
+  // Authorized as send, not as a verb of its own.
   rpc SendVideo   (stream VideoPiece) returns (BaseResp);
 }
 
