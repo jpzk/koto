@@ -13,6 +13,10 @@
     itself could read the secret. See [docs/web.md](docs/web.md).
 
 ### Added
+- Voice messages, the engine: the daemon can turn a recording into text on the host
+  itself, with whisper.cpp 1.9.5 in a jail without network, files or environment
+  (#275). Optional, and off until the helper and the model are installed; there is
+  no installer for them yet. See [docs/voice.md](docs/voice.md).
 - koto web: the inbox filters by type and severity too, not only by group. The
   filters combine and each choice shows its count. Hidden decisions are always
   counted, "Clear" takes only the notes shown, and on the phone severity and
