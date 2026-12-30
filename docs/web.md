@@ -161,12 +161,15 @@ as still valid.
 
 ## Voice messages
 
-Holding the send button records a voice message, which koto-web turns into text
-([DESIGN.md](../clients/mygo/docs/DESIGN.md), "Voice messages"). That takes a
-speech engine behind koto-web's `-voice-socket`. **None ships yet**, and
-`koto daemon` has no flag for it, so an installed koto web does not offer voice
-messages. The recording goes to your own koto-web only and is never stored. The
-browser allows the microphone on https or localhost only.
+Off until you run `koto voice install` ([voice.md](voice.md): size, speed, privacy).
+Then holding the send button records a voice message, your own host turns it into
+text, and the text is sent
+([DESIGN.md](../clients/mygo/docs/DESIGN.md), "Voice messages"). The recording is
+never stored. The browser allows the microphone on https or localhost only.
+
+The daemon gives koto-web its voice socket in `KOTO_VOICE_SOCKET`. A koto-web that
+you run yourself takes the same path with `-voice-socket`
+(`/var/lib/koto/run/voice.sock`, for the daemon's own user only).
 
 ## Guest ports and the koto web hostname
 

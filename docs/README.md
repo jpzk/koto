@@ -56,7 +56,8 @@ wins — please fix the doc.
 - [audit-events.md](audit-events.md) — security audit events: schema,
   OTLP mapping, redaction, hash-chained spool, rotation bound,
   `koto audit verify`, threat notes.
-- [voice.md](voice.md) — voice messages: the speech helper koto-voice, how
+- [voice.md](voice.md) — voice messages: turning them on (`koto voice install`),
+  speed, privacy, the speech helper, how
   to build it, its jail and the socket koto web talks to.
 
 ## Design notes (pre-existing)

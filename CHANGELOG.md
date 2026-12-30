@@ -13,21 +13,25 @@
     itself could read the secret. See [docs/web.md](docs/web.md).
 
 ### Added
-- Voice messages, the engine: the daemon can turn a recording into text on the host
-  itself, with whisper.cpp 1.9.5 in a jail without network, files or environment
-  (#275). Optional, and off until the helper and the model are installed; there is
-  no installer for them yet. See [docs/voice.md](docs/voice.md).
-- koto web: voice messages (#275). Hold the send button, talk, let go: the operator's
-  own koto-web turns it into text and the text is sent like a typed prompt.
+- Voice messages in koto web (#275). Hold the send button, talk, let go: your own
+  host turns it into text, and the text is sent like a typed prompt. English, up to
+  30 seconds. See [docs/voice.md](docs/voice.md).
+  - **Off until you run `koto voice install`**, which downloads 60 MB from the signed
+    release: the speech helper (whisper.cpp 1.9.5) and its model. `koto voice remove`
+    deletes them. Both work while the daemon runs, then reload koto web. `koto update`
+    renews the files where they are installed, `koto uninstall` removes them.
+  - It needs x86-64 with AVX2. Without it nothing is downloaded.
   - Slide left to cancel, up to lock and talk hands free. It stops after 30 seconds
     and sends. A finger the system takes away, a second finger or a page that goes
     to the background sends nothing. What you typed stays in the box.
-  - No speech recognition of the device or browser and no cloud service. The sound
-    is in memory only and is never stored or logged.
-  - **It is off until an engine is installed**, and none is part of this change:
-    koto-web asks the socket of `-voice-socket`. Without one the send button works
-    as before.
+  - No speech recognition of the device or browser and no cloud service. The helper
+    runs in a jail without network, files or environment. The sound is in memory only
+    and is never stored or logged.
   - The native build has no microphone yet.
+- Releases carry the speech helper, its model and their licence texts, as `# voice:`
+  and `# voice-licenses:` lines of the signed SHA256SUMS. The build stops when a file
+  is not the one in `daemon/voice.sha256`. The SBOM lists whisper.cpp, the model and
+  the static glibc, libstdc++ and libgcc (#275).
 - koto web: the inbox filters by type and severity too, not only by group. The
   filters combine and each choice shows its count. Hidden decisions are always
   counted, "Clear" takes only the notes shown, and on the phone severity and

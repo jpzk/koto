@@ -216,7 +216,8 @@ Steps:
    verifies the release and runs the new release's `koto install` and
    `koto setup` (file header comment). The install stops the daemon, and with
    it every running microVM. An installed web client is updated along with it
-   ([web.md](web.md)).
+   ([web.md](web.md)), and so are the files of voice messages where they are
+   installed ([voice.md](voice.md)).
    On failure: `koto update: the installer failed: <err>`.
 
 The installer is embedded rather than downloaded because a downloaded one
@@ -250,7 +251,8 @@ root (sudo is used only for the system files)` (`runUninstall`).
 
 Order (`runUninstall`):
 
-1. If none of the unit, `/usr/local/bin/koto`, `/usr/local/bin/koto-tui` or
+1. If none of the unit, `/usr/local/bin/koto`, `/usr/local/bin/koto-tui`, the files
+   of voice messages or
    `/etc/koto/koto.env` exist, it prints `nothing installed — …` and stops,
    unless `--purge` was given.
 2. **Stop first.** If the unit file `/etc/systemd/system/koto.service`
@@ -264,7 +266,8 @@ Order (`runUninstall`):
    same directory (`runningKotoDaemon`, `procKotoHome`). If one is still
    running, it refuses with `a koto daemon is still running against …`. With
    `-n` it only warns.
-4. Removes `/usr/local/bin/koto` and `/usr/local/bin/koto-tui`.
+4. Removes `/usr/local/bin/koto` and `/usr/local/bin/koto-tui`, and the files of
+   voice messages in `/usr/local/lib/koto/voice` ([voice.md](voice.md)).
 5. Without `--purge`, it lists what it kept (the env file, which may hold
    `ANTHROPIC_API_KEY`, and the state dir with its group count and `du -sh`
    size) and stops. A later `koto install` picks them up.
