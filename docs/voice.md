@@ -93,6 +93,8 @@ whisper.cpp). All words were right each time.
 
 - The daemon as a service, the recording given to its socket: 13.7, 14.6 and 15.8 s
   at a load of about 5.7.
+- The whole way, in headless Chromium with the clip as its microphone: 30.8 s from
+  letting go of the button to the prompt in the daemon, at a load of 12.6 to 14.4.
 
 A free machine is faster. The end to end run is repeatable, see "Voice" in
 `clients/mygo/e2e/run.sh`:
