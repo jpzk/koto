@@ -120,6 +120,11 @@
   the messages near the screen are built, and a message is parsed again only when
   its text changes. The chat still follows its end, and holds its place when you
   have scrolled up. Opening a tool fold at the end keeps the fold in place.
+- koto web: the chat stays smooth while a long answer streams in and in a fast
+  scroll (#287). Each new word made the client parse and lay out the whole answer
+  again, so a long code block or paragraph got slower with every line. Now only
+  the new part is, and the phone builds only the parts of a long message near the
+  screen. What is shown, linked and copied is the same.
 - koto web, Stats view: live while it is open. Every group has a card, opened
   before or not. "Fleet" is the current speed and falls back to 0; it used to
   stick at the highest value ever seen. Numbers without a new value for 15 s, or
