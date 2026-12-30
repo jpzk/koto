@@ -13,6 +13,17 @@
     itself could read the secret. See [docs/web.md](docs/web.md).
 
 ### Added
+- koto web on the phone: the line under the message box shows the CPU, memory and
+  disk of the group next to the context. Old values say "old", unknown ones are left
+  out, and the numbers are only asked for while the chat is on the screen (#285).
+- koto web: scrolled up in a chat, a round button with a down arrow goes back to the
+  end, and the chat follows new messages again. A dot marks that something new came
+  in below. The keyboard stays as it is (#286).
+- koto web: a picture you sent stays in the chat after a reload and shows in your
+  other clients too, loaded from the group's workspace. If the file is gone there is
+  one line that says so (#283).
+  - `ReadFile` serves these pictures now, and nothing else in `.cs`. The guest needs
+    the new agent for it: until a group runs on the new image, the line shows instead.
 - koto web: the inbox filters by type and severity too, not only by group. The
   filters combine and each choice shows its count. Hidden decisions are always
   counted, "Clear" takes only the notes shown, and on the phone severity and

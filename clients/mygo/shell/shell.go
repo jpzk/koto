@@ -105,6 +105,7 @@ type App struct {
 	usageW    float32
 	fleet     fleet                // stats.go
 	watched   []backend.SessionRef // what the Stats view asked for
+	chatStats int8                 // the open chat's numbers: 0 nothing said yet, 1 wanted, -1 not (watchStats)
 	errText   string
 	sidebarW  float32
 

@@ -356,7 +356,7 @@ func (a *App) centerPane(c *ui.Context) {
 		a.deskChat.beforeLog()
 		a.deskChat.track(a.chatLogList(c, "chat", ch, &a.deskChat))
 		ui.Column(c).MaxWidth(colW).FillWidth().AlignSelf(ui.Center).PaddingX(sp6).PaddingY(sp3).
-			Children(func() { a.errLine(c); a.queueList(c, ch); a.composerCard(c); a.usageStrip(c) })
+			Children(func() { a.toEndButton(c, ch); a.errLine(c); a.queueList(c, ch); a.composerCard(c); a.usageStrip(c) })
 	})
 	a.takeDrops(col)
 }
