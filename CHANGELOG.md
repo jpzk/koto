@@ -11,6 +11,11 @@
   - A guest port on the same hostname still receives the cookie and can log you
     out, so keep guest apps on another name. Script running in the koto web page
     itself could read the secret. See [docs/web.md](docs/web.md).
+- A stream that is already open follows a change of its client's rights. Removing
+  the token, the certificate or the role stops input to an open shell at once, and
+  every open stream shows nothing more after 5 seconds at most. A log, inbox or
+  state stream whose role now covers other groups ends, and the TUI opens it again
+  with the new ones. See [docs/acl-and-auth.md](docs/acl-and-auth.md).
 
 ### Added
 - koto web: the inbox filters by type and severity too, not only by group. The

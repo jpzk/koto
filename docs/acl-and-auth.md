@@ -357,12 +357,24 @@ call (`daemon/grpc_server.go`):
 - **Verb gate.** At stream open, the caller must hold the verb in some role
   (`anyGrant`, in `authStream`). The target check runs when each request
   message is received (`aclStream.RecvMsg`).
-- **Re-check.** Long-lived streams are re-authorized on send at most every
-  `aclStreamRecheck` = 5s (method `revalidate` on `aclStream`, audit M25).
+- **What a client sends.** Every message is asked like a call of its own, the
+  first one included: identity, certificate and the roles of that moment
+  (`stillAllowed`, then `aclCheck`). A key typed into an open shell after a
+  revoke does not reach the guest.
+- **What the daemon sends.** Asked again before a message goes out, at most every
+  `aclStreamRecheck` = 5s (method `revalidate` on `aclStream`, audit M25). A
+  stream on which nothing is sent either way is not closed by a timer; it ends at
+  its next message.
   - The identity is re-resolved by name from `tokens.json`. If it is gone, the
-    stream closes with `Unauthenticated` `identity <name> has been revoked`.
+    stream closes with `Unauthenticated` `identity <name> has been revoked`. A
+    certificate no longer in `clients.allow` closes it the same way.
   - If the roles no longer allow the verb, it closes with `PermissionDenied`
     `roles <r> may no longer call <verb> on "<group>"`.
+  - `watch_state`, `watch_inbox` and `subscribe_logs` show several groups, and
+    choose them when the stream opens. If the grant (or the `jobs` grant) covers
+    other groups now, more or fewer, the stream closes with `Aborted` `the groups
+    <verb> may show have changed, open it again`. The TUI does that by itself;
+    koto web has the `admin` role, whose view does not change.
 - **Admission caps.** `streamMaxPerIdentity = 512` and
   `streamMaxGlobal = 2048` (`streamAdmit`). Over either cap the call returns
   `ResourceExhausted` `too many live streams (per-identity 512, global 2048)`.
@@ -424,8 +436,8 @@ koto ctl acl set agent list:main send:main history:main subscribe_group:main wat
 
 **Revoke a device.** Delete its line in `creds/clients.allow`, **or** its
 entry in `creds/tokens.json`. Either is enough because of the cert/token
-binding. New calls fail right away, and open streams close within 5s
-(`aclStreamRecheck`).
+binding. New calls fail right away. An open shell takes no more input, and an open
+stream shows nothing more after at most 5s (`aclStreamRecheck`).
 
 **Reach the daemon from another machine.** Add a SAN without touching the CA,
 then restart the daemon:
