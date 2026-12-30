@@ -94,8 +94,9 @@ Notes:
   stdin with `-`. The value is never accepted on the command line, so it
   does not end up in shell history or process listings.
 - Re-running `add` on an existing connection replaces URL, ceiling and
-  class but keeps the whitelist, grants and the stored auth header (unless
-  a new `--auth-file` is given).
+  class but keeps the whitelist and grants. The stored credential (header or
+  OAuth client) stays too, unless you give a new one, but only while scheme, host
+  and port are the same. For another server `add` stops and asks for its own.
 - `deny` removes the group and all its grants. `rm` removes the
   connection with all of its groups.
 - `show`, `ls` and `effective` never print the auth header value; it is

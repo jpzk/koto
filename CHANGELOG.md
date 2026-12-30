@@ -30,6 +30,8 @@
 - `koto ctl mcp add --oauth-client-file` sends a client secret only to the
   authorization server it was registered at. **The file needs an `issuer` now**;
   without it `add` stops and names the one the MCP server uses.
+- `koto ctl mcp add` on an existing connection keeps the stored credential only
+  while the URL is on the same server. For another one it asks for a new credential.
 
 ### Added
 - koto web: the inbox filters by type and severity too, not only by group. The
