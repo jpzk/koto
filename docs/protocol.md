@@ -180,8 +180,9 @@ Unary, jobs and schedules:
     whether its image knows videos.
   - The turn is queued only after exactly `size` bytes arrived. A stream that
     breaks, is cancelled, or brings nothing for 60 s queues nothing.
-  - Limits: 100 MiB per video (`sentVideoMaxSize`), 200 MiB waiting per group,
-    1 GiB for all, and 2 GiB must stay free on the host. The room is taken
+  - Limits: 100 MiB per video (`sentVideoMaxSize`), 200 MiB and 16 videos
+    waiting per group,
+    1 GiB and 64 for all, and 2 GiB must stay free on the host. The room is taken
     before the first byte.
   - The daemon's copy has no name on the disk, so it is gone when the turn
     has run or was dropped, and when the daemon stops, however it stops.
