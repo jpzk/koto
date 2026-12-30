@@ -7,7 +7,7 @@ the model Whisper base.en (q5_1). English only, at most 30 seconds.
 
 It is **optional and off** until both files are there:
 
-    /usr/local/lib/koto/voice/koto-voice               the helper, about 5 MB
+    /usr/local/lib/koto/voice/koto-voice               the helper, about 4 MB
     /usr/local/lib/koto/voice/ggml-base.en-q5_1.bin    the model, 60 MB
 
 There is no installer for them yet. They must be regular files that everyone
@@ -33,7 +33,9 @@ same inputs give the same bytes. `PIN=1` prints a new hash instead of failing,
 for a deliberate change of the source.
 
 ggml can load shared libraries as backends. koto-voice has no such code: nothing
-calls it, the linker drops it, and the build fails if a trace of it is left.
+calls it, the linker drops it, and the build fails if a trace of it is left. (glibc
+carries a `dlopen` of its own into every static program. Nothing calls that either,
+and in the jail there is no library to open.)
 
 ## The path of a recording
 

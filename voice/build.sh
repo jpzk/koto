@@ -85,12 +85,13 @@ g++ -O2 -std=c++17 -Wall -Wextra $F -I/src/include -I/src/ggml/include -static-p
 # ggml can load backends from shared libraries: from the directory of the
 # program and from GGML_BACKEND_PATH. Nothing here calls that, so the link has
 # to have dropped it. This proves it, on the binary before its names are gone.
+# (dlopen itself stays: glibc puts its own into every static program.)
 nm -C /tmp/koto-voice.sym >/tmp/names
 grep -q ' whisper_full$' /tmp/names || { echo "no symbols to check"; exit 1; }
-if grep -E ' (dl_load_library|ggml_backend_load|dlopen|__dlopen)' /tmp/names || grep -a -q GGML_BACKEND_PATH /tmp/koto-voice.sym; then
-  echo "the binary can load shared libraries"; exit 1
+if grep -E ' (dl_load_library|dl_get_sym|ggml_backend_load|ggml_backend_registry::load)' /tmp/names || grep -a -q GGML_BACKEND_PATH /tmp/koto-voice.sym; then
+  echo "the binary can load backends from shared libraries"; exit 1
 fi
-echo "checked: no code that loads shared libraries"
+echo "checked: no code that loads backends from shared libraries"
 strip -o /tmp/koto-voice /tmp/koto-voice.sym
 cat /tmp/koto-voice >&3
 EOF

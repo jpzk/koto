@@ -492,10 +492,15 @@ func TestVoiceRealHelper(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer v.stop()
-	const want = "And so, my fellow Americans, ask not what your country can do for you, ask what you can do for your country."
+	// The words are what was said. Commas and capitals are the model's choice.
+	const want = "and so my fellow americans ask not what your country can do for you ask what you can do for your country"
 	began := time.Now()
-	voiceWant(t, v, data[4:], voiceOK, want)
-	t.Logf("%.1f s of speech in %s", float64(len(data)-4)/32000, time.Since(began).Round(10*time.Millisecond))
+	st, text := voiceAsk(t, v, data[4:])
+	t.Logf("%.1f s of speech in %s: %q", float64(len(data)-4)/32000, time.Since(began).Round(10*time.Millisecond), text)
+	words := strings.Join(strings.Fields(strings.NewReplacer(",", " ", ".", " ").Replace(strings.ToLower(text))), " ")
+	if st != voiceOK || words != want {
+		t.Errorf("status %d, words %q, want %q", st, words, want)
+	}
 	voiceWant(t, v, make([]byte, 5*32000), voiceOK, "")
 	hum := make([]byte, 5*32000) // below the limit for silence, not zero
 	for i := 0; i < len(hum); i += 2 {
