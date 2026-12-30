@@ -212,6 +212,17 @@ draws the whole window, so a frame must not cost more in a long chat
   since the log last followed its end, also more text of the same reply.
 - Images in rows that are not built keep their slots and load when they are less
   than a screen away. A video that is scrolled away stops, and stays open.
+- A reply that streams costs what is new, not all of it again (`smooth_test.go`).
+  The parser goes on at the block that is still open (`blockParser`). A block of
+  code, and a paragraph that got long, are laid out in pieces one under the other
+  (`pieces.go`), so only the last piece changes. A paragraph is cut where a line
+  ends anyway. It is not cut in text from right to left or at a picture.
+- Pieces are one text to select and copy, with the newlines they were cut at.
+- On the phone a long message builds only its parts near the screen (`near.go`).
+  The others leave room as high as they were. On desktop all parts are there,
+  because a selection can reach over what is not on the screen.
+- A fling moves before the rows are built (`dragScroll.ahead`). The library runs
+  the view again for a new place, and the first run then builds no rows.
 - `?mock=1&long=5000` adds the session main/long with that many entries.
 
 ## Queued prompts

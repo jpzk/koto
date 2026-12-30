@@ -44,8 +44,8 @@ func InlinePath(t string) (string, bool) {
 // of their own, in place in the text. A message that still streams ends in
 // Cursor; an image whose reference is not complete yet stays text.
 func ParseChat(s string) []Block {
-	n := 0
-	return parseBlocks(s, func(txt string) []Block { return splitImages(txt, &n) })
+	p := blockParser{paragraph: splitImages}
+	return p.parse(s, "")
 }
 
 // splitImages cuts a paragraph at its images; n counts the message's.

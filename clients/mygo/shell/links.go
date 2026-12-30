@@ -27,12 +27,15 @@ type LinkSpan struct {
 // and workspace paths such as notes/x.md, goal/y/shot.png or
 // /workspace/notes/x.md. Punctuation that ends a sentence or closes a
 // bracket around a link stays plain text. Joining the Texts gives back s.
-func DetectLinks(s string) []LinkSpan { return detect(s, classify) }
+func DetectLinks(s string) []LinkSpan { return detect(s, false, classify) }
 
 // DetectURLs is DetectLinks for code and tool output: only addresses
 // written with http:// or https://, never a path or a name by guess.
-func DetectURLs(s string) []LinkSpan {
-	return detect(s, func(t string) (LinkKind, string) {
+func DetectURLs(s string) []LinkSpan { return detectURLs(s, false) }
+
+// detectURLs is DetectURLs of a piece of a text; image: a "![" stands before it.
+func detectURLs(s string, image bool) []LinkSpan {
+	return detect(s, image, func(t string) (LinkKind, string) {
 		if CanOpen(t) {
 			return LinkURL, t
 		}
@@ -40,39 +43,34 @@ func DetectURLs(s string) []LinkSpan {
 	})
 }
 
-func detect(s string, classify func(string) (LinkKind, string)) []LinkSpan {
+// detect finds the links of s. The spans are pieces of s, never copies: a
+// long text has thousands of words, and joining them one by one costs the
+// square of its length.
+func detect(s string, imaged bool, classify func(string) (LinkKind, string)) []LinkSpan {
 	var out []LinkSpan
-	plain := func(t string) {
-		if t == "" {
-			return
+	from := 0 // what stands before it is in out
+	plain := func(end int) {
+		if end > from {
+			out = append(out, LinkSpan{Kind: LinkPlain, Text: s[from:end]})
+			from = end
 		}
-		if n := len(out); n > 0 && out[n-1].Kind == LinkPlain {
-			out[n-1].Text += t
-			return
-		}
-		out = append(out, LinkSpan{Kind: LinkPlain, Text: t})
 	}
-	// link appends before and the token t if t holds a link.
-	link := func(before, t string) bool {
-		lead, core, trail := splitToken(t)
+	// link appends the link in s[i:j], and the plain text before it.
+	link := func(i, j int) bool {
+		lead, core, _ := splitToken(s[i:j])
 		kind, target := classify(core)
 		if kind == LinkPlain {
 			return false
 		}
-		plain(before + lead)
+		plain(i + len(lead))
+		from += len(core)
 		out = append(out, LinkSpan{Kind: kind, Text: core, Target: target})
-		plain(trail)
 		return true
 	}
 	image := strings.Index(s, "![")
 	for i := 0; i < len(s); {
 		if isBreak(s[i]) {
-			j := i
-			for j < len(s) && isBreak(s[j]) {
-				j++
-			}
-			plain(s[i:j])
-			i = j
+			i++
 			continue
 		}
 		j := i
@@ -80,17 +78,19 @@ func detect(s string, classify func(string) (LinkKind, string)) []LinkSpan {
 			j++
 		}
 		// ![alt](target): the target is a link, whatever the alt is.
-		if k := strings.LastIndex(s[i:j], "]("); k >= 0 && image >= 0 && image < i+k {
-			plain(s[i : i+k+2])
+		if k := strings.LastIndex(s[i:j], "]("); k >= 0 && (imaged || image >= 0 && image < i+k) {
 			i += k + 2
 		}
-		t := s[i:j]
-		k := strings.IndexByte(t, '=') + 1 // NAME=https://.. in a command or a setting
-		if !link("", t) && (k == 0 || !strings.Contains(t[k:], "://") || !link(t[:k], t[k:])) {
-			plain(t)
+		if !link(i, j) {
+			t := s[i:j]
+			k := strings.IndexByte(t, '=') + 1 // NAME=https://.. in a command or a setting
+			if k > 0 && strings.Contains(t[k:], "://") {
+				link(i+k, j)
+			}
 		}
 		i = j
 	}
+	plain(len(s))
 	return out
 }
 

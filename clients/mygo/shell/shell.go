@@ -49,12 +49,14 @@ type groupNode struct {
 type item struct {
 	backend.Event
 	toolOpen bool
-	thumb    *thumb       // a sent image, for a user msg with image_mime
-	slots    []*picSlot   // an agent message's images, in order (chatimage.go)
-	videos   []*videoSlot // and its videos (chatvideo.go)
-	kept     kept         // what its text parsed to (chatlog.go)
-	row      rowBox       // where its row of the log is
-	looked   int          // how much of its text was looked through for images (findImages)
+	thumb    *thumb          // a sent image, for a user msg with image_mime
+	slots    []*picSlot      // an agent message's images, in order (chatimage.go)
+	videos   []*videoSlot    // and its videos (chatvideo.go)
+	kept     kept            // what its text parsed to (chatlog.go)
+	row      rowBox          // where its row of the log is
+	looked   int             // how much of its text was looked through for images (findImages)
+	names    bool            // that much may name an image
+	grows    strings.Builder // Text while deltas come (grow)
 }
 
 type chat struct {
@@ -427,7 +429,7 @@ func (a *App) apply(ch *chat, ev backend.Event) {
 		}
 	case backend.EvDelta:
 		if it := ch.byID[ev.ID]; it != nil {
-			it.Text += ev.Text
+			it.grow(ev.Text)
 			return
 		}
 		// The bridge streams a reply as deltas before its final msg.
