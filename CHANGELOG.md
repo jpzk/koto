@@ -34,6 +34,8 @@
   while the URL is on the same server. For another one it asks for a new credential.
 - koto web: a second `koto_web` cookie, set by a page on another port of the same
   hostname, no longer keeps a browser from logging in.
+- koto web: a site that opens koto web in a window can no longer steer that window,
+  so it cannot use up the tries of a pairing code by itself.
 
 ### Added
 - koto web: the inbox filters by type and severity too, not only by group. The
