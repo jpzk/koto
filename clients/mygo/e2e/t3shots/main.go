@@ -29,10 +29,11 @@ import (
 )
 
 type cdp struct {
-	ws   *websocket.Conn
-	mu   sync.Mutex
-	id   int
-	wait map[int]chan reply
+	scale int // of the device's pixels, in the pictures
+	ws    *websocket.Conn
+	mu    sync.Mutex
+	id    int
+	wait  map[int]chan reply
 }
 
 type reply struct {
@@ -223,8 +224,8 @@ func (c *cdp) shot(name string, w, h int) {
 		fail("%s: %v", name, err)
 	}
 	bd := img.Bounds()
-	if bd.Dx() != 2*w || bd.Dy() != 2*h {
-		fail("%s: %dx%d px, want %dx%d (dsf 2)", name, bd.Dx(), bd.Dy(), 2*w, 2*h)
+	if bd.Dx() != c.scale*w || bd.Dy() != c.scale*h {
+		fail("%s: %dx%d px, want %dx%d (dsf %d)", name, bd.Dx(), bd.Dy(), c.scale*w, c.scale*h, c.scale)
 	}
 	if err := os.WriteFile(filepath.Join(*outDir, name), b, 0o644); err != nil {
 		fail("%s: %v", name, err)
@@ -254,7 +255,7 @@ func page(base, url string, w, h int, mobile bool) *cdp {
 		fail("dial: %v", err)
 	}
 	ws.MaxPayloadBytes = 64 << 20
-	c := &cdp{ws: ws, wait: map[int]chan reply{}}
+	c := &cdp{ws: ws, wait: map[int]chan reply{}, scale: 2}
 	go c.read()
 	if _, err := c.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": w, "height": h, "deviceScaleFactor": 2, "mobile": mobile}); err != nil {
 		fail("metrics: %v", err)

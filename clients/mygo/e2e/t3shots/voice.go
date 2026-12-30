@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"strings"
 )
 
@@ -22,11 +23,30 @@ func voiceScenes(base, url string) {
 		w, h   int
 		mobile bool
 	}{{"phone", 390, 844, true}, {"desktop", 1440, 900, false}} {
+		if only := os.Getenv("VOICE_VIEW"); only != "" && only != v.name {
+			continue
+		}
 		p := page(base, url+"&voice=15000", v.w, v.h, v.mobile)
+		if !v.mobile {
+			// Drawn by the CPU at twice the size, the page kept the browser's
+			// microphone waiting for longer than the app does (micWait).
+			p.scale = 1
+			if _, err := p.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": v.w, "height": v.h, "deviceScaleFactor": 1, "mobile": false}); err != nil {
+				fail("metrics: %v", err)
+			}
+		}
 		p.permission(site, "granted")
-		// Every stream the page gets, to see that its tracks are stopped.
-		if _, err := p.eval(`(() => { const m = navigator.mediaDevices, g = m.getUserMedia.bind(m); window.__mics = [];
-			m.getUserMedia = async (c) => { const s = await g(c); window.__mics.push(s); return s; } })()`); err != nil {
+		// Every stream the page gets, to see that its tracks are stopped, and what
+		// happened when, to tell a lost microphone from a slow one.
+		if _, err := p.eval(`(() => { const m = navigator.mediaDevices, g = m.getUserMedia.bind(m); window.__mics = []; window.__micLog = [];
+			const log = (s) => { window.__micLog.push(Math.round(performance.now()) + " " + s); };
+			document.addEventListener("visibilitychange", () => log("page " + document.visibilityState));
+			const AC = window.AudioContext;
+			window.AudioContext = class extends AC { constructor(...a) { super(...a); log("audio " + this.state);
+				this.addEventListener("statechange", () => log("audio " + this.state)); } };
+			m.getUserMedia = async (c) => { log("asked"); try { const s = await g(c); log("given"); window.__mics.push(s);
+				s.getTracks().forEach((t) => t.addEventListener("ended", () => log("track ended"))); return s;
+				} catch (e) { log("refused " + e.name); throw e; } } })()`); err != nil {
 			fail("getUserMedia: %v", err)
 		}
 		p.act(`select("main","default")`)
@@ -43,6 +63,8 @@ func voiceScenes(base, url string) {
 			p.press("Start", x, y, v.mobile)
 			p.until("a microphone that hears", func(s snap) bool {
 				if h := s.App.Voice.Hint; h != "" {
+					why, _ := p.eval(`"now " + Math.round(performance.now()) + ": " + window.__micLog.join(", ")`)
+					fmt.Printf("%s: the microphone, in ms: %v\n", v.name, why)
 					fail("%s: no recording: %s", v.name, h)
 				}
 				return s.App.Voice.Seconds >= seconds
@@ -112,7 +134,11 @@ func voiceScenes(base, url string) {
 		p.until("the second message", func(s snap) bool { return quiet(s) && said(s) == 2 })
 		off("the lock")
 
-		p.permission(site, "denied")
+		// The browser runs with a flag that says yes for the user, whatever the
+		// permission is. So the page itself gives the answer of a user who says no.
+		if _, err := p.call("Runtime.evaluate", map[string]any{"expression": `navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("no", "NotAllowedError"))`}); err != nil {
+			fail("%v", err)
+		}
 		p.press("Start", x, y, v.mobile)
 		p.until("the refusal", func(s snap) bool { return strings.Contains(s.App.Voice.Hint, "blocked") })
 		p.press("End", x, y, v.mobile)
