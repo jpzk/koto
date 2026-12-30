@@ -111,6 +111,7 @@ type otelState struct {
 	tokCacheRd   metric.Int64Counter
 	tokCacheCr   metric.Int64Counter
 	guestDropped metric.Int64Counter
+	client       *clientMetrics // client_telemetry.go
 }
 
 var otelCur atomic.Pointer[otelState]
@@ -267,6 +268,10 @@ func (s *otelState) instruments(m metric.Meter) error {
 	s.tokCacheRd = ic("koto.llm.tokens.cache_read", metric.WithUnit("{token}"))
 	s.tokCacheCr = ic("koto.llm.tokens.cache_creation", metric.WithUnit("{token}"))
 	s.guestDropped = ic("koto.guest_spans_dropped", metric.WithDescription("guest span frames rejected by the daemon"))
+	// What the koto web clients report (client_telemetry.go).
+	var cerrs []error
+	s.client, cerrs = newClientMetrics(m)
+	errs = append(errs, cerrs...)
 	// Resource gauges (otel_resources.go): same snapshot as ctl `resources`.
 	if _, err := otelResourceInstruments(m); err != nil {
 		errs = append(errs, err)

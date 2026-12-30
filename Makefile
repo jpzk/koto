@@ -158,7 +158,7 @@ ARTIFACTS := koto koto-tui $(FCASSETS)/firecracker $(FCASSETS)/vmlinux $(FCASSET
 # install.sh is EMBEDDED in koto (koto update runs it; see daemon/update.go),
 # so the copy under daemon/installer/ is refreshed before every build —
 # TestEmbeddedInstallerMatchesTheRepoCopy fails if the two ever drift.
-koto: $(wildcard daemon/*.go) $(wildcard protocol/pb/*.go) daemon/go.mod daemon/go.sum protocol/go.mod protocol/go.sum go.work Makefile install.sh
+koto: $(wildcard daemon/*.go) $(wildcard protocol/pb/*.go protocol/clientcheck/*.go) daemon/go.mod daemon/go.sum protocol/go.mod protocol/go.sum go.work Makefile install.sh
 	$(need-container)
 	cp install.sh daemon/installer/install.sh
 	$(GO_BUILD_RUN) \
@@ -678,7 +678,7 @@ koto-web:
 WEB_DIR := clients/mygo/dist/web
 web-static:
 	$(need-container)
-	$(GO_BUILD_RUN) sh -c 'cd clients/mygo && sh build-web.sh'
+	$(GO_BUILD_RUN) sh -c 'cd clients/mygo && KOTO_VERSION=$(KOTO_VERSION) sh build-web.sh'
 	@test -s $(WEB_DIR)/index.html && test -s $(WEB_DIR)/sw.js && test -s $(WEB_DIR)/manifest.webmanifest
 
 # --- run / interactive targets ---------------------------------------------
