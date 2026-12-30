@@ -24,6 +24,7 @@ type Site struct {
 	Fetch   Fetcher
 	Base    string // http(s) origin
 	Secrets *Secrets
+	Uploads Uploader // nil: no videos can be sent
 }
 
 // do sends one request. The secret goes along with every one but /auth.

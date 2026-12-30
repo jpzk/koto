@@ -195,34 +195,39 @@ type state struct {
 			Name     string   `json:"name"`
 			Sessions []string `json:"sessions"`
 		} `json:"groups"`
-		Selected   string                `json:"selected"`
-		Running    bool                  `json:"running"`
-		Draft      string                `json:"draft"`
-		Composer   [4]float64            `json:"composer"`
-		Rects      map[string][4]float64 `json:"rects"`
-		Inbox      [4]float64            `json:"inbox"`
-		InboxItems []inboxItem           `json:"inbox_items"`
-		InboxOnly  string                `json:"inbox_only"`
-		InboxChips map[string][4]float64 `json:"inbox_chips"`
-		Messages   []message             `json:"messages"`
-		Thumbs     int                   `json:"thumbs"`
-		New        *newForm              `json:"new"`
-		Delete     *deleteForm           `json:"delete"`
-		Conf       *confForm             `json:"conf"`
-		Tree       []treeRow             `json:"tree"`
-		Viewer     string                `json:"viewer"`
-		ViewerPath string                `json:"viewer_path"`
-		ViewerMime string                `json:"viewer_mime"`
-		Attached   string                `json:"attached"`
-		Place      string                `json:"place"`
-		AttachErr  string                `json:"attach_error"`
-		Error      string                `json:"error"`
-		NavNote    string                `json:"nav_note"`
-		Status     string                `json:"status"`
-		Cards      []card                `json:"cards"`
-		Links      []snapLink            `json:"links"`
-		Confirm    string                `json:"confirm"`
-		ConfirmBtn [4]float64            `json:"confirm_btn"`
+		Selected    string                `json:"selected"`
+		Running     bool                  `json:"running"`
+		Draft       string                `json:"draft"`
+		Composer    [4]float64            `json:"composer"`
+		Rects       map[string][4]float64 `json:"rects"`
+		Inbox       [4]float64            `json:"inbox"`
+		InboxItems  []inboxItem           `json:"inbox_items"`
+		InboxOnly   string                `json:"inbox_only"`
+		InboxChips  map[string][4]float64 `json:"inbox_chips"`
+		Messages    []message             `json:"messages"`
+		Thumbs      int                   `json:"thumbs"`
+		New         *newForm              `json:"new"`
+		Delete      *deleteForm           `json:"delete"`
+		Conf        *confForm             `json:"conf"`
+		Tree        []treeRow             `json:"tree"`
+		Viewer      string                `json:"viewer"`
+		ViewerPath  string                `json:"viewer_path"`
+		ViewerMime  string                `json:"viewer_mime"`
+		Attached    string                `json:"attached"`
+		Place       string                `json:"place"`
+		AttachErr   string                `json:"attach_error"`
+		AttachStill bool                  `json:"attach_still"`
+		Upload      *struct {
+			Sent int64 `json:"sent"`
+			Size int64 `json:"size"`
+		} `json:"upload"`
+		Error      string     `json:"error"`
+		NavNote    string     `json:"nav_note"`
+		Status     string     `json:"status"`
+		Cards      []card     `json:"cards"`
+		Links      []snapLink `json:"links"`
+		Confirm    string     `json:"confirm"`
+		ConfirmBtn [4]float64 `json:"confirm_btn"`
 	} `json:"app"`
 	raw string
 }
@@ -252,7 +257,7 @@ var (
 	link    = flag.String("link", "https://example.com/koto-e2e", "https URL in the reply")
 	path    = flag.String("path", "e2e/chart.png", "workspace png path in the reply")
 	wsDir   = flag.String("ws", "", "the directory the daemon half serves as the group's /workspace")
-	only    = flag.String("only", "", "after login run only these flows: video, or real-video (e2e/video.sh)")
+	only    = flag.String("only", "", "after login run only these flows: video, video-send, or real-video (e2e/video.sh)")
 
 	kbDist  = flag.String("keyboard", "", "run only the keyboard flow, on the e2e build in this directory (no daemon)")
 	locDist = flag.String("location", "", "run only the location flows, on the e2e build in this directory (no daemon)")
@@ -530,7 +535,7 @@ window.open = function (u) { window.__opened.push(String(u)); return null; };`})
 	if *only == "real-video" {
 		return realVideoFlows(c, sess)
 	}
-	if *only == "video" {
+	if strings.HasPrefix(*only, "video") {
 		return videoFlows(c, sess, "peer")
 	}
 

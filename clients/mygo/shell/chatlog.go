@@ -258,6 +258,10 @@ func (a *App) findImages(ch *chat) {
 		}
 		came := it.Text[max(0, it.looked-5):] // the longest ending may be half there
 		it.looked = len(it.Text)
+		if it.T == backend.EvMsg && a.sentSlot(it) != nil {
+			ch.pics = true
+			continue
+		}
 		if it.T == backend.EvTool || it.Role != backend.RoleAssistant {
 			continue
 		}
@@ -370,6 +374,9 @@ func (a *App) keepVideo(ch *chat) {
 
 // namesVideo reports whether the n-th video of a message is still path.
 func (a *App) namesVideo(ch *chat, it *item, n int, path string) bool {
+	if it.Role == backend.RoleUser {
+		return itemVideo(it) == path
+	}
 	for _, b := range a.chatBlocks(ch, it) {
 		if b.Image != nil && b.Image.Video() {
 			if n == 0 {

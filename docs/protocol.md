@@ -126,7 +126,11 @@ Unary, jobs and schedules:
   gRPC status, never truncated:
   - `path` is relative to `/workspace` or absolute inside it; it is cleaned,
     any `..` component and any hidden (dot) component (`.cs`, `.secrets`,
-    `.ssh`, ...) is refused (`InvalidArgument`).
+    `.ssh`, ...) is refused (`InvalidArgument`). One exception: a picture a
+    client sent, under the name the daemon gave it
+    (`.cs/uploads/img-<n>-<hex>.png|jpg|gif|webp`, `readFileUpload`). Its
+    content has to be an image. `ReadFileChunk` follows the same path rule
+    and still serves only videos.
   - The guest opens it from a pinned `/workspace` descriptor with openat2
     `RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS|RESOLVE_NO_MAGICLINKS|RESOLVE_NO_XDEV`
     and `O_NOFOLLOW|O_NONBLOCK`: a symlink in any component, a mount
@@ -170,6 +174,29 @@ Unary, jobs and schedules:
     reads need a newer guest image"), a daemon from before it `Unimplemented`.
   - Only the first call of a video (no `identity`) logs an `acl` allowed line;
     denials are always logged.
+- `SendVideo(stream VideoPiece{group, head, data}) → BaseResp`
+  (`daemon/video.go`, guest side `fcguest/putfile.go`). `Send` with one mp4 or
+  webm video, streamed, so nobody holds all of it in memory. Verb `send`, not
+  one of its own; the ACL looks at every message, so each carries the group.
+  - The first message has `head{session, msg, mime, size, check}`, the later
+    ones up to 1 MiB of `data` each. `check` only asks whether the video
+    would be taken: rights, group, limits, disk and, when the VM runs,
+    whether its image knows videos.
+  - The turn is queued only after exactly `size` bytes arrived. A stream that
+    breaks, is cancelled, or brings nothing for 60 s queues nothing.
+  - Limits: 100 MiB per video (`sentVideoMaxSize`), 200 MiB and 16 videos
+    waiting per group,
+    1 GiB and 64 for all, and 2 GiB must stay free on the host. The room is taken
+    before the first byte.
+  - The daemon's copy has no name on the disk, so it is gone when the turn
+    has run or was dropped, and when the daemon stops, however it stops.
+  - The message gets the line `[video: .cs/uploads/vid-<n>-<hex>.mp4]`. When
+    its turn starts the file goes ahead of it into the guest (op `put_file`).
+    If that fails the turn still runs and the line says
+    `[video not delivered: <reason>]`.
+  - `.cs/uploads/vid-<digits>-<16 hex>.mp4|webm` is the one hidden path that
+    `ReadFile` and `ReadFileChunk` open (`sentVideoName`), so the chat can
+    play what was sent.
 - `SchedAdd(SchedAddReq{group, cron, msg}) → SchedAddResp{item}`,
   `SchedList(SchedListReq{group}) → SchedListResp`,
   `SchedDel(SchedIDReq{id})`, `SchedToggle(SchedToggleReq{id, enabled})`,

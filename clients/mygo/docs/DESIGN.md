@@ -205,6 +205,11 @@ draws the whole window, so a frame must not cost more in a long chat
   its cursor changes, and the parse goes away with the message.
 - At its end the log follows new text. Scrolled up it holds the row that is
   read. A fold keeps its line where the finger is, at the end of the log too.
+- Scrolled up by more than a line or two, a round button with an arrow hangs over the
+  lower right corner of the log, above the message box (`toend.go`). It takes no room,
+  so nothing moves when it comes or goes. A tap goes to the end, the log follows
+  again and the keyboard stays. An accent dot says that something came in below
+  since the log last followed its end, also more text of the same reply.
 - Images in rows that are not built keep their slots and load when they are less
   than a screen away. A video that is scrolled away stops, and stays open.
 - A reply that streams costs what is new, not all of it again (`smooth_test.go`).
@@ -259,6 +264,12 @@ opens the viewer. Web addresses are never fetched, they stay links.
 - A failure is one line: the reason, the path as a link, Retry.
 - Only images on the screen or less than a screen away load, 3 at once, 12 per
   message; decoded pictures keep at most 64 MB.
+- A picture the user sent is a 160 x 120 thumbnail in the message. Only the client
+  that sent it has its bytes; after a reload and in another client it loads from the
+  group's `.cs/uploads`, by the same rules as above (`sentimage.go`). The room is the
+  same in both cases, so nothing moves. The viewer calls it "image" and never shows
+  the internal path. When the file is gone the message has one line: "No picture,
+  file gone", with Retry.
 
 ### Zoom in the viewer
 
@@ -312,6 +323,36 @@ Web addresses are never fetched, they stay links.
 - `ui/video` of the library is not used: it starts a frame after the tap, where
   an iPhone has no sound, and draws the whole chat for every video frame.
 
+## Attach a video
+
+The paperclip and a file dropped on the page take pictures and videos (mp4, mov,
+webm, up to 100 MiB). `shell/attachvideo.go` has all of it that is not the
+platform's.
+
+- The file is checked and cleaned before it can go (`backend.NewVideo`). A
+  message over the box says "Checking", with Cancel. Location, camera data and
+  tracks that are neither picture nor sound go; a file whose structure is not
+  known completely is refused, with the reason.
+- Then it is a chip: a still from the cleaned file, name, length, size, a line
+  "personal data removed" if there was any, and Remove. Without a
+  still (a codec this browser does not play) there is a play sign.
+- It goes with Send, with text or alone. A video cannot steer: during a turn the
+  button says Queue, as for a picture.
+- While it uploads a row has the name, how much has gone, a bar and Cancel. The
+  message box is free: text goes past it. One video uploads at a time, a second
+  one waits in its chip.
+- Koto queues the message once it has the last byte. Cancel or a failure sends
+  nothing and puts text, video and place back. Only when the connection ends
+  after the last byte is it not known, and the message then says to look.
+- In the user's message the daemon's line `[video: .cs/uploads/vid-..]` is a
+  tile as under "Videos", also after a reload. Only this exact form, only in a
+  user's message: the directory is hidden for all other paths. In a text of an
+  agent it stays text. Until its turn starts the file is not in the guest, and
+  koto keeps only the newest uploads; the tile then says "file gone".
+- What a platform has to bring is behind two small interfaces: `shell.VideoKit`
+  (the file dialog, the still) and `ws.Uploader` (the request with its
+  progress). The browser has both. An app without them attaches pictures only.
+
 ## Back
 
 The browser's back button, Android's back, the iPhone's swipe, the Back buttons
@@ -342,6 +383,14 @@ login too; what was open over it is gone. The fragment is hostile input:
 address only ever shows something. Anything else is the list with a quiet line.
 A pairing link's code (`#pair=`) is taken off with replaceState before the app
 writes its first entry (`TestPairingCodeNeverInHistory`).
+
+## Start of the web page
+
+The page shows a bar with the bytes only for a real download: the first visit, or a
+new version. When the app is in the cache of the service worker or of the browser,
+the bar is full at once and says "starting…", and the browser gets the response as it
+came, so it can use the code it compiled before. A response wrapped for counting is
+compiled again each time (#289). `e2e/loadbar` checks both.
 
 ## Pairing
 
@@ -416,11 +465,12 @@ none.
 
 ## Privacy
 
-Private by default: photos never carry location. It is possible to share a
+Private by default: photos and videos never carry location. It is possible to share a
 location, but only explicitly, with Location in the attach menu, visible before
-it goes. It is never read from a photo and never added to one.
+it goes. It is never read from a photo or a video and never added to one.
 `backend.NewImage` removes it with all other metadata (README, "Images are sent
-without metadata"); `TestPrivateByDefault` and `TestPhotoNeverBringsPlace` hold
+without metadata"), `backend.NewVideo` from a video. `TestPrivateByDefault`,
+`TestPhotoNeverBringsPlace` and `TestVideoNoPlace` hold
 the rule.
 
 ## Location

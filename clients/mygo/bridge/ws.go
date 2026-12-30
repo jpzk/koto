@@ -555,8 +555,13 @@ type conn struct {
 	models   map[string]string
 	subCan   context.CancelFunc
 	watchCan context.CancelFunc // ends the stats_watch
-	watch    bool
-	sh       *shellConn // the open shared terminal (shell.go), nil when none
+	// The subscribed session's stats: how to start sending them, how to end
+	// it, and whether the client wants none now (holdStats).
+	statsRun  func()
+	statsCan  context.CancelFunc
+	statsHeld bool
+	watch     bool
+	sh        *shellConn // the open shared terminal (shell.go), nil when none
 }
 
 func (c *conn) send(v any) error {
@@ -676,6 +681,8 @@ func (c *conn) handle(raw []byte) {
 		c.sub(f.Group, f.Session)
 	case "stats_watch":
 		c.watchStats(f.Refs)
+	case "stats_hold", "stats_live":
+		c.holdStats(f.T == "stats_hold")
 	case "history":
 		c.history(f)
 	case "send":
@@ -828,7 +835,7 @@ func (c *conn) sub(group, session string) {
 	}
 	go c.pump(ctx, st, group, session)
 	if c.h.activity != nil {
-		go c.statsLoop(ctx, group, session)
+		c.startStats(ctx, group, session)
 	}
 }
 
@@ -917,11 +924,12 @@ func (c *conn) history(f inFrame) {
 
 // promptLine folds the daemon's image line back into the user msg it
 // belongs to. The daemon appends "[image: .cs/uploads/img-..]" as the last
-// line of a prompt with an image; its transcript parser reports that line
-// as a plain "done" line right after the prompt, which would otherwise
-// become an assistant segment (and be overwritten by the reply sharing its
-// id). The same goes for every further line of a prompt. Any other
-// event closes the prompt. It returns the updated user msg frame.
+// line of a prompt with an image ("[video: ..]" for a video, upload.go); its
+// transcript parser reports that line as a plain "done" line right after the
+// prompt, which would otherwise become an assistant segment (and be
+// overwritten by the reply sharing its id). The same goes for every further
+// line of a prompt. Any other event closes the prompt. It returns the updated
+// user msg frame.
 func (t *translator) promptLine(ev *pb.Event) ([]any, bool) {
 	if !t.promptOpen {
 		return nil, false
@@ -942,7 +950,7 @@ func (t *translator) promptLine(ev *pb.Event) ([]any, bool) {
 		t.prompt = &m
 		return []any{m}, true
 	}
-	if ev.GetEvent() != "done" || t.prompt == nil || promptImageMime(line) == "" || !strings.HasPrefix(line, "[image: ") {
+	if ev.GetEvent() != "done" || t.prompt == nil || !sentVideoLine(line) && (promptImageMime(line) == "" || !strings.HasPrefix(line, "[image: ")) {
 		t.promptOpen = false
 		return nil, false
 	}

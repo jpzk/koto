@@ -93,7 +93,7 @@ func main() {
 		log.Print("koto-web: -shell on: logged-in browsers can open a shell in the guest VMs")
 	}
 	srv := newServer(auth, *static, newWSHandlerOpts(cli, hub, *shellOn, true))
-	srv.files, srv.videos = cli, cli
+	srv.files, srv.videos, srv.sender = cli, cli, cli
 	if *noAuth {
 		srv.noAuth = true
 		log.Print("koto-web: WARNING -no-auth: no login, anyone who reaches this address controls koto")

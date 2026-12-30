@@ -33,6 +33,9 @@ type dragScroll struct {
 	// user scrolling up from growth.
 	pinned bool
 	prevY  float32
+	// readTo is how far the chat went when the log last followed its end
+	// (toend.go).
+	readTo logEnd
 	// held counts the frames until st knows what holdLog let change.
 	held int
 	// movedAt is when a grabbed row last dragged the view: a release

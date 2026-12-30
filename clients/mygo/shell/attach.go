@@ -20,10 +20,11 @@ type attachment struct {
 	w, h   int
 	bmp    *ui.Bitmap
 	frames int
+	video  *attachedVideo // a video instead of img (attachvideo.go)
 }
 
-// thumb is an image shown in the chat. Only images this client sent have
-// bytes: a msg carries image_mime, never the image.
+// thumb is an image this client sent and still has the bytes of. In any other
+// client it loads from the workspace (sentimage.go).
 type thumb struct {
 	img    backend.Image
 	bmp    *ui.Bitmap
@@ -89,7 +90,8 @@ func (a *App) Attach(name string, data []byte) error {
 		return err
 	}
 	at := &attachment{name: name, img: img, w: w, h: h}
-	a.attach, a.attachErr = at, ""
+	a.setAttach(at)
+	a.attachErr = ""
 	go func() {
 		bmp, err := ui.DecodeBitmap(img.Data())
 		a.post(func() {
@@ -118,7 +120,13 @@ func (a *App) Attached() string {
 func (a *App) AttachError() string { return a.attachErr }
 
 // pick runs the picker and attaches what it returns.
-func (a *App) pick() { a.pickWith(a.picker) }
+func (a *App) pick() {
+	if a.videoKit != nil {
+		a.pickAny()
+		return
+	}
+	a.pickWith(a.picker)
+}
 
 // pickWith runs picker p (the file dialog or the camera).
 func (a *App) pickWith(p Picker) {
@@ -158,8 +166,13 @@ func (a *App) attachChip(c *ui.Context, touch bool) {
 			ui.Text(c, a.attachErr).TextColor(t.Danger).FontSize(txtS)
 		})
 	}
+	a.videoRows(c)
 	at := a.attach
 	if at == nil {
+		return
+	}
+	if at.video != nil {
+		a.videoChip(c, at)
 		return
 	}
 	var hmin float32
@@ -182,7 +195,7 @@ func (a *App) attachChip(c *ui.Context, touch bool) {
 	})
 	if at.img.PersonalRemoved() {
 		ui.Row(c).PaddingX(12).Children(func() {
-			ui.Text(c, "location and camera data removed").FontSize(txtS).TextColor(t.TextMuted)
+			ui.Text(c, "personal data removed").FontSize(txtS).TextColor(t.TextMuted)
 		})
 	}
 }
@@ -201,11 +214,15 @@ func kBytes(n int) string {
 func (a *App) thumbView(c *ui.Context, it *item) {
 	t := c.Theme()
 	th := it.thumb
+	if s := a.sentSlot(it); s != nil {
+		a.sentImage(c, s)
+		return
+	}
 	if th == nil || th.bmp == nil {
 		ui.Text(c, "[image "+it.ImageMime+"]").FontSize(txtS).TextColor(t.TextMuted)
 		return
 	}
-	el := ui.Image(c.Key("thumb"), th.bmp).Fit(ui.Contain).Width(160).Height(120).Label("image thumbnail")
+	el := ui.Image(c.Key("thumb"), th.bmp).Fit(ui.Contain).Width(thumbW).Height(thumbH).Label("image thumbnail")
 	if th.frames++; th.frames == 2 {
 		th.bmp.ReleasePixels()
 	}
@@ -245,9 +262,14 @@ func (a *App) ThumbCount() int {
 // shownText is the text a chat entry shows. A user msg whose image shows
 // as a thumbnail drops the daemon's trailing "[image: .cs/uploads/..]"
 // marker line: the thumbnail stands for it and the internal path is not
-// the user's business. Without a thumbnail the marker is all there is.
+// the user's business. The same goes for a picture that loads from there, or
+// the line that says why not. Else the marker is all there is.
 func shownText(it *item) string {
-	if it.thumb == nil || it.thumb.bmp == nil || it.Role != backend.RoleUser {
+	if itemVideo(it) != "" { // a tile of its own
+		rest, _ := sentVideo(it.Text)
+		return rest
+	}
+	if it.Role != backend.RoleUser || (it.thumb == nil || it.thumb.bmp == nil) && uploadPath(it) == "" {
 		return it.Text
 	}
 	i := strings.LastIndex(it.Text, "\n")

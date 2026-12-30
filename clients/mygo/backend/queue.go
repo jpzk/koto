@@ -13,6 +13,7 @@ type Queued struct {
 	TS       float64 `json:"ts,omitempty"`
 	Steer    bool    `json:"steer,omitempty"`
 	Image    bool    `json:"image,omitempty"`
+	Video    bool    `json:"video,omitempty"`
 	By       string  `json:"by,omitempty"`
 	Starting bool    `json:"starting,omitempty"`
 }

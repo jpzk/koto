@@ -293,6 +293,17 @@ service Koto {
   // (ACL-projected) item set, then a full snapshot on every change. No seq,
   // no cursor — a client that misses frames converges on the next one.
   rpc WatchInbox (InboxReq) returns (stream InboxResp);
+  // SendVideo is Send with one video, streamed (daemon/video.go, guest side
+  // fcguest/putfile.go), so nobody holds all of it in memory. The first
+  // message carries head, the later ones data, and each one the group, since
+  // the ACL looks at every message. The turn is queued only after exactly
+  // head.size bytes arrived; a stream that ends early has queued nothing and
+  // leaves no file behind. head.check asks for the answer without sending
+  // the video. mp4 and webm by content sniff, <= 100 MiB. A refused video is
+  // answered in band (BaseResp.error); a login or grant that is missing or
+  // revoked, a stalled and a broken stream are gRPC status errors.
+  // Authorized as send, not as a verb of its own.
+  rpc SendVideo   (stream VideoPiece) returns (BaseResp);
 }
 
 // ---- streaming frames ----
@@ -1200,3 +1211,17 @@ message GoalDecideReq {
 }
 message InboxDismissReq  { repeated string ids = 1; }
 message InboxDismissResp { bool ok = 1; string error = 2; int32 dismissed = 3; }
+
+// SendVideo (see the rpc comment and daemon/video.go).
+message VideoHead {
+  string session = 1; // as SendReq.session
+  string msg     = 2; // the text; may be empty
+  string mime    = 3; // video/mp4 | video/webm; must match the first bytes
+  int64  size    = 4; // exactly how many bytes follow
+  bool   check   = 5; // only ask whether it would be taken; nothing follows
+}
+message VideoPiece {
+  string    group = 1; // in every message, always the same
+  VideoHead head  = 2; // first message only
+  bytes     data  = 3; // later messages, <= 1 MiB each
+}
