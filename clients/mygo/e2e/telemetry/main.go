@@ -1,3 +1,5 @@
+//go:build !js
+
 // Command telemetry is the client of daemon/client_telemetry_e2e_test.go: the
 // app over its native link to a real koto-web, without a window. It does what a
 // user does, with texts and names no telemetry may have.
