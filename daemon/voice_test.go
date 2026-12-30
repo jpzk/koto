@@ -110,7 +110,7 @@ func voiceDial(t *testing.T, v *voiceServer, req []byte) *net.UnixConn {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { c.Close() })
-	_ = c.SetDeadline(time.Now().Add(60 * time.Second))
+	_ = c.SetDeadline(time.Now().Add(90 * time.Second)) // as koto-web, longer than the daemon tries
 	if _, err := c.Write(req); err != nil {
 		t.Fatal(err)
 	}
