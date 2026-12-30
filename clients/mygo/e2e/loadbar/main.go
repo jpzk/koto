@@ -11,6 +11,9 @@
 //   - 404: the wasm request is rewritten to a missing name on the same
 //     server (a real 404); the overlay shows the error state, the HTTP
 //     status and a visible retry button, never a stuck bar.
+//   - again: a second load with the wasm in a cache, with and without the
+//     service worker, shows no download; with the wasm gone from the caches
+//     (as after a new deploy) a controlled page shows the bar.
 //
 // Prints "CHECK <name>: PASS|FAIL", then LOADBAR PASS when both passed.
 package main
@@ -436,6 +439,79 @@ func check404(base string) error {
 	return nil
 }
 
+// checkAgain loads the page a second time in the same browser. With the wasm
+// in a cache (the service worker's, or the browser's own when the worker is
+// bypassed) no download is shown; with the wasm gone from both, as after a new
+// deploy, a page that the worker controls still shows the bar.
+func checkAgain(worker, gone bool) func(string) error {
+	return func(base string) error {
+		p, done, err := page(base)
+		if err != nil {
+			return err
+		}
+		defer done()
+		if _, err := p.call("Network.setBypassServiceWorker", map[string]any{"bypass": !worker}); err != nil {
+			return err
+		}
+		removed := func(l []rec) bool { return len(l) > 0 && l[len(l)-1].State == "removed" }
+		if _, err := p.call("Page.navigate", map[string]any{"url": *pageU}); err != nil {
+			return err
+		}
+		if l, err := p.until(120*time.Second, removed); err != nil {
+			dump(l)
+			return fmt.Errorf("first load: %w", err)
+		}
+		if worker {
+			var ok bool
+			for end := time.Now().Add(60 * time.Second); !ok; time.Sleep(100 * time.Millisecond) {
+				if time.Now().After(end) {
+					return fmt.Errorf("the service worker does not control the page")
+				}
+				p.eval(`!!(navigator.serviceWorker && navigator.serviceWorker.controller)`, &ok)
+			}
+		}
+		if gone {
+			var n int
+			if err := p.eval(`(async () => { let n = 0; for (const k of await caches.keys()) { const c = await caches.open(k);
+			  for (const r of await c.keys()) if (r.url.endsWith(".wasm") && await c.delete(r)) n++; } return n; })()`, &n); err != nil || n != 1 {
+				return fmt.Errorf("%d wasm files taken out of the worker's cache, want 1 (%v)", n, err)
+			}
+			if _, err := p.call("Network.clearBrowserCache", nil); err != nil {
+				return err
+			}
+		}
+		if err := p.eval(`(window.__kl = [], true)`, new(bool)); err != nil {
+			return err
+		}
+		if _, err := p.call("Page.navigate", map[string]any{"url": *pageU}); err != nil {
+			return err
+		}
+		l, err := p.until(120*time.Second, removed)
+		dump(l)
+		if err != nil {
+			return err
+		}
+		var ctl bool
+		if err := p.eval(`!!(navigator.serviceWorker && navigator.serviceWorker.controller)`, &ctl); err != nil || ctl != worker {
+			return fmt.Errorf("page controlled by the service worker: %v, want %v (%v)", ctl, worker, err)
+		}
+		steps := 0
+		for _, r := range l {
+			if r.State == "loading" && dl.MatchString(r.Msg) {
+				steps++
+			}
+		}
+		if gone && steps < 3 {
+			return fmt.Errorf("a real download showed %d progress steps", steps)
+		}
+		if !gone && steps > 0 {
+			return fmt.Errorf("nothing to download, but %d progress steps", steps)
+		}
+		fmt.Printf("  %d progress steps, controlled by the service worker: %v\n", steps, ctl)
+		return nil
+	}
+}
+
 func main() {
 	flag.Parse()
 	if *pageU == "" {
@@ -446,7 +522,8 @@ func main() {
 	for _, c := range []struct {
 		name string
 		fn   func(string) error
-	}{{"ok", checkOK}, {"404", check404}} {
+	}{{"ok", checkOK}, {"404", check404}, {"again, service worker", checkAgain(true, false)},
+		{"again, no service worker", checkAgain(false, false)}, {"again, new download", checkAgain(true, true)}} {
 		fmt.Printf("CHECK %s: start\n", c.name)
 		if err := c.fn(*cdpURL); err != nil {
 			fmt.Printf("CHECK %s: FAIL: %v\n", c.name, err)

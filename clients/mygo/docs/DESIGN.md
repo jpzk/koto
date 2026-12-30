@@ -205,6 +205,11 @@ draws the whole window, so a frame must not cost more in a long chat
   its cursor changes, and the parse goes away with the message.
 - At its end the log follows new text. Scrolled up it holds the row that is
   read. A fold keeps its line where the finger is, at the end of the log too.
+- Scrolled up by more than a line or two, a round button with an arrow hangs over the
+  lower right corner of the log, above the message box (`toend.go`). It takes no room,
+  so nothing moves when it comes or goes. A tap goes to the end, the log follows
+  again and the keyboard stays. An accent dot says that something came in below
+  since the log last followed its end, also more text of the same reply.
 - Images in rows that are not built keep their slots and load when they are less
   than a screen away. A video that is scrolled away stops, and stays open.
 - `?mock=1&long=5000` adds the session main/long with that many entries.
@@ -248,6 +253,12 @@ opens the viewer. Web addresses are never fetched, they stay links.
 - A failure is one line: the reason, the path as a link, Retry.
 - Only images on the screen or less than a screen away load, 3 at once, 12 per
   message; decoded pictures keep at most 64 MB.
+- A picture the user sent is a 160 x 120 thumbnail in the message. Only the client
+  that sent it has its bytes; after a reload and in another client it loads from the
+  group's `.cs/uploads`, by the same rules as above (`sentimage.go`). The room is the
+  same in both cases, so nothing moves. The viewer calls it "image" and never shows
+  the internal path. When the file is gone the message has one line: "No picture,
+  file gone", with Retry.
 
 ### Zoom in the viewer
 
@@ -331,6 +342,14 @@ login too; what was open over it is gone. The fragment is hostile input:
 address only ever shows something. Anything else is the list with a quiet line.
 A pairing link's code (`#pair=`) is taken off with replaceState before the app
 writes its first entry (`TestPairingCodeNeverInHistory`).
+
+## Start of the web page
+
+The page shows a bar with the bytes only for a real download: the first visit, or a
+new version. When the app is in the cache of the service worker or of the browser,
+the bar is full at once and says "starting…", and the browser gets the response as it
+came, so it can use the code it compiled before. A response wrapped for counting is
+compiled again each time (#289). `e2e/loadbar` checks both.
 
 ## Pairing
 

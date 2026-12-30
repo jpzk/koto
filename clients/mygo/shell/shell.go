@@ -106,6 +106,7 @@ type App struct {
 	usageW    float32
 	fleet     fleet                // stats.go
 	watched   []backend.SessionRef // what the Stats view asked for
+	chatStats int8                 // the open chat's numbers: 0 nothing said yet, 1 wanted, -1 not (watchStats)
 	errText   string
 	sidebarW  float32
 
@@ -387,7 +388,11 @@ func (a *App) show(ref Ref) {
 	go func() {
 		events, err := a.be.Subscribe(ctx, ref.Group, ref.Session)
 		if err != nil {
-			a.post(func() { a.errText = err.Error() })
+			a.post(func() {
+				if ctx.Err() == nil { // else another session was picked since
+					a.errText = err.Error()
+				}
+			})
 			return
 		}
 		for ev := range events {

@@ -279,6 +279,7 @@ func main() {
 	voice := flag.Bool("voice", false, "only voice messages (?voice=N); wants Chromium with --use-fake-device-for-media-stream")
 	inbox := flag.String("inbox", "", "only the inbox scenes (?inbox=mixed): \"all\", or \"plain\" for a build without rows and filters")
 	long := flag.Bool("long", false, "only the long conversations (?long=N), with the time of a frame")
+	chat := flag.Bool("chat", false, "only what the phone's chat has around its messages (phonechat.go)")
 	flag.Parse()
 	if err := os.MkdirAll(*outDir, 0o755); err != nil {
 		fail("%v", err)
@@ -298,6 +299,11 @@ func main() {
 	}
 	if *inbox != "" {
 		inboxScenes(*base, url+"&inbox=mixed", *inbox == "plain")
+		fmt.Println("T3SHOTS PASS")
+		return
+	}
+	if *chat {
+		phoneChatScenes(*base, url)
 		fmt.Println("T3SHOTS PASS")
 		return
 	}

@@ -13,6 +13,7 @@ import (
 // fileView is the in-app viewer of a guest /workspace file.
 type fileView struct {
 	group, path string
+	title       string // shown for path, if not ""
 	again       func() // opens it once more (history forward)
 	loading     bool
 	mime        string
@@ -21,6 +22,14 @@ type fileView struct {
 	zoom        picZoom // of img
 	frames      int     // frames the image has shown; its pixels go after the first
 	err         error
+}
+
+// name is what the viewer calls the file.
+func (v *fileView) name() string {
+	if v.title != "" {
+		return v.title
+	}
+	return v.path
 }
 
 // ViewerState is the viewer's state for tests and the e2e probe: "" when
@@ -90,7 +99,7 @@ func (a *App) viewerBody(c *ui.Context, v *fileView) {
 	t := c.Theme()
 	switch {
 	case v.loading:
-		ui.Text(c, "loading "+v.path).TextColor(t.TextMuted).Padding(12)
+		ui.Text(c, "loading "+v.name()).TextColor(t.TextMuted).Padding(12)
 	case errors.Is(v.err, backend.ErrFileUnavailable):
 		ui.Column(c).Padding(12).Gap(6).Children(func() {
 			ui.Text(c, "not available yet").Bold()
@@ -99,7 +108,7 @@ func (a *App) viewerBody(c *ui.Context, v *fileView) {
 	case errors.Is(v.err, backend.ErrFileNotFound):
 		ui.Column(c).Padding(12).Gap(6).Children(func() {
 			ui.Text(c, "file not found").Bold()
-			ui.Text(c, v.path).TextColor(t.TextMuted).Font(mono).FontSize(txtS)
+			ui.Text(c, v.name()).TextColor(t.TextMuted).Font(mono).FontSize(txtS)
 		})
 	case v.err != nil:
 		ui.Text(c, "error: "+v.err.Error()).TextColor(t.Danger).Padding(12)
@@ -130,7 +139,7 @@ func (a *App) viewerModal(c *ui.Context) {
 	ui.Modal(c.Key("viewer"), &a.viewOpen, func() {
 		ui.Column(c).Width(min(w-80, 960)).Height(h - 120).Gap(8).Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, v.path).Font(mono).Bold().Grow(1).Shrink(1).NoWrap()
+				ui.Text(c, v.name()).Font(mono).Bold().Grow(1).Shrink(1).NoWrap()
 				v.zoomButtons(c, 0)
 				if ui.Button(c.Key("viewer/close"), "Close").Label("Close").Clicked() {
 					a.closeViewer()
@@ -153,7 +162,7 @@ func (a *App) mobileViewer(c *ui.Context) {
 		if ui.Button(c.Key("m/vback"), "‹ Back").Label("Back").MinHeight(TouchTarget).MinWidth(TouchTarget).Clicked() {
 			a.Back()
 		}
-		ui.Text(c, v.path).Font(mono).Bold().Grow(1).Shrink(1).NoWrap()
+		ui.Text(c, v.name()).Font(mono).Bold().Grow(1).Shrink(1).NoWrap()
 		v.zoomButtons(c, TouchTarget)
 	})
 	if a.view != nil {

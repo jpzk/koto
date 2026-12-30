@@ -114,6 +114,22 @@
           });
           return new Response(stream, { headers: { "Content-Type": "application/wasm" } });
         }
+        // load asks the caches first: the service worker's when it controls
+        // the page, else the browser's. A hit goes to the compiler as it is,
+        // because the browser keeps compiled code with that response and not
+        // with one made by a script (#289). Only a real download is counted.
+        // A controlled page can download too (new deploy), so the controller
+        // alone does not tell.
+        async function load(u) {
+          if ("cache" in Request.prototype) {
+            const hit = await fetch(u, { cache: "only-if-cached", mode: "same-origin" }).catch(() => null);
+            if (hit && hit.ok) {
+              bar(100, mb(SIZE) + " MB · starting…", "starting");
+              return hit;
+            }
+          }
+          return counted(await fetch(u));
+        }
         // The Go app takes over once its window is shown with a canvas. A
         // MutationObserver (not a timer) sees that: the Go runtime can hold
         // the main thread for seconds after showing it, starving timers.
@@ -132,7 +148,7 @@
           check();
         }
         const go = new Go();
-        WebAssembly.instantiateStreaming(fetch("__APP_WASM__").then(counted), go.importObject)
+        WebAssembly.instantiateStreaming(load("__APP_WASM__"), go.importObject)
           .then((r) => {
             bar(100, mb(SIZE) + " MB · starting…", "starting");
             waitApp();

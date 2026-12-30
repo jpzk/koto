@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -114,19 +115,22 @@ func TestTransportRetryConnRefusedThen200(t *testing.T) {
 
 // The budget is bounded: a resolver that never recovers fails the request
 // after maxTransportRetries retries, with the original error.
+// It runs on synctest's clock with the real unit: the budget is wall time, so on a
+// loaded machine a 10 ms unit ran out (15 of 20 units are sleeps) one retry early.
 func TestTransportRetryBounded(t *testing.T) {
-	fastTransportRetry(t)
-	var dials atomic.Int64
-	client := flakyDialClient(1<<30, &dials, misbehavingDNS)
-	mk := func() (*http.Request, error) { return http.NewRequest(http.MethodGet, "http://upstream.test/", nil) }
-	_, err := doWithRetry(context.Background(), client, "tg", mk)
-	var dnsErr *net.DNSError
-	if !errors.As(err, &dnsErr) {
-		t.Fatalf("err = %v, want the DNS error", err)
-	}
-	if got := dials.Load(); got != maxTransportRetries+1 {
-		t.Fatalf("dials = %d, want %d", got, maxTransportRetries+1)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		var dials atomic.Int64
+		client := flakyDialClient(1<<30, &dials, misbehavingDNS)
+		mk := func() (*http.Request, error) { return http.NewRequest(http.MethodGet, "http://upstream.test/", nil) }
+		_, err := doWithRetry(context.Background(), client, "tg", mk)
+		var dnsErr *net.DNSError
+		if !errors.As(err, &dnsErr) {
+			t.Fatalf("err = %v, want the DNS error", err)
+		}
+		if got := dials.Load(); got != maxTransportRetries+1 {
+			t.Fatalf("dials = %d, want %d", got, maxTransportRetries+1)
+		}
+	})
 }
 
 // Once a request byte may have left the host, nothing is retried even if the
