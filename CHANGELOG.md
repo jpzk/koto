@@ -32,6 +32,9 @@
   without it `add` stops and names the one the MCP server uses.
 - `koto ctl mcp add` on an existing connection keeps the stored credential only
   while the URL is on the same server. For another one it asks for a new credential.
+- TUI: right after a switch to another conversation, the terminal pane takes no
+  click and no `alt+→` until it shows the shell of that conversation. Before,
+  what was typed then went to the shell shown before.
 - koto web: a second `koto_web` cookie, set by a page on another port of the same
   hostname, no longer keeps a browser from logging in.
 - koto web: a site that opens koto web in a window can no longer steer that window,
