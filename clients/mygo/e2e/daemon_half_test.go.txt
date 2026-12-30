@@ -346,6 +346,9 @@ func TestMyGoE2E(t *testing.T) {
 	for time.Now().Before(dl) {
 		if _, err := os.Stat(filepath.Join(dir, "client.done")); err == nil {
 			logf("client.done seen after %d turn(s), shutting down", played.Load())
+			if strings.HasPrefix(os.Getenv("E2E_ONLY"), "video") {
+				return // the flows that leave what is checked below did not run
+			}
 			checkDeleted(t, ws)
 			if got := loadGroupConfig("tg")["effort"]; got != "max" { // the driver's last config flow
 				t.Errorf("tg's effort is %v, want max", got)

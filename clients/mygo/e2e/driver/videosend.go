@@ -116,7 +116,7 @@ func (r *videoRun) send() (string, error) {
 	}
 
 	// Cancel in the middle: nothing is sent, all of it is back.
-	before := len(st.App.Messages)
+	before, old := len(st.App.Messages), st.sent() // the size before sent the same text
 	if err := r.uploadSpeed(sendRate); err != nil {
 		return "", err
 	}
@@ -151,7 +151,7 @@ func (r *videoRun) send() (string, error) {
 	if err := r.c.act(fmt.Sprintf("window.__kotoE2E.send(%q)", sendText)); err != nil {
 		return "", err
 	}
-	if st, err = r.c.until("the message with its video", 90*time.Second, func(s state) bool { return s.sent() != "" && !s.App.Running }); err != nil {
+	if st, err = r.c.until("the message with its video", 90*time.Second, func(s state) bool { return s.App.Upload == nil && s.sent() != "" && s.sent() != old && !s.App.Running }); err != nil {
 		return "", err
 	}
 	path := st.sent()
