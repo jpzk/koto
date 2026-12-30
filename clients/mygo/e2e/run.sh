@@ -65,6 +65,12 @@
 # Env:   CONTAINER (default podman), GO_IMAGE (default: the Makefile's pin),
 #        CHROME_IMAGE (default: the pinned headless-shell digest),
 #        E2E_ONLY=video  after the login only the video flows,
+#        E2E_ONLY=voice  after the login only the voice flows (driver/voice.go): a clip
+#                 of speech at Chromium's microphone becomes a prompt in the daemon,
+#                 through koto-web, the daemon's voice server and the real koto-voice in
+#                 its jail. Needs KOTO_VOICE_DIR (make voice: koto-voice and the model),
+#                 KOTO_VOICE_CLIP (samples/jfk.wav of whisper.cpp: 16 kHz mono, 16 bit),
+#                 KOTO_VOICE_WORDS for another clip, newuidmap and a range in /etc/subuid,
 #        E2E_ONLY=video-send  of those only the sent clip,
 #        E2E_OUT  screenshots + state dumps (default: a fresh dir, printed),
 #        GOMODCACHE_HOST / GOCACHE_HOST (default /workspace/.cache/go-mygo/...)
@@ -80,6 +86,12 @@ CHROME=${CHROME_IMAGE:-docker.io/chromedp/headless-shell@sha256:3eedf3fa3c92f056
 MOD=${GOMODCACHE_HOST:-/workspace/.cache/go-mygo/mod}
 BUILD=${GOCACHE_HOST:-/workspace/.cache/go-mygo/build}
 LOG=${1:-/dev/null}
+VOICE=$([ "${E2E_ONLY:-}" != voice ] || echo 1)
+if [ "$VOICE" ]; then
+  VFROM=$(cd "${KOTO_VOICE_DIR:?the directory make voice wrote}" && pwd)
+  CLIP=$(realpath "${KOTO_VOICE_CLIP:?a WAV file, 16 kHz mono, 16 bit}")
+  WORDS=${KOTO_VOICE_WORDS:-and so my fellow americans ask not what your country can do for you ask what you can do for your country}
+fi
 mkdir -p /workspace/.tmp "$MOD" "$BUILD"
 umask 077
 WORK=$(mktemp -d /workspace/.tmp/e2emygo.XXXXXX)
@@ -139,8 +151,13 @@ X=$WORK/x
 # The agent's file in tg's /workspace: a real png (the app icon).
 cp "$DIST/icon-192.png" "$X/ws/e2e/chart.png"
 say "tg workspace: e2e/chart.png $(wc -c <"$X/ws/e2e/chart.png") bytes"
+VENV=()
+if [ "$VOICE" ]; then # empty: the driver puts the files there
+  mkdir -m 0755 "$X/voice"
+  VENV=(KOTO_MYGO_VOICE="$X/voice" KOTO_TEST_VOICE_NS=1)
+fi
 say "start daemon half (host, isolated)"
-( cd "$WORK" && TMPDIR=$WORK KOTO_MYGO_E2E=1 KOTO_MYGO_DIR=$X \
+( cd "$WORK" && export TMPDIR=$WORK KOTO_MYGO_E2E=1 KOTO_MYGO_DIR=$X ${VENV[@]+"${VENV[@]}"} && \
     exec "$WORK/bin/daemon-e2e.test" -test.run '^TestMyGoE2E$' -test.v -test.count=1 -test.timeout 90m \
 ) >"$WORK/daemon.log" 2>&1 &
 DPID=$!
@@ -170,14 +187,18 @@ done
 say "  ok   6 character login code printed on stdout"
 
 say "start headless Chromium (DevTools 127.0.0.1:$CDP)"
-"$C" run -d --rm --name "$CNAME" --network host --shm-size 1g --userns=keep-id --user "$(id -u):$(id -g)" \
+MIC=() MNT=()
+[ -z "$VOICE" ] || { MNT=(-v "$CLIP:/clip.wav:ro")
+  MIC=(--use-fake-device-for-media-stream --use-fake-ui-for-media-stream "--use-file-for-fake-audio-capture=/clip.wav%noloop"); }
+"$C" run -d --rm --name "$CNAME" --network host --shm-size 1g ${MNT[@]+"${MNT[@]}"} --userns=keep-id --user "$(id -u):$(id -g)" \
   -e HOME=/tmp --entrypoint /headless-shell/headless-shell "$CHROME" \
   --no-sandbox --headless --remote-debugging-address=127.0.0.1 --remote-debugging-port="$CDP" \
   --remote-allow-origins=http://127.0.0.1 --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader \
-  --ignore-gpu-blocklist --disable-dev-shm-usage --no-first-run --window-size=1280,800 about:blank >/dev/null
+  --ignore-gpu-blocklist --disable-dev-shm-usage --no-first-run ${MIC[@]+"${MIC[@]}"} --window-size=1280,800 about:blank >/dev/null
 
-say "Chromium draws the video clip"
 for _ in $(seq 1 120); do curl -fsS "http://127.0.0.1:$CDP/json/version" >/dev/null 2>&1 && break; sleep 0.5; done
+if [ -z "$VOICE" ]; then
+say "Chromium draws the video clip"
 "$WORK/bin/videodriver" frames -cdp "http://127.0.0.1:$CDP" -out "$WORK/frames.bin" || die "clip pictures"
 "$WORK/bin/videodriver" mkclip -frames "$WORK/frames.bin" -out "$X/ws/e2e/clip.webm" || die "clip"
 rm -f "$WORK/frames.bin"
@@ -185,13 +206,19 @@ cp "$X/ws/e2e/clip.webm" "$X/ws/e2e/second.webm"
 LC_ALL=C sed "s/V_VP8/V_XYZ/" "$X/ws/e2e/clip.webm" >"$X/ws/e2e/nocodec.webm" # same size, a codec no browser has
 say "tg workspace: e2e/clip.webm $(wc -c <"$X/ws/e2e/clip.webm") bytes"
 
+fi
+
+VARGS=()
+[ -z "$VOICE" ] || VARGS=(-voice-from "$VFROM" -voice-to "$X/voice" -voice-want "$WORDS"
+  -voice-seconds "$(awk -v n="$(stat -c %s "$CLIP")" 'BEGIN { print n / 32000 + 0.3 }')")
 say "driver: flows"
 drc=0
 "$WORK/bin/driver" -cdp "http://127.0.0.1:$CDP" -url "http://127.0.0.1:$PORT/" -codes "$WORK/bridge.out" -pid "$BPID" -group tg -ws "$X/ws" \
-  -out "$OUT" -received "$X/received.jsonl" -only "${E2E_ONLY:-}" >"$WORK/driver.log" 2>&1 || drc=$?
+  -out "$OUT" -received "$X/received.jsonl" -only "${E2E_ONLY:-}" ${VARGS[@]+"${VARGS[@]}"} >"$WORK/driver.log" 2>&1 || drc=$?
 # Every code of the run, plain and as shown; none may be in a log.
 sed -n 's/^koto-web login code.*: \([0-9a-f]\{3\}\)\([0-9a-f]\{3\}\)$/\1\2\n\1 \2/p' "$WORK/bridge.out" >"$WORK/bridge.codes"
-[ "$drc" -ne 0 ] || [ "$(wc -l <"$WORK/bridge.codes")" -eq 4 ] || die "want 2 codes from koto-web: one for the QR link, one to type"
+NCODES=$([ "$VOICE" ] && echo 1 || echo 2) # one for the QR link, one to type
+[ "$drc" -ne 0 ] || [ "$(wc -l <"$WORK/bridge.codes")" -eq $((2 * NCODES)) ] || die "want $NCODES codes from koto-web"
 for f in "$WORK/driver.log" "$WORK/bridge.log" "$OUT/console.log"; do
   lrc=0; grep -qFf "$WORK/bridge.codes" "$f" || lrc=$?
   [ "$lrc" -eq 1 ] || die "a login code is in ${f##*/}, or it cannot be read (grep rc=$lrc)"
@@ -229,6 +256,14 @@ if [[ "${E2E_ONLY:-}" == video* ]]; then
     grep -q "^FLOW $f: PASS" "$WORK/driver.log" || die "flow $f did not pass"
   done
   say "E2E PASS (videos only)"
+  exit 0
+fi
+if [ "$VOICE" ]; then
+  for f in login-qr tree select voice-none voice; do
+    grep -q "^FLOW $f: PASS" "$WORK/driver.log" || die "flow $f did not pass"
+  done
+  grep 'voice message of' "$WORK/daemon.log" | tee -a "$LOG"
+  say "E2E PASS (voice messages only)"
   exit 0
 fi
 for f in login-qr login tree select shift-enter hello list decision $(decide desktop) history png metadata url viewer zoom-in zoom-reset image-live image-open image-reload image-gone image-retry mobile mobile-enter $(decide mobile) image-mobile screenshots goal-job $(treeflows desktop) $(treeflows mobile) goal-over layout keyboard links-desktop links-mobile links-fit location location-desktop location-mobile history-desktop history-mobile $VIDEOS; do

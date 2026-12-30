@@ -10,7 +10,7 @@ const VERSION = "__VERSION__";
 const CACHE = "koto-shell-" + VERSION;
 const SHELL = ["./", "index.html", "__WASM_EXEC__", "__APP_WASM__",
   "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable-512.png"];
-const NEVER = ["/ws", "/auth", "/file", "/video", "/logout"];
+const NEVER = ["/ws", "/auth", "/file", "/video", "/voice", "/logout"];
 
 function scopePath(p) {
   return new URL(p, self.registration.scope).pathname;

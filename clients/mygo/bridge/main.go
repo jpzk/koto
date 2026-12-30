@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 )
@@ -26,6 +27,8 @@ func main() {
 	static := flag.String("static", "dist/web", "directory with the built web UI")
 	creds := flag.String("creds", "/koto-creds", "mTLS creds dir (ca.crt, client.crt, client.key); KOTO_CA/KOTO_CERT/KOTO_KEY override")
 	noAuth := flag.Bool("no-auth", false, "skip the one-time-code login: anyone who reaches koto-web is logged in (development only; Origin==Host and the Host allowlist still apply)")
+	voiceSock := flag.String("voice-socket", os.Getenv("KOTO_VOICE_SOCKET"), "the koto daemon's unix socket for voice messages (absolute path; default $KOTO_VOICE_SOCKET); unset: no voice messages")
+	voiceFake := flag.Bool("voice-fake", false, "answer every voice message with a made-up text, without an engine (development only)")
 	shellOn := flag.Bool("shell", false, "allow the shared terminal (sh_* frames): a logged-in browser gets a shell in the guest VMs, as the TUI's /shell")
 	sessFile := flag.String("session-file", "", "keep login sessions in this file (0600, SHA-256 hashes only) so a restart does not log browsers out")
 	pairURL := flag.String("pair-url", "", "the URL browsers open koto-web at, e.g. https://host.ts.net:8444/: the login code is also printed as a QR code of <pair-url>#pair=<code>, which logs the scanning browser in")
@@ -94,6 +97,18 @@ func main() {
 	}
 	srv := newServer(auth, *static, newWSHandlerOpts(cli, hub, *shellOn, true))
 	srv.files, srv.videos, srv.sender = cli, cli, cli
+	switch {
+	case *voiceSock != "" && *voiceFake:
+		log.Fatal("-voice-socket and -voice-fake exclude each other")
+	case *voiceFake:
+		srv.voice = fakeVoice{}
+		log.Print("koto-web: WARNING -voice-fake: voice messages get a made-up text")
+	case *voiceSock != "":
+		if !filepath.IsAbs(*voiceSock) {
+			log.Fatalf("-voice-socket %q: want an absolute path", *voiceSock)
+		}
+		srv.voice = voiceSocket{*voiceSock}
+	}
 	if *noAuth {
 		srv.noAuth = true
 		log.Print("koto-web: WARNING -no-auth: no login, anyone who reaches this address controls koto")

@@ -35,7 +35,7 @@ func (a *App) View(c *ui.Context) {
 	}
 	// Escape is back (nav.go). What the library draws over the window, a
 	// dialog or a menu, closes on it by itself; an open terminal keeps it.
-	over := a.dialogOpen() || a.sessMenu || a.view != nil && !a.mobile || a.termOpen && !a.inboxOpen
+	over := a.voice.rec != nil || a.dialogOpen() || a.sessMenu || a.view != nil && !a.mobile || a.termOpen && !a.inboxOpen
 	if a.canBack() && !over && c.Shortcut(0, ui.KeyEscape) {
 		a.Back()
 	}
@@ -51,6 +51,7 @@ func (a *App) View(c *ui.Context) {
 	a.runPending(c)
 	a.takeBack()
 	a.tick(c)
+	a.voiceTick(c)
 	a.mobile = w < MobileWidth
 	a.inboxTick(c)
 	defer a.watchStats(c) // after a tap of this frame

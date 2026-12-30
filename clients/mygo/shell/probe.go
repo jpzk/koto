@@ -46,7 +46,8 @@ type Snapshot struct {
 	Delete      *SnapDelete           `json:"delete,omitempty"` // the open delete dialog
 	Conf        *SnapConf             `json:"conf,omitempty"`   // the open configuration form
 	Attached    string                `json:"attached"`
-	Place       string                `json:"place"` // the location chip: "asking", why there is none, or the place as it goes
+	Place       string                `json:"place"`           // the location chip: "asking", why there is none, or the place as it goes
+	Voice       *SnapVoice            `json:"voice,omitempty"` // voice messages, where there is an engine
 	AttachErr   string                `json:"attach_error"`
 	AttachStill bool                  `json:"attach_still"`     // the attachment has its preview picture
 	Upload      *SnapUpload           `json:"upload,omitempty"` // the video on its way
@@ -60,6 +61,16 @@ type Snapshot struct {
 	// Rects are the marked elements' boxes, x y w h in content DIPs, only
 	// after MeasureLayout (layout.go).
 	Rects map[string][4]float32 `json:"rects,omitempty"`
+}
+
+// SnapVoice is what voice messages are at: the seconds of the one being spoken,
+// and those on their way.
+type SnapVoice struct {
+	Recording bool     `json:"recording"`
+	Locked    bool     `json:"locked"`
+	Seconds   float64  `json:"seconds"`
+	Hint      string   `json:"hint"`
+	Notes     []string `json:"notes"`
 }
 
 // SnapNew is the new-session form.
@@ -205,6 +216,7 @@ func (a *App) Snapshot() Snapshot {
 	s := Snapshot{Rects: a.rects, Layout: a.Layout(), Width: a.width, Zoom: a.zoom.Value(), Link: a.link, Loaded: a.loaded, Running: a.running(),
 		Draft: a.draft, Thumbs: a.ThumbCount(), Viewer: a.ViewerState(), Attached: a.Attached(), Place: a.placeState(),
 		AttachErr: a.attachErr, Error: a.errText, NavNote: a.HistoryNote(), Composer: [4]float32{a.composerBox.X, a.composerBox.Y, a.composerBox.W, a.composerBox.H}}
+	s.Voice = a.snapVoice()
 	s.AttachStill = a.attach != nil && a.attach.bmp != nil
 	if u := a.uploading; u != nil {
 		s.Upload = &SnapUpload{u.sent, u.size}

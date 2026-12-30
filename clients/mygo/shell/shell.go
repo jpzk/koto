@@ -52,6 +52,7 @@ type item struct {
 	thumb    *thumb          // a sent image, for a user msg with image_mime
 	slots    []*picSlot      // an agent message's images, in order (chatimage.go)
 	videos   []*videoSlot    // and its videos (chatvideo.go)
+	voice    []float32       // the bars of a message that was spoken (voice.go)
 	kept     kept            // what its text parsed to (chatlog.go)
 	row      rowBox          // where its row of the log is
 	looked   int             // how much of its text was looked through for images (findImages)
@@ -256,6 +257,8 @@ type App struct {
 	mSearch   bool
 	mSheet    bool
 
+	voice voiceState // voice messages (voice.go)
+
 	nav      navState // the browser's history (nav.go)
 	sessMenu bool     // the desktop header's session menu is open
 
@@ -302,6 +305,7 @@ func (a *App) zoomAnchor(x, y, from, to float32) {
 // Cancelling ctx ends every subscription.
 func (a *App) Start(ctx context.Context) {
 	a.ctx = ctx
+	a.probeVoice()
 	go func() {
 		groups, err := a.be.Groups(ctx)
 		a.post(func() {
@@ -424,6 +428,7 @@ func (a *App) apply(ch *chat, ev backend.Event) {
 		ch.items = append(ch.items, it)
 		ch.byID[ev.ID] = it
 		a.echoImage(ch, it)
+		a.voiceEcho(ch, it)
 		if ev.T == backend.EvMsg && ev.Role == backend.RoleAssistant && ch.turn == backend.TurnRunning {
 			ch.streamID = ev.ID
 		}
@@ -661,6 +666,9 @@ func (a *App) SetLink(s string) {
 		for _, ch := range a.chats {
 			ch.loseQueue()
 		}
+	}
+	if a.link == linkLost && s != linkLost {
+		a.probeVoice() // it may be another koto-web now
 	}
 	a.link = s
 }

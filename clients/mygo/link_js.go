@@ -21,22 +21,24 @@ import (
 type bridgeLink struct {
 	site  ws.Site
 	mock  bool
-	long  bool // ?inbox=long: the mock starts with mock.LongInbox (layout checks)
-	mixed bool // ?inbox=mixed: mock.Options.MixedInbox
-	list  bool // ?list=long: the mock starts with its layout sessions (layout checks)
-	high  bool // ?usage=high: mock.Options.HighUsage
-	pics  bool // ?images=1: mock.Options.Pictures
-	links bool // ?links=1: mock.Options.Links
-	chat  int  // ?long=5000: mock.Options.Long
-	held  bool // ?turn=held: a turn runs until it is interrupted (mock.Options.Hold)
+	long  bool          // ?inbox=long: the mock starts with mock.LongInbox (layout checks)
+	mixed bool          // ?inbox=mixed: mock.Options.MixedInbox
+	list  bool          // ?list=long: the mock starts with its layout sessions (layout checks)
+	high  bool          // ?usage=high: mock.Options.HighUsage
+	pics  bool          // ?images=1: mock.Options.Pictures
+	links bool          // ?links=1: mock.Options.Links
+	chat  int           // ?long=5000: mock.Options.Long
+	held  bool          // ?turn=held: a turn runs until it is interrupted (mock.Options.Hold)
+	voice time.Duration // ?voice=2000: an engine for voice messages that takes 2 s (mock.Options.Voice)
 }
 
 func newLink() link {
 	loc := js.Global().Get("location")
 	q, _ := url.ParseQuery(strings.TrimPrefix(loc.Get("search").String(), "?"))
 	chat, _ := strconv.Atoi(q.Get("long"))
+	voice, _ := strconv.Atoi(q.Get("voice"))
 	site := ws.Site{Fetch: ws.BrowserFetch, Base: loc.Get("origin").String(), Secrets: ws.NewSecrets(secretCell{}), Uploads: ws.BrowserUpload}
-	return bridgeLink{site: site, mock: q.Get("mock") == "1", long: q.Get("inbox") == "long", mixed: q.Get("inbox") == "mixed", list: q.Get("list") == "long", high: q.Get("usage") == "high", pics: q.Get("images") == "1", links: q.Get("links") == "1", held: q.Get("turn") == "held", chat: min(chat, 20000)}
+	return bridgeLink{site: site, mock: q.Get("mock") == "1", long: q.Get("inbox") == "long", mixed: q.Get("inbox") == "mixed", list: q.Get("list") == "long", high: q.Get("usage") == "high", pics: q.Get("images") == "1", links: q.Get("links") == "1", held: q.Get("turn") == "held", voice: time.Duration(voice) * time.Millisecond, chat: min(chat, 20000)}
 }
 
 func (b bridgeLink) LoggedIn(ctx context.Context) (bool, error) {
@@ -69,6 +71,16 @@ func (b bridgeLink) Backend(state func(string)) backend.Backend {
 		opt := mock.Options{Delay: 60 * time.Millisecond, LongInbox: b.long, MixedInbox: b.mixed, Layout: b.list, HighUsage: b.high, StatsEvery: 3 * time.Second, Pictures: b.pics, Links: b.links, Long: b.chat}
 		if b.held {
 			opt.Hold = make(chan struct{})
+		}
+		if b.voice > 0 {
+			opt.Voice = func(ctx context.Context, _ []byte) (string, error) {
+				select {
+				case <-ctx.Done():
+					return "", ctx.Err()
+				case <-time.After(b.voice):
+					return "Run the tests again and tell me which ones fail.", nil
+				}
+			}
 		}
 		return mock.New(opt)
 	}

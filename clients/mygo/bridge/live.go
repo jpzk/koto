@@ -158,7 +158,7 @@ func ownPage(allowNone bool, h http.Handler) http.Handler {
 }
 
 // bodyTimeout is how long a client may take to send a request body. The one
-// large body is a video, which has its own (upload.go).
+// large body is a video, which has its own (upload.go), as has /voice.
 var bodyTimeout = 10 * time.Second
 
 // limitBody sets that deadline ahead of every handler: net/http also reads a

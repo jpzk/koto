@@ -158,7 +158,7 @@ ARTIFACTS := koto koto-tui $(FCASSETS)/firecracker $(FCASSETS)/vmlinux $(FCASSET
 # install.sh is EMBEDDED in koto (koto update runs it; see daemon/update.go),
 # so the copy under daemon/installer/ is refreshed before every build —
 # TestEmbeddedInstallerMatchesTheRepoCopy fails if the two ever drift.
-koto: $(wildcard daemon/*.go) $(wildcard protocol/pb/*.go) daemon/go.mod daemon/go.sum protocol/go.mod protocol/go.sum go.work Makefile install.sh
+koto: $(wildcard daemon/*.go) daemon/voice.sha256 daemon/voice-licenses.txt $(wildcard protocol/pb/*.go) daemon/go.mod daemon/go.sum protocol/go.mod protocol/go.sum go.work Makefile install.sh
 	$(need-container)
 	cp install.sh daemon/installer/install.sh
 	$(GO_BUILD_RUN) \
@@ -327,7 +327,7 @@ dist: $(ARTIFACTS)
 	@# Clear THIS arch's assets from earlier runs first: SHA256SUMS hashes every
 	@# *_<arch>.zst in the directory, so a leftover would be listed and signed.
 	@# Assets are <name>_<version>_<arch>.zst — the separator is '_', not '-'.
-	@rm -f $(DIST_DIR)/*_$(DIST_ARCH).zst $(DIST_DIR)/*_$(DIST_ARCH).cdx.json $(DIST_DIR)/koto-web-static_*.tar $(DIST_DIR)/koto-web-static_*.tar.zst $(DIST_DIR)/SHA256SUMS $(DIST_DIR)/SHA256SUMS.asc
+	@rm -f $(DIST_DIR)/*_$(DIST_ARCH).zst $(DIST_DIR)/*_$(DIST_ARCH).cdx.json $(DIST_DIR)/koto-web-static_*.tar $(DIST_DIR)/koto-web-static_*.tar.zst $(DIST_DIR)/koto-voice* $(DIST_DIR)/SHA256SUMS $(DIST_DIR)/SHA256SUMS.asc
 	@echo "==> packaging koto $(DIST_VERSION) for $(DIST_ARCH)"
 	@for a in $(ARTIFACTS); do \
 	  v=$(call assetver,$$a); \
@@ -364,6 +364,12 @@ dist: $(ARTIFACTS)
 	  zstd -$(DIST_ZSTD_LVL) -T0 -q -f -o "$$t.zst" "$$t" || exit 1; \
 	  printf '    %-26s %6s KiB -> %s\n' $(WEB_DIR) \
 	    "$$(( $$(stat -c %s "$$t.zst") / 1024 ))" "$$t.zst"
+	@# The two optional voice assets and their licence texts (docs/voice.md).
+	@# A helper or model that is not in daemon/voice.sha256 stops the release.
+	@$(MAKE) --no-print-directory voice
+	@sh voice/release.sh pack $(VOICE_DIR) $(DIST_DIR) $(DIST_VERSION) $(DIST_ARCH)
+	@for f in $(VOICE_ASSETS); do \
+	  printf '    %-26s %6s KiB -> %s\n' $(VOICE_DIR) "$$(( $$(stat -c %s "$$f") / 1024 ))" "$$f"; done
 	@# SHA256SUMS over the ASSETS AS UPLOADED, so a download can be checked
 	@# before it is decompressed: `sha256sum -c SHA256SUMS` in the download
 	@# directory. Be clear about what this is and is not. It travels with the
@@ -389,18 +395,24 @@ dist: $(ARTIFACTS)
 	@# same reason: that installer would refuse koto-web_* as an unexpected
 	@# asset. The current one fetches them when a web client is installed.
 	@# Check them:  sed -n 's/^# web: //p' SHA256SUMS | sha256sum -c -
+	@# The voice assets are "# voice:" and "# voice-licenses:" lines, again for
+	@# the same reason. `koto voice install` fetches them, and `koto update`
+	@# where they are installed.
 	@( cd $(DIST_DIR) && { echo "# koto-version: $$(echo '$(DIST_VERSION)' | sed 's/^v//')"; \
-	    for z in *_$(DIST_ARCH).zst; do [ "$$z" = $(DIST_WEB_BIN) ] || sha256sum "$$z" || exit 1; done; \
+	    for z in *_$(DIST_ARCH).zst; do case "$$z" in $(DIST_WEB_BIN)|koto-voice_*) continue ;; esac; sha256sum "$$z" || exit 1; done; \
 	    sha256sum *_$(DIST_ARCH).cdx.json | sed 's/^/# sbom: /'; \
-	    sha256sum $(DIST_WEB_BIN) $(DIST_WEB_TAR).zst | sed 's/^/# web: /'; } > SHA256SUMS )
+	    sha256sum $(DIST_WEB_BIN) $(DIST_WEB_TAR).zst | sed 's/^/# web: /'; \
+	    sh "$(CURDIR)/voice/release.sh" lines . $(DIST_VERSION) $(DIST_ARCH) || exit 1; } > SHA256SUMS )
 	@test "$$(sed -n 's/^# sbom: [0-9a-f]\{64\}  //p' $(DIST_DIR)/SHA256SUMS)" = "$(DIST_SBOM)" || { \
 	  echo "SHA256SUMS should list exactly one SBOM, $(DIST_SBOM)"; exit 1; }
 	@test "$$(sed -n 's/^# web: [0-9a-f]\{64\}  //p' $(DIST_DIR)/SHA256SUMS | tr '\n' ' ')" = "$(DIST_WEB_BIN) $(DIST_WEB_TAR).zst " || { \
 	  echo "SHA256SUMS should list exactly the two web assets as '# web:' lines"; exit 1; }
 	@! grep -v '^#' $(DIST_DIR)/SHA256SUMS | grep -q 'koto-web' || { \
 	  echo "a koto-web asset is a plain SHA256SUMS entry: install.sh would refuse the release"; exit 1; }
+	@sh voice/release.sh check $(DIST_DIR) $(DIST_VERSION) $(DIST_ARCH)
 	@echo "    SHA256SUMS over the uploaded assets (+ $(DIST_SBOM) as a signed '# sbom:' line,"
-	@echo "    + $(DIST_WEB_BIN) and $(DIST_WEB_TAR).zst as signed '# web:' lines)"
+	@echo "    + $(DIST_WEB_BIN) and $(DIST_WEB_TAR).zst as signed '# web:' lines,"
+	@echo "    + $(notdir $(VOICE_ASSETS)) as signed '# voice' lines)"
 	@# Signing is SEPARATE and may happen elsewhere. The release key should not
 	@# have to live on a build host, so dist signs only if the secret key
 	@# happens to be here and otherwise tells you what to sign and where to put
@@ -443,7 +455,10 @@ dist: $(ARTIFACTS)
 	  "committed at this tag, before anything is installed." "" \
 	  "Optional, installed only where a web client already is: $(DIST_WEB_BIN) (the koto-web" \
 	  "bridge) and $(DIST_WEB_TAR).zst (the web client it serves), listed in the" \
-	  "signed SHA256SUMS as '# web:' lines: \`sed -n 's/^# web: //p' SHA256SUMS | sha256sum -c -\`."; } > $(DIST_DIR)/NOTES.md
+	  "signed SHA256SUMS as '# web:' lines: \`sed -n 's/^# web: //p' SHA256SUMS | sha256sum -c -\`." "" \
+	  "Optional too, voice messages in koto web: \`koto voice install\` fetches the speech helper" \
+	  "(whisper.cpp) and its model (Whisper base.en), '# voice:' lines of the signed SHA256SUMS." \
+	  "$(notdir $(word 3,$(VOICE_ASSETS))) has their licences and says where the sources are."; } > $(DIST_DIR)/NOTES.md
 	@echo "next:  make release-draft   (uploads the assets + SHA256SUMS to a draft release)"
 
 # ONE CycloneDX 1.6 SBOM for the release, koto_<version>_<arch>.cdx.json,
@@ -495,7 +510,7 @@ RELEASE_TARGET ?= release/$(DIST_VERSION)
 # release is immutable and there is no later upload. The web assets too: the
 # koto-web binary matches *_<arch>.zst, the static bundle is added by name.
 DIST_SBOMS      = $(wildcard $(DIST_DIR)/*_$(DIST_ARCH).cdx.json)
-DIST_ASSETS     = $(wildcard $(DIST_DIR)/*_$(DIST_ARCH).zst) $(wildcard $(DIST_DIR)/$(DIST_WEB_TAR).zst) $(DIST_SBOMS)
+DIST_ASSETS     = $(wildcard $(DIST_DIR)/*_$(DIST_ARCH).zst) $(wildcard $(DIST_DIR)/$(DIST_WEB_TAR).zst) $(filter-out %_$(DIST_ARCH).zst,$(wildcard $(VOICE_ASSETS))) $(DIST_SBOMS)
 GH_RELEASE      = gh release --repo $(GH_REPO)
 
 release-draft:
@@ -505,6 +520,7 @@ release-draft:
 	@test "$(notdir $(DIST_SBOMS))" = "$(DIST_SBOM)" || { echo "expected exactly one SBOM, $(DIST_DIR)/$(DIST_SBOM) - run 'make dist' first"; exit 1; }
 	@( cd $(DIST_DIR) && sed -n 's/^# sbom: //p' SHA256SUMS | grep -q . && sed -n 's/^# sbom: //p' SHA256SUMS | sha256sum -c - >/dev/null ) || { \
 	  echo "the SBOM in $(DIST_DIR) does not match SHA256SUMS - re-run 'make dist'"; exit 1; }
+	@sh voice/release.sh check $(DIST_DIR) $(DIST_VERSION) $(DIST_ARCH) || { echo "re-run 'make dist'"; exit 1; }
 	@grep -qv '^\#' $(MANIFEST) 2>/dev/null || { \
 	  echo "$(MANIFEST) has no entries - run 'make dist' so the committed manifest"; \
 	  echo "describes the bytes you are about to publish"; exit 1; }
@@ -548,6 +564,8 @@ release:
 	@test "$$(sed -n 's/^# koto-version: //p' $(DIST_DIR)/SHA256SUMS)" = "$$(echo '$(DIST_VERSION)' | sed 's/^v//')" || { \
 	  echo "!! $(DIST_DIR)/SHA256SUMS does not say '# koto-version: $(DIST_VERSION)' - install.sh would refuse it."; \
 	  echo "   Re-run 'make dist' and sign the new file. Nothing was uploaded."; exit 1; }
+	@sh voice/release.sh check $(DIST_DIR) $(DIST_VERSION) $(DIST_ARCH) || { \
+	  echo "!! Re-run 'make dist' and sign the new file. Nothing was uploaded."; exit 1; }
 	@test "$$($(GH_RELEASE) view $(DIST_VERSION) --json isDraft --jq .isDraft 2>/dev/null)" = true || { \
 	  echo "!! no draft release $(DIST_VERSION) on $(GH_REPO) - run 'make release-draft' first"; exit 1; }
 	@# The uploaded SHA256SUMS must be the file that was signed.
@@ -680,6 +698,23 @@ web-static:
 	$(need-container)
 	$(GO_BUILD_RUN) sh -c 'cd clients/mygo && sh build-web.sh'
 	@test -s $(WEB_DIR)/index.html && test -s $(WEB_DIR)/sw.js && test -s $(WEB_DIR)/manifest.webmanifest
+
+# --- voice messages: the speech helper and its model -----------------------
+# Two OPTIONAL release assets (docs/voice.md), signed as "# voice:" lines of
+# SHA256SUMS, and the licence texts that go with them. `koto voice install`
+# fetches them, nothing else does. The bytes have to be those of
+# daemon/voice.sha256: PIN, which accepts others, is taken out on purpose, and
+# files that are already right are not built again.
+VOICE_DIR ?= dist-voice
+VOICE_ASSETS = $(DIST_DIR)/koto-voice_$(patsubst v%,%,$(DIST_VERSION))_$(DIST_ARCH).zst \
+	$(DIST_DIR)/koto-voice-model_$(patsubst v%,%,$(DIST_VERSION)).zst \
+	$(DIST_DIR)/koto-voice-licenses_$(patsubst v%,%,$(DIST_VERSION)).txt
+.PHONY: voice
+voice:
+	@if sh voice/release.sh have $(VOICE_DIR); then \
+	  echo "$(VOICE_DIR) has the helper and the model of daemon/voice.sha256"; \
+	else env -u PIN MODEL=1 voice/build.sh $(VOICE_DIR); fi
+	@sh voice/release.sh have $(VOICE_DIR) || { echo "$(VOICE_DIR) is not what daemon/voice.sha256 pins"; exit 1; }
 
 # --- run / interactive targets ---------------------------------------------
 # OAuth into ./creds. A thin alias for `koto claude-login` now: that command

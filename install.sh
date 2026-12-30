@@ -61,6 +61,11 @@
 #      and are handed to `koto install` in web-assets/. Without one they are
 #      not even downloaded.
 #
+#   6. The two files of voice messages (docs/voice.md) likewise, from the
+#      "# voice:" lines: where they are installed already, or alone with
+#      --voice, which is what `koto voice install` runs. koto then holds the
+#      unpacked bytes to the hashes that are compiled into it.
+#
 # WHAT IT DOES NOT PROVE. That the release is what the koto authors intended —
 # only that it was signed by the key this script names. The source clone is
 # fetched over HTTPS from the repository and is not signature-checked, so it
@@ -87,6 +92,9 @@ PUBKEY="${KOTO_RELEASE_PUBKEY:-}"
 # installing and has these paths fixed: overriding them here is for tests).
 UNIT="${KOTO_UNIT_FILE:-/etc/systemd/system/koto.service}"
 WEB_LIB="${KOTO_WEB_LIB:-/usr/local/lib/koto}"
+VOICE_LIB="${KOTO_VOICE_LIB:-/usr/local/lib/koto/voice}"
+CPUINFO="${KOTO_CPUINFO:-/proc/cpuinfo}"
+VOICE_ONLY=0
 MANIFEST=""
 NEXT=""
 DO_INSTALL=1
@@ -96,6 +104,7 @@ YES=""
 usage() {
 	cat <<EOF
 usage: install.sh [--version X] [--no-attach] [--yes] [--download-only [--dest DIR] [--manifest FILE]]
+       install.sh --voice DIR [--version X]
 
   --version X       release to install (default: latest)
   --no-attach       stop after koto setup instead of opening the TUI
@@ -106,6 +115,8 @@ usage: install.sh [--version X] [--no-attach] [--yes] [--download-only [--dest D
   --dest DIR        where --download-only unpacks (default: the current dir)
   --manifest FILE   also check the unpacked artifacts against FILE, a
                     sha256sum(1) list that did not come from the release
+  --voice DIR       fetch and verify only the two files of voice messages, into
+                    DIR/voice-assets (what `koto voice install` runs)
   --next TEXT       the command to suggest once a --download-only run is done
 EOF
 }
@@ -117,6 +128,7 @@ while [ $# -gt 0 ]; do
 	--download-only) DO_INSTALL=0; shift ;;
 	--manifest) MANIFEST="${2:?--manifest needs a value}"; shift 2 ;;
 	--next) NEXT="${2:?--next needs a value}"; shift 2 ;;
+	--voice) DEST="${2:?--voice needs a directory}"; VOICE_ONLY=1; DO_INSTALL=0; shift 2 ;;
 	--no-attach) ATTACH=0; shift ;;
 	--yes) YES=-y; shift ;;
 	-h | --help) usage; exit 0 ;;
@@ -164,6 +176,16 @@ case "$(uname -s)/$(uname -m)" in
 Linux/x86_64) ;;
 *) die "koto is Linux/x86_64 only (this is $(uname -s)/$(uname -m))" ;;
 esac
+
+# The speech helper is built for x86-64 with these and dies without them.
+voice_cpu() {
+	flags=" $(grep -m1 '^flags[[:space:]]*:' "$CPUINFO" 2>/dev/null | cut -d: -f2-) "
+	for f in avx2 fma bmi2 f16c; do
+		case "$flags" in *" $f "*) ;; *) return 1 ;; esac
+	done
+}
+[ "$VOICE_ONLY" -eq 0 ] || voice_cpu ||
+	die "voice messages need a CPU with AVX2, FMA, BMI2 and F16C, and this one lacks them: nothing was downloaded"
 
 tools="curl gpg zstd sha256sum"
 [ "$DO_INSTALL" -eq 0 ] || tools="git $tools"
@@ -245,7 +267,7 @@ if [ "$DO_INSTALL" -eq 1 ]; then
 	# trust anchors (creds/ca.key, server.key, clients.allow, tokens.json,
 	# acl.json) or standing orders (schedules.json, goals.json) for a fresh
 	# install to adopt. Nothing legitimate ships them, so remove them outright.
-	( cd "$DEST" && rm -rf -- creds groups groups*.json schedules.json goals.json metrics.jsonl web-assets ) ||
+	( cd "$DEST" && rm -rf -- creds groups groups*.json schedules.json goals.json metrics.jsonl web-assets voice-assets ) ||
 		die "could not scrub daemon state from the clone"
 fi
 [ -n "$DEST" ] || DEST="$PWD"
@@ -363,17 +385,17 @@ web_installed() {
 web_bin="koto-web_${VER}_$ARCH.zst"
 web_tar="koto-web-static_$VER.tar"
 web_assets=""
-# web_sums FILE NAME NAME: the two "# web:" entries of FILE as sha256sum(1)
+# pair_sums TAG FILE NAME NAME: the two "# TAG:" entries of FILE as sha256sum(1)
 # lines; fails unless they are exactly these names, once each.
-web_sums() {
-	[ "$(grep -c '^# web:' "$1")" -eq 2 ] || return 1
-	sed -n 's/^# web: \([0-9a-f]\{64\}  [^ ]*\)$/\1/p' "$1" |
-		awk -v a="$2" -v b="$3" '{ print; if ($2 == a) na++; else if ($2 == b) nb++ }
+pair_sums() {
+	[ "$(grep -c "^# $1:" "$2")" -eq 2 ] || return 1
+	sed -n "s/^# $1: \([0-9a-f]\{64\}  [^ ]*\)\$/\1/p" "$2" |
+		awk -v a="$3" -v b="$4" '{ print; if ($2 == a) na++; else if ($2 == b) nb++ }
 			END { exit !(NR == 2 && na == 1 && nb == 1) }'
 }
 if [ "$DO_INSTALL" -eq 1 ] && web_installed; then
 	if grep -q '^# web:' "$STAGE/SHA256SUMS"; then
-		web_sums "$STAGE/SHA256SUMS" "$web_bin" "$web_tar.zst" >"$STAGE/SHA256SUMS.web" ||
+		pair_sums web "$STAGE/SHA256SUMS" "$web_bin" "$web_tar.zst" >"$STAGE/SHA256SUMS.web" ||
 			die "the '# web:' lines of SHA256SUMS are not exactly $web_bin and $web_tar.zst — nothing was installed"
 		web_assets="$web_bin $web_tar.zst"
 		echo "    web client installed here: updating it too"
@@ -382,10 +404,40 @@ if [ "$DO_INSTALL" -eq 1 ] && web_installed; then
 	fi
 fi
 
-n=$(echo "$assets $web_assets" | wc -w)
+# The two files of voice messages: "# voice:" lines, same rules. They are 60 MB,
+# so an update leaves them out when the installed ones are what this release
+# pins. That list is from the clone, which is fine for this: `koto install`
+# checks against the hashes in koto itself, wrong files only turn voice off.
+voice_bin="koto-voice_${VER}_$ARCH.zst"
+voice_model="koto-voice-model_$VER.zst"
+voice_assets=""
+voice_current() {
+	pins="$DEST/daemon/voice.sha256"
+	[ -s "$pins" ] && (cd "$VOICE_LIB" && sha256sum -c "$pins" >/dev/null 2>&1)
+}
+if [ "$VOICE_ONLY" -eq 1 ] || { [ "$DO_INSTALL" -eq 1 ] && [ -e "$VOICE_LIB" ]; }; then
+	if ! grep -q '^# voice:' "$STAGE/SHA256SUMS"; then
+		[ "$VOICE_ONLY" -eq 0 ] ||
+			die "koto $VER has no files for voice messages: nothing was downloaded"
+		echo "    koto $VER lists no files for voice messages: the installed ones will be left as they are"
+	elif ! pair_sums voice "$STAGE/SHA256SUMS" "$voice_bin" "$voice_model" >"$STAGE/SHA256SUMS.voice"; then
+		die "the '# voice:' lines of SHA256SUMS are not exactly $voice_bin and $voice_model — nothing was installed"
+	elif ! voice_cpu; then
+		echo "    voice messages are installed here, but this CPU cannot run them: not downloading them"
+	elif [ "$VOICE_ONLY" -eq 0 ] && voice_current; then
+		echo "    voice messages installed here: the same files in koto $VER"
+	else
+		voice_assets="$voice_bin $voice_model"
+		[ "$VOICE_ONLY" -eq 1 ] || echo "    voice messages installed here: updating them too"
+	fi
+fi
+# With --voice the other assets are not touched, only their list was checked.
+[ "$VOICE_ONLY" -eq 0 ] || assets=""
+
+n=$(echo "$assets $web_assets $voice_assets" | wc -w)
 step "downloading $n assets"
 i=0
-for a in $assets $web_assets; do
+for a in $assets $web_assets $voice_assets; do
 	i=$((i + 1))
 	echo "    ($i/$n) $a"
 	getp "$BASE/$a" "$STAGE/$a"
@@ -393,10 +445,12 @@ for a in $assets $web_assets; do
 done
 
 step "checking the assets against the signed SHA256SUMS"
-(cd "$STAGE" && sha256sum -c SHA256SUMS.body >/dev/null) ||
+[ -z "$assets" ] || (cd "$STAGE" && sha256sum -c SHA256SUMS.body >/dev/null) ||
 	die "an asset does not match the signed SHA256SUMS — nothing was installed"
 [ -z "$web_assets" ] || (cd "$STAGE" && sha256sum -c SHA256SUMS.web >/dev/null) ||
 	die "a web client asset does not match the signed SHA256SUMS — nothing was installed"
+[ -z "$voice_assets" ] || (cd "$STAGE" && sha256sum -c SHA256SUMS.voice >/dev/null) ||
+	die "a file for voice messages does not match the signed SHA256SUMS — nothing was installed"
 echo "    all $n match"
 
 step "unpacking into $DEST"
@@ -420,6 +474,12 @@ if [ -n "$web_assets" ]; then
 	zstd -qdf "$STAGE/$web_bin" -o "$STAGE/out/web-assets/koto-web" || die "could not decompress $web_bin"
 	zstd -qdf "$STAGE/$web_tar.zst" -o "$STAGE/out/web-assets/$web_tar" || die "could not decompress $web_tar.zst"
 fi
+if [ -n "$voice_assets" ]; then
+	echo "    voice-assets"
+	mkdir "$STAGE/out/voice-assets"
+	zstd -qdf "$STAGE/$voice_bin" -o "$STAGE/out/voice-assets/koto-voice" || die "could not decompress $voice_bin"
+	zstd -qdf "$STAGE/$voice_model" -o "$STAGE/out/voice-assets/ggml-base.en-q5_1.bin" || die "could not decompress $voice_model"
+fi
 chmod +x "$STAGE/out/koto" "$STAGE/out/koto-tui" \
 	"$STAGE/out/fcassets/firecracker" "$STAGE/out/fcassets/vmlinux" 2>/dev/null || true
 if [ -n "$MANIFEST" ]; then
@@ -430,7 +490,7 @@ if [ -n "$MANIFEST" ]; then
 	(cd "$STAGE/out" && sha256sum -c "$STAGE/manifest.body" >/dev/null) ||
 		die "the unpacked artifacts do not match $MANIFEST — nothing was installed"
 	if [ -n "$web_assets" ] && grep -q '^# web:' "$MANIFEST"; then
-		web_sums "$MANIFEST" koto-web "$web_tar" >"$STAGE/manifest.web" &&
+		pair_sums web "$MANIFEST" koto-web "$web_tar" >"$STAGE/manifest.web" &&
 			(cd "$STAGE/out/web-assets" && sha256sum -c "$STAGE/manifest.web" >/dev/null) ||
 			die "the unpacked web client does not match $MANIFEST — nothing was installed"
 	fi
@@ -440,10 +500,11 @@ fi
 # Move the files in one at a time. An `rm -rf` of the destination followed by
 # a rename would wipe a clone when the destination is one (`make fetch` passes
 # --dest .).
-mkdir -p "$DEST/fcassets"
+[ -z "$outs" ] || mkdir -p "$DEST/fcassets"
 for rel in $outs; do
 	mv -f "$STAGE/out/$rel" "$DEST/$rel"
 done
+[ -z "$voice_assets" ] || mv "$STAGE/out/voice-assets" "$DEST/voice-assets" # daemon/voice_install.go
 # `koto install` picks these up (daemon/web_assets.go), under fixed names.
 if [ -n "$web_assets" ]; then
 	mv "$STAGE/out/web-assets/$web_tar" "$STAGE/out/web-assets/koto-web-static.tar"

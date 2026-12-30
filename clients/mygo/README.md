@@ -31,6 +31,9 @@ the same way (see "Native builds"). `?mock=1`, natively `-mock`, runs over the m
                     re-subscribes, entries merge by id.
                     `zoom.go` the app zoom (below), `viewzoom.go` the zoom of
                     the picture in the viewer.
+- `voice/`          the sound of a voice message in plain Go: to 16 kHz, levelled,
+                    silence refused. The hold on the send button is
+                    `shell/voice.go`, the browser's microphone `voice_js.go`
 - `qrscan/`         the QR decoder of the login screen (github.com/makiuchi-d/gozxing)
 - `web/index.html`  page template: loads the hashed `wasm_exec.<hash>.js` +
                     `app.<hash>.wasm`, links the manifest, registers `sw.js`
@@ -38,7 +41,7 @@ the same way (see "Native builds"). `?mock=1`, natively `-mock`, runs over the m
 - `web/sw.js`       hand-written service worker: caches the app shell
                     (index.html, hashed wasm_exec/app.wasm, manifest, icons)
                     in a cache named by the content-hash version; NEVER
-                    intercepts `/ws`, `/auth`, `/logout`, `/file` or `/video`
+                    intercepts `/ws`, `/auth`, `/logout`, `/file`, `/video` or `/voice`
                     (always network)
 - `web/manifest.webmanifest` PWA manifest (standalone, theme #1e1e2e)
 - `cmd/genicons`    writes the PWA icons with image/png (no external tools):
@@ -58,7 +61,8 @@ the same way (see "Native builds"). `?mock=1`, natively `-mock`, runs over the m
   protected store (`mygo.Secrets`: Keychain, Credential Manager, a Secret Service on
   Linux, on Android app storage under a key of its keystore). Where there is
   none they stay in memory until the app ends, and the login screen says so.
-- Not there yet: scanning the QR code, taking a photo, videos, the location. The
+- Not there yet: scanning the QR code, taking a photo, videos, the location, voice
+  messages. The
   zoom is not kept.
 - `native_test.go` runs the app against the bridge's own handler over https, in a
   process of its own (`bridge/native_serve_test.go`). `KOTO_SHOTS=<dir> go test

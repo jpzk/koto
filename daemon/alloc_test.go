@@ -101,6 +101,7 @@ func TestAllocPortNoDupesOverChurn(t *testing.T) {
 // ROOT made a fresh, unclaimed one. Tests that assert on delivery play the
 // tailer themselves via deliverNotify.
 func TestMain(m *testing.M) {
+	voiceTestDispatch() // the jail of voice_test.go re-execs this binary
 	// Stand-in "koto daemon" process for TestUninstallSeesADaemonWithNoUnitFile:
 	// the test re-execs this binary with argv {"koto","daemon"}.
 	if os.Getenv(standInDaemonEnv) == "1" {

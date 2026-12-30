@@ -42,6 +42,7 @@ type uninstallOpts struct {
 	stateDir string
 	purge    bool
 	dry      bool
+	lib      string // webLibDir, where voice messages have their files
 	ui       *setupUI
 }
 
@@ -59,9 +60,9 @@ func (o uninstallOpts) step(args ...string) error {
 func uninstallUsage() {
 	fmt.Fprintln(os.Stderr, `usage: koto uninstall [flags]
 
-Removes the systemd service, the unit file and the koto binaries. Stops the
-daemon first, so every running microVM syncs and unmounts its workspace
-image cleanly.
+Removes the systemd service, the unit file, the koto binaries and the files of
+voice messages. Stops the daemon first, so every running microVM syncs and
+unmounts its workspace image cleanly.
 
 Your data is NOT touched: the state directory (group workspaces, creds,
 schedules, goals, guest assets) and /etc/koto/koto.env are left in place, and
@@ -88,7 +89,7 @@ func uninstallMain(args []string) {
 		uninstallFatal(2, "unexpected argument %q — this command takes flags only", fs.Arg(0))
 	}
 	if err := runUninstall(uninstallOpts{
-		stateDir: *state, purge: *purge, dry: *dry, ui: newSetupUI(*assumeYes, *noColor),
+		stateDir: *state, purge: *purge, dry: *dry, lib: webLibDir, ui: newSetupUI(*assumeYes, *noColor),
 	}); err != nil {
 		uninstallFatal(1, "%v", err)
 	}
@@ -123,7 +124,7 @@ func runUninstall(o uninstallOpts) error {
 		u.info("%s", u.bold("dry run — nothing will be changed"))
 	}
 	present := exists(unitPath) || exists("/usr/local/bin/koto") ||
-		exists("/usr/local/bin/koto-tui") || exists(envFilePath)
+		exists("/usr/local/bin/koto-tui") || exists(envFilePath) || voiceInstalledIn(o.lib)
 	if !present {
 		u.info("nothing installed — no unit, no binaries, no %s", envFilePath)
 		if !o.purge {
@@ -199,6 +200,17 @@ func runUninstall(o uninstallOpts) error {
 		}
 		if !o.dry {
 			u.ok("removed %s", strings.Join(bins, ", "))
+		}
+	}
+
+	// 2a. The files of voice messages: 60 MB that only this daemon uses, and
+	// `koto voice install` brings them back.
+	if voiceInstalledIn(o.lib) {
+		if err := removeVoice(o.step, o.lib); err != nil {
+			return err
+		}
+		if !o.dry {
+			u.ok("removed the files of voice messages")
 		}
 	}
 
