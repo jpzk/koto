@@ -353,18 +353,19 @@ func voiceWatchPeer(ctx context.Context, c *net.UnixConn, cancel context.CancelF
 // ---- one recording ---------------------------------------------------------
 
 // voiceOutput keeps what the helper prints and gives up at the first byte too
-// many.
+// many. The buffer is a field, not embedded: io.Copy would find its ReadFrom and
+// go around the limit.
 type voiceOutput struct {
-	bytes.Buffer
+	buf  bytes.Buffer
 	over context.CancelFunc
 }
 
 func (o *voiceOutput) Write(p []byte) (int, error) {
-	if o.Len()+len(p) > voiceMaxText {
+	if o.buf.Len()+len(p) > voiceMaxText {
 		o.over()
 		return 0, errors.New("too much text")
 	}
-	return o.Buffer.Write(p)
+	return o.buf.Write(p)
 }
 
 // run starts the helper in its jail, gives it the recording and returns the
@@ -413,7 +414,7 @@ func (v *voiceServer) run(ctx context.Context, pcm []byte) (string, error) {
 		}
 		return "", err
 	}
-	return voiceClean(out.Bytes()), nil
+	return voiceClean(out.buf.Bytes()), nil
 }
 
 // voiceClean makes one line of plain text of what the helper printed.

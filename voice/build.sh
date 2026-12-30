@@ -71,16 +71,27 @@ rpm -U --oldpackage --replacepkgs --quiet /tmp/*.rpm
 g++ --version | head -1
 mkdir /src /obj && tar -xzf "/cache/$SRC" -C /src --strip-components=1
 export SOURCE_DATE_EPOCH=0 LC_ALL=C
-F="-fstack-protector-strong -fPIE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS"
+# Each function in a section of its own, so that the link drops what nothing calls.
+F="-ffunction-sections -fdata-sections -fstack-protector-strong -fPIE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS"
 cmake -S /src -B /obj -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
   "-DCMAKE_C_FLAGS=$F" "-DCMAKE_CXX_FLAGS=$F" \
   -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF -DWHISPER_BUILD_EXAMPLES=OFF \
   -DGGML_NATIVE=OFF -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON \
   -DGGML_OPENMP=OFF -DGGML_CCACHE=OFF
 cmake --build /obj --target whisper -j "$JOBS"
-g++ -O2 -std=c++17 -Wall -Wextra $F -I/src/include -I/src/ggml/include -static-pie -s -Wl,-z,relro,-z,now \
-  -o /tmp/koto-voice /voice/main.cpp \
+g++ -O2 -std=c++17 -Wall -Wextra $F -I/src/include -I/src/ggml/include -static-pie -Wl,--gc-sections,-z,relro,-z,now \
+  -o /tmp/koto-voice.sym /voice/main.cpp \
   $(find /obj -name libwhisper.a) $(find /obj -name libggml.a) $(find /obj -name libggml-cpu.a) $(find /obj -name libggml-base.a) -lpthread
+# ggml can load backends from shared libraries: from the directory of the
+# program and from GGML_BACKEND_PATH. Nothing here calls that, so the link has
+# to have dropped it. This proves it, on the binary before its names are gone.
+nm -C /tmp/koto-voice.sym >/tmp/names
+grep -q ' whisper_full$' /tmp/names || { echo "no symbols to check"; exit 1; }
+if grep -E ' (dl_load_library|ggml_backend_load|dlopen|__dlopen)' /tmp/names || grep -a -q GGML_BACKEND_PATH /tmp/koto-voice.sym; then
+  echo "the binary can load shared libraries"; exit 1
+fi
+echo "checked: no code that loads shared libraries"
+strip -o /tmp/koto-voice /tmp/koto-voice.sym
 cat /tmp/koto-voice >&3
 EOF
 chmod 0755 "$OUT/koto-voice.tmp"
