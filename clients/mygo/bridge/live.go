@@ -153,7 +153,7 @@ func ownPage(allowNone bool, h http.Handler) http.Handler {
 }
 
 // bodyTimeout is how long a client may take to send a request body. The only
-// body koto-web wants is the login code.
+// body koto-web wants before a login is its code; /voice sets its own.
 var bodyTimeout = 10 * time.Second
 
 // limitBody sets that deadline ahead of every handler: net/http also reads a
