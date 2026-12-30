@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"koto/clients/mygo/telemetry"
 )
 
 // Videos of agent messages in the chat (docs/DESIGN.md, "Videos").
@@ -148,6 +150,7 @@ func (a *App) openVideo(s *videoSlot) {
 		}
 		if st.Failed != "" {
 			s.failed = st.Failed
+			a.tel.to.Event(telemetry.VideoFailed)
 			a.closeVideo()
 			return
 		}

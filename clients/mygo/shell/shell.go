@@ -18,6 +18,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"koto/clients/mygo/backend"
+	"koto/clients/mygo/telemetry"
 )
 
 // Ref names one session.
@@ -255,6 +256,7 @@ type App struct {
 
 	rects      map[string][4]float32 // layout marks of the last frame (MeasureLayout, layout.go)
 	statusNeed float32               // the width the desktop header's status needs (Snapshot)
+	tel        measure               // telemetry.go
 }
 
 // New returns the UI state for be. post must run fn on the UI thread and
@@ -301,11 +303,14 @@ func (a *App) Start(ctx context.Context) {
 		a.post(func() {
 			if err != nil {
 				a.errText = err.Error()
+				a.tel.fail(telemetry.LoadFailed, err)
 				return
 			}
 			a.setGroups(groups)
 			if !a.hasSel && len(a.groups) > 0 && len(a.groups[0].sessions) > 0 {
 				a.show(a.firstRef())
+			} else if !a.hasSel {
+				a.tel.usable() // there is no session to open
 			}
 		})
 	}()
@@ -368,6 +373,7 @@ func (a *App) show(ref Ref) {
 	if sn := a.node(ref); sn != nil {
 		sn.s.Unread = 0
 	}
+	_, seen := a.chats[ref]
 	ch := a.chatOf(ref)
 	if a.subCancel != nil {
 		if a.subRef == ref {
@@ -380,10 +386,11 @@ func (a *App) show(ref Ref) {
 	}
 	ctx, cancel := context.WithCancel(a.ctx)
 	a.subRef, a.subCancel = ref, cancel
+	a.tel.opening(ch, seen)
 	go func() {
 		events, err := a.be.Subscribe(ctx, ref.Group, ref.Session)
 		if err != nil {
-			a.post(func() { a.errText = err.Error() })
+			a.post(func() { a.errText = err.Error(); a.tel.fail(telemetry.SubscribeFailed, err) })
 			return
 		}
 		for ev := range events {
@@ -397,6 +404,8 @@ func (a *App) show(ref Ref) {
 // msg after the deltas, and the transcript after every resubscribe).
 // Unknown kinds are ignored, as the contract asks. UI thread only.
 func (a *App) apply(ch *chat, ev backend.Event) {
+	_, dup := ch.byID[ev.ID]
+	a.tel.event(ch, &ev, dup)
 	switch ev.T {
 	case backend.EvMsg, backend.EvTool:
 		if ev.QID != "" {
@@ -481,6 +490,9 @@ func (a *App) submitText(text string) bool {
 	a.chatScroll.toEnd()
 	a.deskChat.toEnd()
 	steer := a.running() && a.attach == nil
+	if !a.running() {
+		a.tel.sending(a.chats[ref])
+	}
 	var img *backend.Image
 	at := a.attach
 	if at != nil {
@@ -510,6 +522,8 @@ func (a *App) submitText(text string) bool {
 			a.post(func() {
 				a.errText = err.Error()
 				a.unsend(ref, text, at, pl)
+				a.tel.fail(telemetry.SendFailed, err)
+				a.tel.notSent(a.chats[ref])
 			})
 		}
 	}()
@@ -534,7 +548,7 @@ func (a *App) interrupt() {
 	ref := a.selected
 	go func() {
 		if err := a.be.Interrupt(a.ctx, ref.Group, ref.Session); err != nil {
-			a.post(func() { a.errText = err.Error() })
+			a.post(func() { a.errText = err.Error(); a.tel.fail(telemetry.InterruptFailed, err) })
 		}
 	}()
 }
@@ -639,9 +653,13 @@ func CtxChip(u backend.Event) string {
 // linkLost is the link state of a dropped connection.
 const linkLost = "reconnecting"
 
+// linkUp is the one of a connection to koto-web.
+const linkUp = "bridge connected"
+
 // SetLink sets the backend/connection part of the status line, such as
 // "bridge connected" or "reconnecting". UI thread only.
 func (a *App) SetLink(s string) {
+	a.tel.link(s)
 	if s == linkLost {
 		a.loseStats()
 		for _, ch := range a.chats {

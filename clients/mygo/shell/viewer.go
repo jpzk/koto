@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"koto/clients/mygo/backend"
+	"koto/clients/mygo/telemetry"
 )
 
 // fileView is the in-app viewer of a guest /workspace file.
@@ -75,6 +76,7 @@ func (a *App) OpenPath(path string) {
 		}
 		a.post(func() {
 			v.loading, v.err, v.mime, v.img = false, err, f.Mime, img
+			a.tel.fail(telemetry.FileFailed, err)
 			if err == nil && img == nil {
 				v.text = string(f.Data)
 			}
