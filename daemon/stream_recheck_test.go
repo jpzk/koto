@@ -322,12 +322,16 @@ func TestStreamEndsWhenItsGroupsChange(t *testing.T) {
 
 	emitLogfG("egress", "peer", "info", "late-news")
 	inboxAddNotification("peer", "normal", "", "late-news", "b", "guest")
-	p := filepath.Join(vol("peer"), ".cs")
-	if err := os.MkdirAll(p, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(p, "config.json"), []byte(`{"provider":"claudesdk","model":"late-news"}`), 0o600); err != nil {
-		t.Fatal(err)
+	// tg changes too: WatchState reads acl.json for each frame, so a stream that
+	// may show only tg has nothing to send, and nothing to end with, until then.
+	for g, model := range map[string]string{"peer": "late-news", "tg": "own-news"} {
+		p := filepath.Join(vol(g), ".cs")
+		if err := os.MkdirAll(p, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(p, "config.json"), []byte(`{"provider":"claudesdk","model":"`+model+`"}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	var wg sync.WaitGroup
 	for _, w := range watches {
