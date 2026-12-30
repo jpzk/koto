@@ -23,6 +23,8 @@
     for what still uses it.
   - A symlink in place of an artifact stops the install before anything changes.
   - A template you edited in `<state>/prompts/` stays yours, as before.
+- A key, token or certificate that koto writes again gets the mode of a new one
+  (0600 for keys and tokens), also when the file had been opened up to others.
 
 ### Added
 - koto web: the inbox filters by type and severity too, not only by group. The

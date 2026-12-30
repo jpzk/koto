@@ -144,7 +144,7 @@ Defaults: `-creds creds`. `init -san` defaults to `defaultServerSANs` =
   (`pkiClientNameRE`, `pkiClientNameOK`). Otherwise it fails with
   `invalid client name "<name>": letters, digits and ._- only, no path separators …`.
 - **Writes:**
-  - `client-<name>.key` and `client-<name>.crt`: EC P-256, `CN=<name>`,
+  - `client-<name>.key` (0600) and `client-<name>.crt`: EC P-256, `CN=<name>`,
     825 days, ClientAuth.
   - A line `<fp> <name>` appended to `clients.allow`, unless that fingerprint
     is already present.
@@ -152,6 +152,8 @@ Defaults: `-creds creds`. `init -san` defaults to `defaultServerSANs` =
   - `{"hash", "roles"}` under `<name>` in `tokens.json`.
 - The `tokens.json` update holds an flock on the creds directory
   (`pkiLockCreds`) and writes atomically via a temp file and rename.
+- A file that is there already is written again in place. If it is open to more
+  users than a new one would be, it gets the mode of a new one first (`pkiWriteFile`).
 - A corrupt `tokens.json` fails with `tokens.json is corrupt — fix it on disk first: <err>`.
 - A missing CA key fails with ``ca.key (run `koto pki init` first): <err>``.
 

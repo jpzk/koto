@@ -456,6 +456,17 @@ func pkiWriteFile(path string, data []byte, mode os.FileMode) error {
 	if err != nil {
 		return pkiSymlinkErr(path, err)
 	}
+	// The mode of OpenFile counts only for a new file. One that is there and more
+	// open than mode gets mode, before anything is in it.
+	if fi, err := f.Stat(); err != nil {
+		f.Close()
+		return err
+	} else if fi.Mode().Perm()&^mode != 0 {
+		if err := f.Chmod(mode); err != nil {
+			f.Close()
+			return err
+		}
+	}
 	if _, err := f.Write(data); err != nil {
 		f.Close()
 		return err
