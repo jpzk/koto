@@ -125,11 +125,11 @@ func (a *App) queueCount(c *ui.Context, name string, n int) {
 
 // ---- send now ----
 
-// canSendNow: a waiting text can cut the running turn. An image stays in the
+// canSendNow: a waiting text can cut the running turn. An attachment stays in the
 // queue, a steer goes first anyway, and goal sessions take no steer.
 func (a *App) canSendNow(ref Ref, p backend.Queued) bool {
 	_, ok := a.be.(backend.QueueBackend)
-	return ok && !p.Steer && !p.Image && !strings.HasPrefix(ref.Session, goalPrefix)
+	return ok && !p.Steer && !p.Image && !p.Video && !strings.HasPrefix(ref.Session, goalPrefix)
 }
 
 func (a *App) sendNow(ref Ref, ch *chat, p backend.Queued) {
@@ -255,6 +255,9 @@ func (a *App) queueMeta(p backend.Queued, open bool) string {
 	}
 	if p.Image {
 		s = append(s, "image")
+	}
+	if p.Video {
+		s = append(s, "video")
 	}
 	if p.By != "" {
 		s = append(s, "from "+firstLine(p.By))
