@@ -9,7 +9,9 @@ package main
 // enforces the path, nofollow, regular-file, size, mime and dimension rules
 // (readfile_check.go); this side cleans the path before it leaves the host
 // and re-applies the size, mime and dimension rules to the bytes that come
-// back, since the guest is untrusted.
+// back, since the guest is untrusted. A preview (ReadFileReq.preview) is made
+// in the guest and is one more image to these rules: the host reads the header
+// of what comes back and decodes no picture.
 //
 // Never boots a VM: a stopped (or unknown) group answers codes.Unavailable,
 // like every other observability verb (Jobs, JobLogs). Authorization is the
@@ -67,7 +69,7 @@ func readFileRPC(r *pb.ReadFileReq) (*pb.ReadFileResp, error) {
 		return nil, status.Error(codes.ResourceExhausted, "too many concurrent file reads; retry shortly")
 	}
 	resp, err := readFileCall(r.GetGroup(), &pb.AgentRequest{Op: &pb.AgentRequest_ReadFile{
-		ReadFile: &pb.GuestReadFileReq{Path: rel},
+		ReadFile: &pb.GuestReadFileReq{Path: rel, Preview: r.GetPreview()},
 	}}, readFileTimeout)
 	if err != nil {
 		if resp == nil {

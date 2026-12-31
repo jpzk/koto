@@ -718,6 +718,10 @@ message ReadFileReq {
   string group   = 1;
   string session = 2; // optional; validated, informational (the workspace is per group)
   string path    = 3; // relative to /workspace, or absolute inside it
+  // A picture may come smaller, as a jpeg or png for the chat, made in the
+  // guest. The file itself comes when it is small already, is another type,
+  // or the guest or daemon is older than this field.
+  bool   preview = 4;
 }
 message ReadFileResp {
   string mime  = 1; // image/png | image/jpeg | image/gif | image/webp | text/plain | text/markdown

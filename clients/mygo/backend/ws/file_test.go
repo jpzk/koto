@@ -25,6 +25,10 @@ func TestReadFile(t *testing.T) {
 			w.Write([]byte("# hi"))
 		case "a b/shot.png":
 			w.Header().Set("Content-Type", "image/png")
+			if q.Get("preview") == "1" {
+				w.Write([]byte("small PNG"))
+				return
+			}
 			w.Write([]byte("PNG"))
 		case "evil.html":
 			w.Header().Set("Content-Type", "text/html")
@@ -54,6 +58,11 @@ func TestReadFile(t *testing.T) {
 	f, err := site.ReadFile(ctx, "g1", "notes/x.md")
 	if err != nil || f.Mime != "text/markdown" || string(f.Data) != "# hi" {
 		t.Fatalf("md: %+v %v", f, err)
+	}
+	for want, read := range map[string]func(context.Context, string, string) (backend.File, error){"PNG": site.ReadFile, "small PNG": site.ReadPreview} {
+		if f, err := read(ctx, "g1", "a b/shot.png"); err != nil || string(f.Data) != want {
+			t.Fatalf("%s: %q %v", want, f.Data, err)
+		}
 	}
 	// The path is query-escaped.
 	if f, err := site.ReadFile(ctx, "g1", "a b/shot.png"); err != nil || f.Mime != "image/png" {

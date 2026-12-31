@@ -70,6 +70,14 @@ func TestFileReadFile(t *testing.T) {
 	if ff.last.Group != "main" || ff.last.Session != "default" || ff.last.Path != "goal/y/shot.png" {
 		t.Fatalf("req %+v", ff.last)
 	}
+	if ff.last.Preview {
+		t.Error("a preview nobody asked for")
+	}
+	r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:7414/file?group=main&path=goal/y/shot.png&preview=1", nil)
+	c.on(r)
+	if w := do(h, r); w.Code != 200 || !ff.last.Preview || w.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("preview: %d, asked %v, %v", w.Code, ff.last.Preview, w.Header())
+	}
 	if w := get("notes/x.md", http.MethodGet); w.Code != 200 || w.Header().Get("Content-Type") != "text/markdown; charset=utf-8" || w.Body.String() != "# hi" {
 		t.Fatalf("md: %d %v %q", w.Code, w.Header(), w.Body.String())
 	}
@@ -89,7 +97,7 @@ func TestFileReadFile(t *testing.T) {
 	if w := get("", http.MethodGet); w.Code != 400 {
 		t.Errorf("no path: %d", w.Code)
 	}
-	r := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:7414/file?group=main&path=a.png", nil)
+	r = httptest.NewRequest(http.MethodPost, "http://127.0.0.1:7414/file?group=main&path=a.png", nil)
 	r.Header.Set("Origin", "http://127.0.0.1:7414")
 	c.on(r)
 	if w := do(h, r); w.Code != http.StatusMethodNotAllowed {

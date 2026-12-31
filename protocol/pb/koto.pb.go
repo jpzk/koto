@@ -2945,10 +2945,14 @@ func (x *JobLogsReq) GetTail() int64 {
 
 // ReadFile (see the ReadFile rpc comment and daemon/readfile.go).
 type ReadFileReq struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Group         string                 `protobuf:"bytes,1,opt,name=group,proto3" json:"group,omitempty"`
-	Session       string                 `protobuf:"bytes,2,opt,name=session,proto3" json:"session,omitempty"` // optional; validated, informational (the workspace is per group)
-	Path          string                 `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`       // relative to /workspace, or absolute inside it
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Group   string                 `protobuf:"bytes,1,opt,name=group,proto3" json:"group,omitempty"`
+	Session string                 `protobuf:"bytes,2,opt,name=session,proto3" json:"session,omitempty"` // optional; validated, informational (the workspace is per group)
+	Path    string                 `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`       // relative to /workspace, or absolute inside it
+	// A picture may come smaller, as a jpeg or png for the chat, made in the
+	// guest. The file itself comes when it is small already, is another type,
+	// or the guest or daemon is older than this field.
+	Preview       bool `protobuf:"varint,4,opt,name=preview,proto3" json:"preview,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3002,6 +3006,13 @@ func (x *ReadFileReq) GetPath() string {
 		return x.Path
 	}
 	return ""
+}
+
+func (x *ReadFileReq) GetPreview() bool {
+	if x != nil {
+		return x.Preview
+	}
+	return false
 }
 
 type ReadFileResp struct {
@@ -8228,11 +8239,12 @@ const file_koto_proto_rawDesc = "" +
 	"JobLogsReq\x12\x14\n" +
 	"\x05group\x18\x01 \x01(\tR\x05group\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x12\n" +
-	"\x04tail\x18\x03 \x01(\x03R\x04tail\"Q\n" +
+	"\x04tail\x18\x03 \x01(\x03R\x04tail\"k\n" +
 	"\vReadFileReq\x12\x14\n" +
 	"\x05group\x18\x01 \x01(\tR\x05group\x12\x18\n" +
 	"\asession\x18\x02 \x01(\tR\asession\x12\x12\n" +
-	"\x04path\x18\x03 \x01(\tR\x04path\"`\n" +
+	"\x04path\x18\x03 \x01(\tR\x04path\x12\x18\n" +
+	"\apreview\x18\x04 \x01(\bR\apreview\"`\n" +
 	"\fReadFileResp\x12\x12\n" +
 	"\x04mime\x18\x01 \x01(\tR\x04mime\x12\x12\n" +
 	"\x04data\x18\x02 \x01(\fR\x04data\x12\x12\n" +

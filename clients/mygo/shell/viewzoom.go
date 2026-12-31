@@ -261,7 +261,8 @@ func between(a, b ui.Point) ui.Point { return ui.Point{X: (a.X + b.X) / 2, Y: (a
 // viewPicture is the picture of the viewer in the room that is left.
 func (a *App) viewPicture(c *ui.Context, v *fileView) {
 	z := &v.zoom
-	w, h := v.img.Size()
+	img := v.shown()
+	w, h := img.Size()
 	z.w, z.h = float32(w), float32(h)
 	el := ui.Column(c.Key("viewer/picture")).Grow(1).MinHeight(120).Label("Picture").Role(ui.RoleImage)
 	z.touch(el.Touches(), c.Now())
@@ -272,7 +273,7 @@ func (a *App) viewPicture(c *ui.Context, v *fileView) {
 		z.viewW, z.viewH, z.px = r.W, r.H, p.Scale()
 		at := z.place()
 		at.X, at.Y = at.X+r.X, at.Y+r.Y
-		p.Clip(r, 0, func() { drawPicture(p, v.img, at, r) })
+		p.Clip(r, 0, func() { drawPicture(p, img, at, r) })
 	})
 }
 
@@ -314,7 +315,7 @@ func drawPicture(p *ui.Painter, b *ui.Bitmap, r, view ui.Rect) {
 // zoomButtons zoom the picture without a pinch: out, fit, in. sz is their
 // least size.
 func (v *fileView) zoomButtons(c *ui.Context, sz float32) {
-	if v.img == nil {
+	if v.shown() == nil {
 		return
 	}
 	z := &v.zoom

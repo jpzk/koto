@@ -317,6 +317,15 @@ opens the viewer. Web addresses are never fetched, they stay links.
   moves the log anyway, in the first 2 seconds after the log opens, or after a
   tap on Retry (`settleImages`).
 - A failure is one line: the reason, the path as a link, Retry.
+- The chat asks for a preview (`backend.PreviewReader`). The guest makes it from a
+  jpeg or png over 100 KB: at most 1520 x 640, twice the largest room in the chat,
+  jpeg, or png where something is transparent. So it is sharp, and takes the same
+  room as the original. A small file, a gif, a webp and a guest without previews
+  give the file itself.
+- A tap opens the original. Until it is there the viewer shows the preview, under
+  the line "Loading the original", and zooms it already; the view stays when the
+  original takes its place. If it does not come, the preview stays and the line says
+  why. Nothing is kept in the browser.
 - Only images on the screen or less than a screen away load, 3 at once, 12 per
   message; decoded pictures keep at most 64 MB.
 - A picture the user sent is a 160 x 120 thumbnail in the message. Only the client
@@ -377,6 +386,26 @@ Web addresses are never fetched, they stay links.
 - A failure is one line in the tile: the reason and Retry.
 - `ui/video` of the library is not used: it starts a frame after the tap, where
   an iPhone has no sound, and draws the whole chat for every video frame.
+
+## Attach a picture
+
+A jpeg, png or webp over 300 KB is made smaller before it is sent
+(`backend.Image.Smaller`, `shell/attach.go`).
+
+- A photo is at most 2048 on its longer side, a screenshot 2576. The shorter side
+  stays at least 1080, so a long page keeps text that can be read. The models look
+  at 1568 to 2576 pixels at most.
+- The chip shows the picture, its name, the size **that will be sent**, "was" and
+  the size before, and "personal data removed" if there was any.
+- "Original" sends this one picture in full, "Smaller" goes back. The choice is not
+  kept for the next picture. The original has no metadata either.
+- While it works the chip says "Making it smaller", with a spinner, and Send waits.
+  Remove ends the work. The page goes on: the work gives way every few
+  milliseconds, as a browser page has one thread.
+- It is upright and has no metadata. Transparency stays (png). A gif, an animated
+  png or webp, a small file and one that would not get clearly smaller go as they
+  are.
+- When it fails the chip says "not made smaller, the original goes".
 
 ## Attach a video
 

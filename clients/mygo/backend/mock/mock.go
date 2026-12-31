@@ -29,6 +29,8 @@ type Options struct {
 	Files map[string]backend.File
 	// OnReadFile, when set, answers ReadFile instead of Files.
 	OnReadFile func(ctx context.Context, group, path string) (backend.File, error)
+	// OnReadPreview, when set, answers ReadPreview; else ReadFile does.
+	OnReadPreview func(ctx context.Context, group, path string) (backend.File, error)
 	// OnSend, when set, sees every Send (tests check what was sent).
 	OnSend func(group, session, text string, img *backend.Image)
 	// OnSendVideo, when set, sees every SendVideo first; its error is the
@@ -104,8 +106,9 @@ type Mock struct {
 }
 
 var (
-	_ backend.Backend    = (*Mock)(nil)
-	_ backend.FileReader = (*Mock)(nil)
+	_ backend.Backend       = (*Mock)(nil)
+	_ backend.FileReader    = (*Mock)(nil)
+	_ backend.PreviewReader = (*Mock)(nil)
 )
 
 // ErrUnknownSession is returned for a session the mock does not have.
@@ -483,6 +486,15 @@ func (m *Mock) turn(sd *sessionData, stop <-chan struct{}, group, session, reply
 	u.TokensOut += 4 * len(strings.Join(ReplyChunks(text), ""))
 	u.CtxPct += float64(1200+4*len(text)) / 2000 // of a 200k window
 	emit(u)
+}
+
+// ReadPreview serves Options.OnReadPreview, or the file itself, as an old
+// guest does.
+func (m *Mock) ReadPreview(ctx context.Context, group, path string) (backend.File, error) {
+	if m.opt.OnReadPreview != nil {
+		return m.opt.OnReadPreview(ctx, group, path)
+	}
+	return m.ReadFile(ctx, group, path)
 }
 
 // ReadFile serves Options.Files, keyed "group/path"; anything else is

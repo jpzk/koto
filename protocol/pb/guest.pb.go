@@ -2197,8 +2197,12 @@ func (*ShutdownReq) Descriptor() ([]byte, []int) {
 // regular-file, size, mime and dimension rules; the host re-checks the
 // returned bytes (daemon/readfile.go) since the guest is untrusted.
 type GuestReadFileReq struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Path          string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Path  string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"` // relative to /workspace, already cleaned by the host
+	// A large jpeg or png comes as a small one, made in the guest for the chat
+	// (fcguest/preview.go). An agent that does not know this, and any file it
+	// cannot make smaller, answers the file itself.
+	Preview       bool `protobuf:"varint,2,opt,name=preview,proto3" json:"preview,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2238,6 +2242,13 @@ func (x *GuestReadFileReq) GetPath() string {
 		return x.Path
 	}
 	return ""
+}
+
+func (x *GuestReadFileReq) GetPreview() bool {
+	if x != nil {
+		return x.Preview
+	}
+	return false
 }
 
 type GuestFile struct {
@@ -4057,9 +4068,10 @@ const file_guest_proto_rawDesc = "" +
 	"\asession\x18\x01 \x01(\tR\asession\x12\x12\n" +
 	"\x04cols\x18\x02 \x01(\rR\x04cols\x12\x12\n" +
 	"\x04rows\x18\x03 \x01(\rR\x04rows\"\r\n" +
-	"\vShutdownReq\"&\n" +
+	"\vShutdownReq\"@\n" +
 	"\x10GuestReadFileReq\x12\x12\n" +
-	"\x04path\x18\x01 \x01(\tR\x04path\"I\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\x18\n" +
+	"\apreview\x18\x02 \x01(\bR\apreview\"I\n" +
 	"\tGuestFile\x12\x12\n" +
 	"\x04mime\x18\x01 \x01(\tR\x04mime\x12\x12\n" +
 	"\x04data\x18\x02 \x01(\fR\x04data\x12\x14\n" +

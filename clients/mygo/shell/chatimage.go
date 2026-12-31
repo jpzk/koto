@@ -253,7 +253,7 @@ func (a *App) chatImage(c *ui.Context, it *item, n int, ref ImageRef) {
 				ui.Image(c, p.bmp).Fit(ui.Contain).Width(w).Height(h).Radius(radS).Shrink(0)
 			})
 			if a.tapped(c, b) {
-				a.OpenPath(p.path)
+				a.openPicture(p)
 			}
 		default:
 			w, h := min(maxW, maxH*1.5), maxH
@@ -346,13 +346,13 @@ func imageReason(err error) string {
 		return "over 10 MB"
 	case errors.Is(err, backend.ErrFileType):
 		return errNotImage.Error()
-	case errors.Is(err, backend.ErrFilePixels):
+	case errors.Is(err, backend.ErrFilePixels), errors.Is(err, errManyPixels):
 		return errManyPixels.Error()
 	case errors.Is(err, backend.ErrFileUnavailable):
 		return "not available"
 	case errors.Is(err, context.DeadlineExceeded):
 		return "timed out"
-	case errors.Is(err, errNotImage), errors.Is(err, errBroken), errors.Is(err, errManyPixels):
+	case errors.Is(err, errNotImage), errors.Is(err, errBroken):
 		return err.Error()
 	}
 	return "loading failed"
@@ -407,7 +407,10 @@ func (a *App) freeImages() {
 	a.imgShown = kept
 }
 
-// loadImage fetches and decodes p in the background. UI thread.
+// loadImage fetches and decodes p in the background: a preview, or the file
+// itself where it is small or no preview can be made. A preview is as large in
+// the chat as the original (fcguest/preview.go), so both keep the same room.
+// UI thread.
 func (a *App) loadImage(p *picture) {
 	fr, ok := a.be.(backend.FileReader)
 	if !ok {
@@ -419,7 +422,11 @@ func (a *App) loadImage(p *picture) {
 	go func() {
 		ctx, cancel := context.WithTimeout(a.ctx, imageTimeout)
 		defer cancel()
-		f, err := fr.ReadFile(ctx, p.group, p.path)
+		read := fr.ReadFile
+		if pr, ok := a.be.(backend.PreviewReader); ok {
+			read = pr.ReadPreview
+		}
+		f, err := read(ctx, p.group, p.path)
 		var d decoded
 		if err == nil {
 			d, err = decodeInline(f.Data)

@@ -47,6 +47,18 @@
   so it cannot use up the tries of a pairing code by itself.
 
 ### Added
+- koto web: a large photo or screenshot is made smaller on your device before it is
+  sent, a phone photo to roughly a tenth. The attachment shows the size that goes,
+  and "Original" sends that one picture in full. Location and camera data are removed
+  both ways. Small pictures and animations go as they are (#306).
+- koto web: images in the chat load as small previews, about 100 KB for a photo, so
+  they show fast on a slow connection. Opening one loads the original, and the
+  preview shows until it is there (#305).
+  - The group's own VM makes the preview, the host decodes no image. The guest needs
+    the new agent for it: until a group runs on the new image, originals load as
+    before.
+  - `ReadFileReq` has the new field `preview`. Old clients, daemons and guests go on
+    working with new ones.
 - koto web on the phone shows one group at a time (#303). The group's name is the title,
   a tap on it opens a menu of all groups with their status: pinned groups first, then by
   what happened last, groups with a stopped VM at the end. A dot says that another group

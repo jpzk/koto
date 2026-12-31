@@ -77,7 +77,7 @@ func (a *App) sentImage(c *ui.Context, s *picSlot) {
 				ui.Image(c, p.bmp).Fit(ui.Contain).Width(thumbW).Height(thumbH).Shrink(0)
 			})
 			if a.tapped(c, b) {
-				a.openSent(p.path)
+				a.openSent(p)
 			}
 		default:
 			ui.Column(c).Width(thumbW).Height(thumbH).Radius(radS).Background(t.SurfaceHover).Shrink(0)
@@ -88,9 +88,9 @@ func (a *App) sentImage(c *ui.Context, s *picSlot) {
 
 // openSent opens the whole picture in the viewer. Its header does not show the
 // internal path.
-func (a *App) openSent(path string) {
-	a.OpenPath(path)
+func (a *App) openSent(p *picture) {
+	a.openPicture(p)
 	if a.view != nil {
-		a.view.title, a.view.again = "image", func() { a.openSent(path) }
+		a.view.title, a.view.again = "image", func() { a.openSent(p) }
 	}
 }

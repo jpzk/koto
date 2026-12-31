@@ -223,7 +223,13 @@ message ShutdownReq    {}
 // ReadFile RPC (fcguest/readfile.go). The guest enforces the path, nofollow,
 // regular-file, size, mime and dimension rules; the host re-checks the
 // returned bytes (daemon/readfile.go) since the guest is untrusted.
-message GuestReadFileReq { string path = 1; } // relative to /workspace, already cleaned by the host
+message GuestReadFileReq {
+  string path    = 1; // relative to /workspace, already cleaned by the host
+  // A large jpeg or png comes as a small one, made in the guest for the chat
+  // (fcguest/preview.go). An agent that does not know this, and any file it
+  // cannot make smaller, answers the file itself.
+  bool   preview = 2;
+}
 message GuestFile {
   string mime  = 1;
   bytes  data  = 2;

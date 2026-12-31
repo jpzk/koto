@@ -20,8 +20,9 @@ type fileView struct {
 	mime        string
 	text        string
 	img         *ui.Bitmap
-	zoom        picZoom // of img
-	frames      int     // frames the image has shown; its pixels go after the first
+	preview     *ui.Bitmap // the chat's copy, shown until img is there
+	zoom        picZoom    // of img
+	frames      int        // frames the image has shown; its pixels go after the first
 	err         error
 }
 
@@ -75,7 +76,7 @@ func (a *App) OpenPath(path string) {
 			// Size, type and header dimensions first; only then decode.
 			var w, h int
 			if w, h, err = CheckImage(f.Data, f.Mime); err == nil && w*h > MaxViewPixels {
-				err = fmt.Errorf("image is %dx%d, too many pixels to show", w, h)
+				err = fmt.Errorf("image is %dx%d, %w to show", w, h, errManyPixels)
 			}
 			if err == nil {
 				img, err = ui.DecodeBitmap(f.Data)
@@ -85,12 +86,32 @@ func (a *App) OpenPath(path string) {
 		}
 		a.post(func() {
 			v.loading, v.err, v.mime, v.img = false, err, f.Mime, img
+			if img != nil { // the chat keeps its copy
+				v.preview = nil
+			}
 			a.tel.fail(telemetry.FileFailed, err)
 			if err == nil && img == nil {
 				v.text = string(f.Data)
 			}
 		})
 	}()
+}
+
+// openPicture opens the original of p. Until it is there, the viewer shows what
+// the chat has of it. UI thread.
+func (a *App) openPicture(p *picture) {
+	a.OpenPath(p.path)
+	if v := a.view; v != nil {
+		v.preview, v.again = p.bmp, func() { a.openPicture(p) }
+	}
+}
+
+// shown is the picture there is to look at, nil for none.
+func (v *fileView) shown() *ui.Bitmap {
+	if v.img == nil {
+		return v.preview
+	}
+	return v.img
 }
 
 // closeViewer closes the viewer and drops its picture.
@@ -100,6 +121,27 @@ func (a *App) closeViewer() { a.view, a.viewOpen = nil, false }
 func (a *App) viewerBody(c *ui.Context, v *fileView) {
 	t := c.Theme()
 	switch {
+	case v.shown() != nil:
+		ui.Column(c.Key("viewer/shown")).Grow(1).MinHeight(0).Children(func() {
+			a.viewPicture(c, v)
+			if v.preview == nil {
+				// Once it has shown, the GPU keeps the textures; drop the CPU copy.
+				if v.frames++; v.frames == 2 {
+					v.img.ReleasePixels()
+				}
+				return
+			}
+			line, col := "Loading the original", t.TextMuted
+			if v.err != nil {
+				line, col = "This is the small preview. The original: "+imageReason(v.err), t.Danger
+			}
+			// Over the picture: in a row of its own it would move the picture
+			// when it goes.
+			ui.Row(c.Key("viewer/note")).Absolute().Left(0).Right(0).Top(0).PaddingX(sp3).PaddingY(sp1).
+				Background(t.Background.Alpha(0.72)).PassThrough().Children(func() {
+				ui.Text(c, line).FontSize(txtS).TextColor(col).SingleLine().MinWidth(0)
+			})
+		})
 	case v.loading:
 		ui.Text(c, "loading "+v.name()).TextColor(t.TextMuted).Padding(12)
 	case errors.Is(v.err, backend.ErrFileUnavailable):
@@ -114,12 +156,6 @@ func (a *App) viewerBody(c *ui.Context, v *fileView) {
 		})
 	case v.err != nil:
 		ui.Text(c, "error: "+v.err.Error()).TextColor(t.Danger).Padding(12)
-	case v.img != nil:
-		a.viewPicture(c, v)
-		// Once it has shown, the GPU keeps the textures; drop the CPU copy.
-		if v.frames++; v.frames == 2 {
-			v.img.ReleasePixels()
-		}
 	default:
 		ui.Scroll(c.Key("viewer/scroll")).Grow(1).Padding(12).Children(func() {
 			if v.mime == "text/markdown" {

@@ -51,7 +51,11 @@ func (f *files) read(ctx context.Context, group, path string) (backend.File, err
 		return backend.File{}, err
 	}
 	if d, ok := f.data[path]; ok {
-		return backend.File{Data: d, Mime: "image/png"}, nil
+		mime := "image/png"
+		if bytes.HasPrefix(d, []byte{0xff, 0xd8}) {
+			mime = "image/jpeg"
+		}
+		return backend.File{Data: d, Mime: mime}, nil
 	}
 	return backend.File{}, backend.ErrFileNotFound
 }

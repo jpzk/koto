@@ -128,13 +128,17 @@ Unary, jobs and schedules:
 - `JobLogs(JobLogsReq{group, id, tail}) → JobLogsResp{job, output,
   truncated}`. `tail` 0 ⇒ `jobLogsDefaultTail = int64(4096)`, capped at
   `jobLogsMaxTail = int64(65536)` (`daemon/jobs.go`).
-- `ReadFile(ReadFileReq{group, session, path}) → ReadFileResp{mime, data,
+- `ReadFile(ReadFileReq{group, session, path, preview}) → ReadFileResp{mime, data,
   size, mtime}` (`daemon/readfile.go`, guest side `fcguest/readfile.go`).
   Read-only fetch of one file from the group's guest `/workspace`, so a
   client can show an image or text the agent wrote. Verb `read_file`,
   group-scoped like `history` and `job_logs` (a role needs `read_file`
   itself; `history` does not imply it). `session` is optional, validated,
-  and informational (the workspace is per group). Rules, each refused with a
+  and informational (the workspace is per group). With `preview` a jpeg or png
+  over 100 KB comes as a small copy for the chat, made by the guest agent
+  (`fcguest/preview.go`: one at a time, 6 s, 128 MiB of pixels). The file itself
+  comes when no copy can be made or a daemon or guest is older. The daemon checks
+  either like any image and decodes neither. Rules, each refused with a
   gRPC status, never truncated:
   - `path` is relative to `/workspace` or absolute inside it; it is cleaned,
     any `..` component and any hidden (dot) component (`.cs`, `.secrets`,
