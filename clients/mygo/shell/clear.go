@@ -140,7 +140,11 @@ func (a *App) clearDialog(c *ui.Context) {
 			busy := a.clearing[d.ref]
 			ui.Text(c, "Clear "+d.ref.String()+"?").FontSize(txtL).Bold()
 			ui.Text(c, "The agent forgets the conversation, and its messages are gone from the chat. This cannot be undone.").FontSize(txtM)
-			ui.Text(c, "The session stays in the list with its name and mode. Files in the workspace and the other sessions stay too.").FontSize(txtM).TextColor(t.TextMuted)
+			stays := "The session stays in the list with its name and mode. Files in the workspace and the other sessions stay too."
+			if d.gone {
+				stays = "Files in the workspace and the other sessions stay."
+			}
+			ui.Text(c, stays).FontSize(txtM).TextColor(t.TextMuted)
 			if len(a.runningJobs(d.ref)) > 0 {
 				ui.Text(c, "Its background jobs keep running.").FontSize(txtM).TextColor(t.TextMuted)
 			}

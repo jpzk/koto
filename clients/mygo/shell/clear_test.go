@@ -325,6 +325,7 @@ func TestClearSecondStepFails(t *testing.T) {
 			h.drainUntil("the error", func() bool { return a.clr.err != "" })
 			h.measure()
 			h.want("The conversation is cleared, but the session is off the list: session registry is full. Create a session of the same name to have it back.")
+			h.want("Files in the workspace and the other sessions stay.") // and not that this one does
 			if bad := h.layoutProblems(); len(bad) > 0 {
 				t.Error(strings.Join(bad, "\n"))
 			}
