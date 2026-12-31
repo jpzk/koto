@@ -21,13 +21,17 @@ func init() { runtime.LockOSThread() } // main stays on the thread that was exec
 
 func main() {
 	in, err := io.ReadAll(os.Stdin)
-	if err != nil {
+	if err != nil || len(in) == 0 {
 		os.Exit(4)
 	}
+	format := in[0]
+	in = in[1:]
 	what, arg, _ := strings.Cut(strings.TrimRight(string(in), "\x00"), " ")
 	switch what {
 	case "say":
 		fmt.Print(arg)
+	case "format":
+		fmt.Print(format)
 	case "size":
 		fmt.Print(len(in))
 	case "flood":

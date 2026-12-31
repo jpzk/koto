@@ -121,6 +121,10 @@ func voiceRequest(pcm []byte) []byte {
 	return append(binary.LittleEndian.AppendUint32(nil, uint32(len(pcm))), pcm...)
 }
 
+func voiceOpusRequest(sound []byte) []byte {
+	return append(binary.LittleEndian.AppendUint32(nil, uint32(len(sound))|voiceOpusBit), sound...)
+}
+
 // voiceReply reads a whole reply, to the end of the connection.
 func voiceReply(t *testing.T, c net.Conn) (byte, string) {
 	t.Helper()
@@ -237,6 +241,13 @@ func TestVoiceSocketRefuses(t *testing.T) {
 	}
 	voiceWant(t, v, make([]byte, 2*voiceMaxBytes), voiceTooLong, "")
 	voiceWant(t, v, make([]byte, 3), voiceFailed, "") // half a sample
+	// The same limit for Opus, and the question whether it is taken.
+	if st, _ := voiceReply(t, voiceDial(t, v, binary.LittleEndian.AppendUint32(nil, voiceOpusBit|(voiceMaxBytes+1)))); st != voiceTooLong {
+		t.Errorf("Opus, one byte too long: status %d", st)
+	}
+	if st, _ := voiceReply(t, voiceDial(t, v, voiceOpusRequest(nil))); st != voiceOK {
+		t.Errorf("does it take Opus: status %d", st)
+	}
 	// A request that stops halfway gets no answer, and no helper.
 	for _, req := range [][]byte{{1, 0}, append(voiceRequest(nil)[:0], 100, 0, 0, 0, 1, 2, 3)} {
 		if b, err := io.ReadAll(voiceDial(t, v, req)); err != nil || len(b) != 0 {
@@ -269,6 +280,13 @@ func TestVoiceAnswers(t *testing.T) {
 	voiceWant(t, v, voicePCM("say"), voiceOK, "") // nothing heard
 	full := append([]byte("size"), make([]byte, voiceMaxBytes-4)...)
 	voiceWant(t, v, full, voiceOK, "960000") // the longest recording arrives whole
+	voiceWant(t, v, voicePCM("format"), voiceOK, "1")
+	// Opus goes to the helper as it came, also with an odd length.
+	for sound, want := range map[string]string{"format": "2", "size x": "6", "size xy": "7"} {
+		if st, got := voiceReply(t, voiceDial(t, v, voiceOpusRequest([]byte(sound)))); st != voiceOK || got != want {
+			t.Errorf("Opus %q: status %d, %q, want %q", sound, st, got, want)
+		}
+	}
 	long := strings.Repeat("x", voiceMaxText)
 	voiceWant(t, v, voicePCM("say "+long), voiceOK, long)
 	voiceWant(t, v, voicePCM("say "+long+"x"), voiceFailed, "")

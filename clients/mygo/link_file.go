@@ -19,7 +19,7 @@ func (f fileBackend) ReadFile(ctx context.Context, group, path string) (backend.
 	return f.site.ReadFile(ctx, group, path)
 }
 
-func (f fileBackend) Voice(ctx context.Context) (bool, error) { return f.site.Voice(ctx) }
+func (f fileBackend) Voice(ctx context.Context) (backend.VoiceHost, error) { return f.site.Voice(ctx) }
 
 func (f fileBackend) Transcribe(ctx context.Context, s backend.VoiceSound) (string, error) {
 	return f.site.Transcribe(ctx, s)

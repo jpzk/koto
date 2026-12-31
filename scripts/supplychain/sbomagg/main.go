@@ -5,7 +5,7 @@
 //	├─ koto, koto-tui                    Go, from cyclonedx-gomod (-std)
 //	├─ koto-web, app.wasm (optional)     Go, the web bridge and the js/wasm
 //	│                                    web client, cyclonedx-gomod (-std)
-//	├─ koto-voice (optional)             C++, whisper.cpp and Fedora's static glibc,
+//	├─ koto-voice (optional)             C++, whisper.cpp, libopus and Fedora's static glibc,
 //	│                                    libstdc++, libgcc (voice/build.sh, toolchain.sha256)
 //	├─ its model (optional)              Whisper base.en (daemon/voice.sha256)
 //	├─ firecracker                       Rust, crates from fcguest/firecracker/Cargo.lock
@@ -698,12 +698,12 @@ func license(id string) []any { return []any{obj{"license": obj{"id": id}}} }
 
 // voice describes the two optional files of voice messages (docs/voice.md) from
 // the pins of voice/build.sh: the helper with what is linked into it, and the
-// model. No scanner matches these: advisories for whisper.cpp, and for glibc
-// and GCC as Fedora ships them, have to be watched by hand.
+// model. No scanner matches these: advisories for whisper.cpp and
+// libopus, and for glibc and GCC as Fedora ships them, have to be watched by hand.
 func voice(d *doc, root string) []string {
 	bf := filepath.Join(root, "voice/build.sh")
 	p := readPins(bf, voicePin)
-	need(p, bf, "WHISPER_VERSION", "WHISPER_COMMIT", "WHISPER_SHA256", "MODEL_COMMIT", "MODEL_FILE")
+	need(p, bf, "WHISPER_VERSION", "WHISPER_COMMIT", "WHISPER_SHA256", "OPUS_VERSION", "OPUS_SHA256", "MODEL_COMMIT", "MODEL_FILE")
 	pin := map[string]string{}
 	for _, l := range lines(filepath.Join(root, "daemon/voice.sha256")) {
 		g := shaLine.FindStringSubmatch(l)
@@ -731,6 +731,15 @@ func voice(d *doc, root string) []string {
 	w["properties"] = append(in, prop("koto:source-commit", must(hex40, p["WHISPER_COMMIT"], "WHISPER_COMMIT")))
 	w["externalReferences"] = []any{obj{"type": "distribution", "url": "https://codeload.github.com/ggml-org/whisper.cpp/tar.gz/" + p["WHISPER_COMMIT"]}}
 	d.dep(hRef, d.add(w))
+	src := "https://downloads.xiph.org/releases/opus/opus-" + p["OPUS_VERSION"] + ".tar.gz"
+	purl = "pkg:generic/opus@" + p["OPUS_VERSION"] + "?download_url=" + url.QueryEscape(src)
+	o := comp("library", purl, "opus", p["OPUS_VERSION"], purl)
+	o["description"] = "libopus, the decoder only"
+	o["hashes"] = hash("SHA-256", must(hex64, p["OPUS_SHA256"], "OPUS_SHA256"))
+	o["licenses"] = license("BSD-3-Clause")
+	o["properties"] = in
+	o["externalReferences"] = []any{obj{"type": "distribution", "url": src}}
+	d.dep(hRef, d.add(o))
 
 	// Fedora's packages: three have the static libraries, the rest only builds.
 	static := map[string]string{"glibc-static": "LGPL-2.1-or-later",

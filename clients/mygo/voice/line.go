@@ -11,18 +11,10 @@ import (
 	"koto/clients/mygo/backend"
 )
 
-// Coder makes what goes over the network of a piece's samples (Rate, 16 bit
-// little endian).
+// Coder makes Opus of a piece's samples (Rate, 16 bit little endian), see
+// Packets. With an error the piece goes as samples.
 type Coder interface {
 	Code(ctx context.Context, pcm []byte) (backend.VoiceSound, error)
-}
-
-// Raw sends the samples as they are.
-type Raw struct{}
-
-// Code implements Coder.
-func (Raw) Code(_ context.Context, pcm []byte) (backend.VoiceSound, error) {
-	return backend.VoiceSound{Type: backend.VoiceRaw, Data: pcm}, nil
 }
 
 // Turner turns one piece into text, once. A backend.VoiceError says why not;

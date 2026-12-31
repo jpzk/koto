@@ -92,8 +92,10 @@ const (
 
 // voiceState is all there is about voice messages.
 type voiceState struct {
-	mic Microphone // nil: the platform has none
-	on  bool       // koto-web has an engine
+	mic   Microphone  // nil: the platform has none
+	coder voice.Coder // nil: the platform has none
+	on    bool        // koto-web has an engine
+	opus  bool        // that takes Opus
 
 	// The press on the send button.
 	held    bool
@@ -159,6 +161,10 @@ type voiceNote struct {
 // SetMicrophone gives the app the platform's microphone; nil: none.
 func (a *App) SetMicrophone(m Microphone) { a.voice.mic = m }
 
+// SetVoiceCoder gives the app the platform's Opus encoder; nil: none, the sound
+// goes as samples.
+func (a *App) SetVoiceCoder(c voice.Coder) { a.voice.coder = c }
+
 // voiceReady: the send button records when held.
 func (a *App) voiceReady() bool { return a.voice.mic != nil && a.voice.on && a.hasSel }
 
@@ -171,8 +177,8 @@ func (a *App) probeVoice() {
 	}
 	ctx := a.ctx
 	go func() {
-		if on, err := be.Voice(ctx); err == nil {
-			a.post(func() { a.voice.on = on })
+		if h, err := be.Voice(ctx); err == nil {
+			a.post(func() { a.voice.on, a.voice.opus = h.Installed, h.Opus })
 		}
 	}()
 }
@@ -368,22 +374,22 @@ func (a *App) micEvent(r *recording, ev MicEvent) {
 func (a *App) startTalk(r *recording) {
 	n := &voiceNote{ref: r.ref}
 	r.note = n
-	r.talk = a.voice.line.Start(a.ctx, a.turnVoice, func(text string, err error) {
+	r.talk = a.voice.line.Start(a.ctx, a.voiceTurner(), func(text string, err error) {
 		a.post(func() { a.noteText(n, text, err) })
 	})
 }
 
-// turnVoice has koto-web turn one piece into text.
-func (a *App) turnVoice(ctx context.Context, pcm []byte) (string, error) {
+// voiceTurner has koto-web turn the pieces of one recording into text. UI thread.
+func (a *App) voiceTurner() voice.Turner {
 	be, ok := a.be.(backend.VoiceBackend)
 	if !ok {
-		return "", backend.VoiceNotInstalled
+		return func(context.Context, []byte) (string, error) { return "", backend.VoiceNotInstalled }
 	}
-	snd, err := voice.Raw{}.Code(ctx, pcm)
-	if err != nil {
-		return "", err
+	s := &voice.Sender{Post: be.Transcribe}
+	if a.voice.opus {
+		s.Coder = a.voice.coder
 	}
-	return be.Transcribe(ctx, snd)
+	return s.Turn
 }
 
 // add gives the next piece to the engine.

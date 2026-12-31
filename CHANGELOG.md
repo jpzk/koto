@@ -47,6 +47,8 @@
   - A recording over 30 seconds is cut at pauses and turned into text while you still
     talk. It is one bubble and one message: all of the text, or one error with Retry
     and Cancel. A network that is away or a busy host is tried again by itself (#304).
+  - The sound goes to the host as Opus, a tenth of the size, where the browser can make
+    it, and is decoded only in the helper's jail (#304).
   - **Off until you run `koto voice install`**, which downloads 60 MB from the signed
     release: the speech helper (whisper.cpp 1.9.5) and its model. `koto voice remove`
     deletes them. Both work while the daemon runs, then reload koto web. `koto update`

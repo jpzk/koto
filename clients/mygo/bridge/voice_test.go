@@ -25,7 +25,9 @@ type fakeEngine struct {
 
 func (fakeEngine) Installed(context.Context) bool { return true }
 
-func (f fakeEngine) Text(ctx context.Context, pcm []byte) (string, error) {
+func (fakeEngine) Opus(context.Context) bool { return true }
+
+func (f fakeEngine) Text(ctx context.Context, _ bool, pcm []byte) (string, error) {
 	if f.say == nil {
 		return "", nil
 	}
@@ -123,11 +125,11 @@ func TestVoiceAnswers(t *testing.T) {
 	s.voice = nil
 	r := httptest.NewRequest(http.MethodGet, testOrigin+"/voice", nil)
 	l.on(r)
-	if w := do(h, r); w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"installed":false}` {
+	if w := do(h, r); w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"installed":false,"opus":false}` {
 		t.Errorf("GET without an engine: %d %q", w.Code, w.Body.String())
 	}
 	s.voice = fakeEngine{}
-	if w := do(h, r); strings.TrimSpace(w.Body.String()) != `{"installed":true}` {
+	if w := do(h, r); strings.TrimSpace(w.Body.String()) != `{"installed":true,"opus":true}` {
 		t.Errorf("GET with an engine: %q", w.Body.String())
 	}
 	if got := do(h, httptest.NewRequest(http.MethodGet, testOrigin+"/", nil)).Header().Get("Permissions-Policy"); got != "microphone=(self)" {
@@ -353,7 +355,7 @@ func TestVoiceSocket(t *testing.T) {
 		{"closed", func(net.Conn) {}, "", other, false},
 	} {
 		v := voiceDaemon(t, c.serve)
-		text, err := v.Text(t.Context(), pcm)
+		text, err := v.Text(t.Context(), false, pcm)
 		if text != c.text || (c.err != other && !errors.Is(err, c.err)) || (c.err == nil) != (err == nil) {
 			t.Errorf("%s: %.20q, %v, want %.20q, %v", c.name, text, err, c.text, c.err)
 		}
@@ -362,7 +364,7 @@ func TestVoiceSocket(t *testing.T) {
 		}
 	}
 	v := voiceSocket{filepath.Join(t.TempDir(), "none")}
-	if _, err := v.Text(t.Context(), pcm); !errors.Is(err, errVoiceAbsent) || v.Installed(t.Context()) {
+	if _, err := v.Text(t.Context(), false, pcm); !errors.Is(err, errVoiceAbsent) || v.Installed(t.Context()) {
 		t.Errorf("no socket: %v", err)
 	}
 }
@@ -379,7 +381,7 @@ func TestVoiceSocketCancel(t *testing.T) {
 	})
 	ctx, cancel := context.WithCancel(t.Context())
 	go func() { <-got; cancel() }()
-	if _, err := v.Text(ctx, make([]byte, 320)); !errors.Is(err, context.Canceled) {
+	if _, err := v.Text(ctx, false, make([]byte, 320)); !errors.Is(err, context.Canceled) {
 		t.Errorf("cancelled: %v", err)
 	}
 	select {
@@ -389,5 +391,84 @@ func TestVoiceSocketCancel(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Error("the connection stays open")
+	}
+}
+
+// opusEngine keeps what it was given.
+type opusEngine struct {
+	fakeEngine
+	opus  bool
+	sound []byte
+}
+
+func (e *opusEngine) Text(_ context.Context, opus bool, sound []byte) (string, error) {
+	e.opus, e.sound = opus, sound
+	return "x", nil
+}
+
+// Opus goes to the daemon as it came, whatever is in it: koto-web looks at its
+// size and nothing else. Any other type is samples, as before.
+func TestVoiceOpus(t *testing.T) {
+	s, _, code := testServer(t)
+	h := s.handler()
+	l := login(t, h, code)
+	for _, c := range []struct {
+		name, kind string
+		size, code int
+		opus       bool
+	}{
+		{"Opus", voiceOpus, 321, 200, true},
+		{"nothing", voiceOpus, 0, 400, false},
+		{"as long as it gets", voiceOpus, maxVoice, 200, true},
+		{"too long", voiceOpus, maxVoice + 1, 413, false},
+		{"samples of an older client", "application/octet-stream", 320, 200, false},
+		{"no type", "", 320, 200, false},
+		{"another type", voiceOpus + "; x=1", 321, 400, false},
+	} {
+		e := &opusEngine{}
+		s.voice = e
+		clear(s.voices)
+		body := bytes.Repeat([]byte{0xf7}, c.size)
+		r := voiceReq(l, bytes.NewReader(body))
+		if c.kind != "" {
+			r.Header.Set("Content-Type", c.kind)
+		}
+		if w := do(h, r); w.Code != c.code || e.opus != c.opus || w.Code == 200 && !bytes.Equal(e.sound, body) {
+			t.Errorf("%s: %d, Opus %v, %d bytes", c.name, w.Code, e.opus, len(e.sound))
+		}
+	}
+	s.voice = says("", errVoiceNoOpus)
+	wantVoice(t, "an older daemon", do(h, voiceReq(l, samples(320))), 415, voiceAnswer{Reason: "no_opus"})
+}
+
+// The daemon hears by a bit of the byte count that it is Opus. One that does not
+// know the bit says "too long", and koto-web asks for samples.
+func TestVoiceSocketOpus(t *testing.T) {
+	sound := []byte{3, 0, 1, 2, 3}
+	daemon := func(knows bool) voiceSocket {
+		return voiceDaemon(t, func(c net.Conn) {
+			var n uint32
+			if binary.Read(c, binary.LittleEndian, &n) != nil {
+				return
+			}
+			if !knows && n > maxVoice {
+				c.Write(voiceReply(voiceStTooLong, ""))
+				return
+			}
+			b := make([]byte, n&^voiceOpusBit)
+			io.ReadFull(c, b)
+			if len(b) > 0 && (n&voiceOpusBit == 0 || !bytes.Equal(b, sound)) {
+				t.Errorf("the daemon got count %#x and %v", n, b)
+			}
+			c.Write(voiceReply(voiceStOK, "said"))
+		})
+	}
+	v := daemon(true)
+	if text, err := v.Text(t.Context(), true, sound); text != "said" || err != nil || !v.Opus(t.Context()) || !v.Installed(t.Context()) {
+		t.Errorf("a daemon with Opus: %q, %v", text, err)
+	}
+	v = daemon(false)
+	if _, err := v.Text(t.Context(), true, sound); !errors.Is(err, errVoiceNoOpus) || v.Opus(t.Context()) || !v.Installed(t.Context()) {
+		t.Errorf("a daemon without: %v", err)
 	}
 }

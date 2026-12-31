@@ -33,14 +33,17 @@ func TestVoice(t *testing.T) {
 	for _, tc := range []struct {
 		code      int
 		body      string
-		on, fails bool
+		on        backend.VoiceHost
+		fails     bool
 	}{
-		{200, `{"installed":true}`, true, false}, {200, `{"installed":false}`, false, false},
-		{200, `<html>`, false, false}, {404, ``, false, false}, {502, ``, false, true},
+		{200, `{"installed":true}`, backend.VoiceHost{Installed: true}, false}, // before Opus
+		{200, `{"installed":true,"opus":true}`, backend.VoiceHost{Installed: true, Opus: true}, false},
+		{200, `{"installed":false}`, backend.VoiceHost{}, false}, {200, `{"opus":true}`, backend.VoiceHost{}, false},
+		{200, `<html>`, backend.VoiceHost{}, false}, {404, ``, backend.VoiceHost{}, false}, {502, ``, backend.VoiceHost{}, true},
 	} {
 		code, body = tc.code, tc.body
 		if on, err := site.Voice(ctx); on != tc.on || (err != nil) != tc.fails {
-			t.Errorf("%d %s: installed %v, %v", tc.code, tc.body, on, err)
+			t.Errorf("%d %s: %+v, %v", tc.code, tc.body, on, err)
 		}
 	}
 
@@ -52,7 +55,8 @@ func TestVoice(t *testing.T) {
 	}
 	for body2, want := range map[string]error{`{"reason":"busy"}`: backend.VoiceBusy, `{"reason":"rate"}`: backend.VoiceRate,
 		`{"reason":"not_installed"}`: backend.VoiceNotInstalled, `{"reason":"too_long"}`: backend.VoiceTooLong,
-		`{"reason":"nothing_heard"}`: backend.VoiceNothing, `{"reason":"timeout"}`: backend.VoiceTimeout, `{"reason":"failed"}`: backend.VoiceFailed} {
+		`{"reason":"nothing_heard"}`: backend.VoiceNothing, `{"reason":"timeout"}`: backend.VoiceTimeout, `{"reason":"failed"}`: backend.VoiceFailed,
+		`{"reason":"no_opus"}`: backend.VoiceNoOpus} {
 		code, body = 422, body2
 		if _, err := site.Transcribe(ctx, raw); !errors.Is(err, want) {
 			t.Errorf("%s: %v, want %v", body2, err, want)

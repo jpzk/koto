@@ -15,7 +15,7 @@ Run it as your normal user; it asks for sudo where it must. It downloads about
 60 MB from the release of the installed koto and puts three files into
 `/usr/local/lib/koto/voice`, owned by root:
 
-    koto-voice               the helper, about 4 MB
+    koto-voice               the helper, about 4 MB, with whisper.cpp and an Opus decoder
     ggml-base.en-q5_1.bin    the model, 60 MB
     LICENSES.txt             the licences of both
 
@@ -65,6 +65,23 @@ still takes at most 30 seconds.
   too.
 - koto-web takes 12 pieces a minute from a login. 2 minutes of talk are 4 to 6.
 
+## On the network
+
+Plain samples are 32 kB a second: 960 kB for 30 seconds, and 2 minutes do not keep up
+with the talking below about 260 kbit/s. So the sound goes as **Opus**, 24 kbit/s, which
+is about 90 kB for 30 seconds.
+
+- The browser's own encoder makes it (WebCodecs), on the device. A browser that has no
+  encoder for Opus sends samples, and so does one that talks to an older koto-web:
+  koto web asks the host first. Nothing else changes then, but a slow uplink takes long.
+- **Only the helper decodes it, in its jail.** koto-web and the daemon look at the size
+  and pass it on. The helper takes bare packets of one kind (mono, 20 ms), at most 1501
+  of them, and never makes more than 30 seconds of sound, whatever the input says. A
+  recording with anything odd in it is refused as a whole.
+- `voice/test.sh` gives the decoder cut, damaged and random recordings, with the address
+  and undefined behaviour sanitizers on, and checks that the test notices a decoder
+  without its limits.
+
 ## What is checked
 
 `koto voice install` runs the `install.sh` that is built into koto, as `koto update`
@@ -105,7 +122,7 @@ A daemon that runs from a clone can take another directory from `KOTO_VOICE_DIR`
 - The native client has no microphone yet.
 - Whisper can write words that nobody said, mostly for noise. The text is sent when
   you let go: read what was sent, as the bubble in the chat shows it.
-- **Advisories:** no scanner reports for whisper.cpp or for the glibc, libstdc++ and
+- **Advisories:** no scanner reports for whisper.cpp, libopus or for the glibc, libstdc++ and
   libgcc that are linked into the helper, although the release's SBOM lists them. The
   maintainers have to follow those by hand.
 
@@ -150,9 +167,9 @@ without a restart.
     make voice                    helper and model into dist-voice/
     MODEL=1 voice/build.sh DIR    the same without make
 
-It needs podman or docker and about 1 GB of free space. The source archive, the base
+It needs podman or docker and about 1 GB of free space. The source archives, the base
 image, the compiler packages and the model are pinned by sha256 and checked before
-use, and the compile step has no network. The result has to match
+use, and the compile step has no network. Of libopus 1.6.1 only the decoder is linked. The result has to match
 `daemon/voice.sha256`: the same inputs give the same bytes. `make voice` never
 accepts others. `PIN=1 voice/build.sh` prints a new hash instead of failing, for a
 deliberate change of the source.
@@ -184,11 +201,12 @@ pinned inputs links the helper again with another one.
 
 ## The path of a recording
 
-1. koto web sends the samples to the daemon over a unix socket
+1. koto web sends the recording to the daemon over a unix socket
    (`run/voice.sock` in the state directory, mode 0600, same uid only). It has no
    right to start programs.
 2. The daemon starts one helper for the recording, in a jail, and writes the
-   samples to its stdin. The helper loads the model, prints the text and ends.
+   recording to its stdin, behind a byte that says samples or Opus. The helper loads
+   the model, prints the text and ends.
 3. The daemon removes control characters and sends the text back.
 
 The recording and the text are kept in memory only. Neither is logged or written
@@ -198,13 +216,16 @@ to disk: the log has the length and the time it took.
 
 One request per connection, numbers are little endian.
 
-    request   uint32 byte count, samples (16 kHz mono, signed 16 bit)
+    request   uint32 byte count, samples (16 kHz mono, signed 16 bit); with the
+              highest bit of the count set, Opus packets, each a uint16 byte count
+              and that many bytes
     reply     status byte, uint32 byte count, text (UTF-8, at most 16384 bytes)
 
 Status: 0 ok (no text = nothing heard), 1 busy, 2 too long (over 960000 bytes),
 3 failed, 4 not installed. A request with 0 samples only asks whether voice
 messages are installed. One recording is worked on at a time; a second one gets
-"busy" and is not queued. When the client goes away, the helper is stopped.
+"busy" and is not queued. A daemon from before Opus takes the bit for a size and says 2:
+koto-web then has the browser send samples. When the client goes away, the helper is stopped.
 
 ### Jail
 

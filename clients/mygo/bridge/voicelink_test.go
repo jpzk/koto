@@ -124,7 +124,9 @@ type oneEngine struct {
 
 func (e *oneEngine) Installed(context.Context) bool { return true }
 
-func (e *oneEngine) Text(ctx context.Context, pcm []byte) (string, error) {
+func (e *oneEngine) Opus(context.Context) bool { return true }
+
+func (e *oneEngine) Text(ctx context.Context, opus bool, pcm []byte) (string, error) {
 	select {
 	case e.taken <- struct{}{}:
 		defer func() { <-e.taken }()
@@ -136,11 +138,30 @@ func (e *oneEngine) Text(ctx context.Context, pcm []byte) (string, error) {
 		return "", ctx.Err()
 	case <-time.After(e.takes):
 	}
+	second := 2 * voice.Rate
+	if opus {
+		second = linkOpus
+	}
 	var s []string
-	for ; len(pcm) > 0; pcm = pcm[min(len(pcm), 2*voice.Rate):] {
+	for ; len(pcm) > 0; pcm = pcm[min(len(pcm), second):] {
 		s = append(s, fmt.Sprint("s", binary.LittleEndian.Uint16(pcm)))
 	}
 	return strings.Join(s, " "), nil
+}
+
+// linkOpus is how many bytes a second of speech has as Opus of 24 kbit/s, with
+// the lengths of the packets: 2.8 to 3.1 kB were measured (docs/voice.md).
+const linkOpus = 3100
+
+// linkCoder is an encoder as far as size goes. It keeps the seconds' numbers.
+type linkCoder struct{}
+
+func (linkCoder) Code(_ context.Context, pcm []byte) (backend.VoiceSound, error) {
+	b := make([]byte, len(pcm)/(2*voice.Rate)*linkOpus)
+	for i := 0; i < len(b)/linkOpus; i++ {
+		copy(b[i*linkOpus:], pcm[i*2*voice.Rate:][:2])
+	}
+	return backend.VoiceSound{Type: backend.VoiceOpus, Data: b}, nil
 }
 
 func linkPiece(from, to int) []byte {
@@ -163,10 +184,11 @@ func TestVoicePiecesOnNetworks(t *testing.T) {
 	mobile := func(kbit float64) *link { return &link{up: kbit * 1000, delay: 300 * time.Millisecond} }
 	for _, c := range []struct {
 		name string
-		slow bool // too slow for plain samples: an error is right as well
+		slow bool // too slow for samples: with them an error is right as well
 		net  func(rnd *rand.Rand, e *oneEngine) *link
 	}{
 		{"wifi", false, func(*rand.Rand, *oneEngine) *link { return &link{up: 20e6, delay: 20 * time.Millisecond} }},
+		{"64 kbit/s", true, func(*rand.Rand, *oneEngine) *link { return mobile(64) }},
 		{"128 kbit/s", true, func(*rand.Rand, *oneEngine) *link { return mobile(128) }},
 		{"256 kbit/s", false, func(*rand.Rand, *oneEngine) *link { return mobile(256) }},
 		{"drops", false, func(rnd *rand.Rand, _ *oneEngine) *link {
@@ -191,10 +213,14 @@ func TestVoicePiecesOnNetworks(t *testing.T) {
 			return mobile(1000)
 		}},
 	} {
-		for _, size := range []int{10, 20, 30} {
+		for i := range 6 {
+			size, kind, coder := 10*(1+i%3), "samples", voice.Coder(nil)
+			if i >= 3 {
+				kind, coder = "Opus", linkCoder{}
+			}
 			var waits []string
 			for seed := range uint64(4) {
-				t.Run(fmt.Sprintf("%s/%d s/%d", c.name, size, seed), func(t *testing.T) {
+				t.Run(fmt.Sprintf("%s/%s/%d s/%d", c.name, kind, size, seed), func(t *testing.T) {
 					synctest.Test(t, func(t *testing.T) {
 						s, _, _ := testServer(t)
 						s.auth.now = time.Now
@@ -204,9 +230,7 @@ func TestVoicePiecesOnNetworks(t *testing.T) {
 						l := c.net(rand.New(rand.NewPCG(seed, 304)), e)
 						l.h, l.login, l.start = h, login(t, h, s.auth.rotate()), time.Now()
 						site := ws.Site{Fetch: l, Base: testOrigin, Secrets: ws.NewSecrets(nil)}
-						turn := func(ctx context.Context, pcm []byte) (string, error) {
-							return site.Transcribe(ctx, backend.VoiceSound{Type: backend.VoiceRaw, Data: pcm})
-						}
+						turn := (&voice.Sender{Coder: coder, Post: site.Transcribe}).Turn
 						type outcome struct {
 							text string
 							err  error
@@ -231,7 +255,7 @@ func TestVoicePiecesOnNetworks(t *testing.T) {
 						}
 						o := one()
 						wait := time.Since(sent)
-						if o.err != nil && c.slow && o.text == "" {
+						if o.err != nil && c.slow && coder == nil && o.text == "" {
 							waits = append(waits, fmt.Sprintf("error after %.0f s", wait.Seconds()))
 							l.up = 20e6
 							k.Retry()
@@ -252,7 +276,7 @@ func TestVoicePiecesOnNetworks(t *testing.T) {
 					})
 				})
 			}
-			t.Logf("%-12s %d s pieces, wait after Send: %s", c.name, size, strings.Join(waits, ", "))
+			t.Logf("%-12s %-7s %d s pieces, wait after Send: %s", c.name, kind, size, strings.Join(waits, ", "))
 		}
 	}
 }

@@ -667,3 +667,37 @@ func TestVoiceWhileRunning(t *testing.T) {
 		nothingSent(t, r.sent)
 	})
 }
+
+type fakeCoder struct{}
+
+func (fakeCoder) Code(context.Context, []byte) (backend.VoiceSound, error) {
+	return backend.VoiceSound{Type: backend.VoiceOpus, Data: []byte("coded")}, nil
+}
+
+// The sound goes as Opus only to a host that says it takes that. An older one
+// gets samples, whatever the browser can do.
+func TestVoiceCoding(t *testing.T) {
+	for _, opus := range []bool{false, true} {
+		r := voiceRigWith(t, false, mock.Options{})
+		r.app.SetVoiceCoder(fakeCoder{})
+		if r.app.voice.opus {
+			t.Fatal("the mock says nothing of Opus")
+		}
+		r.app.voice.opus = opus
+		r.hold()
+		r.speak(time.Second, 0.3)
+		r.up(0, 0)
+		var got []byte
+		r.drainUntil("a recording", func() bool {
+			select {
+			case got = <-r.heard:
+				return true
+			default:
+				return false
+			}
+		})
+		if (string(got) == "coded") != opus {
+			t.Errorf("host with Opus %v: %d bytes went out", opus, len(got))
+		}
+	}
+}

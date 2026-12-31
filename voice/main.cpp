@@ -2,8 +2,8 @@
 //
 //   koto-voice [model]     model defaults to /model, its place in the jail
 //
-// stdin:  raw samples, 16 kHz mono, signed 16 bit little endian, until EOF,
-//         at most 960000 bytes (30 s). Nothing else is parsed.
+// stdin:  one recording until EOF, at most 30 s: samples or Opus packets, see
+//         decode.h. Nothing else is parsed.
 // stdout: the text, UTF-8. Empty = nothing heard.
 // exit:   0 ok, 2 usage, 3 too long, 4 bad input, 5 this CPU cannot run it,
 //         6 the model does not load, 7 the engine failed.
@@ -11,6 +11,7 @@
 // It runs in the daemon's jail (daemon/voicejail.go) and needs nothing but the
 // model: no environment, no other file, no network. Diagnostics are single
 // fixed words on stderr, never audio or text.
+#include "decode.h"
 #include "whisper.h"
 
 #include <cmath>
@@ -20,8 +21,8 @@
 #include <unistd.h>
 #include <vector>
 
-static const size_t kRate = 16000;
-static const size_t kMaxBytes = 960000;
+static const size_t kRate = voice::kRate;
+static const size_t kMaxBytes = voice::kMaxBytes;
 static const size_t kMaxText = 16384;
 static const int kThreads = 2;
 
@@ -66,11 +67,9 @@ int main(int argc, char **argv) {
         got += size_t(n);
     }
     if (got > kMaxBytes) return fail(3, "too long");
-    if (got % 2) return fail(4, "odd length");
 
-    std::vector<float> pcm(got / 2);
-    for (size_t i = 0; i < pcm.size(); i++)
-        pcm[i] = float(int16_t(uint16_t(raw[2 * i]) | uint16_t(raw[2 * i + 1]) << 8)) / 32768.0f;
+    std::vector<float> pcm;
+    if (const int r = voice::decode(raw.data(), got, pcm)) return fail(r, "recording");
     if (pcm.empty() || loudest(pcm) < kSilence) return 0;
     // The engine refuses less than 100 ms, and does badly just above it.
     if (pcm.size() < kRate) pcm.resize(kRate, 0.0f);
