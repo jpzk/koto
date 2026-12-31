@@ -189,9 +189,9 @@ func TestQuietPieces(t *testing.T) {
 			text = append(text, understand(p))
 		}
 	}
-	// 70 s without a word: some are at the end of one piece and the start of
-	// another, and one piece has nothing else.
-	if want := wordsTo(30) + " " + wordsTo(20); silent != 1 || strings.Join(text, " ") != want {
+	// 70 s without a word: two pieces have nothing else, the rest is ahead of
+	// the first word of another.
+	if want := wordsTo(30) + " " + wordsTo(20); silent != 2 || strings.Join(text, " ") != want {
 		t.Errorf("%d silent pieces, heard %q", silent, text)
 	}
 	room := syllables(Rate, 0.002, 20)

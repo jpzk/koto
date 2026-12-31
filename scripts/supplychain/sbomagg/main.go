@@ -696,8 +696,8 @@ func lines(path string) []string {
 
 func license(id string) []any { return []any{obj{"license": obj{"id": id}}} }
 
-// rpm is the component of a line of a package list, as rpmFile matches it.
-func rpm(g []string) (c obj, ref string) {
+// rpmComp is the component of a line of a package list, as rpmFile matches it.
+func rpmComp(g []string) (c obj, ref string) {
 	name, ver := g[2], g[3]+"-"+g[4]
 	distro := ""
 	if m := regexp.MustCompile(`\.fc([0-9]+)`).FindStringSubmatch(g[4]); m != nil {
@@ -765,7 +765,7 @@ func voice(d *doc, root, wasmRef string) []string {
 		if g == nil {
 			die("voice/toolchain.sha256: bad line %q", l)
 		}
-		c, _ := rpm(g)
+		c, _ := rpmComp(g)
 		name := g[2]
 		if lic := static[name]; lic != "" {
 			delete(static, name)
@@ -791,7 +791,7 @@ func voice(d *doc, root, wasmRef string) []string {
 		if g == nil {
 			die("voice/clang.sha256: bad line %q", l)
 		}
-		c, ref := rpm(g)
+		c, ref := rpmComp(g)
 		if g[2] == "wasi-libc-static" {
 			libc = true
 			c["licenses"] = []any{obj{"expression": "(Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT) AND MIT AND BSD-2-Clause"}}

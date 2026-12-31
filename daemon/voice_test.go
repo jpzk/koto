@@ -125,10 +125,12 @@ func voiceOpusRequest(sound []byte) []byte {
 	return append(binary.LittleEndian.AppendUint32(nil, uint32(len(sound))|voiceOpusBit), sound...)
 }
 
-// voiceReply reads a whole reply, to the end of the connection.
+// voiceReply reads a whole reply, to the end of the connection, and closes it as
+// koto-web does: until then, or for 2 s, it has one of voiceMaxConns places.
 func voiceReply(t *testing.T, c net.Conn) (byte, string) {
 	t.Helper()
 	b, err := io.ReadAll(c)
+	c.Close()
 	if err != nil || len(b) < 5 || int(binary.LittleEndian.Uint32(b[1:5])) != len(b)-5 {
 		t.Fatalf("reply %.60q (%d bytes), %v", b, len(b), err)
 	}
