@@ -188,6 +188,9 @@ jobs:
       - name: voice messages on bad networks
         working-directory: clients/mygo/bridge
         run: GOWORK=$PWD/voicelink.work go test -count=1 -tags voicelink -run TestVoicePiecesOnNetworks .
+      # The encoder the browser gets, run by node: the committed wasm file and its worker.
+      - name: encoder of voice messages
+        run: node clients/mygo/web/opusenc_test.mjs
       - name: GOOS=js GOARCH=wasm build (build-web.sh -> dist/web)
         working-directory: clients/mygo
         run: |
@@ -198,6 +201,10 @@ jobs:
             [ -s "dist/web/$f" ] || { echo "::error::dist/web/$f missing"; exit 1; }
           done
           grep -q '"/ws", "/auth", "/file"' dist/web/sw.js || { echo "::error::sw.js NEVER list"; exit 1; }
+          for f in dist/web/opusenc.*.js dist/web/opusenc.*.wasm dist/web/opusenc-LICENSES.txt; do
+            [ -s "$f" ] || { echo "::error::$f missing"; exit 1; }
+            case $f in *.txt) ;; *) grep -q "\"${f##*/}\"" dist/web/sw.js || { echo "::error::$f is not in sw.js"; exit 1; } ;; esac
+          done
       - name: go build bridge
         working-directory: clients/mygo/bridge
         run: |

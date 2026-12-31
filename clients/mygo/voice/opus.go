@@ -10,36 +10,36 @@ import (
 )
 
 const (
-	// Bitrate of the Opus that a Coder makes, in bits a second.
-	Bitrate = 24000
-	// Frame is how many samples a packet has: 20 ms, the only size the host takes.
-	Frame = Rate / 50
-
-	opusSkip   = 104                                       // samples an encoder puts ahead of the sound
-	maxPacket  = 1275                                      // bytes, RFC 6716
-	maxPackets = (maxPiece + opusSkip + Frame - 1) / Frame // what the host takes of one piece
-	// codeTime is how long an encoder may take for a piece before it goes as samples.
-	codeTime = 30 * time.Second
+	opusFrame  = Rate / 50                                         // samples of a packet: 20 ms, the only size the host takes
+	opusSkip   = 104                                               // samples the encoder puts ahead of the sound
+	maxPacket  = 1275                                              // bytes, RFC 6716
+	maxPackets = (maxPiece + opusSkip + opusFrame - 1) / opusFrame // what the host takes of one piece
+	// codeTime is how long the encoder may take for a piece, and for being
+	// loaded, before the piece goes as samples.
+	codeTime = time.Minute
 )
 
 // ErrCode is an encoder whose output the host would refuse.
 var ErrCode = errors.New("voice: the encoder made something else than mono Opus of 20 ms")
 
-// Packets makes a piece of samples samples of an encoder's packets, as the
-// speech helper on the host reads it (voice/decode.h): each packet behind its
-// length. Packets that the host would refuse, or too few of them, are an error:
-// a gap must not go unnoticed.
-func Packets(packets [][]byte, samples int) (backend.VoiceSound, error) {
-	if len(packets)*Frame < samples {
-		return backend.VoiceSound{}, ErrCode
-	}
-	packets = packets[:min(len(packets), maxPackets)] // what an encoder adds at the end is silence
-	var b []byte
-	for _, p := range packets {
-		if len(p) == 0 || len(p) > maxPacket || !frame20(p[0]) {
+// Opus is what an encoder made of a piece of samples samples: packets, each
+// behind its length, as the speech helper on the host reads it (voice/decode.h).
+// What the host would refuse, or too few packets, is an error: a gap must not
+// go unnoticed.
+func Opus(b []byte, samples int) (backend.VoiceSound, error) {
+	n := 0
+	for at := 0; at < len(b); n++ {
+		if len(b)-at < 3 {
 			return backend.VoiceSound{}, ErrCode
 		}
-		b = append(binary.LittleEndian.AppendUint16(b, uint16(len(p))), p...)
+		size := int(binary.LittleEndian.Uint16(b[at:]))
+		if at += 2; size == 0 || size > maxPacket || size > len(b)-at || !frame20(b[at]) {
+			return backend.VoiceSound{}, ErrCode
+		}
+		at += size
+	}
+	if n > maxPackets || n*opusFrame < samples+opusSkip {
+		return backend.VoiceSound{}, ErrCode
 	}
 	return backend.VoiceSound{Type: backend.VoiceOpus, Data: b}, nil
 }
@@ -69,6 +69,9 @@ type Sender struct {
 	of    *byte // the piece that coded was made of
 	coded backend.VoiceSound
 }
+
+// Warmer is a Coder that has something to load before its first piece.
+type Warmer interface{ Warm() }
 
 // Turn has one piece turned into text. A piece that is tried again is not coded
 // again.

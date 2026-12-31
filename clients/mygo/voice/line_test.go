@@ -115,7 +115,7 @@ func TestCutAtAPause(t *testing.T) {
 		for i, p := range all {
 			text = append(text, understand(p))
 			sum += secsOf(p)
-			if d := secsOf(p); d > 30 || i < len(all)-1 && d < 20 {
+			if d := secsOf(p); d > 30 || i < len(all)-1 && d < 25 {
 				t.Errorf("%d s: piece %d of %d has %.1f s", secs, i+1, len(all), d)
 			}
 		}
@@ -136,27 +136,27 @@ func TestCutPrefersTheLongestPause(t *testing.T) {
 	rnd := rand.New(rand.NewPCG(3, 4))
 	for _, fan := range []float64{0, 0.01} {
 		s := syllables(Rate, 0.3, 30)
-		clear(s[21*Rate : 21*Rate+Rate*4/10])
-		clear(s[24*Rate : 25*Rate])
-		clear(s[10*Rate : 13*Rate]) // too early
+		clear(s[26*Rate : 26*Rate+Rate*4/10])
+		clear(s[28*Rate : 29*Rate])
+		clear(s[21*Rate : 24*Rate]) // too early
 		for i := range s {
 			s[i] += float32(fan * (2*rnd.Float64() - 1))
 		}
-		if at := float64(cutAt(s)) / Rate; at < 24.2 || at > 24.8 {
-			t.Errorf("fan %v: cut at %.2f s, the pause is from 24 to 25", fan, at)
+		if at := float64(cutAt(s)) / Rate; at < 28.2 || at > 28.8 {
+			t.Errorf("fan %v: cut at %.2f s, the pause is from 28 to 29", fan, at)
 		}
 	}
 }
 
-// Somebody who never stops is cut where he is quietest, never before 20 s or
+// Somebody who never stops is cut where he is quietest, never before 25 s or
 // after 30.
 func TestCutWithoutAPause(t *testing.T) {
 	s := tone(Rate, 200, 0.3, 65)
-	for i := 26 * Rate; i < 26*Rate+Rate/6; i++ {
+	for i := 27 * Rate; i < 27*Rate+Rate/6; i++ {
 		s[i] *= 0.5
 	}
-	if at := float64(cutAt(s[:maxPiece])) / Rate; at < 26 || at > 26.17 {
-		t.Errorf("cut at %.2f s, it is quietest at 26.0 to 26.17", at)
+	if at := float64(cutAt(s[:maxPiece])) / Rate; at < 27 || at > 27.17 {
+		t.Errorf("cut at %.2f s, it is quietest at 27.0 to 27.17", at)
 	}
 	n := 0
 	r := record(t, Rate, s)
@@ -166,7 +166,7 @@ func TestCutWithoutAPause(t *testing.T) {
 		}
 		n++
 	}
-	if n < 2 || r.from < 40*Rate || len(r.out)-r.from >= maxPiece {
+	if n < 2 || r.from < 50*Rate || len(r.out)-r.from >= maxPiece {
 		t.Errorf("%d cuts, the last at %d", n, r.from)
 	}
 	for _, still := range [][]float32{make([]float32, maxPiece), tone(Rate, 200, 0.3, 30)} {
@@ -189,9 +189,9 @@ func TestQuietPieces(t *testing.T) {
 			text = append(text, understand(p))
 		}
 	}
-	// 70 s without a word are cut in their middle: some at the end of one piece
-	// and the start of another, and two pieces of nothing else.
-	if want := wordsTo(30) + " " + wordsTo(20); silent != 2 || strings.Join(text, " ") != want {
+	// 70 s without a word: some are at the end of one piece and the start of
+	// another, and one piece has nothing else.
+	if want := wordsTo(30) + " " + wordsTo(20); silent != 1 || strings.Join(text, " ") != want {
 		t.Errorf("%d silent pieces, heard %q", silent, text)
 	}
 	room := syllables(Rate, 0.002, 20)

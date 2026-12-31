@@ -19,9 +19,10 @@ const (
 	// Max is the longest recording.
 	Max = 2 * time.Minute
 	// MinPiece and MaxPiece bound the pieces a long recording is cut into. The
-	// engine takes MaxPiece at most, and the same time for less, so only the
-	// last piece may be shorter than MinPiece.
-	MinPiece, MaxPiece = 20 * time.Second, 30 * time.Second
+	// engine takes MaxPiece at most, and the same time for less, so a piece is as
+	// long as it can be (docs/voice.md, "Measured"). Only the last piece may be
+	// shorter than MinPiece.
+	MinPiece, MaxPiece = 25 * time.Second, 30 * time.Second
 
 	maxSamples = int(Max/time.Second) * Rate
 	minPiece   = int(MinPiece/time.Second) * Rate

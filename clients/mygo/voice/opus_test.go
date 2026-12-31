@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"slices"
 	"testing"
 
 	"koto/clients/mygo/backend"
@@ -12,34 +13,30 @@ import (
 
 // Only what the host reads leaves: mono, 20 ms, and as many packets as the
 // piece needs. (voice/decode.h refuses the same, and has its own tests.)
-func TestPackets(t *testing.T) {
-	pkt := []byte{9 << 3, 1, 2}
-	many := func(n int, p []byte) (all [][]byte) {
-		for range n {
-			all = append(all, p)
-		}
-		return all
+func TestOpus(t *testing.T) {
+	pkt := []byte{3, 0, 9 << 3, 1, 2} // behind its length
+	with := func(b ...byte) []byte { return slices.Concat(pkt, b, pkt) }
+	const three = 3*opusFrame - opusSkip // samples that need three packets
+	if s, err := Opus(bytes.Repeat(pkt, 3), three); err != nil || s.Type != backend.VoiceOpus || !bytes.Equal(s.Data, bytes.Repeat(pkt, 3)) {
+		t.Errorf("%+v, %v", s, err)
 	}
-	s, err := Packets(many(3, pkt), 2*Frame+1)
-	want := bytes.Repeat([]byte{3, 0, 9 << 3, 1, 2}, 3)
-	if err != nil || s.Type != backend.VoiceOpus || !bytes.Equal(s.Data, want) {
-		t.Errorf("%+v, %v, want %v", s, err, want)
-	}
-	// A whole piece of 30 s: 1500 packets, one for what the encoder is behind,
-	// and what it adds after that is left out.
-	if s, err := Packets(many(1510, pkt), maxPiece); err != nil || len(s.Data) != 1501*5 {
+	if s, err := Opus(bytes.Repeat(pkt, 1501), maxPiece); err != nil || len(s.Data) != 1501*5 {
 		t.Errorf("30 s: %d bytes, %v", len(s.Data), err)
 	}
-	for name, bad := range map[string][][]byte{
-		"a packet is missing": many(2, pkt),
-		"empty packet":        {pkt, {}, pkt},
-		"too long":            {pkt, append([]byte{9 << 3}, make([]byte, maxPacket)...), pkt},
-		"stereo":              {pkt, {9<<3 | 4}, pkt},
-		"two frames":          {pkt, {9<<3 | 1}, pkt},
-		"60 ms":               {pkt, {11 << 3}, pkt},
-		"CELT, 10 ms":         {pkt, {30 << 3}, pkt},
+	for name, bad := range map[string][]byte{
+		"nothing":             nil,
+		"a packet is missing": bytes.Repeat(pkt, 2),
+		"more than 30 s":      bytes.Repeat(pkt, 1502),
+		"empty packet":        with(0, 0),
+		"too long a packet":   with(append([]byte{0xfc, 4, 9 << 3}, make([]byte, maxPacket)...)...),
+		"cut in a packet":     bytes.Repeat(pkt, 4)[:18],
+		"cut in a length":     bytes.Repeat(pkt, 4)[:16],
+		"stereo":              with(1, 0, 9<<3|4),
+		"two frames":          with(1, 0, 9<<3|1),
+		"60 ms":               with(1, 0, 11<<3),
+		"CELT, 10 ms":         with(1, 0, 30<<3),
 	} {
-		if s, err := Packets(bad, 2*Frame+1); !errors.Is(err, ErrCode) || s.Data != nil {
+		if s, err := Opus(bad, three); !errors.Is(err, ErrCode) || s.Data != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

@@ -696,11 +696,24 @@ func lines(path string) []string {
 
 func license(id string) []any { return []any{obj{"license": obj{"id": id}}} }
 
+// rpm is the component of a line of a package list, as rpmFile matches it.
+func rpm(g []string) (c obj, ref string) {
+	name, ver := g[2], g[3]+"-"+g[4]
+	distro := ""
+	if m := regexp.MustCompile(`\.fc([0-9]+)`).FindStringSubmatch(g[4]); m != nil {
+		distro = "&distro=fedora-" + m[1]
+	}
+	ref = "pkg:rpm/fedora/" + url.PathEscape(name) + "@" + ver + "?arch=" + g[5] + distro
+	c = comp("library", ref, name, ver, ref)
+	c["hashes"] = hash("SHA-256", g[1])
+	return c, ref
+}
+
 // voice describes the two optional files of voice messages (docs/voice.md) from
 // the pins of voice/build.sh: the helper with what is linked into it, and the
 // model. No scanner matches these: advisories for whisper.cpp and
 // libopus, and for glibc and GCC as Fedora ships them, have to be watched by hand.
-func voice(d *doc, root string) []string {
+func voice(d *doc, root, wasmRef string) []string {
 	bf := filepath.Join(root, "voice/build.sh")
 	p := readPins(bf, voicePin)
 	need(p, bf, "WHISPER_VERSION", "WHISPER_COMMIT", "WHISPER_SHA256", "OPUS_VERSION", "OPUS_SHA256", "MODEL_COMMIT", "MODEL_FILE")
@@ -734,13 +747,15 @@ func voice(d *doc, root string) []string {
 	src := "https://downloads.xiph.org/releases/opus/opus-" + p["OPUS_VERSION"] + ".tar.gz"
 	purl = "pkg:generic/opus@" + p["OPUS_VERSION"] + "?download_url=" + url.QueryEscape(src)
 	o := comp("library", purl, "opus", p["OPUS_VERSION"], purl)
-	o["description"] = "libopus, the decoder only"
+	o["description"] = "libopus: the decoder in koto-voice, the encoder in the web client (opusenc.wasm)"
 	o["hashes"] = hash("SHA-256", must(hex64, p["OPUS_SHA256"], "OPUS_SHA256"))
 	o["licenses"] = license("BSD-3-Clause")
-	o["properties"] = in
+	inWeb := prop("koto:shipped-in", "opusenc.wasm (web client)")
+	o["properties"] = append(in, inWeb)
 	o["externalReferences"] = []any{obj{"type": "distribution", "url": src}}
-	d.dep(hRef, d.add(o))
-
+	oRef := d.add(o)
+	d.dep(hRef, oRef)
+	d.dep(wasmRef, oRef)
 	// Fedora's packages: three have the static libraries, the rest only builds.
 	static := map[string]string{"glibc-static": "LGPL-2.1-or-later",
 		"libstdc++-static": "GPL-3.0-or-later WITH GCC-exception-3.1",
@@ -750,14 +765,8 @@ func voice(d *doc, root string) []string {
 		if g == nil {
 			die("voice/toolchain.sha256: bad line %q", l)
 		}
-		name, ver := g[2], g[3]+"-"+g[4]
-		distro := ""
-		if m := regexp.MustCompile(`\.fc([0-9]+)`).FindStringSubmatch(g[4]); m != nil {
-			distro = "&distro=fedora-" + m[1]
-		}
-		ref := "pkg:rpm/fedora/" + url.PathEscape(name) + "@" + ver + "?arch=" + g[5] + distro
-		c := comp("library", ref, name, ver, ref)
-		c["hashes"] = hash("SHA-256", g[1])
+		c, _ := rpm(g)
+		name := g[2]
 		if lic := static[name]; lic != "" {
 			delete(static, name)
 			c["licenses"] = []any{obj{"expression": lic}}
@@ -771,6 +780,31 @@ func voice(d *doc, root string) []string {
 	}
 	if len(static) > 0 {
 		die("voice/toolchain.sha256 has no package for %v", static)
+	}
+
+	// The web client's encoder is built by clang (voice/encoder.sh). Of its
+	// packages only wasi-libc is in the file. After koto-voice's, which ships parts
+	// of gcc: the first to add a package describes it.
+	libc := false
+	for _, l := range lines(filepath.Join(root, "voice/clang.sha256")) {
+		g := rpmFile.FindStringSubmatch(l)
+		if g == nil {
+			die("voice/clang.sha256: bad line %q", l)
+		}
+		c, ref := rpm(g)
+		if g[2] == "wasi-libc-static" {
+			libc = true
+			c["licenses"] = []any{obj{"expression": "(Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT) AND MIT AND BSD-2-Clause"}}
+			c["properties"] = []any{inWeb}
+		} else {
+			c["scope"] = "excluded"
+			c["properties"] = []any{prop("koto:role", "opusenc.wasm build toolchain (voice/clang.sha256), not shipped")}
+		}
+		d.add(c)
+		d.dep(wasmRef, ref)
+	}
+	if !libc {
+		die("voice/clang.sha256 has no wasi-libc-static")
 	}
 
 	mp := "pkg:huggingface/ggerganov/whisper.cpp@" + must(hex40, p["MODEL_COMMIT"], "MODEL_COMMIT") + "#" + p["MODEL_FILE"]
@@ -832,7 +866,7 @@ func main() {
 	fcRef := firecracker(d, lock, fp["FC_VERSION"], fcCommit)
 
 	// Before the guest: a package that both toolchains have counts as shipped.
-	voiceRefs := voice(d, *root)
+	voiceRefs := voice(d, *root, wasmRef)
 
 	vmRef := kernel(d, *root, *commit)
 

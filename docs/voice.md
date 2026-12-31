@@ -51,7 +51,7 @@ recording was given to it in one go. So the browser cuts the recording, and the 
 still takes at most 30 seconds.
 
 - A recording under 30 seconds stays in one piece. A longer one is cut into pieces of
-  20 to 30 seconds, in the longest pause there is after 20 seconds. Somebody who does
+  25 to 30 seconds, in the longest pause there is after 25 seconds. Somebody who does
   not pause is cut where it is quietest. No sound is lost or sent in two pieces.
 - Each piece is turned into text as soon as it is cut, while you go on talking. After
   Send only the rest is left to do. The texts are joined in order and sent as **one**
@@ -63,7 +63,7 @@ still takes at most 30 seconds.
 - If a piece has no text in the end, nothing is sent. The bubble says so and keeps the
   sound: Retry does what is missing, Cancel forgets it. Reloading the page forgets it
   too.
-- koto-web takes 12 pieces a minute from a login. 2 minutes of talk are 4 to 6.
+- koto-web takes 12 pieces a minute from a login. 2 minutes of talk are 4 or 5.
 
 ## On the network
 
@@ -71,9 +71,14 @@ Plain samples are 32 kB a second: 960 kB for 30 seconds, and 2 minutes do not ke
 with the talking below about 260 kbit/s. So the sound goes as **Opus**, 24 kbit/s, which
 is about 90 kB for 30 seconds.
 
-- The browser's own encoder makes it (WebCodecs), on the device. A browser that has no
-  encoder for Opus sends samples, and so does one that talks to an older koto-web:
+- **koto web brings its own encoder**, libopus 1.6.1 as a WebAssembly file of 277 kB (141
+  kB gzipped). It runs on the device, in a worker, and is loaded when the first recording
+  begins. The browser's own encoder is not used: what it makes is up to each browser, and
+  Safari does not say whether it takes Opus at 16 kHz.
+- If that file cannot be loaded, samples are sent, and so they are to an older koto-web:
   koto web asks the host first. Nothing else changes then, but a slow uplink takes long.
+- A piece is levelled as a whole and then coded, so after Send the last piece, at most 30
+  seconds, still has to be coded.
 - **Only the helper decodes it, in its jail.** koto-web and the daemon look at the size
   and pass it on. The helper takes bare packets of one kind (mono, 20 ms), at most 1501
   of them, and never makes more than 30 seconds of sound, whatever the input says. A
@@ -81,6 +86,8 @@ is about 90 kB for 30 seconds.
 - `voice/test.sh` gives the decoder cut, damaged and random recordings, with the address
   and undefined behaviour sanitizers on, and checks that the test notices a decoder
   without its limits.
+- `node clients/mygo/web/opusenc_test.mjs` runs the worker and the wasm file as the
+  browser gets them, without a browser.
 
 ## What is checked
 
@@ -147,8 +154,9 @@ A free machine is faster. The end to end run is repeatable, see "Voice" in
 helper: 192 words wrong with samples (13.9 %), 196 with Opus of 24 kbit/s (14.2 %), 196
 with 32 kbit/s, 197 with 16 kbit/s. Which clips were worse and which were better changed
 from one to the next, so this is close to noise. 24 kbit/s make 88 kB of 30 seconds,
-samples 960 kB. Headless Chromium 157 encodes 11 seconds in about 1 second. Other
-browsers were not tried.
+samples 960 kB. koto web's encoder gives byte for byte the file that was measured here
+(checked with one clip of 11 seconds). In headless Chromium 157 on a desktop it codes 15 to
+17 times faster than one talks. Phones and other browsers were not tried.
 
 **Two minutes with the real model.** Read sentences of a public set (FLEURS), joined to 119
 seconds and cut by the client's own code into 5 pieces (29, 21, 30, 25 and 14 seconds), one
@@ -179,7 +187,8 @@ clock and an engine that takes 12 seconds for a piece. Seconds, for pieces of 10
 - a host busy with somebody else for 40 to 140 seconds: Opus 168 / 95 / 71
 
 10 seconds are too short: the engine takes as long for them as for 30, and cannot keep
-up. Between 20 and 30 there is little, so the longest pause there decides. In each case
+up. Between 20 and 30 there is little, but on a slow or busy host the longer piece waits
+less, so a piece has at least 25. In each case
 all of the text came, in order and once, or one error, after which Retry brought all of
 it. To repeat it, in `clients/mygo/bridge`:
 
@@ -215,6 +224,11 @@ use, and the compile step has no network. Of libopus 1.6.1 only the decoder is l
 `daemon/voice.sha256`: the same inputs give the same bytes. `make voice` never
 accepts others. `PIN=1 voice/build.sh` prints a new hash instead of failing, for a
 deliberate change of the source.
+
+The encoder that koto web ships is `clients/mygo/web/opusenc.wasm`. It is committed, so
+that a build of the web client needs no C compiler. `voice/encoder.sh` builds it again from
+pinned inputs, without a network, and fails if a byte differs; `PIN=1` writes it, for a
+deliberate change.
 
 Fedora moves old packages off its mirrors. Keep `.voicecache/` of a release build:
 without those 34 packages the build stops, it never takes others.

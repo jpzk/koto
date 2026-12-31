@@ -12,7 +12,7 @@ import (
 )
 
 // Coder makes Opus of a piece's samples (Rate, 16 bit little endian), see
-// Packets. With an error the piece goes as samples.
+// Opus. With an error the piece goes as samples.
 type Coder interface {
 	Code(ctx context.Context, pcm []byte) (backend.VoiceSound, error)
 }
@@ -37,6 +37,7 @@ const (
 	maxTries  = 10
 	triesPer  = 61 * time.Second
 	ratePause = 15 * time.Second
+	busyPause = 6 * time.Second // the engine takes 12 s and more for a piece
 )
 
 // pauses are between tries. The last one repeats.
@@ -275,7 +276,9 @@ func (l *Line) turnPiece(t *Talk, p *piece, pcm []byte) (string, error) {
 				return "", err
 			}
 		case errors.Is(err, backend.VoiceRate):
-			wait = max(wait, l.rateWait())
+			wait = max(wait, l.least(ratePause))
+		case errors.Is(err, backend.VoiceBusy):
+			wait = max(wait, l.least(busyPause))
 		}
 		l.mu.Lock()
 		most := talkPatience
@@ -306,11 +309,12 @@ func (l *Line) pause(n int) time.Duration {
 	return p[min(n, len(p)-1)]
 }
 
-func (l *Line) rateWait() time.Duration {
+// least is d, but for tests with pauses of their own.
+func (l *Line) least(d time.Duration) time.Duration {
 	if l.Pauses != nil {
 		return 0
 	}
-	return ratePause
+	return d
 }
 
 func (l *Line) patience() time.Duration {

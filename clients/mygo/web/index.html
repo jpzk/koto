@@ -73,6 +73,7 @@
         window.addEventListener("scroll", () => { if (!v || v.scale <= 1) window.scrollTo(0, 0); }, { passive: true });
       })();
     </script>
+    <script>window.kotoOpusWorker = "__OPUS_WORKER__"; /* voicecoder_js.go */</script>
     <script src="__WASM_EXEC__"></script>
     <script>
       (function () {

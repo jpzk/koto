@@ -4,112 +4,123 @@ package main
 
 import (
 	"context"
-	"encoding/binary"
 	"errors"
-	"math"
+	"sync"
 	"syscall/js"
 
 	"koto/clients/mygo/backend"
 	"koto/clients/mygo/voice"
 )
 
-// browserCoder has the browser's own encoder (WebCodecs) make Opus. It runs on
-// the device. A browser without one sends samples.
-type browserCoder struct{}
+// workerCoder has web/opusenc.js make Opus: our own build of libopus, on the
+// device, in a worker, so that the page does not stand still. The worker and its
+// wasm file are loaded when the first recording begins.
+type workerCoder struct {
+	url string
 
+	mu     sync.Mutex
+	worker js.Value // undefined: none runs
+	id     int
+}
+
+// newVoiceCoder is nil where there are no workers, or an index.html that names
+// none: then the sound goes as samples.
 func newVoiceCoder() voice.Coder {
-	if !js.Global().Get("AudioEncoder").Truthy() || !js.Global().Get("AudioData").Truthy() {
+	u := js.Global().Get("kotoOpusWorker")
+	if u.Type() != js.TypeString || !js.Global().Get("Worker").Truthy() {
 		return nil
 	}
-	return browserCoder{}
+	return &workerCoder{url: u.String()}
+}
+
+var errCoder = errors.New("voice: the encoder does not run")
+
+// Warm implements voice.Warmer.
+func (c *workerCoder) Warm() {
+	if c.mu.TryLock() { // else it runs
+		defer c.mu.Unlock()
+		defer func() { _ = recover() }() // Code says it
+		c.start()
+	}
+}
+
+func (c *workerCoder) start() {
+	if !c.worker.Truthy() {
+		c.worker = js.Global().Get("Worker").New(c.url)
+	}
+}
+
+// stop ends the worker, whatever it does. The next recording starts another.
+func (c *workerCoder) stop() {
+	if c.worker.Truthy() {
+		c.worker.Call("terminate")
+	}
+	c.worker = js.Undefined()
 }
 
 // Code implements voice.Coder.
-func (browserCoder) Code(ctx context.Context, pcm []byte) (snd backend.VoiceSound, err error) {
+func (c *workerCoder) Code(ctx context.Context, pcm []byte) (snd backend.VoiceSound, err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	defer func() {
 		if recover() != nil { // the browser threw
-			snd, err = backend.VoiceSound{}, errors.New("voice: the browser's encoder threw")
+			snd, err = backend.VoiceSound{}, errCoder
+		}
+		if err != nil {
+			c.stop()
 		}
 	}()
-	win := js.Global()
-	bytes := win.Get("Uint8Array")
-	config := map[string]any{"codec": "opus", "sampleRate": voice.Rate, "numberOfChannels": 1, "bitrate": voice.Bitrate,
-		"opus": map[string]any{"format": "opus", "frameDuration": 20000, "application": "voip"}}
-
-	done := make(chan error, 4) // each callback says at most one thing
-	say := func(e error) {
+	c.start()
+	c.id++
+	id := c.id
+	type answer struct {
+		opus []byte
+		err  error
+	}
+	done := make(chan answer, 1)
+	say := func(a answer) {
 		select {
-		case done <- e:
+		case done <- a:
 		default:
 		}
 	}
-	var packets [][]byte
-	output := js.FuncOf(func(_ js.Value, a []js.Value) any {
-		n := a[0].Get("byteLength").Int()
-		if n > 4096 { // no packet of a piece of speech: Packets refuses it
-			n = 0
+	array := js.Global().Get("Uint8Array")
+	message := js.FuncOf(func(_ js.Value, a []js.Value) any {
+		d := a[0].Get("data")
+		if d.Get("id").Int() != id {
+			return nil
 		}
-		p := make([]byte, n)
-		if n > 0 {
-			b := bytes.New(n)
-			a[0].Call("copyTo", b)
-			js.CopyBytesToGo(p, b)
+		opus := d.Get("opus")
+		if !opus.Truthy() {
+			say(answer{err: errCoder})
+			return nil
 		}
-		packets = append(packets, p)
+		b := make([]byte, min(opus.Get("byteLength").Int(), 2*len(pcm)+1024))
+		js.CopyBytesToGo(b, array.New(opus))
+		say(answer{opus: b})
 		return nil
 	})
-	defer output.Release()
-	failed := js.FuncOf(func(js.Value, []js.Value) any { say(errors.New("voice: the browser cannot encode")); return nil })
+	defer message.Release()
+	failed := js.FuncOf(func(js.Value, []js.Value) any { say(answer{err: errCoder}); return nil })
 	defer failed.Release()
-	flushed := js.FuncOf(func(_ js.Value, a []js.Value) any { say(nil); return nil })
-	defer flushed.Release()
-	wait := func() error {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case e := <-done:
-			return e
-		}
-	}
-
-	able := false
-	supported := js.FuncOf(func(_ js.Value, a []js.Value) any { able = a[0].Get("supported").Truthy(); say(nil); return nil })
-	defer supported.Release()
-	win.Get("AudioEncoder").Call("isConfigSupported", config).Call("then", supported, failed)
-	if err := wait(); err != nil {
-		return snd, err
-	}
-	if !able {
-		return snd, errors.New("voice: the browser has no Opus")
-	}
-
-	enc := win.Get("AudioEncoder").New(map[string]any{"output": output, "error": failed})
+	c.worker.Set("onmessage", message)
+	c.worker.Set("onerror", failed) // also: its file is not there
 	defer func() {
-		if enc.Get("state").String() != "closed" {
-			enc.Call("close")
-		}
+		c.worker.Set("onmessage", js.Null())
+		c.worker.Set("onerror", js.Null())
 	}()
-	enc.Call("configure", config)
-	samples := len(pcm) / 2
-	f := make([]byte, 4*voice.Frame)
-	// One frame more: the encoder is some samples behind, and the last word
-	// must not stay in it.
-	for at := 0; at < samples+voice.Frame; at += voice.Frame {
-		clear(f)
-		for i := at; i < min(at+voice.Frame, samples); i++ {
-			v := float32(int16(binary.LittleEndian.Uint16(pcm[2*i:]))) / 32768
-			binary.LittleEndian.PutUint32(f[4*(i-at):], math.Float32bits(v))
+
+	b := array.New(len(pcm))
+	js.CopyBytesToJS(b, pcm)
+	buf := b.Get("buffer")
+	c.worker.Call("postMessage", map[string]any{"id": id, "pcm": buf}, []any{buf})
+	select {
+	case <-ctx.Done():
+		return snd, ctx.Err()
+	case a := <-done:
+		if a.err != nil {
+			return snd, a.err
 		}
-		b := bytes.New(len(f))
-		js.CopyBytesToJS(b, f)
-		d := win.Get("AudioData").New(map[string]any{"format": "f32-planar", "sampleRate": voice.Rate, "numberOfFrames": voice.Frame,
-			"numberOfChannels": 1, "timestamp": at / voice.Frame * 20000, "data": b})
-		enc.Call("encode", d)
-		d.Call("close")
+		return voice.Opus(a.opus, len(pcm)/2)
 	}
-	enc.Call("flush").Call("then", flushed, failed)
-	if err := wait(); err != nil {
-		return snd, err
-	}
-	return voice.Packets(packets, samples)
 }

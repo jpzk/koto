@@ -388,6 +388,9 @@ func (a *App) voiceTurner() voice.Turner {
 	s := &voice.Sender{Post: be.Transcribe}
 	if a.voice.opus {
 		s.Coder = a.voice.coder
+		if w, ok := s.Coder.(voice.Warmer); ok {
+			w.Warm()
+		}
 	}
 	return s.Turn
 }
