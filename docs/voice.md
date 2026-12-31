@@ -150,6 +150,19 @@ from one to the next, so this is close to noise. 24 kbit/s make 88 kB of 30 seco
 samples 960 kB. Headless Chromium 157 encodes 11 seconds in about 1 second. Other
 browsers were not tried.
 
+**Two minutes with the real model.** Read sentences of a public set (FLEURS), joined to 119
+seconds and cut by the client's own code into 5 pieces (29, 21, 30, 25 and 14 seconds), one
+after the other through the real helper, outside of its jail and without a network. Other
+work ran at the same time, load 6 to 7.
+
+- As samples: none of the 10 texts lost a sentence, 229 of 243 words as written, 8 to 15
+  seconds for a piece. The text is whole 11 seconds after Send.
+- As Opus of 24 kbit/s: none lost a sentence, 228 of 243 words, 16 to 26 seconds for a
+  piece, 36 seconds after Send.
+- The times say how busy the machine was, not which coding is faster: an earlier run took
+  11 to 29 seconds for the same pieces as samples. A number in digits counts as a word
+  that is not as written.
+
 **The size of the pieces.** The wait after Send for 2 minutes of talk, with the client's
 own code against koto-web's `/voice`, on made-up networks with fixed seeds, a made-up
 clock and an engine that takes 12 seconds for a piece. Seconds, for pieces of 10 / 20 /
