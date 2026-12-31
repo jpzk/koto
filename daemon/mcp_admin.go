@@ -20,6 +20,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
+	"net/url"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -88,11 +90,12 @@ func mcpOnboard(serverURL, js string) (*mcpreg.OAuth, error) {
 		ClientID     string `json:"client_id"`
 		ClientSecret string `json:"client_secret"`
 		RedirectURI  string `json:"redirect_uri"`
+		Issuer       string `json:"issuer"`
 	}
 	d := json.NewDecoder(strings.NewReader(js))
 	d.DisallowUnknownFields()
 	if err := d.Decode(&q); err != nil {
-		return nil, errors.New("oauth: bad request JSON (grant, scope, client_id, client_secret, redirect_uri)")
+		return nil, errors.New("oauth: bad request JSON (grant, scope, client_id, client_secret, redirect_uri, issuer)")
 	}
 	if q.Grant == "" {
 		q.Grant = mcpreg.GrantClientCredentials
@@ -101,7 +104,7 @@ func mcpOnboard(serverURL, js string) (*mcpreg.OAuth, error) {
 	defer cancel()
 	hc := mcpgw.HTTPClient(30 * time.Second) // no redirects; https dials public addresses only
 	o, err := mcpOAuthOnboard(ctx, hc, serverURL, mcpgw.OnboardReq{Grant: q.Grant, Scope: q.Scope,
-		ClientID: q.ClientID, ClientSecret: q.ClientSecret, RedirectURI: q.RedirectURI})
+		ClientID: q.ClientID, ClientSecret: q.ClientSecret, RedirectURI: q.RedirectURI, Issuer: q.Issuer})
 	if err != nil {
 		return nil, fmt.Errorf("oauth onboarding: %v", err)
 	}
@@ -184,7 +187,17 @@ func mcpAdminRun(r mcpAdminReq) (map[string]any, error) {
 				return nil, fmt.Errorf("rules name tool %q which is not in --tools", t)
 			}
 		}
-		mut = func(reg *mcpreg.Registry) error { return reg.PutConn(r.Conn, c, true) }
+		mut = func(reg *mcpreg.Registry) error {
+			// A stored credential is for the server it was given for. PutConn
+			// keeps it when the request brings none.
+			if old := reg.Conns[r.Conn]; old != nil && c.Auth == nil && c.OAuth == nil &&
+				(old.Auth != nil || old.OAuth != nil) && mcpOrigin(old.URL) != mcpOrigin(c.URL) {
+				return fmt.Errorf("the stored credential of %q is for %s, not for %s, and nothing was changed: "+
+					"give the new server its own with --auth-file or --oauth, or run `koto ctl mcp rm %s` first (that removes its groups and grants too)",
+					mcpSafe(r.Conn), mcpOrigin(old.URL), mcpOrigin(c.URL), mcpSafe(r.Conn))
+			}
+			return reg.PutConn(r.Conn, c, true)
+		}
 	case "rm":
 		mut = func(reg *mcpreg.Registry) error { return reg.RmConn(r.Conn) }
 	case "allow":
@@ -225,6 +238,19 @@ func mcpAdminRun(r mcpAdminReq) (map[string]any, error) {
 		return mcpViewList(st), nil
 	}
 	return mcpViewConn(st, r.Conn)
+}
+
+// mcpOrigin is the server of a url: scheme, host and port, and nothing else of it.
+func mcpOrigin(s string) string {
+	u, err := url.Parse(s)
+	if err != nil {
+		return "?"
+	}
+	host, port := strings.ToLower(u.Hostname()), u.Port()
+	if port == "" {
+		port = map[string]string{"https": "443", "http": "80"}[u.Scheme]
+	}
+	return u.Scheme + "://" + net.JoinHostPort(host, port)
 }
 
 // mcpSafe bounds an operator-supplied token before it lands in a log/error.
