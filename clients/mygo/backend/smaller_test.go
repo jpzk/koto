@@ -130,8 +130,8 @@ func TestSmallerKeepsAndFails(t *testing.T) {
 	// The container is whole and the pixels in it are not.
 	bad := bytes.Clone(img.Data())
 	at := bytes.Index(bad, []byte{0xff, 0xda}) + 14
-	for i := at; i < len(bad)-2; i++ {
-		bad[i] = 0x7f
+	for i := at; i+1 < len(bad)-2; i += 2 { // only ones: no Huffman code is that
+		bad[i], bad[i+1] = 0xff, 0
 	}
 	broken := clean(t, bad, "image/jpeg")
 	if s, _, _, err := broken.Smaller(nil); !errors.Is(err, picture.ErrBroken) || s.Data() != nil {
