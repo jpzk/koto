@@ -33,12 +33,18 @@ const (
 	// The sample rates a browser may really have.
 	minRate, maxRate = 8000, 192000
 
-	heard     = 0.0008 // RMS of a frame that is not silence, -62 dBFS
-	minHeard  = 5      // frames: less is a click, not a word
-	minSwing  = 1.4    // loud frames to calm ones, 3 dB: less is a steady hum
-	loudness  = 0.1    // RMS that speech is raised to, -20 dBFS
-	maxRaise  = 100    // 40 dB
-	peakLimit = 0.97
+	heard    = 0.0008 // RMS of a frame that is not silence, -62 dBFS
+	minHeard = 5      // frames: less is a click, not a word
+	minSwing = 1.4    // loud frames to calm ones, 3 dB: less is a steady hum
+	// steady is the same without the silence before and after, 6 dB, for at least
+	// a second. The noise of a room swings by 2 to 5 dB. A phone that turns it off
+	// at the end makes it look like a voice, and the engine then hears a word. In
+	// 50 clips of speech the least was 18 dB, and 10 dB in any 3 seconds of them.
+	steady     = 2
+	steadyFrom = 50  // frames
+	loudness   = 0.1 // RMS that speech is raised to, -20 dBFS
+	maxRaise   = 100 // 40 dB
+	peakLimit  = 0.97
 	// moreRaise is how much more than the loudest piece a quiet one is raised,
 	// 12 dB: a room in which nobody talks any more must not become a voice.
 	moreRaise = 4
@@ -266,18 +272,25 @@ func (r *Recording) level(s []float32) ([]byte, error) {
 	if len(rms) < minHeard {
 		return nil, ErrSilent
 	}
-	loud := 0
-	for _, e := range rms {
+	loud, first, last := 0, 0, 0
+	for i, e := range rms {
 		if e >= heard {
-			loud++
+			if loud++; loud == 1 {
+				first = i
+			}
+			last = i + 1
 		}
 	}
+	inside := slices.Sorted(slices.Values(rms[first:last]))
 	slices.Sort(rms)
 	calm, speech := rms[len(rms)/10], rms[len(rms)*9/10]
 	if n := len(rms) - minHeard; speech < rms[n] { // one word in a long silence
 		speech = rms[n]
 	}
 	if loud < minHeard || speech < calm*minSwing {
+		return nil, ErrSilent
+	}
+	if n := len(inside); n >= steadyFrom && inside[n*9/10] < inside[n/10]*steady {
 		return nil, ErrSilent
 	}
 

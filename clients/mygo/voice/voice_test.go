@@ -162,8 +162,12 @@ func TestSilenceRefused(t *testing.T) {
 	for i := range offset {
 		offset[i] = 0.2
 	}
+	// a room after the last word, and then the phone turns the noise off
+	gated := noise(0.02)
+	clear(gated[len(gated)*85/100:])
 	for name, s := range map[string][]float32{
-		"nothing": make([]float32, 2*rate), "quiet noise": noise(0.0005), "a fan": noise(0.05),
+		"noise that stops": gated,
+		"nothing":          make([]float32, 2*rate), "quiet noise": noise(0.0005), "a fan": noise(0.05),
 		"hum": tone(rate, 100, 0.1, 2), "one click": click, "only an offset": offset[rate/10:],
 	} {
 		if b, err := record(t, rate, s).Rest(); !errors.Is(err, ErrSilent) || b != nil {

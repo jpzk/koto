@@ -159,17 +159,17 @@ samples 960 kB. koto web's encoder gives byte for byte the file that was measure
 17 times faster than one talks. Phones and other browsers were not tried.
 
 **Two minutes with the real model.** Read sentences of a public set (FLEURS), joined to 119
-seconds and cut by the client's own code into 5 pieces (29, 21, 30, 25 and 14 seconds), one
-after the other through the real helper, outside of its jail and without a network. Other
-work ran at the same time, load 6 to 7.
+seconds and cut by the client's own code into 4 pieces (three of 29 and one of 30 seconds), one
+after the other through the real helper, outside of its jail and without a network. After the
+last of them is only the noise of the room, which the client leaves out. No sentence of the
+10 texts was lost.
 
-- As samples: none of the 10 texts lost a sentence, 229 of 243 words as written, 8 to 15
-  seconds for a piece. The text is whole 11 seconds after Send.
-- As Opus of 24 kbit/s: none lost a sentence, 228 of 243 words, 16 to 26 seconds for a
-  piece, 36 seconds after Send.
-- The times say how busy the machine was, not which coding is faster: an earlier run took
-  11 to 29 seconds for the same pieces as samples. A number in digits counts as a word
-  that is not as written.
+- As samples: 224 of 243 words as written, 6 to 7 seconds for a piece. The text is whole
+  6 seconds after Send.
+- As Opus of 24 kbit/s: 225 of 243 words, 6 to 8 seconds for a piece, 6 seconds after Send.
+- The times depend on how busy the machine is: under load a piece took up to 29 seconds and
+  the text was whole 36 seconds after Send. A number in digits counts as a word that is not
+  as written.
 
 **The size of the pieces.** The wait after Send for 2 minutes of talk, with the client's
 own code against koto-web's `/voice`, on made-up networks with fixed seeds, a made-up

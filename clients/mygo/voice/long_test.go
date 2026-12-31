@@ -2,6 +2,7 @@ package voice
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -46,6 +47,10 @@ func TestLongRecording(t *testing.T) {
 		}
 	}
 	pcm, err := r.Rest()
+	if errors.Is(err, ErrSilent) { // after the last cut nobody speaks: the client sends nothing
+		t.Logf("after the last piece: %v", err)
+		return
+	}
 	if err != nil {
 		t.Fatal(err)
 	}

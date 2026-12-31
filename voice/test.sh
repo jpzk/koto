@@ -33,15 +33,16 @@ F="-fPIE -U_FORTIFY_SOURCE -D_GLIBCXX_ASSERTIONS -fno-omit-frame-pointer -fsanit
 cmake -S /opus -B /obj -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF "-DCMAKE_C_FLAGS=$F" \
   -DOPUS_BUILD_PROGRAMS=OFF -DOPUS_BUILD_TESTING=OFF -DOPUS_DISABLE_INTRINSICS=ON -DOPUS_INSTALL_PKG_CONFIG_MODULE=OFF >/dev/null
 cmake --build /obj --target opus -j "$JOBS" >/dev/null 2>&1
-build() { # DIR with decode.h, OUT
+build() { # DIR with decode.h, OUT. The test lies next to it: it takes the header beside it.
+  cp /voice/decode_test.cpp "$1/"
   g++ -O1 -g -std=c++17 -Wall -Wextra $F -static-libasan -static-libubsan -static-libstdc++ -static-libgcc \
-    -I"$1" -I/opus/include /voice/decode_test.cpp /obj/libopus.a -o "$2"
+    -I"$1" -I/opus/include "$1/decode_test.cpp" /obj/libopus.a -o "$2"
 }
 mkdir /real && cp /voice/decode.h /real/ && build /real /tmp/real
 for seed in 1 2; do /tmp/real $seed "$ROUNDS"; done
 without() { # NAME, sed script that takes the limit out
   mkdir "/m-$1" && sed "$2" /voice/decode.h >"/m-$1/decode.h"
-  if cmp -s /voice/decode.h "/m-$1/decode.h"; then echo "FAIL: '$1' takes nothing out"; exit 1; fi
+  if [ "$(sha256sum </voice/decode.h)" = "$(sha256sum <"/m-$1/decode.h")" ]; then echo "FAIL: '$1' takes nothing out"; exit 1; fi
   build "/m-$1" /tmp/mutant 2>/dev/null
   if /tmp/mutant 1 500 >/tmp/log 2>&1; then echo "FAIL: not noticed: $1"; exit 1; fi
   grep -aqE 'FAIL|ERROR|runtime error' /tmp/log || { echo "FAIL: '$1' failed for another reason"; exit 1; }
