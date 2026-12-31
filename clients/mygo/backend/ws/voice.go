@@ -3,7 +3,6 @@ package ws
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 
@@ -35,15 +34,15 @@ func (s Site) Voice(ctx context.Context) (bool, error) {
 	return err == nil && a.Installed, nil // an old bridge answers with the page
 }
 
-// Transcribe posts a recording and returns its text.
-func (s Site) Transcribe(ctx context.Context, pcm []byte) (string, error) {
-	resp, err := s.do(ctx, Request{Method: "POST", ContentType: "application/octet-stream", Body: pcm}, "/voice", s.Secrets.Load())
+// Transcribe posts a piece of a recording and returns its text.
+func (s Site) Transcribe(ctx context.Context, snd backend.VoiceSound) (string, error) {
+	resp, err := s.do(ctx, Request{Method: "POST", ContentType: snd.Type, Body: snd.Data}, "/voice", s.Secrets.Load())
 	if err != nil {
 		return "", err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == statusUnauthorized {
-		return "", errors.New("session expired, reload and log in again")
+		return "", backend.VoiceLogin
 	}
 	var a struct {
 		Text   string `json:"text"`

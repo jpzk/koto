@@ -68,6 +68,7 @@ type Snapshot struct {
 type SnapVoice struct {
 	Recording bool     `json:"recording"`
 	Locked    bool     `json:"locked"`
+	Full      bool     `json:"full"` // at the limit: it waits for Send or Cancel
 	Seconds   float64  `json:"seconds"`
 	Hint      string   `json:"hint"`
 	Notes     []string `json:"notes"`

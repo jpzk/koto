@@ -45,22 +45,27 @@ func TestVoice(t *testing.T) {
 	}
 
 	pcm := []byte{1, 2, 3, 4}
+	raw := backend.VoiceSound{Type: backend.VoiceRaw, Data: pcm}
 	code, body = 200, `{"text":"run the tests"}`
-	if text, err := site.Transcribe(ctx, pcm); err != nil || text != "run the tests" || !bytes.Equal(got, pcm) {
+	if text, err := site.Transcribe(ctx, raw); err != nil || text != "run the tests" || !bytes.Equal(got, pcm) {
 		t.Errorf("text %q, %v; sent %v", text, err, got)
 	}
 	for body2, want := range map[string]error{`{"reason":"busy"}`: backend.VoiceBusy, `{"reason":"rate"}`: backend.VoiceRate,
 		`{"reason":"not_installed"}`: backend.VoiceNotInstalled, `{"reason":"too_long"}`: backend.VoiceTooLong,
 		`{"reason":"nothing_heard"}`: backend.VoiceNothing, `{"reason":"timeout"}`: backend.VoiceTimeout, `{"reason":"failed"}`: backend.VoiceFailed} {
 		code, body = 422, body2
-		if _, err := site.Transcribe(ctx, pcm); !errors.Is(err, want) {
+		if _, err := site.Transcribe(ctx, raw); !errors.Is(err, want) {
 			t.Errorf("%s: %v, want %v", body2, err, want)
 		}
+	}
+	code, body = 401, "no"
+	if _, err := site.Transcribe(ctx, raw); !errors.Is(err, backend.VoiceLogin) {
+		t.Errorf("logged out: %v", err)
 	}
 	for _, b := range []string{`{"reason":"<b>x</b>"}`, `bad gateway`, `{"text":"not with an error"}`} {
 		code, body = 502, b
 		var ve backend.VoiceError
-		if text, err := site.Transcribe(ctx, pcm); err == nil || text != "" || errors.As(err, &ve) {
+		if text, err := site.Transcribe(ctx, raw); err == nil || text != "" || errors.As(err, &ve) {
 			t.Errorf("%s: %q, %v", b, text, err)
 		}
 	}

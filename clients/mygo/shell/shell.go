@@ -688,6 +688,7 @@ func (a *App) SetLink(s string) {
 	}
 	if a.link == linkLost && s != linkLost {
 		a.probeVoice() // it may be another koto-web now
+		a.voice.line.Kick()
 	}
 	a.link = s
 }

@@ -15,14 +15,17 @@
 ### Added
 - Voice messages in koto web (#275). Hold the send button, talk, let go: your own
   host turns it into text, and the text is sent like a typed prompt. English, up to
-  30 seconds. See [docs/voice.md](docs/voice.md).
+  2 minutes. See [docs/voice.md](docs/voice.md).
+  - A recording over 30 seconds is cut at pauses and turned into text while you still
+    talk. It is one bubble and one message: all of the text, or one error with Retry
+    and Cancel. A network that is away or a busy host is tried again by itself (#304).
   - **Off until you run `koto voice install`**, which downloads 60 MB from the signed
     release: the speech helper (whisper.cpp 1.9.5) and its model. `koto voice remove`
     deletes them. Both work while the daemon runs, then reload koto web. `koto update`
     renews the files where they are installed, `koto uninstall` removes them.
   - It needs x86-64 with AVX2. Without it nothing is downloaded.
-  - Slide left to cancel, up to lock and talk hands free. It stops after 30 seconds
-    and sends. A finger the system takes away, a second finger or a page that goes
+  - Slide left to cancel, up to lock and talk hands free. It stops after 2 minutes
+    and waits for Send or Cancel. A finger the system takes away, a second finger or a page that goes
     to the background sends nothing. What you typed stays in the box.
   - No speech recognition of the device or browser and no cloud service. The helper
     runs in a jail without network, files or environment. The sound is in memory only

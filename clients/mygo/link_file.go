@@ -21,8 +21,8 @@ func (f fileBackend) ReadFile(ctx context.Context, group, path string) (backend.
 
 func (f fileBackend) Voice(ctx context.Context) (bool, error) { return f.site.Voice(ctx) }
 
-func (f fileBackend) Transcribe(ctx context.Context, pcm []byte) (string, error) {
-	return f.site.Transcribe(ctx, pcm)
+func (f fileBackend) Transcribe(ctx context.Context, s backend.VoiceSound) (string, error) {
+	return f.site.Transcribe(ctx, s)
 }
 
 // What the app asks its backend for with a type assertion.

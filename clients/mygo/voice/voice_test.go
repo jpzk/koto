@@ -98,12 +98,11 @@ func TestStepDown(t *testing.T) {
 	}
 }
 
-func TestThirtySeconds(t *testing.T) {
+func TestTwoMinutes(t *testing.T) {
 	for _, rate := range []int{16000, 44100, 48000} {
-		r := record(t, rate, syllables(rate, 0.3, 31))
-		b, err := r.Samples()
-		if err != nil || !r.Full() || r.Len() != Max || len(b) != 960000 {
-			t.Errorf("%d Hz: full %v, %v, %d bytes, %v", rate, r.Full(), r.Len(), len(b), err)
+		r := record(t, rate, syllables(rate, 0.3, 121))
+		if !r.Full() || r.Len() != Max {
+			t.Errorf("%d Hz: full %v, %v", rate, r.Full(), r.Len())
 		}
 	}
 }
@@ -116,7 +115,7 @@ func TestLevelling(t *testing.T) {
 		return peak
 	}
 	for _, amp := range []float64{0.01, 0.03, 0.1} {
-		b, err := record(t, 48000, syllables(48000, amp, 2)).Samples()
+		b, err := record(t, 48000, syllables(48000, amp, 2)).Rest()
 		if err != nil {
 			t.Fatalf("speech of %v: %v", amp, err)
 		}
@@ -124,7 +123,7 @@ func TestLevelling(t *testing.T) {
 			t.Errorf("speech of %v has a peak of %.3f", amp, p)
 		}
 	}
-	b, err := record(t, 48000, syllables(48000, 0.9, 2)).Samples()
+	b, err := record(t, 48000, syllables(48000, 0.9, 2)).Rest()
 	if p := loudest(b); err != nil || p < 0.88 || p > 0.92 {
 		t.Errorf("loud speech was changed: %.3f, %v", p, err)
 	}
@@ -136,7 +135,7 @@ func TestLevelling(t *testing.T) {
 	for i := range 48 {
 		s[30000+i] = 1
 	}
-	b, err = record(t, 48000, s).Samples()
+	b, err = record(t, 48000, s).Rest()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,24 +166,24 @@ func TestSilenceRefused(t *testing.T) {
 		"nothing": make([]float32, 2*rate), "quiet noise": noise(0.0005), "a fan": noise(0.05),
 		"hum": tone(rate, 100, 0.1, 2), "one click": click, "only an offset": offset[rate/10:],
 	} {
-		if b, err := record(t, rate, s).Samples(); !errors.Is(err, ErrSilent) || b != nil {
+		if b, err := record(t, rate, s).Rest(); !errors.Is(err, ErrSilent) || b != nil {
 			t.Errorf("%s: %d bytes, %v", name, len(b), err)
 		}
 	}
-	if _, err := record(t, rate, syllables(rate, 0.3, 0.2)).Samples(); !errors.Is(err, ErrShort) {
+	if _, err := record(t, rate, syllables(rate, 0.3, 0.2)).Rest(); !errors.Is(err, ErrShort) {
 		t.Errorf("a tap: %v", err)
 	}
 	// one short word in a long silence, and a voice over a fan, are speech
 	word := make([]float32, 20*rate)
 	copy(word[9*rate:], syllables(rate, 0.05, 0.25))
-	if _, err := record(t, rate, word).Samples(); err != nil {
+	if _, err := record(t, rate, word).Rest(); err != nil {
 		t.Errorf("one word: %v", err)
 	}
 	over := noise(0.02)
 	for i, v := range syllables(rate, 0.2, 2) {
 		over[i] += v
 	}
-	if _, err := record(t, rate, over).Samples(); err != nil {
+	if _, err := record(t, rate, over).Rest(); err != nil {
 		t.Errorf("speech over a fan: %v", err)
 	}
 }
@@ -208,6 +207,6 @@ func BenchmarkThirtySeconds(b *testing.B) {
 	for b.Loop() {
 		r, _ := NewRecording(48000)
 		r.Add(s)
-		_, _ = r.Samples()
+		_, _ = r.Rest()
 	}
 }

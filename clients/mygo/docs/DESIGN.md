@@ -516,12 +516,17 @@ Hold the send button for 250 ms to record, let go to send. There is no button of
 its own. `shell/voice.go` has the rules and `shell/voiceview.go` draws them, both
 for every platform; what a platform adds is one `shell.Microphone`
 (`voice_js.go` in the browser, none in native builds yet). `voice/` steps the
-sound down to 16 kHz, levels it and refuses silence.
+sound down to 16 kHz, cuts it into pieces, levels them and refuses silence;
+`voice/line.go` has the pieces turned into text in order, with retries.
 
 - **A tap** does what it did. With nothing to send it says "Hold to talk".
 - **Held:** a bubble over the message box, on the side of the button, with a red
-  dot, the time and live bars of the real level. The last 10 seconds count down.
-  At 30 seconds it stops and sends.
+  dot, the time against the limit ("0:12 / 2:00") and live bars of the real level.
+  The last 10 seconds count down.
+- **At 2 minutes** it stops and is not sent: the dot turns grey, "That is the limit.
+  It is not sent yet.", Send and Cancel. The finger that is still down does nothing.
+- **The pieces are invisible.** One recording is one bubble with one time, one state
+  and one error, and becomes one message. No count, no text of a piece.
 - **Slide** 80 left cancels, 64 up locks: it goes on without the finger, with Send
   and Cancel. Escape cancels too.
 - **Only a release that is seen sends.** A finger the system takes away, a second
@@ -533,7 +538,8 @@ sound down to 16 kHz, levels it and refuses silence.
   steers or queues as a typed one does. Its message keeps the bars until the page
   is loaded again. Spoken messages go out one at a time, in order.
 - **Nothing is sent** when it is too short (0.3 s), silent or failed. The bubble
-  or a hint says why, with Retry where that may help.
+  or a hint says why, with Retry and Cancel where that may help, else Dismiss. Both
+  are for the whole message; Retry does only what has no text yet.
 - **The message box is not touched:** a draft stays and the keyboard neither opens
   nor closes.
 - **Without holding:** "Voice message" in the attach menu records in the locked
@@ -541,8 +547,9 @@ sound down to 16 kHz, levels it and refuses silence.
   a screen reader's click on it.
 - **Without an engine** in koto-web, or without a microphone in the platform, all
   of this is absent.
-- **Private:** the microphone is on from the hold to the release. The sound goes to
-  the operator's own koto-web, in memory, and there is no playback. No speech
+- **Private:** the microphone is on from the hold to the release, or to the limit.
+  The sound goes to the operator's own koto-web, in memory, the first pieces while
+  the user still talks, and there is no playback. No speech
   recognition of the device or browser is used, not even as a fallback.
 
 ## Keyboard

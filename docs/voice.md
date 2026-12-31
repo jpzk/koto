@@ -3,7 +3,7 @@
 A recording made in koto web is turned into text on the koto host itself. No
 cloud service takes part, and no speech recognition of the browser or the phone.
 The engine is [whisper.cpp](https://github.com/ggml-org/whisper.cpp) 1.9.5 with
-the model Whisper base.en (q5_1). English only, at most 30 seconds.
+the model Whisper base.en (q5_1). English only, at most 2 minutes.
 
 It is **optional and off** until you install it.
 
@@ -39,10 +39,31 @@ button works as before and nothing offers voice messages.
 Without them the command says so and downloads nothing. While it works on a
 recording the helper takes about 150 MB of memory.
 
-**How long it takes:** a recording costs the same work whether it is 2 or 30 seconds
-long, 8 to 25 seconds of CPU time, on several cores at once, at low priority. See
-"Measured" below. One recording is worked on at a time, and after 80 seconds the
-daemon gives up.
+**How long it takes:** a piece of sound costs the same work whether it is 2 or 30
+seconds long, 8 to 25 seconds of CPU time, on several cores at once, at low priority.
+See "Measured" below. One piece is worked on at a time, and after 80 seconds the
+daemon gives up on it.
+
+## Longer than 30 seconds
+
+Whisper works on 30 seconds at a time, and could lose whole sentences when a longer
+recording was given to it in one go. So the browser cuts the recording, and the host
+still takes at most 30 seconds.
+
+- A recording under 30 seconds stays in one piece. A longer one is cut into pieces of
+  20 to 30 seconds, in the longest pause there is after 20 seconds. Somebody who does
+  not pause is cut where it is quietest. No sound is lost or sent in two pieces.
+- Each piece is turned into text as soon as it is cut, while you go on talking. After
+  Send only the rest is left to do. The texts are joined in order and sent as **one**
+  message.
+- At 2 minutes the recording stops. It is **not sent**: Send and Cancel are offered.
+- When the network is away or the host is busy, a piece waits in the browser's memory
+  and is tried again, with growing pauses, for up to 3 minutes after Send. A piece
+  whose answer got lost is sent again, its text appears once.
+- If a piece has no text in the end, nothing is sent. The bubble says so and keeps the
+  sound: Retry does what is missing, Cancel forgets it. Reloading the page forgets it
+  too.
+- koto-web takes 12 pieces a minute from a login. 2 minutes of talk are 4 to 6.
 
 ## What is checked
 
@@ -69,6 +90,9 @@ A daemon that runs from a clone can take another directory from `KOTO_VOICE_DIR`
 
 - The sound goes from the browser to your koto-web and from there to the daemon on
   the same host. Nothing else gets it.
+- **While you still talk**, the pieces of a recording over 30 seconds go to the host.
+  When you cancel, those that went have been there and were turned into text. Both are
+  dropped, and nothing is sent to the group.
 - Recording and text are in memory only. Neither is logged or written to disk; the
   log has the length and the time it took.
 - The text is then an ordinary prompt: it is in the chat, and the model provider of
@@ -76,7 +100,7 @@ A daemon that runs from a clone can take another directory from `KOTO_VOICE_DIR`
 
 ## What is not covered
 
-- Languages other than English, more than 30 seconds, playback.
+- Languages other than English, more than 2 minutes, playback.
 - arm64, and CPUs without AVX2.
 - The native client has no microphone yet.
 - Whisper can write words that nobody said, mostly for noise. The text is sent when
