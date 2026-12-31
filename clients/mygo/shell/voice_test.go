@@ -301,40 +301,38 @@ func TestVoiceLock(t *testing.T) {
 	})
 }
 
-// Nobody has to hold anything: the attach menu, and the keyboard on the button.
+// The keyboard and a screen reader cannot hold: with nothing typed, their
+// click on the button records without a finger.
 func TestVoiceWithoutHolding(t *testing.T) {
+	r := voiceRigWith(t, false, mock.Options{})
+	r.click("Message")
+	for i := 0; !r.tt.Focused("Voice message"); i++ {
+		if i > 60 {
+			t.Fatal("Tab does not reach the button")
+		}
+		r.tt.Key(0, ui.KeyTab)
+		r.tt.Frame()
+	}
+	r.tt.Key(0, ui.KeyEnter)
+	r.tt.Frame()
+	r.speak(time.Second, 0.3)
+	r.tt.Key(0, ui.KeyEnter)
+	r.tt.Frame()
+	r.sentOnce(spoken)
+}
+
+// The send button is the one place for voice: the attach menu has none.
+func TestVoiceNotInAttachMenu(t *testing.T) {
 	bothVoice(t, func(t *testing.T, r *voiceRig) {
-		r.app.draft = "typed"
+		r.app.SetLocator(func(func(Position, error)) {})
+		r.app.draft = "typed" // else the send button itself is "Voice message"
 		r.tt.Frame()
 		r.click("Attach")
 		r.tt.Frame()
-		r.click("Voice message")
-		r.tt.Frame()
-		r.speak(time.Second, 0.3)
-		r.click("Send recording")
-		r.sentOnce(spoken)
-		if r.app.draft != "typed" {
-			t.Errorf("draft %q", r.app.draft)
+		if _, ok := r.tt.Find("Location"); !ok {
+			t.Fatal("no attach menu")
 		}
-		if r.mobile {
-			return
-		}
-		r.drainUntil("idle", func() bool { return !r.app.running() })
-		r.app.draft = ""
-		r.click("Message")
-		for i := 0; !r.tt.Focused("Voice message"); i++ {
-			if i > 60 {
-				t.Fatal("Tab does not reach the button")
-			}
-			r.tt.Key(0, ui.KeyTab)
-			r.tt.Frame()
-		}
-		r.tt.Key(0, ui.KeyEnter)
-		r.tt.Frame()
-		r.speak(time.Second, 0.3)
-		r.tt.Key(0, ui.KeyEnter)
-		r.tt.Frame()
-		r.sentOnce(spoken)
+		r.wantNoLabel("Voice message")
 	})
 }
 

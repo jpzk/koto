@@ -105,6 +105,14 @@ func (s spyBackend) DeleteSession(context.Context, string, string) error {
 	s.note("delete")
 	return nil
 }
+func (s spyBackend) PinGroup(context.Context, string, bool) error {
+	s.note("pin")
+	return nil
+}
+func (s spyBackend) PinSession(context.Context, string, string, bool) error {
+	s.note("pin")
+	return nil
+}
 func (s spyBackend) SetGroupConfig(context.Context, string, map[string]string, bool) (backend.ConfigSaved, error) {
 	s.note("config")
 	return backend.ConfigSaved{}, nil

@@ -198,6 +198,7 @@ type card struct {
 	working bool // its own turn runs (SessState.Turn)
 	kids    bool // a goal it set moves (SessState.Goal)
 	st      SessState
+	pinned  bool // in the desktop's Pinned section, where its marks have another name
 }
 
 func (a *App) cardOf(s *sessionNode) card {
@@ -573,7 +574,7 @@ func (a *App) draftBox(c *ui.Context, running bool) ui.Element {
 
 // hasAttachMenu: "attach" has more to offer than the file dialog.
 func (a *App) hasAttachMenu() bool {
-	return a.locate != nil || a.camera != nil && a.mobile || a.voiceReady()
+	return a.locate != nil || a.camera != nil && a.mobile
 }
 
 // attachMenuRow is the choice of file, camera (phone) or location once
@@ -592,10 +593,6 @@ func (a *App) attachMenuRow(c *ui.Context) {
 		if a.locate != nil && a.keepKeyboard(c, "location", ui.Button(c.Key("att/loc"), "Location").Label("Location").MinHeight(a.touchMin())).Clicked() {
 			a.askPlace()
 		}
-		if a.voiceReady() && a.keepKeyboard(c, "voice", ui.Button(c.Key("att/voice"), "Voice message").Label("Voice message").MinHeight(a.touchMin())).Clicked() {
-			a.attachMenu = false
-			a.record(c, true)
-		}
 	})
 }
 
@@ -608,7 +605,7 @@ func (a *App) attachButton(c *ui.Context, ic *ui.SVG) {
 	if a.locate != nil {
 		tip = "Attach " + what + " or your location"
 	}
-	if (a.canPick() || a.locate != nil || a.voiceReady()) && a.hasSel && a.keepKeyboard(c, "attach", iconButtonEl(c, "attach", "Attach", tip, ic, false, a.touchMin())).Clicked() {
+	if (a.canPick() || a.locate != nil) && a.hasSel && a.keepKeyboard(c, "attach", iconButtonEl(c, "attach", "Attach", tip, ic, false, a.touchMin())).Clicked() {
 		if a.hasAttachMenu() {
 			a.attachMenu = !a.attachMenu
 		} else {

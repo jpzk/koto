@@ -23,10 +23,29 @@ func (h *harness) shown(kinds ...nodeKind) (out []*treeNode) {
 			}
 		}
 	}
+	if h.app.mobile {
+		walk(h.app.listGroup())
+		return out
+	}
 	for _, g := range h.app.tree() {
 		walk(g)
 	}
 	return out
+}
+
+// parts calls fn for all the list has: once on the desktop, on the phone with
+// each group shown.
+func (h *harness) parts(fn func()) {
+	h.t.Helper()
+	if !h.app.mobile {
+		fn()
+		return
+	}
+	for _, g := range h.app.menuGroups() {
+		h.app.showGroup(g.name)
+		h.measure()
+		fn()
+	}
 }
 
 // reveal scrolls the list until the marked element shows.
@@ -110,28 +129,32 @@ func TestRowsTwoLinesOneStatus(t *testing.T) {
 		h := layoutHarness(t, sz.w, sz.h)
 		a, m := h.app, h.app.metrics()
 		seen := map[string]bool{}
-		if n := len(h.shown(kindSession)); n < 30 {
-			t.Fatalf("%d sessions, want 30 or more", n)
-		}
-		for _, n := range h.shown(kindGroup, kindSession, kindGoal, kindJudge) {
-			st, name := a.status(n), n.textRef()
-			seen[st.kind] = true
-			var slots []string
-			for k := range a.rects {
-				if strings.HasPrefix(k, "slot/"+name+"/") {
-					slots = append(slots, k)
+		sessions := 0
+		h.parts(func() {
+			sessions += len(h.shown(kindSession))
+			for _, n := range h.shown(kindGroup, kindSession, kindGoal, kindJudge) {
+				st, name := a.status(n), n.textRef()
+				seen[st.kind] = true
+				var slots []string
+				for k := range a.rects {
+					if strings.HasPrefix(k, "slot/"+name+"/") {
+						slots = append(slots, k)
+					}
+				}
+				var want []string
+				if st.kind != "" {
+					want = []string{"slot/" + name + "/" + st.kind}
+				}
+				if !slices.Equal(slots, want) {
+					t.Errorf("%d: %s draws statuses %v, want %v", sz.w, n.key, slots, want)
+				}
+				if r := a.rects["row/"+name]; n.kind == kindSession && r[3] != m.rowH() {
+					t.Errorf("%d: row %s is %v high, want two lines, %v", sz.w, name, r[3], m.rowH())
 				}
 			}
-			var want []string
-			if st.kind != "" {
-				want = []string{"slot/" + name + "/" + st.kind}
-			}
-			if !slices.Equal(slots, want) {
-				t.Errorf("%d: %s draws statuses %v, want %v", sz.w, n.key, slots, want)
-			}
-			if r := a.rects["row/"+name]; n.kind == kindSession && r[3] != m.rowH() {
-				t.Errorf("%d: row %s is %v high, want two lines, %v", sz.w, name, r[3], m.rowH())
-			}
+		})
+		if sessions < 30 {
+			t.Fatalf("%d sessions, want 30 or more", sessions)
 		}
 		for _, k := range []string{"decision", "vm", "retry", "running", "goal", "unread", "age", "new", "state", ""} {
 			if !seen[k] {
@@ -146,11 +169,13 @@ func TestStoppedOnGroupOnly(t *testing.T) {
 	for _, sz := range layoutSizes {
 		h := layoutHarness(t, sz.w, sz.h)
 		var got []string
-		for k := range h.app.rects {
-			if strings.HasPrefix(k, "slot/") && strings.HasSuffix(k, "/vm") {
-				got = append(got, k)
+		h.parts(func() {
+			for k := range h.app.rects {
+				if strings.HasPrefix(k, "slot/") && strings.HasSuffix(k, "/vm") {
+					got = append(got, k)
+				}
 			}
-		}
+		})
 		if !slices.Equal(got, []string{"slot/g/builder/vm"}) {
 			t.Errorf("%d: VM stopped shows on %q, want the group builder only", sz.w, got)
 		}
@@ -173,66 +198,79 @@ func TestListSharedEdges(t *testing.T) {
 			width = float32(sz.w)
 		}
 		left, right := float32(listInset), width-listInset
-		n := map[string]int{}
-		for name, r := range a.rects {
-			kind, _, _ := strings.Cut(name, "/")
-			if slices.Contains([]string{"search", "group", "row", "line", "job", "tally"}, kind) {
-				n[kind]++
-				if r[0] != left || r[0]+r[2] != right {
-					t.Errorf("%d: %s spans %v to %v, want %v to %v", sz.w, name, r[0], r[0]+r[2], left, right)
-				}
-			}
-		}
-		if n["search"] != 1 || n["group"] != 5 || n["row"] < 30 || n["line"] < 6 || n["job"] < 4 || n["tally"] < 4 {
-			t.Errorf("%d: measured %v", sz.w, n)
-		}
+		n, parts := map[string]int{}, 0
 		withMode, chevOnly := 0, 0
-		var walk func(nd *treeNode, depth int)
-		walk = func(nd *treeNode, depth int) {
-			x := edge + a.indent(min(depth, maxDepth))
-			if nd.kind == kindGoal || nd.kind == kindJudge {
-				x += 12 + sp2 // the icon
-			}
-			name := nd.textRef()
-			if r := a.rects["title/"+name]; r[0] != x {
-				t.Errorf("%d: title of %s starts at %v, want %v", sz.w, name, r[0], x)
-			}
-			if nd.kind == kindSession {
-				if r := a.rects["sub/"+name]; r[0] != x {
-					t.Errorf("%d: second line of %s starts at %v, want %v", sz.w, name, r[0], x)
-				}
-				if r := a.rects["slot/"+name+"/"+a.status(nd).kind]; r[0]+r[2] != width-edge {
-					t.Errorf("%d: status of %s ends at %v, want %v", sz.w, name, r[0]+r[2], width-edge)
-				}
-				mode, hasMode := a.rects["mode/"+name]
-				chev, hasChev := a.rects["chev/"+name]
-				if !hasMode || mode[2] != a.metrics().subH || mode[3] != mode[2] {
-					t.Errorf("%d: %s: mode %q drawn at %v", sz.w, name, nd.sess.s.Mode, mode)
-				}
-				if hasChev != nd.hasChildren() {
-					t.Errorf("%d: %s: chevron %v, children %v", sz.w, name, hasChev, nd.hasChildren())
-				}
-				end := width - edge
-				if hasMode {
-					withMode++
-					if mode[0]+mode[2] != end {
-						t.Errorf("%d: mode of %s ends at %v, want %v", sz.w, name, mode[0]+mode[2], end)
-					}
-					end = mode[0] - sp2
-				}
-				if hasChev {
-					chevOnly++
-					if chev[0]+chev[2] != end {
-						t.Errorf("%d: chevron of %s ends at %v, want %v", sz.w, name, chev[0]+chev[2], end)
+		h.parts(func() {
+			parts++
+			for name, r := range a.rects {
+				kind, _, _ := strings.Cut(name, "/")
+				if slices.Contains([]string{"search", "group", "row", "line", "job", "tally"}, kind) {
+					n[kind]++
+					if r[0] != left || r[0]+r[2] != right {
+						t.Errorf("%d: %s spans %v to %v, want %v to %v", sz.w, name, r[0], r[0]+r[2], left, right)
 					}
 				}
 			}
-			for _, k := range nd.kids {
-				walk(k, depth+1)
+			var walk func(nd *treeNode, depth int)
+			walk = func(nd *treeNode, depth int) {
+				x := edge + a.indent(min(depth, maxDepth))
+				if nd.kind == kindGoal || nd.kind == kindJudge {
+					x += 12 + sp2 // the icon
+				}
+				name := nd.textRef()
+				if r := a.rects["title/"+name]; r[0] != x {
+					t.Errorf("%d: title of %s starts at %v, want %v", sz.w, name, r[0], x)
+				}
+				if nd.kind == kindSession {
+					if r := a.rects["sub/"+name]; r[0] != x {
+						t.Errorf("%d: second line of %s starts at %v, want %v", sz.w, name, r[0], x)
+					}
+					if r := a.rects["slot/"+name+"/"+a.status(nd).kind]; r[0]+r[2] != width-edge {
+						t.Errorf("%d: status of %s ends at %v, want %v", sz.w, name, r[0]+r[2], width-edge)
+					}
+					mode, hasMode := a.rects["mode/"+name]
+					chev, hasChev := a.rects["chev/"+name]
+					if !hasMode || mode[2] != a.metrics().subH || mode[3] != mode[2] {
+						t.Errorf("%d: %s: mode %q drawn at %v", sz.w, name, nd.sess.s.Mode, mode)
+					}
+					if hasChev != nd.hasChildren() {
+						t.Errorf("%d: %s: chevron %v, children %v", sz.w, name, hasChev, nd.hasChildren())
+					}
+					end := width - edge
+					if hasMode {
+						withMode++
+						if mode[0]+mode[2] != end {
+							t.Errorf("%d: mode of %s ends at %v, want %v", sz.w, name, mode[0]+mode[2], end)
+						}
+						end = mode[0] - sp2
+					}
+					if hasChev {
+						chevOnly++
+						if chev[0]+chev[2] != end {
+							t.Errorf("%d: chevron of %s ends at %v, want %v", sz.w, name, chev[0]+chev[2], end)
+						}
+					}
+				}
+				for _, k := range nd.kids {
+					walk(k, depth+1)
+				}
 			}
+			if a.mobile {
+				for _, k := range a.listGroup().kids {
+					walk(k, 0)
+				}
+				return
+			}
+			for _, g := range a.tree() {
+				walk(g, 0)
+			}
+		})
+		groups := 5
+		if a.mobile {
+			groups = 0 // the title has the name
 		}
-		for _, g := range a.tree() {
-			walk(g, 0)
+		if n["search"] != parts || n["group"] != groups || n["row"] < 30 || n["line"] < 6 || n["job"] < 4 || n["tally"] < 4 {
+			t.Errorf("%d: measured %v", sz.w, n)
 		}
 		if withMode < 2 || chevOnly < 2 {
 			t.Errorf("%d: %d modes and %d chevrons measured", sz.w, withMode, chevOnly)
@@ -245,29 +283,34 @@ func TestListSharedEdges(t *testing.T) {
 func TestRowsStackTight(t *testing.T) {
 	for _, sz := range layoutSizes {
 		h := layoutHarness(t, sz.w, sz.h)
-		a := h.app
-		if bad := h.layoutProblems(); len(bad) > 0 {
-			t.Errorf("%d: %s", sz.w, strings.Join(bad, "\n"))
-		}
-		var ys [][2]float32
-		for name, r := range a.rects {
-			if kind, _, _ := strings.Cut(name, "/"); slices.Contains([]string{"group", "row", "line", "job", "tally"}, kind) {
-				ys = append(ys, [2]float32{r[1], r[1] + r[3]})
+		a, gaps := h.app, 0
+		h.parts(func() {
+			if bad := h.layoutProblems(); len(bad) > 0 {
+				t.Errorf("%d: %s", sz.w, strings.Join(bad, "\n"))
 			}
-		}
-		slices.SortFunc(ys, func(x, y [2]float32) int { return int(x[0] - y[0]) })
-		gaps := 0
-		for i := 1; i < len(ys); i++ {
-			switch ys[i][0] - ys[i-1][1] {
-			case 0:
-			case sp2:
-				gaps++
-			default:
-				t.Errorf("%d: a row at %v after one that ends at %v", sz.w, ys[i][0], ys[i-1][1])
+			var ys [][2]float32
+			for name, r := range a.rects {
+				if kind, _, _ := strings.Cut(name, "/"); slices.Contains([]string{"group", "row", "line", "job", "tally"}, kind) {
+					ys = append(ys, [2]float32{r[1], r[1] + r[3]})
+				}
 			}
+			slices.SortFunc(ys, func(x, y [2]float32) int { return int(x[0] - y[0]) })
+			for i := 1; i < len(ys); i++ {
+				switch ys[i][0] - ys[i-1][1] {
+				case 0:
+				case sp2:
+					gaps++
+				default:
+					t.Errorf("%d: a row at %v after one that ends at %v", sz.w, ys[i][0], ys[i-1][1])
+				}
+			}
+		})
+		want := 4
+		if a.mobile {
+			want = 0
 		}
-		if gaps != 4 {
-			t.Errorf("%d: %d gaps, want one between each two of 5 groups", sz.w, gaps)
+		if gaps != want {
+			t.Errorf("%d: %d gaps, want %d: one between each two of 5 groups, none in a group", sz.w, gaps, want)
 		}
 	}
 }
@@ -279,6 +322,8 @@ func TestDeepestTitleRoom(t *testing.T) {
 	withJobs(t)
 	h := layoutHarness(t, 390, 844)
 	a := h.app
+	a.showGroup("researcher")
+	h.measure()
 	for _, key := range []string{"o/researcher/btc-signal", "o/researcher/slippage-model"} {
 		title, slot := a.rects["title/"+key], a.rects["slot/"+key+"/running"]
 		if room := slot[0] - sp2 - title[0]; title[2] == 0 || room < 0.55*390 {
@@ -286,7 +331,7 @@ func TestDeepestTitleRoom(t *testing.T) {
 		}
 	}
 	job := a.rects["job/o/researcher/slippage-model/Hd5rWq1c"]
-	in := rowPad + a.indent(maxDepth+1) + 12 + sp2
+	in := rowPad + a.indent(maxDepth) + 12 + sp2
 	if room := job[2] - in - rowPad - drawnWidth("running") - sp2; job[2] == 0 || room < 0.55*390 {
 		t.Errorf("the deepest job has %v for its title, want %v", room, 0.55*390)
 	}
@@ -300,37 +345,39 @@ func TestListTouchTargets(t *testing.T) {
 		h.app.mSearch = true
 		h.measure()
 		n := map[string]int{}
-		var folds, rows [][4]float32
-		for name, r := range h.app.rects {
-			kind, _, _ := strings.Cut(name, "/")
-			switch kind {
-			case "fold":
-				folds = append(folds, r)
-				if r[2] < TouchTarget {
-					t.Errorf("%d: %s is %v wide, want >= %v", w, name, r[2], TouchTarget)
+		h.parts(func() {
+			var folds, rows [][4]float32
+			for name, r := range h.app.rects {
+				kind, _, _ := strings.Cut(name, "/")
+				switch kind {
+				case "fold":
+					folds = append(folds, r)
+					if r[2] < TouchTarget {
+						t.Errorf("%d: %s is %v wide, want >= %v", w, name, r[2], TouchTarget)
+					}
+				case "row", "line":
+					rows = append(rows, r)
+				case "search":
+				default:
+					continue
 				}
-			case "row", "line":
-				rows = append(rows, r)
-			case "search":
-			default:
-				continue
+				n[kind]++
+				if r[3] < TouchTarget {
+					t.Errorf("%d: %s is %v high, want >= %v", w, name, r[3], TouchTarget)
+				}
 			}
-			n[kind]++
-			if r[3] < TouchTarget {
-				t.Errorf("%d: %s is %v high, want >= %v", w, name, r[3], TouchTarget)
-			}
-		}
-		if n["fold"] < 8 || n["row"] < 30 || n["line"] < 6 {
-			t.Errorf("%d: measured %v", w, n)
-		}
-		for _, rs := range [][][4]float32{folds, rows} {
-			for i, x := range rs {
-				for _, y := range rs[:i] {
-					if x[0] < y[0]+y[2] && y[0] < x[0]+x[2] && x[1] < y[1]+y[3] && y[1] < x[1]+x[3] {
-						t.Errorf("%d: targets %v and %v overlap", w, x, y)
+			for _, rs := range [][][4]float32{folds, rows} {
+				for i, x := range rs {
+					for _, y := range rs[:i] {
+						if x[0] < y[0]+y[2] && y[0] < x[0]+x[2] && x[1] < y[1]+y[3] && y[1] < x[1]+x[3] {
+							t.Errorf("%d: targets %v and %v overlap", w, x, y)
+						}
 					}
 				}
 			}
+		})
+		if n["fold"] < 3 || n["row"] < 30 || n["line"] < 6 {
+			t.Errorf("%d: measured %v", w, n)
 		}
 		for _, s := range []string{"Search", "Inbox", "Chats", "Stats", "Settings"} {
 			h.tapTarget(s)
@@ -362,6 +409,7 @@ func TestGoalRowOpensGoal(t *testing.T) {
 			a.Select(Ref{"main", "notes"})
 			if a.mobile {
 				a.Back() // to the list
+				a.showGroup("researcher")
 			}
 			h.measure()
 			h.reveal(key)
@@ -391,6 +439,8 @@ func TestFoldEveryLevel(t *testing.T) {
 		store := MemStore{}
 		a.SetStore(store)
 		a.OpenAll()
+		a.showGroup("researcher")
+		h.measure()
 		sel := a.selected
 		for _, c := range []struct{ label, key, hides, chip string }{
 			{"Fold goal slippage-model", "o/researcher/slippage-model", "job/o/researcher/slippage-model/Hd5rWq1c", "2/6"},
@@ -398,6 +448,9 @@ func TestFoldEveryLevel(t *testing.T) {
 			{"Fold researcher/btc-signal", "s/researcher/btc-signal", "line/o/researcher/btc-signal", "Decision 1"},
 			{"Fold researcher", "g/researcher", "row/researcher/btc-signal", "Decision 1"},
 		} {
+			if a.mobile && c.key == "g/researcher" {
+				continue // the phone's title is no fold
+			}
 			has := func(k string) bool { _, ok := a.rects[k]; return ok }
 			if !has(c.hides) || !has("fold/"+c.key) {
 				t.Fatalf("%d: %s: row %v, chevron %v", sz.w, c.key, has(c.hides), has("fold/"+c.key))
@@ -444,6 +497,8 @@ func TestListHeldUnderPointer(t *testing.T) {
 	for _, w := range []int{390, 1440} {
 		h := layoutHarness(t, w, 844)
 		a := h.app
+		a.showGroup("main")
+		h.measure()
 		order := func() string { return strings.Join(h.rowKeys(), " ") }
 		before := order()
 		r := a.rects["row/main/notes"]

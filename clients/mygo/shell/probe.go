@@ -44,6 +44,7 @@ type Snapshot struct {
 	Links       []SnapLink            `json:"links"`            // the links drawn, x y w h in content DIPs (last frame)
 	New         *SnapNew              `json:"new,omitempty"`    // the open new-session form
 	Delete      *SnapDelete           `json:"delete,omitempty"` // the open delete dialog
+	Clear       *SnapDelete           `json:"clear,omitempty"`  // the open clear dialog
 	Conf        *SnapConf             `json:"conf,omitempty"`   // the open configuration form
 	Attached    string                `json:"attached"`
 	Place       string                `json:"place"`           // the location chip: "asking", why there is none, or the place as it goes
@@ -58,6 +59,9 @@ type Snapshot struct {
 	StatusNeed  float32               `json:"status_need"` // the width the desktop header's status needs
 	Cards       []SnapCard            `json:"cards"`       // every session, whatever is folded
 	Tree        []SnapRow             `json:"tree"`        // the list's rows, top down (empty while a search shows)
+	Pinned      []string              `json:"pinned"`      // the pinned sessions, first pinned first
+	Group       string                `json:"group"`       // phone: the group the list shows
+	GroupMenu   []string              `json:"group_menu"`  // phone: the groups in the open menu, top down
 	// Rects are the marked elements' boxes, x y w h in content DIPs, only
 	// after MeasureLayout (layout.go).
 	Rects map[string][4]float32 `json:"rects,omitempty"`
@@ -94,7 +98,7 @@ type SnapConf struct {
 	Error   string            `json:"error,omitempty"`
 }
 
-// SnapDelete is the delete dialog; Live is what keeps the session in use.
+// SnapDelete is the delete or the clear dialog; Live is what keeps the session in use.
 type SnapDelete struct {
 	Ref   string   `json:"ref"`
 	Live  []string `json:"live,omitempty"`
@@ -258,6 +262,9 @@ func (a *App) Snapshot() Snapshot {
 	if d := a.delSess; d.open {
 		s.Delete = &SnapDelete{d.ref.String(), a.liveWork(d.ref), d.err, d.busy}
 	}
+	if d := a.clr; d.open {
+		s.Clear = &SnapDelete{d.ref.String(), a.busyWith(d.ref), d.err, a.clearing[d.ref]}
+	}
 	if f := a.conf; f != nil && f.open {
 		set, restart, _, err := f.changes()
 		msg := f.err
@@ -295,6 +302,15 @@ func (a *App) Snapshot() Snapshot {
 			Meta: ModelEffort(a.group(cd.s.ref.Group))})
 	}
 	s.Tree = a.shownRows()
+	for _, n := range a.pinnedSessions() {
+		s.Pinned = append(s.Pinned, n.ref.String())
+	}
+	if a.mobile {
+		s.Group = a.shownGroup()
+	}
+	if a.groupMenuShows() {
+		s.GroupMenu = append(s.GroupMenu, a.menu.order...)
+	}
 	if ch := a.current(); ch != nil {
 		for _, it := range ch.items {
 			m := SnapMessage{T: it.T, Role: it.Role, Text: shownText(it), ImageMime: it.ImageMime,

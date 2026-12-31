@@ -72,6 +72,35 @@ func (m *Mock) DeleteSession(_ context.Context, group, session string) error {
 	return nil
 }
 
+// ClearSession implements backend.SessionBackend.
+func (m *Mock) ClearSession(_ context.Context, group, session string) error {
+	if err := m.onSession("clear", group, session); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if strings.HasPrefix(session, "goal-") {
+		return errors.New("refused")
+	}
+	sd, err := m.lookup(group, session)
+	if err != nil {
+		return err
+	}
+	if sd.turn == backend.TurnRunning {
+		return errors.New("still in use: its turn is running")
+	}
+	sd.log, sd.stats = nil, nil
+	sd.usage = backend.Event{T: backend.EvUsage, Group: group, Session: session}
+	g := m.groupAt(group)
+	for i := range g.Sessions {
+		if s := &g.Sessions[i]; s.Name == session {
+			s.Title, s.Last, s.Unread = "", 0, 0
+		}
+	}
+	m.sendGroups()
+	return nil
+}
+
 // sendGroups sends the list to every subscriber. Caller holds mu.
 func (m *Mock) sendGroups() {
 	ev := backend.Event{T: backend.EvGroups, Groups: cloneGroups(m.groups)}

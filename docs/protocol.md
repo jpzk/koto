@@ -82,7 +82,9 @@ Unary, group lifecycle and chat:
 - `Stop`, `Interrupt`, `Destroy`, `Clear` `(GroupReq) → BaseResp`;
   `Restart(GroupReq) → SpawnResp`. `GroupReq{group, session}`; per the proto
   comment `session` is read by `Clear` only ("" = whole group, `-`/`default`
-  = default session, a name = that session). `Drain` also scopes by
+  = default session, a name = that session). With `keep_listed` that session
+  stays on the group's list; with an empty `session` such a `Clear` is refused.
+  An older daemon ignores the field. `Drain` also scopes by
   `session` (below).
 - `Drain(GroupReq) → DrainResp{ok, error, dropped}`. Discards the queued
   (waiting) prompts only; VM, memory and the in‑flight turn are untouched.
@@ -101,6 +103,16 @@ Unary, group lifecycle and chat:
   `prompt` event. `GroupInfo.queued_sessions` has the count per session.
   `Steer` with `queued` and `queue_id` promotes the prompt of that id and no
   other; `SteerResp.queueable` marks a refused steer that `Send` would take.
+- `Pin(PinReq{group, session, on}) → BaseResp` (`daemon/pins.go`). Keeps a
+  group (`session` "") or a session (`-`/`default` or a name) at the top of
+  the lists of every client, or lets it go. Verb `pin`, group-scoped, not on
+  the in-guest ctl plane. Refused for a session that is not in the registry
+  and for a goal's; at most 64 sessions of a group. Pinning twice keeps the
+  place. `GroupInfo.pin` and `GroupInfo.session_pins` give the order of
+  pinning over the whole daemon (0 or absent = not pinned), in `List` and
+  `WatchState`. A client offers pins only where `GroupInfo.can_pin` is set,
+  which an older daemon does not do. Stored in `groups/<g>/.cs/pins.json`; a
+  deleted session or group loses its pin, so a new one of that name has none.
 - `Config(ConfigReq) → ConfigResp`. Each setting is proto3 `optional`, so
   there are three states: absent = unchanged, present `""` = clear, present
   value = set. Fields: `model`, `effort`, `ports`, `provider`, `internet`
@@ -116,13 +128,17 @@ Unary, jobs and schedules:
 - `JobLogs(JobLogsReq{group, id, tail}) → JobLogsResp{job, output,
   truncated}`. `tail` 0 ⇒ `jobLogsDefaultTail = int64(4096)`, capped at
   `jobLogsMaxTail = int64(65536)` (`daemon/jobs.go`).
-- `ReadFile(ReadFileReq{group, session, path}) → ReadFileResp{mime, data,
+- `ReadFile(ReadFileReq{group, session, path, preview}) → ReadFileResp{mime, data,
   size, mtime}` (`daemon/readfile.go`, guest side `fcguest/readfile.go`).
   Read-only fetch of one file from the group's guest `/workspace`, so a
   client can show an image or text the agent wrote. Verb `read_file`,
   group-scoped like `history` and `job_logs` (a role needs `read_file`
   itself; `history` does not imply it). `session` is optional, validated,
-  and informational (the workspace is per group). Rules, each refused with a
+  and informational (the workspace is per group). With `preview` a jpeg or png
+  over 100 KB comes as a small copy for the chat, made by the guest agent
+  (`fcguest/preview.go`: one at a time, 6 s, 128 MiB of pixels). The file itself
+  comes when no copy can be made or a daemon or guest is older. The daemon checks
+  either like any image and decodes neither. Rules, each refused with a
   gRPC status, never truncated:
   - `path` is relative to `/workspace` or absolute inside it; it is cleaned,
     any `..` component and any hidden (dot) component (`.cs`, `.secrets`,

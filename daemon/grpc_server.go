@@ -90,6 +90,14 @@ func toPBGroupInfo(gi GroupInfo) *pb.GroupInfo {
 		Network:   sanitize(gi.Network),
 		Root:      gi.Root,
 		Allow:     sanitizeAll(gi.Allow),
+		Pin:       gi.Pin,
+		CanPin:    true,
+	}
+	if len(gi.SessionPins) > 0 {
+		out.SessionPins = make(map[string]int64, len(gi.SessionPins))
+		for k, v := range gi.SessionPins {
+			out.SessionPins[sanitize(k)] = v
+		}
 	}
 	if len(gi.SessionOrigins) > 0 {
 		out.SessionOrigins = make(map[string]string, len(gi.SessionOrigins))
@@ -993,7 +1001,10 @@ func (s *kotoServer) Clear(_ context.Context, r *pb.GroupReq) (*pb.BaseResp, err
 	if isReservedSession(r.Session) {
 		return &pb.BaseResp{Error: "session " + r.Session + " is reserved for the goal loop"}, nil
 	}
-	br := clearCmd(groupReq{Group: r.Group, Session: r.Session})
+	if r.KeepListed && r.Session == "" {
+		return &pb.BaseResp{Error: "keep_listed needs a session; nothing was cleared"}, nil
+	}
+	br := clearCmd(groupReq{Group: r.Group, Session: r.Session, KeepListed: r.KeepListed})
 	return &pb.BaseResp{Ok: br.OK, Error: br.Error}, nil
 }
 

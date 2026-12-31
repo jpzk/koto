@@ -29,7 +29,8 @@ box (`listInset` 8 from the edge) and the same padding inside it (`rowPad` 12).
 Statuses and modes end 20 px from the right. A level keeps the box and the right
 edge and indents only its content, by `step`: 16 px on the desktop, 12 on the
 phone. Below `maxDepth` rows no longer move in, so the deepest title keeps 55 %
-of a phone's width (`TestDeepestTitleRoom`).
+of a phone's width (`TestDeepestTitleRoom`). The phone has no group rows, so its
+sessions start at the edge.
 
 ## The tree
 
@@ -59,7 +60,45 @@ of a phone's width (`TestDeepestTitleRoom`).
 - Rows never move away from under a click: while the pointer is over the list, or
   a finger presses, drags or has just flung it, the order stands and new rows come
   last. It catches up once the list is let go (`ordered`, `holdList`).
-- A search shows a flat list of the sessions that match, each naming its group.
+- A search shows a flat list of the sessions that match, each naming its group. It
+  is over all groups, on the phone too.
+
+## One group at a time (phone)
+
+`groupmenu.go`. The desktop has the tree of all groups and none of this.
+
+- The title is the group's name, the list its sessions and goals. "+" beside it
+  makes a session in this group. A stopped VM is said in a line above the list, as
+  there is no group row to say it.
+- A tap on the title opens the menu: each group with its sessions counted and the most
+  urgent status in it, a question in the inbox included. Back, Escape and a tap beside
+  the menu close it.
+- Order (`menuGroups`): the pinned groups in the order in which they were pinned, then
+  the others by what happened last (a message, a new session, something for the inbox),
+  then those with a stopped VM. A pinned group stays on top when its VM stops. While a
+  finger is on the menu or a pin line is open, no row moves.
+- An amber dot by the title says that another group waits for a decision. Unread
+  messages make no dot.
+- The group last open on this device shows first (`koto.group` in the Store). If it is
+  gone, the first of the menu does, and stays.
+- Opening a session of another group, from the search, the inbox, a link or the
+  history, makes that group the shown one, so back leads to its list.
+
+## Pins
+
+- Groups and sessions are pinned in the daemon (`pins.go`, rpc `Pin`), so every device
+  has the same. They keep the order in which they were pinned; activity moves none.
+- Desktop: a "Pinned" section above the groups, only there when something is pinned.
+  Its rows name the group and stay when the group is folded. They show no children, so
+  their status counts what is under the session. The session keeps its place in the
+  tree, which has no mark of it.
+- Phone: pinned sessions come first in their group, pinned groups first in the menu,
+  both with a small pin on the second line.
+- Pin and unpin: the session's menu in the desktop's header, its sheet on the phone. On
+  the phone holding a row for 0.45 s opens a line under it with "Pin" or "Unpin"; a group
+  has a "more" button for the same. A hold is no tap: letting go opens nothing.
+- An older daemon does not say that it keeps pins (`can_pin`). Then nothing offers one.
+- A goal's sessions cannot be pinned.
 
 ## Session row (52 px desktop, 68 px phone)
 
@@ -92,7 +131,8 @@ no target: 28 and 32 px.
 
 ## Create and delete a session
 
-- "+" ends a group's row, its glyph on the list's edge, beside the fold target.
+- "+" ends a group's row, its glyph on the list's edge, beside the fold target. On the
+  phone it is in the header, for the group that shows.
   The form has the name, the mode the session starts in, and the error inline.
   The session is selected, and so can be written to, once the daemon has it: a
   message that got there first would start it in yolo.
@@ -103,6 +143,21 @@ no target: 28 and 32 px.
   The bridge asks the daemon again, and also about the queue.
 - The row goes when the daemon has confirmed. For 5 s a list from before that
   cannot bring it back, then the daemon's list counts again (`changes`).
+
+## Clear a session
+
+- "Clear session" stands above "Delete session" in the header's menu, the panel and the
+  phone's sheet. Also for default sessions and main, not for a goal's sessions.
+- The dialog is the same on both: it names group/session, says what is lost and, muted,
+  what stays. Cancel has the focus, "Clear session" is in the danger colour. It says when
+  a stopped VM has to start first and that background jobs go on.
+- A turn, a decision or a goal blocks it and is named, as for a delete.
+- Nothing changes until the daemon has confirmed: "Clearing", and an error stays in the
+  dialog. Closing it does not stop a clear; an error then shows above the message box.
+- Then the chat is empty and the phone goes back to it. The row stays where it was, with
+  its name and mode. The draft stays. Other open clients empty the chat too.
+- A daemon from before `keep_listed` takes a named session off its list, and koto-web puts
+  it back. If that fails the dialog says that the session was cleared and is off the list.
 
 ## Configure a group
 
@@ -262,6 +317,15 @@ opens the viewer. Web addresses are never fetched, they stay links.
   moves the log anyway, in the first 2 seconds after the log opens, or after a
   tap on Retry (`settleImages`).
 - A failure is one line: the reason, the path as a link, Retry.
+- The chat asks for a preview (`backend.PreviewReader`). The guest makes it from a
+  jpeg or png over 100 KB: at most 1520 x 640, twice the largest room in the chat,
+  jpeg, or png where something is transparent. So it is sharp, and takes the same
+  room as the original. A small file, a gif, a webp and a guest without previews
+  give the file itself.
+- A tap opens the original. Until it is there the viewer shows the preview, under
+  the line "Loading the original", and zooms it already; the view stays when the
+  original takes its place. If it does not come, the preview stays and the line says
+  why. Nothing is kept in the browser.
 - Only images on the screen or less than a screen away load, 3 at once, 12 per
   message; decoded pictures keep at most 64 MB.
 - A picture the user sent is a 160 x 120 thumbnail in the message. Only the client
@@ -322,6 +386,26 @@ Web addresses are never fetched, they stay links.
 - A failure is one line in the tile: the reason and Retry.
 - `ui/video` of the library is not used: it starts a frame after the tap, where
   an iPhone has no sound, and draws the whole chat for every video frame.
+
+## Attach a picture
+
+A jpeg, png or webp over 300 KB is made smaller before it is sent
+(`backend.Image.Smaller`, `shell/attach.go`).
+
+- A photo is at most 2048 on its longer side, a screenshot 2576. The shorter side
+  stays at least 1080, so a long page keeps text that can be read. The models look
+  at 1568 to 2576 pixels at most.
+- The chip shows the picture, its name, the size **that will be sent**, "was" and
+  the size before, and "personal data removed" if there was any.
+- "Original" sends this one picture in full, "Smaller" goes back. The choice is not
+  kept for the next picture. The original has no metadata either.
+- While it works the chip says "Making it smaller", with a spinner, and Send waits.
+  Remove ends the work. The page goes on: the work gives way every few
+  milliseconds, as a browser page has one thread.
+- It is upright and has no metadata. Transparency stays (png). A gif, an animated
+  png or webp, a small file and one that would not get clearly smaller go as they
+  are.
+- When it fails the chip says "not made smaller, the original goes".
 
 ## Attach a video
 
@@ -542,9 +626,9 @@ sound down to 16 kHz, cuts it into pieces, levels them and refuses silence;
   are for the whole message; Retry does only what has no text yet.
 - **The message box is not touched:** a draft stays and the keyboard neither opens
   nor closes.
-- **Without holding:** "Voice message" in the attach menu records in the locked
-  state, also with a draft. With nothing typed so does Enter on the focused button, or
-  a screen reader's click on it.
+- **Without holding:** slide up to lock. With nothing typed, Enter on the focused
+  button or a screen reader's click on it records in the locked state. The attach
+  menu has no entry for voice.
 - **Without an engine** in koto-web, or without a microphone in the platform, all
   of this is absent.
 - **Private:** the microphone is on from the hold to the release, or to the limit.

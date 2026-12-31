@@ -26,14 +26,16 @@ func TestModeLetter(t *testing.T) {
 	for _, sz := range layoutSizes {
 		h := layoutHarness(t, sz.w, sz.h)
 		sessions, badges := 0, 0
-		for name := range h.app.rects {
-			switch {
-			case strings.HasPrefix(name, "row/"):
-				sessions++
-			case strings.HasPrefix(name, "mode/"):
-				badges++
+		h.parts(func() { // the phone shows one group at a time
+			for name := range h.app.rects {
+				switch {
+				case strings.HasPrefix(name, "row/"):
+					sessions++
+				case strings.HasPrefix(name, "mode/"):
+					badges++
+				}
 			}
-		}
+		})
 		if sessions < 30 || badges != sessions {
 			t.Errorf("%d: %d badges on %d session rows", sz.w, badges, sessions)
 		}

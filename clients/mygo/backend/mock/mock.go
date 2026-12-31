@@ -29,6 +29,8 @@ type Options struct {
 	Files map[string]backend.File
 	// OnReadFile, when set, answers ReadFile instead of Files.
 	OnReadFile func(ctx context.Context, group, path string) (backend.File, error)
+	// OnReadPreview, when set, answers ReadPreview; else ReadFile does.
+	OnReadPreview func(ctx context.Context, group, path string) (backend.File, error)
 	// OnSend, when set, sees every Send (tests check what was sent).
 	OnSend func(group, session, text string, img *backend.Image)
 	// OnSendVideo, when set, sees every SendVideo first; its error is the
@@ -36,9 +38,14 @@ type Options struct {
 	OnSendVideo func(ctx context.Context, group, session, text string, v backend.Video, sent func(int64)) error
 	// OnSendNow, when set, sees every SendNow first; its error is the answer.
 	OnSendNow func(group, session string, q backend.Queued) error
-	// OnSession, when set, sees every CreateSession ("create") and
-	// DeleteSession ("delete") first; its error is the answer. It may block.
+	// OnSession, when set, sees every CreateSession ("create"), DeleteSession
+	// ("delete") and ClearSession ("clear") first; its error is the answer. It may block.
 	OnSession func(op, group, session string) error
+	// OnPin, when set, sees every PinGroup (session "") and PinSession first;
+	// its error is the answer. It may block.
+	OnPin func(group, session string, on bool) error
+	// NoPins is a daemon from before there were pins.
+	NoPins bool
 	// OnConfig, when set, sees every SetGroupConfig first; its error is the
 	// answer. It may block.
 	OnConfig func(group string, set map[string]string, restart bool) error
@@ -99,8 +106,9 @@ type Mock struct {
 }
 
 var (
-	_ backend.Backend    = (*Mock)(nil)
-	_ backend.FileReader = (*Mock)(nil)
+	_ backend.Backend       = (*Mock)(nil)
+	_ backend.FileReader    = (*Mock)(nil)
+	_ backend.PreviewReader = (*Mock)(nil)
 )
 
 // ErrUnknownSession is returned for a session the mock does not have.
@@ -123,6 +131,9 @@ func New(opt Options) *Mock {
 	if opt.Long > 0 {
 		m.add(&m.groups[0], backend.Session{Name: "long"}, 40, 90000, 4000)
 		m.sess[key{m.groups[0].Name, "long"}].log = LongChat(opt.Long)
+	}
+	for i := range m.groups {
+		m.groups[i].CanPin = !opt.NoPins
 	}
 	m.inbox = m.inboxFixtures()
 	if opt.Links {
@@ -475,6 +486,15 @@ func (m *Mock) turn(sd *sessionData, stop <-chan struct{}, group, session, reply
 	u.TokensOut += 4 * len(strings.Join(ReplyChunks(text), ""))
 	u.CtxPct += float64(1200+4*len(text)) / 2000 // of a 200k window
 	emit(u)
+}
+
+// ReadPreview serves Options.OnReadPreview, or the file itself, as an old
+// guest does.
+func (m *Mock) ReadPreview(ctx context.Context, group, path string) (backend.File, error) {
+	if m.opt.OnReadPreview != nil {
+		return m.opt.OnReadPreview(ctx, group, path)
+	}
+	return m.ReadFile(ctx, group, path)
 }
 
 // ReadFile serves Options.Files, keyed "group/path"; anything else is

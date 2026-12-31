@@ -30,9 +30,14 @@ func newHarness(t *testing.T, delay time.Duration) *harness {
 // newHarnessWith is newHarness with mock options (Files); Now is fixed.
 func newHarnessWith(t *testing.T, opt mock.Options) *harness {
 	t.Helper()
-	h := &harness{t: t, q: make(chan func(), 4096)}
 	opt.Now = func() time.Time { return time.Date(2026, 12, 14, 20, 0, 0, 0, time.UTC) }
-	be := mock.New(opt)
+	return newHarnessOn(t, mock.New(opt))
+}
+
+// newHarnessOn is a page loaded on be.
+func newHarnessOn(t *testing.T, be backend.Backend) *harness {
+	t.Helper()
+	h := &harness{t: t, q: make(chan func(), 4096)}
 	h.app = New(be, func(fn func()) { h.q <- fn })
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)

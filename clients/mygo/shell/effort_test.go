@@ -27,9 +27,9 @@ func TestModelEffort(t *testing.T) {
 // TestModelEffort has the group without an effort.
 func TestRowsShowModelEffort(t *testing.T) {
 	h := newHarness(t, 0)
-	check := func(where string) {
+	check := func(where string, want ...string) {
 		t.Helper()
-		for _, s := range []string{"default · claude-opus-5 · high", "claude-opus-5 · medium"} {
+		for _, s := range want {
 			if !h.tt.HasText(s) {
 				t.Errorf("%s: no row text %q; texts %q", where, s, h.tt.Texts())
 			}
@@ -40,7 +40,13 @@ func TestRowsShowModelEffort(t *testing.T) {
 			}
 		}
 	}
-	check("desktop")
+	high, medium := "default · claude-opus-5 · high", "claude-opus-5 · medium"
+	check("desktop", high, medium)
 	h.phone()
-	check("phone")
+	for group, want := range map[string]string{"main": high, "researcher": medium} { // one group at a time
+		h.app.showGroup(group)
+		h.tt.Frame()
+		h.tt.Frame()
+		check("phone, "+group, want)
+	}
 }

@@ -83,8 +83,9 @@ func refusedStatus(msg string) int {
 	return http.StatusBadGateway
 }
 
-// handleFile serves GET /file?group=G&path=P[&session=S]: a guest
-// /workspace file through the daemon's ReadFile RPC. The body is the
+// handleFile serves GET /file?group=G&path=P[&session=S][&preview=1]: a guest
+// /workspace file through the daemon's ReadFile RPC, with preview a small copy
+// of a large picture, made in the guest. The body is the
 // file, typed by the daemon's sniffed mime (re-checked against the list),
 // never sniffed by the browser, never cached, and sandboxed by CSP.
 func (s *server) handleFile(w http.ResponseWriter, r *http.Request) {
@@ -105,7 +106,7 @@ func (s *server) handleFile(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), fileTimeout)
 	defer cancel()
-	resp, err := s.files.ReadFile(ctx, &pb.ReadFileReq{Group: group, Session: q.Get("session"), Path: path},
+	resp, err := s.files.ReadFile(ctx, &pb.ReadFileReq{Group: group, Session: q.Get("session"), Path: path, Preview: q.Get("preview") == "1"},
 		grpc.MaxCallRecvMsgSize(fileRecvMax))
 	if err != nil {
 		code := fileStatus(err)

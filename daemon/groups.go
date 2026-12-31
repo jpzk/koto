@@ -483,6 +483,7 @@ func listGroups() map[string]GroupInfo {
 	out := map[string]GroupInfo{}
 	for g, p := range readGroups() {
 		cfg := loadGroupConfig(g) // ONE read+parse for all five config knobs
+		pins := listPins(g)
 		out[g] = GroupInfo{
 			Port:             p,
 			Running:          fcRunning(g),
@@ -501,6 +502,8 @@ func listGroups() map[string]GroupInfo {
 			Network:          cfg.network(),
 			Root:             cfg.root(),
 			Allow:            groupAllowDisplay(g, cfg),
+			Pin:              pins.Group,
+			SessionPins:      pins.Sessions,
 		}
 	}
 	return out
@@ -769,6 +772,9 @@ func destroyCtx(ctx context.Context, g string) baseResp {
 		writeGroups(m)
 	}
 	groupsLock.Unlock()
+	// After the name is gone, so that no Pin can write them again, and before
+	// the workspace goes, in case that fails: the name is reusable.
+	forgetGroupPins(g)
 	if hadPort {
 		// Release the proxy listener with the allocation. Without this the
 		// port stays bound to the dead group's name and the allocator's next
@@ -892,7 +898,7 @@ func clearCmd(req groupReq) baseResp {
 		}
 		// Fence this conversation before deleting its state (queue.go).
 		defer clearFence(req.Group, sess, true)()
-		return clearSession(req.Group, sess)
+		return clearSession(req.Group, sess, req.KeepListed)
 	}
 	// Group-wide: fence every conversation in it.
 	defer clearFence(req.Group, "", false)()
@@ -941,6 +947,18 @@ func clearCmd(req groupReq) baseResp {
 	return baseResp{OK: true}
 }
 
+// clearContextScript removes one conversation in the guest: name's id
+// pointers, the claude transcript the id names, and the venice history vh.
+func clearContextScript(name, vh string) string {
+	return `I=/workspace/.cs/sessions/` + name + `.id
+ID=$(cat "$I" 2>/dev/null | tr -d '\r\n')
+case "$ID" in ''|*[!A-Za-z0-9_-]*) ID='' ;; esac
+if [ -n "$ID" ]; then rm -f /workspace/.claude/projects/*/"$ID".jsonl || exit 1; fi
+rm -f "$I" /workspace/.cs/sessions/` + name + `.codex.id /workspace/.cs/sessions/` + name + `.pi.id ` + vh + `
+
+exit $?`
+}
+
 // clearSession resets a single session ("" = default) without touching its
 // siblings: in-guest, remove the session's claude conversation file (looked
 // up via its id pointer), the pointer itself, and its venice history; on the
@@ -980,13 +998,7 @@ func clearSessionContext(g, sess string) baseResp {
 	// status is EXPECTED — an id file that was never written is the normal
 	// first-turn case — so it is written as an if, not as a && whose false
 	// branch would fail the script.
-	script := `I=/workspace/.cs/sessions/` + name + `.id
-ID=$(cat "$I" 2>/dev/null | tr -d '\r\n')
-case "$ID" in ''|*[!A-Za-z0-9_-]*) ID='' ;; esac
-if [ -n "$ID" ]; then rm -f /workspace/.claude/projects/*/"$ID".jsonl || exit 1; fi
-rm -f "$I" /workspace/.cs/sessions/` + name + `.codex.id /workspace/.cs/sessions/` + name + `.pi.id ` + vh + `
-
-exit $?`
+	script := clearContextScript(name, vh)
 	if out, rc, err := fcExec(g, script, 15*time.Second); err != nil {
 		return errResp("clear: " + err.Error())
 	} else if rc != 0 {
@@ -1020,10 +1032,18 @@ func clearGroupLogs(g string) error {
 	return nil
 }
 
-func clearSession(g, sess string) baseResp {
+// clearSession clears one session. keep leaves its name on the registry: the
+// session goes on, empty (koto web's "Clear session"). Its mode is
+// untouched either way (session_modes.go).
+func clearSession(g, sess string, keep bool) baseResp {
 	if r := clearSessionContext(g, sess); !r.OK {
 		return r
 	}
+	return clearSessionHost(g, sess, keep)
+}
+
+// clearSessionHost is the host's half of clearSession.
+func clearSessionHost(g, sess string, keep bool) baseResp {
 	// Queued-but-unwritten markers first: the filter below rewrites the file,
 	// so anything still in the queue would be appended after it (M133).
 	dropQueuedNotifies(g, sess, false)
@@ -1037,6 +1057,8 @@ func clearSession(g, sess string) baseResp {
 		}
 	}
 	clearEventRing(g)
-	removeSession(g, sess)
+	if !keep {
+		removeSession(g, sess)
+	}
 	return baseResp{OK: true}
 }

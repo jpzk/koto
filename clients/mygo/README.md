@@ -210,7 +210,9 @@ a drop and any later way in all pass it. The composer's preview and the
 thumbnail in the chat show the same cleaned file.
 
 - It rewrites the container and copies the compressed picture as it is: no
-  recompression, the decoded samples are the same.
+  recompression, the decoded samples are the same. A large picture is then made
+  smaller (`Image.Smaller`), unless the user picks "Original"; what the encoder
+  writes goes through `NewImage` again.
 - What stays is a list, everything else goes: jpeg frame, tables, scans, a
   plain JFIF header and how the colours are coded (Adobe); png header,
   palette, transparency, picture and animation; webp picture, alpha and

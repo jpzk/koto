@@ -27,8 +27,9 @@ type recentEntry struct {
 }
 
 type recentCache struct {
-	mu sync.Mutex
-	m  map[string]recentEntry
+	mu     sync.Mutex
+	m      map[string]recentEntry
+	forgot map[string]int // how often forget was called: a page from before it is not kept
 }
 
 // annotate fills Title and Last of groups' sessions.
@@ -44,11 +45,15 @@ func (r *recentCache) annotate(ctx context.Context, api daemonAPI, groups []grou
 	}
 }
 
-// forget drops a group's cached titles: one of its sessions was deleted, and
-// a new one of that name must not inherit its title.
+// forget drops a group's cached titles: one of its sessions was deleted or
+// cleared, and must not have its old title when it is there again.
 func (r *recentCache) forget(group string) {
 	r.mu.Lock()
 	delete(r.m, group)
+	if r.forgot == nil {
+		r.forgot = map[string]int{}
+	}
+	r.forgot[group]++
 	r.mu.Unlock()
 }
 
@@ -58,6 +63,7 @@ func (r *recentCache) get(ctx context.Context, api daemonAPI, group string) map[
 		r.m = map[string]recentEntry{}
 	}
 	e, ok := r.m[group]
+	forgot := r.forgot[group]
 	r.mu.Unlock()
 	if ok && time.Since(e.at) < recentTTL {
 		return e.sessions
@@ -86,7 +92,9 @@ func (r *recentCache) get(ctx context.Context, api daemonAPI, group string) map[
 		m[s] = v
 	}
 	r.mu.Lock()
-	r.m[group] = recentEntry{at: time.Now(), sessions: m}
+	if r.forgot[group] == forgot {
+		r.m[group] = recentEntry{at: time.Now(), sessions: m}
+	}
 	r.mu.Unlock()
 	return m
 }

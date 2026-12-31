@@ -323,7 +323,7 @@ func (c *Client) dispatch(raw []byte) {
 		if c.sub != nil {
 			c.sub.push(ev)
 		}
-	case backend.EvErr, backend.EvFleet:
+	case backend.EvErr, backend.EvFleet, backend.EvCleared:
 		if c.sub != nil {
 			c.sub.push(ev)
 		}
@@ -357,6 +357,7 @@ type frame struct {
 	Restart  bool                 `json:"restart,omitempty"`
 	Provider string               `json:"provider,omitempty"`
 	Refs     []backend.SessionRef `json:"refs,omitempty"` // stats_watch
+	On       bool                 `json:"on,omitempty"`   // pin_group, pin_session
 }
 
 func (c *Client) writeOn(conn Conn, f frame) error {

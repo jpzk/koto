@@ -96,6 +96,9 @@ func (at *attachment) release() {
 		at.video.stop()
 		at.video.file.close()
 	}
+	if at.small != nil {
+		at.small.stop()
+	}
 }
 
 // videoHead says whether a file begins as an mp4, mov or webm does. HEIC and
@@ -207,9 +210,9 @@ func (a *App) pickAny() {
 }
 
 // attachWaits: what is attached cannot go yet. A file is still looked at, or
-// it is a video and another one uploads.
+// a picture is made smaller, or it is a video and another one uploads.
 func (a *App) attachWaits() bool {
-	return a.checking != nil || a.uploading != nil && a.attach != nil && a.attach.video != nil
+	return a.checking != nil || a.attach != nil && a.attach.small != nil && a.attach.small.busy || a.uploading != nil && a.attach != nil && a.attach.video != nil
 }
 
 // sendVideo uploads at with body to ref. When it fails or is cancelled, text,

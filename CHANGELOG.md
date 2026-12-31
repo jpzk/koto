@@ -45,6 +45,28 @@
   so it cannot use up the tries of a pairing code by itself.
 
 ### Added
+- koto web: a large photo or screenshot is made smaller on your device before it is
+  sent, a phone photo to roughly a tenth. The attachment shows the size that goes,
+  and "Original" sends that one picture in full. Location and camera data are removed
+  both ways. Small pictures and animations go as they are (#306).
+- koto web: images in the chat load as small previews, about 100 KB for a photo, so
+  they show fast on a slow connection. Opening one loads the original, and the
+  preview shows until it is there (#305).
+  - The group's own VM makes the preview, the host decodes no image. The guest needs
+    the new agent for it: until a group runs on the new image, originals load as
+    before.
+  - `ReadFileReq` has the new field `preview`. Old clients, daemons and guests go on
+    working with new ones.
+- koto web on the phone shows one group at a time (#303). The group's name is the title,
+  a tap on it opens a menu of all groups with their status: pinned groups first, then by
+  what happened last, groups with a stopped VM at the end. A dot says that another group
+  waits for a decision. The search still covers all groups. The desktop keeps the tree.
+- koto web: pin sessions and groups (#298, #303). Pinned sessions have a section above the
+  groups on the desktop and come first in their group on the phone. Pin a session in its
+  menu or sheet, a group in the phone's group menu (hold it, or its "more" button). The
+  daemon keeps the pins, so they are the same on every device. An older daemon offers none.
+- New rpc `Pin` (verb `pin`, denied to roles until `acl.json` grants it) and the fields
+  `pin`, `session_pins` and `can_pin` of `GroupInfo` ([docs/protocol.md](docs/protocol.md)).
 - Voice messages in koto web (#275). Hold the send button, talk, let go: your own
   host turns it into text, and the text is sent like a typed prompt. English, up to
   2 minutes. See [docs/voice.md](docs/voice.md).
@@ -61,6 +83,7 @@
   - Slide left to cancel, up to lock and talk hands free. It stops after 2 minutes
     and waits for Send or Cancel. A finger the system takes away, a second finger or a page that goes
     to the background sends nothing. What you typed stays in the box.
+  - The attach menu has no entry for it: the send button is the one place (#302).
   - No speech recognition of the device or browser and no cloud service. The helper
     runs in a jail without network, files or environment. The sound is in memory only
     and is never stored or logged.
@@ -78,6 +101,13 @@
   - It needs this version of the daemon, of koto-web and of the guest image. An
     older one says that it cannot take videos.
   - On the page a picture can now be dropped too.
+- koto web: clear a session, on the phone and on the desktop, from the same menu as
+  "Delete session". A dialog asks first. The agent forgets the conversation and the
+  messages are gone; the session stays in the list with its name and mode, and so do
+  the files and the other sessions. It works for default sessions and for main too.
+  A running turn, an open decision or a goal has to end first (#307).
+  - `Clear` has a new field, `keep_listed`, that leaves the session on the group's
+    list. With an older daemon koto-web makes the session again after the clear.
 - koto web on the phone: the line under the message box shows the CPU, memory and
   disk of the group next to the context. Old values say "old", unknown ones are left
   out, and the numbers are only asked for while the chat is on the screen (#285).

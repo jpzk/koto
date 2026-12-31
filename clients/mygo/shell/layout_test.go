@@ -104,8 +104,12 @@ func TestPanelSharedEdges(t *testing.T) {
 				}
 			}
 		}
-		if n != 9 { // the card, the usage card, three goals, two jobs, configure, delete
-			t.Errorf("%d: %d panel boxes, want 9", sz.w, n)
+		want := 10 // the card, the usage card, three goals, two jobs, configure, clear, delete
+		if a.mobile {
+			want++ // pin, which the desktop has in the session's menu
+		}
+		if n != want {
+			t.Errorf("%d: %d panel boxes, want %d", sz.w, n, want)
 		}
 	}
 }

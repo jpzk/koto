@@ -36,6 +36,8 @@ const (
 	// EvQueue is the subscribed session's waiting prompts (Queue, More), all
 	// of them on each change. A daemon that cannot tell sends none.
 	EvQueue = "queue"
+	// EvCleared: another client cleared (Group, Session): its messages are gone.
+	EvCleared = "cleared"
 )
 
 // Roles of a Msg.
@@ -86,6 +88,9 @@ type Session struct {
 	Gone bool `json:"gone,omitempty"`
 	// Queued counts the prompts that wait.
 	Queued int `json:"queued,omitempty"`
+	// Pin is the session's place in the order of pinning, over all sessions
+	// and groups; 0 = not pinned.
+	Pin int64 `json:"pin,omitempty"`
 }
 
 // Group is a koto group (one guest VM) with its sessions.
@@ -98,6 +103,10 @@ type Group struct {
 	// NewMode is the permission mode a session created here starts in, ""
 	// is yolo.
 	NewMode string `json:"new_mode,omitempty"`
+	Pin     int64  `json:"pin,omitempty"` // as Session.Pin
+	// CanPin: the daemon keeps pins. An older one, or an older bridge, does
+	// not say so, and then nothing here can be pinned.
+	CanPin bool `json:"can_pin,omitempty"`
 }
 
 // Msg is one transcript entry, the "msg" frame without its "t".
