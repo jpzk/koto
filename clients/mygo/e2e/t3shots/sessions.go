@@ -67,12 +67,20 @@ func sessionScenes(base, url string) {
 	}{{"desktop", 1440, 900, false}, {"mobile", 390, 844, true}} {
 		shot := func(p *cdp, what string) { p.shot(fmt.Sprintf("session-%s-%s.png", v.name, what), v.w, v.h) }
 		p := page(base, url, v.w, v.h, v.mobile)
-		p.hit("fold/g/main", v.mobile)
+		plus := "plus/researcher"
+		if v.mobile { // one group at a time
+			plus = "m/new"
+			p.hit("m/group", true)
+			shot(p, "groups")
+			p.hit("menu/researcher", true)
+		} else {
+			p.hit("fold/g/main", false)
+		}
 		p.hit("fold/o/researcher/btc-signal", v.mobile)
 		p.mouse("mouseMoved", float64(v.w)/2, 2, nil)
 		shot(p, "folded")
 
-		p.hit("plus/researcher", v.mobile)
+		p.hit(plus, v.mobile)
 		p.until("the form", func(s snap) bool { return s.App.New != nil })
 		time.Sleep(500 * time.Millisecond)
 		if _, err := p.call("Input.insertText", map[string]any{"text": "review"}); err != nil {

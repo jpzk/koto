@@ -260,6 +260,9 @@ type App struct {
 
 	voice voiceState // voice messages (voice.go)
 
+	menu groupMenu // the phone's group and its menu (groupmenu.go)
+	pins pinState  // pins.go
+
 	nav      navState // the browser's history (nav.go)
 	sessMenu bool     // the desktop header's session menu is open
 
@@ -362,6 +365,7 @@ func (a *App) Select(ref Ref) {
 	a.CloseInbox()
 	a.inboxBack = false
 	a.nav.step, a.nav.hop, a.nav.note = navPush, false, ""
+	a.showGroup(ref.Group)
 	a.show(ref)
 }
 
@@ -369,7 +373,8 @@ func (a *App) Select(ref Ref) {
 // the app once the tree loads.
 func (a *App) show(ref Ref) {
 	if !a.hasSel || a.selected != ref {
-		a.errText = ""                          // it was about the one shown before
+		a.errText = "" // it was about the one shown before
+		a.pins.err = ""
 		a.chatScroll = dragScroll{follow: true} // a new log opens at its end
 		a.deskChat = dragScroll{follow: true}
 		// An open terminal follows: the next frame attaches the new

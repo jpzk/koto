@@ -39,6 +39,11 @@ type Options struct {
 	// OnSession, when set, sees every CreateSession ("create") and
 	// DeleteSession ("delete") first; its error is the answer. It may block.
 	OnSession func(op, group, session string) error
+	// OnPin, when set, sees every PinGroup (session "") and PinSession first;
+	// its error is the answer. It may block.
+	OnPin func(group, session string, on bool) error
+	// NoPins is a daemon from before there were pins.
+	NoPins bool
 	// OnConfig, when set, sees every SetGroupConfig first; its error is the
 	// answer. It may block.
 	OnConfig func(group string, set map[string]string, restart bool) error
@@ -123,6 +128,9 @@ func New(opt Options) *Mock {
 	if opt.Long > 0 {
 		m.add(&m.groups[0], backend.Session{Name: "long"}, 40, 90000, 4000)
 		m.sess[key{m.groups[0].Name, "long"}].log = LongChat(opt.Long)
+	}
+	for i := range m.groups {
+		m.groups[i].CanPin = !opt.NoPins
 	}
 	m.inbox = m.inboxFixtures()
 	if opt.Links {
