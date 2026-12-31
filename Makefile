@@ -155,12 +155,15 @@ ARTIFACTS := koto koto-tui $(FCASSETS)/firecracker $(FCASSETS)/vmlinux $(FCASSET
 # bump or a GO_IMAGE change produces different bytes with not one *.go touched,
 # and until 2026-09-05 `make koto` silently kept the stale binary after exactly
 # that (a Go 1.25 → 1.26 move; caught by `go version -m koto`).
-# install.sh is EMBEDDED in koto (koto update runs it; see daemon/update.go),
-# so the copy under daemon/installer/ is refreshed before every build —
-# TestEmbeddedInstallerMatchesTheRepoCopy fails if the two ever drift.
-koto: $(wildcard daemon/*.go) daemon/voice.sha256 daemon/voice-licenses.txt $(wildcard protocol/pb/*.go protocol/clientcheck/*.go) daemon/go.mod daemon/go.sum protocol/go.mod protocol/go.sum go.work Makefile install.sh
+# install.sh and prompts/ are EMBEDDED in koto (daemon/update.go, prompts_install.go),
+# so the copies under daemon/installer/ are refreshed before every build:
+# TestEmbeddedInstallerMatchesTheRepoCopy and TestEmbeddedPromptsMatchTheRepoCopy
+# fail if they ever drift.
+koto: $(wildcard daemon/*.go) daemon/voice.sha256 daemon/voice-licenses.txt $(wildcard protocol/pb/*.go protocol/clientcheck/*.go) daemon/go.mod daemon/go.sum protocol/go.mod protocol/go.sum go.work Makefile install.sh $(wildcard prompts/*.md)
 	$(need-container)
 	cp install.sh daemon/installer/install.sh
+	rm -rf daemon/installer/prompts && mkdir -p daemon/installer/prompts
+	cp prompts/*.md daemon/installer/prompts/
 	$(GO_BUILD_RUN) \
 	  go build -trimpath -ldflags "-s -w -X main.kotoVersion=$(KOTO_VERSION)" -o koto ./daemon
 
@@ -281,7 +284,7 @@ DIST_DIR       = dist/$(DIST_VERSION)
 # The release this checkout points at. Was dist/VERSION; it lives here now
 # because nothing under dist/ is checked in — dist/ is build output.
 # "unreleased" makes `make fetch` say so plainly instead of 404ing.
-DIST_VERSION  ?= 1.17.3
+DIST_VERSION  ?= 1.19.2
 
 # Published name -> local path. rootfs is the only one transferred compressed;
 # at ~2G apparent (mostly holes) it is the one where it matters.
@@ -1076,7 +1079,9 @@ pki-client:
 	@fp=$$(openssl x509 -in creds/client-$(NAME).crt -noout -fingerprint -sha256 \
 	  | sed 's/.*=//; s/://g' | tr 'A-F' 'a-f'); \
 	  grep -q "$$fp" creds/clients.allow 2>/dev/null || echo "$$fp $(NAME)" >> creds/clients.allow; \
-	  echo "client cert creds/client-$(NAME).{crt,key} (fp $$fp) added to creds/clients.allow"
+	  echo "client cert creds/client-$(NAME).{crt,key} (fp $$fp) added to creds/clients.allow"; \
+	  n=$$(awk -v n="$(NAME)" -v fp="$$fp" '$$1 !~ /^#/ && $$2 == n && $$1 != fp' creds/clients.allow | wc -l); \
+	  [ "$$n" -eq 0 ] || echo "NOTE: $$n older certificate(s) of $(NAME) are STILL VALID: delete their lines in creds/clients.allow if this one replaces them"
 	@tok=$$(openssl rand -hex 32); \
 	  hash=$$(printf '%s' "$$tok" | sha256sum | cut -d' ' -f1); \
 	  printf '%s' "$$tok" > creds/token-$(NAME); chmod 600 creds/token-$(NAME); \

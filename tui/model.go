@@ -5364,10 +5364,12 @@ func (m *Model) exitTree() {
 	m.refreshLog()
 }
 
-// shellFocusable reports whether the terminal pane is a live focus target for
-// alt+→: attached, not ended, and open on screen.
+// shellFocusable reports whether the terminal pane may take key focus (alt+→, a
+// click on its grid): open, alive, and showing the conversation on screen. For a
+// moment after a switch, or while a redial fails, it still shows the one before,
+// and what is typed then would go there.
 func (m Model) shellFocusable() bool {
-	return m.shell != nil && !m.shell.ended && m.shellOpen
+	return m.shellOpen && m.shellOnTarget()
 }
 
 // treeRow is one navigable row of the left tree pane: a group row
