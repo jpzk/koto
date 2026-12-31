@@ -141,6 +141,12 @@ func TestQueueCountInTree(t *testing.T) {
 		r.tt.Frame()
 		r.want("2 queued")
 		r.want("3 queued")
+		if r.app.mobile { // one group, without a row of its own to fold
+			if d, tr := count("s/main/default"), count("s/main/triage"); d != 2 || tr != 3 {
+				t.Errorf("the rows say %d and %d queued", d, tr)
+			}
+			return
+		}
 		var group string
 		for _, n := range r.app.tree() {
 			if n.group == "main" {

@@ -368,16 +368,17 @@ func (a *App) groupMenuRow(c *ui.Context, g menuGroup, on bool) {
 // groupList is the phone's list below the header: the shown group's sessions
 // and what is under them.
 func (a *App) groupList(c *ui.Context) {
+	m := a.metrics()
 	n := a.listGroup()
 	if n == nil {
-		ui.Text(c, "no groups").FontSize(a.metrics().sub).TextColor(c.Theme().TextMuted).Padding(sp3, rowPad)
+		ui.Text(c, "no groups").FontSize(m.sub).TextColor(c.Theme().TextMuted).Padding(sp3, rowPad)
 		return
 	}
 	if st := a.ownStatus(n); st.kind != "" { // the VM is stopped: there is no group row to say so
 		ui.Row(c.Key("m/vm")).PaddingX(rowPad).MinHeight(btnH).AlignItems(ui.Center).Children(func() { a.statusSlot(c, n.key, st) })
 	}
 	if !n.hasChildren() {
-		ui.Text(c, "no sessions").FontSize(a.metrics().sub).TextColor(c.Theme().TextMuted).Padding(sp3, rowPad)
+		ui.Text(c, "no sessions").FontSize(m.sub).TextColor(c.Theme().TextMuted).Padding(sp3, rowPad)
 	}
 	a.rowsUnder(c, n, -1)
 }
