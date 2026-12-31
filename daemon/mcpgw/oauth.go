@@ -476,6 +476,9 @@ type OnboardReq struct {
 	ClientID     string // pre-registered client (skips DCR)
 	ClientSecret string
 	RedirectURI  string // authorization_code only; default loopback
+	// Issuer is the authorization server a pre-registered client belongs to.
+	// Needed with a ClientSecret.
+	Issuer string
 }
 
 // DefaultRedirect is the loopback redirect URI used for headless auth code.
@@ -488,6 +491,14 @@ func Onboard(ctx context.Context, hc *http.Client, serverURL string, r OnboardRe
 	d, err := Discover(ctx, hc, serverURL)
 	if err != nil {
 		return nil, err
+	}
+	// A secret that was registered at one authorization server goes to no other.
+	// Which one the MCP server uses is only what that server says.
+	if r.Issuer != "" && canon(r.Issuer) != canon(d.Issuer) {
+		return nil, fmt.Errorf("the server uses the authorization server %s, but the client is registered at %s: nothing was sent to it", d.Issuer, r.Issuer)
+	}
+	if r.Issuer == "" && r.ClientSecret != "" {
+		return nil, fmt.Errorf("the server uses the authorization server %s: nothing was sent to it. Only if the client is registered there, add \"issuer\":%q to the client file", d.Issuer, d.Issuer)
 	}
 	o := &mcpreg.OAuth{Resource: d.Resource, Issuer: d.Issuer, TokenEndpoint: d.TokenEndpoint,
 		Scope: r.Scope, ClientID: r.ClientID, ClientSecret: r.ClientSecret}

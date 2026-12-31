@@ -107,7 +107,7 @@ func runInstallWeb(t *testing.T, r webRel) (err error, out, handed, urls string)
 	delete(stubs, "../bin/curl")
 	writeTree(t, filepath.Join(root, "bin"), stubs)
 
-	koto := "#!/bin/sh\necho ran >\"$STUB_ROOT/ran\"\n[ ! -d web-assets ] || ls web-assets >\"$STUB_ROOT/handed\"\n"
+	koto := "#!/bin/sh\necho ran >\"$STUB_ROOT/ran\"\nls fcassets >\"$STUB_ROOT/assets\"\n[ ! -d web-assets ] || ls web-assets >\"$STUB_ROOT/handed\"\n"
 	if !r.oldKoto {
 		koto += "rm -rf web-assets\n"
 	}
@@ -138,8 +138,8 @@ func runInstallWeb(t *testing.T, r webRel) (err error, out, handed, urls string)
 	}
 	mirror["SHA256SUMS"], mirror["SHA256SUMS.asc"] = sums, "sig"
 	writeTree(t, filepath.Join(root, "mirror"), mirror)
-	// A tag that commits web-assets/ must not get it installed.
-	writeTree(t, filepath.Join(root, "clone"), map[string]string{"artifacts.sha256": manifest, "web-assets/planted": "x"})
+	// A tag that commits web-assets/ or fcassets/ must not get them installed.
+	writeTree(t, filepath.Join(root, "clone"), map[string]string{"artifacts.sha256": manifest, "web-assets/planted": "x", "fcassets/rootfs.img": "x"})
 	writeTree(t, root, map[string]string{"key.asc": "key", "status": sec172Good(), "unit": r.unit, "urls": "", "lib/.keep": ""})
 	writeTree(t, filepath.Join(root, "lib"), r.lib)
 
@@ -159,6 +159,9 @@ func runInstallWeb(t *testing.T, r webRel) (err error, out, handed, urls string)
 	u, _ := os.ReadFile(filepath.Join(root, "urls"))
 	if ran := exists(filepath.Join(root, "ran")); ran != (err == nil) {
 		t.Errorf("koto install ran: %v, but install.sh returned %v\n%s", ran, err, b)
+	}
+	if a, _ := os.ReadFile(filepath.Join(root, "assets")); err == nil && string(a) != "firecracker\nguest.img\nvmlinux\n" {
+		t.Errorf("koto install was handed these assets: %q, want the signed ones only", a)
 	}
 	return err, string(b), string(h), string(u)
 }

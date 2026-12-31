@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"time"
@@ -393,21 +394,33 @@ type aclStream struct {
 	mu        sync.Mutex
 	target    string
 	targeted  bool
-	lastCheck time.Time
+	lastCheck time.Time   // set when the stream opens, and by revalidate
+	views     []targetSet // streamViews when the stream opened
 }
 
+// RecvMsg asks for every message what a call of its own would be asked, with
+// the roles of this moment. The first message is no exception: a client may
+// open a stream and send its request much later.
 func (s *aclStream) RecvMsg(m any) error {
 	if err := s.ServerStream.RecvMsg(m); err != nil {
 		return err
 	}
-	if err := aclCheck(s.Context(), s.id, s.verb, m); err != nil {
+	s.mu.Lock()
+	target, targeted := s.target, s.targeted
+	s.mu.Unlock()
+	if err := stillAllowed(s.Context(), s.id.Name, s.verb, target, targeted); err != nil {
+		return err
+	}
+	id, _ := identityByName(s.id.Name) // gone since the line above: no roles, refused
+	if err := aclCheck(s.Context(), id, s.verb, m); err != nil {
 		return err
 	}
 	// Remember what was authorized, so SendMsg can re-authorize the same
-	// thing later without the request message in hand.
-	target, targeted := targetOf(m)
+	// thing later without the request message in hand. lastCheck stays: input
+	// must not put off the check of the output.
+	target, targeted = targetOf(m)
 	s.mu.Lock()
-	s.target, s.targeted, s.lastCheck = target, targeted, time.Now()
+	s.target, s.targeted = target, targeted
 	s.mu.Unlock()
 	return nil
 }
@@ -436,17 +449,40 @@ func (s *aclStream) SendMsg(m any) error {
 	return s.ServerStream.SendMsg(m)
 }
 
-func (s *aclStream) revalidate() error {
+func (s *aclStream) revalidate() (err error) {
 	s.mu.Lock()
 	if time.Since(s.lastCheck) < aclStreamRecheck {
 		s.mu.Unlock()
 		return nil
 	}
 	s.lastCheck = time.Now()
-	target, targeted := s.target, s.targeted
+	target, targeted, views := s.target, s.targeted, s.views
 	s.mu.Unlock()
+	defer func() {
+		if err != nil { // a refusal is not an answer to rely on for 5s
+			s.mu.Lock()
+			s.lastCheck = time.Time{}
+			s.mu.Unlock()
+		}
+	}()
+	if !targeted && views != nil {
+		if id, ok := identityByName(s.id.Name); ok && anyGrant(loadACL(), id.Roles, s.verb) &&
+			!reflect.DeepEqual(views, streamViews(id.Roles, s.verb)) {
+			// Aborted, not PermissionDenied: the client may open it again, and
+			// the TUI gives up on a stream that was denied.
+			return status.Errorf(codes.Aborted, "the groups %s may show have changed, open it again", s.verb)
+		}
+	}
 
 	return stillAllowed(s.ServerStream.Context(), s.id.Name, s.verb, target, targeted)
+}
+
+// streamViews is what a stream without a target shows: the groups its own grant
+// covers, and those whose jobs it may list (section 3.8 of docs/acl-and-auth.md).
+// The handlers make their filter once, when the stream opens.
+func streamViews(roles []string, verb string) []targetSet {
+	acl := loadACL()
+	return []targetSet{visibleTargets(acl, roles, verb), visibleTargets(acl, roles, "jobs")}
 }
 
 // stillAllowed asks again, for a call that is already running, what its start
@@ -546,7 +582,8 @@ func authStream(srv any, ss grpc.ServerStream, info *grpc.StreamServerInfo, hand
 			"too many live streams (per-identity %d, global %d)", streamMaxPerIdentity, streamMaxGlobal)
 	}
 	defer streamRelease(id.Name)
-	return handler(srv, &aclStream{ServerStream: idStream{ss, withIdentity(ss.Context(), id)}, id: id, verb: verb})
+	return handler(srv, &aclStream{ServerStream: idStream{ss, withIdentity(ss.Context(), id)}, id: id, verb: verb,
+		lastCheck: time.Now(), views: streamViews(id.Roles, verb)})
 }
 
 // spawnResizesExisting reports whether a Spawn would change the size= of a
