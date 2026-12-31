@@ -536,9 +536,9 @@ sound down to 16 kHz, levels it and refuses silence.
   or a hint says why, with Retry where that may help.
 - **The message box is not touched:** a draft stays and the keyboard neither opens
   nor closes.
-- **Without holding:** "Voice message" in the attach menu records in the locked
-  state, also with a draft. With nothing typed so does Enter on the focused button, or
-  a screen reader's click on it.
+- **Without holding:** slide up to lock. With nothing typed, Enter on the focused
+  button or a screen reader's click on it records in the locked state. The attach
+  menu has no entry for voice.
 - **Without an engine** in koto-web, or without a microphone in the platform, all
   of this is absent.
 - **Private:** the microphone is on from the hold to the release. The sound goes to

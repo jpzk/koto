@@ -24,6 +24,7 @@
   - Slide left to cancel, up to lock and talk hands free. It stops after 30 seconds
     and sends. A finger the system takes away, a second finger or a page that goes
     to the background sends nothing. What you typed stays in the box.
+  - The attach menu has no entry for it: the send button is the one place (#302).
   - No speech recognition of the device or browser and no cloud service. The helper
     runs in a jail without network, files or environment. The sound is in memory only
     and is never stored or logged.
