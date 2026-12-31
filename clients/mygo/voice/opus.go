@@ -15,8 +15,8 @@ const (
 	// Frame is how many samples a packet has: 20 ms, the only size the host takes.
 	Frame = Rate / 50
 
-	opusSkip   = 104                                     // samples an encoder puts ahead of the sound
-	maxPacket  = 1275                                    // bytes, RFC 6716
+	opusSkip   = 104                                       // samples an encoder puts ahead of the sound
+	maxPacket  = 1275                                      // bytes, RFC 6716
 	maxPackets = (maxPiece + opusSkip + Frame - 1) / Frame // what the host takes of one piece
 	// codeTime is how long an encoder may take for a piece before it goes as samples.
 	codeTime = 30 * time.Second

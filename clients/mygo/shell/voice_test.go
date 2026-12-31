@@ -414,7 +414,7 @@ func TestVoiceLimitDoesNotSend(t *testing.T) {
 						t.Errorf("pieces of %.1f s", secs)
 					}
 				}
-				if sum != 120 || len(secs) < 4 || got.text != strings.Join(want, " ") {
+				if math.Abs(sum-120) > 0.001 || len(secs) < 4 || got.text != strings.Join(want, " ") {
 					t.Errorf("sent %q for pieces of %.1f s, %.1f in all", got.text, secs, sum)
 				}
 				r.flush()

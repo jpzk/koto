@@ -31,10 +31,10 @@ func TestVoice(t *testing.T) {
 	site, ctx := Site{Fetch: HTTPFetcher(srv.Client()), Base: srv.URL, Secrets: secrets}, context.Background()
 
 	for _, tc := range []struct {
-		code      int
-		body      string
-		on        backend.VoiceHost
-		fails     bool
+		code  int
+		body  string
+		on    backend.VoiceHost
+		fails bool
 	}{
 		{200, `{"installed":true}`, backend.VoiceHost{Installed: true}, false}, // before Opus
 		{200, `{"installed":true,"opus":true}`, backend.VoiceHost{Installed: true, Opus: true}, false},

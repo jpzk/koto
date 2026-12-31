@@ -1,6 +1,9 @@
+//go:build voicelink
+
 package main
 
-// The client's line of pieces against the real /voice, on made-up networks.
+// The client's line of pieces against the real /voice, on made-up networks. It
+// needs two modules: see voicelink.work for how to run it.
 
 import (
 	"bytes"
@@ -104,7 +107,14 @@ func (l *link) Fetch(ctx context.Context, r ws.Request) (*ws.Response, error) {
 	q.Header.Set("Content-Type", r.ContentType)
 	l.login.on(q)
 	w := slowWriter{httptest.NewRecorder(), body}
-	l.h.ServeHTTP(w, q)
+	func() {
+		defer func() { // as net/http does
+			if e := recover(); e != nil && e != http.ErrAbortHandler {
+				panic(e)
+			}
+		}()
+		l.h.ServeHTTP(w, q)
+	}()
 	if w.Code == http.StatusTooManyRequests {
 		l.refused++
 	}

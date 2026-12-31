@@ -44,7 +44,7 @@ const (
 	voiceModelName  = "ggml-base.en-q5_1.bin"
 	voiceDefaultDir = webLibDir + "/voice"
 
-	voiceMaxBytes = 960000 // 30 s of 16 kHz mono, 16 bit
+	voiceMaxBytes = 960000  // 30 s of 16 kHz mono, 16 bit
 	voiceOpusBit  = 1 << 31 // in the byte count of a request: Opus packets
 	voiceMaxText  = 16384
 	voiceMaxConns = 8 // each may hold one recording in memory

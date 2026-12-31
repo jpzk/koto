@@ -143,6 +143,35 @@ A free machine is faster. The end to end run is repeatable, see "Voice" in
     E2E_ONLY=voice KOTO_VOICE_DIR=<dir with both files> KOTO_VOICE_CLIP=<16 kHz mono wav> \
       clients/mygo/e2e/run.sh
 
+**The coding.** 49 clips of public and synthetic speech, 1377 words, through the real
+helper: 192 words wrong with samples (13.9 %), 196 with Opus of 24 kbit/s (14.2 %), 196
+with 32 kbit/s, 197 with 16 kbit/s. Which clips were worse and which were better changed
+from one to the next, so this is close to noise. 24 kbit/s make 88 kB of 30 seconds,
+samples 960 kB. Headless Chromium 157 encodes 11 seconds in about 1 second. Other
+browsers were not tried.
+
+**The size of the pieces.** The wait after Send for 2 minutes of talk, with the client's
+own code against koto-web's `/voice`, on made-up networks with fixed seeds, a made-up
+clock and an engine that takes 12 seconds for a piece. Seconds, for pieces of 10 / 20 /
+30 seconds; the worst of four seeds:
+
+- Wi-Fi: Opus 34 / 12 / 12, samples 36 / 12 / 12
+- 256 kbit/s up, 300 ms: Opus 49 / 14 / 15, samples 158 / 94 / 79
+- 128 kbit/s up, 300 ms: Opus 61 / 16 / 18, samples 278 / 214 / 199
+- 64 kbit/s up, 300 ms: Opus 84 / 20 / 24, samples 518 / an error / an error
+- the connection drops twice: Opus 44 / 13 / 15
+- 20 seconds offline: Opus 84 / 29 / 29
+- two answers get lost: Opus 69 / 20 / 27
+- an engine that takes 45 seconds: Opus 437 / 175 / 94
+- a host busy with somebody else for 40 to 140 seconds: Opus 168 / 95 / 71
+
+10 seconds are too short: the engine takes as long for them as for 30, and cannot keep
+up. Between 20 and 30 there is little, so the longest pause there decides. In each case
+all of the text came, in order and once, or one error, after which Retry brought all of
+it. To repeat it, in `clients/mygo/bridge`:
+
+    GOWORK=$PWD/voicelink.work go test -tags voicelink -run TestVoicePiecesOnNetworks -v .
+
 ## Under systemd
 
 Tried: `koto.service` as `koto install` writes it (with the koto web line that its

@@ -183,6 +183,11 @@ jobs:
             (cd "$m" && go test -count=1 -timeout 20m ./...)
             echo "::endgroup::"
           done
+      # The client's voice pieces against the bridge's real /voice: needs both
+      # modules, so it has a workspace file of its own.
+      - name: voice messages on bad networks
+        working-directory: clients/mygo/bridge
+        run: GOWORK=$PWD/voicelink.work go test -count=1 -tags voicelink -run TestVoicePiecesOnNetworks .
       - name: GOOS=js GOARCH=wasm build (build-web.sh -> dist/web)
         working-directory: clients/mygo
         run: |

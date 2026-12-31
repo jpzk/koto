@@ -67,7 +67,10 @@ func TestSender(t *testing.T) {
 		coded++
 		return backend.VoiceSound{Type: backend.VoiceOpus, Data: []byte{'o', pcm[0]}}, nil
 	})
-	cannot := coderFunc(func(context.Context, []byte) (backend.VoiceSound, error) { coded++; return backend.VoiceSound{}, ErrCode })
+	cannot := coderFunc(func(context.Context, []byte) (backend.VoiceSound, error) {
+		coded++
+		return backend.VoiceSound{}, ErrCode
+	})
 	for _, c := range []struct {
 		name  string
 		coder Coder
