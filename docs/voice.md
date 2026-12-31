@@ -184,11 +184,12 @@ clock and an engine that takes 12 seconds for a piece. Seconds, for pieces of 10
 - 20 seconds offline: Opus 84 / 29 / 29
 - two answers get lost: Opus 69 / 20 / 27
 - an engine that takes 45 seconds: Opus 437 / 175 / 94
-- a host busy with somebody else for 40 to 140 seconds: Opus 168 / 95 / 71
+- a host busy with somebody else for 40 to 140 seconds: Opus 170 / 90 / 66
 
 10 seconds are too short: the engine takes as long for them as for 30, and cannot keep
-up. Between 20 and 30 there is little, but on a slow or busy host the longer piece waits
-less, so a piece has at least 25. In each case
+up. On a slow or busy host pieces of 30 wait less than pieces of 20. At 64 kbit/s and 300 ms
+one try of a 20 second piece took 20 to 24 seconds, longer than it takes to say it, so a
+piece has at least 25. Cuts between 25 and 30 seconds were not measured here. In each case
 all of the text came, in order and once, or one error, after which Retry brought all of
 it. To repeat it, in `clients/mygo/bridge`:
 
