@@ -66,9 +66,9 @@ func TestImageShots(t *testing.T) {
 	photo := jpegBytes(t, landscape(4032, 3024), 95)
 	small := jpegBytes(t, landscape(853, 640), 82)
 	for _, mobile := range []bool{true, false} {
-		size, name := [2]float32{390, 780}, "phone"
+		size, name := [2]int{390, 780}, "phone"
 		if !mobile {
-			size, name = [2]float32{1100, 720}, "desktop"
+			size, name = [2]int{1100, 720}, "desktop"
 		}
 		hold := make(chan struct{})
 		orig := &files{data: map[string][]byte{"out/lake.jpg": photo}, hold: hold}

@@ -23,7 +23,9 @@ type slowConn struct {
 func (c *slowConn) Write(p []byte) (n int, err error) {
 	for len(p) > 0 && err == nil {
 		part := p[:min(len(p), 1400)]
-		if now := time.Now(); c.free.Before(now) {
+		// A new answer starts after a pause. A sleep that took a little too
+		// long is none: the line catches up.
+		if now := time.Now(); now.Sub(c.free) > 200*time.Millisecond {
 			c.free = now.Add(c.delay)
 		}
 		c.free = c.free.Add(time.Duration(len(part)) * time.Second / time.Duration(c.rate))

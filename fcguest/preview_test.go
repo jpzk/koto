@@ -81,7 +81,7 @@ func TestPreview(t *testing.T) {
 	root := t.TempDir()
 	photo := pvJPEG(t, pvNoise(2400, 1600, 255))
 	small := pvJPEG(t, pvNoise(200, 100, 255))
-	clear := pvPNG(t, pvNoise(1800, 900, 120))
+	clear := pvPNG(t, pvNoise(3600, 1800, 120))
 	webp := append(rfWebPX(4000, 3000), make([]byte, 200<<10)...)
 	gif := append(rfGIFDims(t, 900, 900), make([]byte, 200<<10)...)
 	text := bytes.Repeat([]byte("hello\n"), 40<<10)
