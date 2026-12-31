@@ -3,6 +3,10 @@
 ## Unreleased
 
 ### Security
+- pi in the guest runs without its bundle, so the patched `minimatch` 11.0.25 is the one
+  in use (CVE-2026-162207, CVE-2026-162208). The bundled copy could be made very slow
+  or run out of memory by a crafted file pattern, inside the guest only. Every start
+  of pi takes about 2 s more CPU time.
 - koto web: the login cookie alone opens nothing any more. Browsers send it to
   every port of a hostname, so a guest's page on the same hostname received a
   full login. A login now also needs a secret that the browser keeps for koto

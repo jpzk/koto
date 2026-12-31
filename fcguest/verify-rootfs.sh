@@ -11,9 +11,10 @@ IMAGE=${1:-koto-fcrootfs}
 CLAUDE_VERSION=2.1.355
 CODEX_VERSION=0.179.0
 PI_VERSION=1.11.0
-PI_LOCK_SHA256=76cfb8ebe0f2f9b8674fa3c951021e6eeb978c696a2808ee439d130b9cfa5630
+PI_LOCK_SHA256=619d9996b132d97aad7c393a5149784ad2b0e9c8d973502113970702140e356f
 PI_UNDICI=8.12.4
-PI_BRACE=5.0.12
+PI_BRACE=5.1.6
+PI_MINIMATCH=11.0.25
 NPM_VERSION=12.2.3
 NPM_TAR=7.5.22
 
@@ -24,6 +25,7 @@ NPM_TAR=7.5.22
   -e EXPECTED_PI_LOCK_SHA256="$PI_LOCK_SHA256" \
   -e EXPECTED_PI_UNDICI="$PI_UNDICI" \
   -e EXPECTED_PI_BRACE="$PI_BRACE" \
+  -e EXPECTED_PI_MINIMATCH="$PI_MINIMATCH" \
   -e EXPECTED_NPM_VERSION="$NPM_VERSION" \
   -e EXPECTED_NPM_TAR="$NPM_TAR" \
   "$IMAGE" -eu -c '
@@ -33,7 +35,7 @@ NPM_TAR=7.5.22
     test "$(jq -r .version /opt/pi/package.json)" = "$EXPECTED_PI_VERSION"
     a=/opt/pi/node_modules/@earendil-works/pi-coding-agent
     test "$(jq -r .version "$a/package.json")" = "$EXPECTED_PI_VERSION"
-    test "$(readlink -f /usr/local/bin/pi)" = "$a/dist/bundle/cli.js"
+    test "$(readlink -f /usr/local/bin/pi)" = "$a/dist/cli.js"
     test "$(cut -d " " -f 1 /opt/pi/.artifact.sha256)" = "$EXPECTED_PI_LOCK_SHA256"
     test "$(cut -d " " -f 3 /opt/pi/.artifact.sha256)" = package-lock.json
     echo "$EXPECTED_PI_LOCK_SHA256  /opt/pi/package-lock.json" | sha256sum -c - >/dev/null
@@ -42,6 +44,9 @@ NPM_TAR=7.5.22
     done
     for f in $(find /opt/pi -path "*/node_modules/brace-expansion/package.json"); do
       test "$(jq -r .version "$f")" = "$EXPECTED_PI_BRACE"
+    done
+    for f in $(find /opt/pi -path "*/node_modules/minimatch/package.json"); do
+      test "$(jq -r .version "$f")" = "$EXPECTED_PI_MINIMATCH"
     done
     test "$(npm --version)" = "$EXPECTED_NPM_VERSION"
     test "$(npm root -g)" = /usr/local/lib/node_modules
