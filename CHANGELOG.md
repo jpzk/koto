@@ -42,6 +42,13 @@
   - It needs this version of the daemon, of koto-web and of the guest image. An
     older one says that it cannot take videos.
   - On the page a picture can now be dropped too.
+- koto web: clear a session, on the phone and on the desktop, from the same menu as
+  "Delete session". A dialog asks first. The agent forgets the conversation and the
+  messages are gone; the session stays in the list with its name and mode, and so do
+  the files and the other sessions. It works for default sessions and for main too.
+  A running turn, an open decision or a goal has to end first (#307).
+  - `Clear` has a new field, `keep_listed`, that leaves the session on the group's
+    list. With an older daemon koto-web makes the session again after the clear.
 - koto web on the phone: the line under the message box shows the CPU, memory and
   disk of the group next to the context. Old values say "old", unknown ones are left
   out, and the numbers are only asked for while the chat is on the screen (#285).

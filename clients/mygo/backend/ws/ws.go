@@ -323,7 +323,7 @@ func (c *Client) dispatch(raw []byte) {
 		if c.sub != nil {
 			c.sub.push(ev)
 		}
-	case backend.EvErr, backend.EvFleet:
+	case backend.EvErr, backend.EvFleet, backend.EvCleared:
 		if c.sub != nil {
 			c.sub.push(ev)
 		}

@@ -44,6 +44,7 @@ type Snapshot struct {
 	Links       []SnapLink            `json:"links"`            // the links drawn, x y w h in content DIPs (last frame)
 	New         *SnapNew              `json:"new,omitempty"`    // the open new-session form
 	Delete      *SnapDelete           `json:"delete,omitempty"` // the open delete dialog
+	Clear       *SnapDelete           `json:"clear,omitempty"`  // the open clear dialog
 	Conf        *SnapConf             `json:"conf,omitempty"`   // the open configuration form
 	Attached    string                `json:"attached"`
 	Place       string                `json:"place"`           // the location chip: "asking", why there is none, or the place as it goes
@@ -93,7 +94,7 @@ type SnapConf struct {
 	Error   string            `json:"error,omitempty"`
 }
 
-// SnapDelete is the delete dialog; Live is what keeps the session in use.
+// SnapDelete is the delete or the clear dialog; Live is what keeps the session in use.
 type SnapDelete struct {
 	Ref   string   `json:"ref"`
 	Live  []string `json:"live,omitempty"`
@@ -256,6 +257,9 @@ func (a *App) Snapshot() Snapshot {
 	}
 	if d := a.delSess; d.open {
 		s.Delete = &SnapDelete{d.ref.String(), a.liveWork(d.ref), d.err, d.busy}
+	}
+	if d := a.clr; d.open {
+		s.Clear = &SnapDelete{d.ref.String(), a.busyWith(d.ref), d.err, a.clearing[d.ref]}
 	}
 	if f := a.conf; f != nil && f.open {
 		set, restart, _, err := f.changes()

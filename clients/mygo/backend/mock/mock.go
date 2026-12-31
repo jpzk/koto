@@ -36,8 +36,8 @@ type Options struct {
 	OnSendVideo func(ctx context.Context, group, session, text string, v backend.Video, sent func(int64)) error
 	// OnSendNow, when set, sees every SendNow first; its error is the answer.
 	OnSendNow func(group, session string, q backend.Queued) error
-	// OnSession, when set, sees every CreateSession ("create") and
-	// DeleteSession ("delete") first; its error is the answer. It may block.
+	// OnSession, when set, sees every CreateSession ("create"), DeleteSession
+	// ("delete") and ClearSession ("clear") first; its error is the answer. It may block.
 	OnSession func(op, group, session string) error
 	// OnConfig, when set, sees every SetGroupConfig first; its error is the
 	// answer. It may block.

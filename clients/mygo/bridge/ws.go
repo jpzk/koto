@@ -515,8 +515,10 @@ type wsHandler struct {
 	fleet fleetCache
 	// recent caches each session's latest prompt and time (recent.go).
 	recent recentCache
-	// deleting are the groups with a delete under way (sessverbs.go).
+	// deleting are the groups with a delete or clear under way (sessverbs.go).
 	deleting sync.Map
+	// conns are the open sockets, for what all of them must hear (sessclear.go).
+	conns sync.Map
 	// configuring are the groups with a config_set under way (config.go).
 	configuring sync.Map
 }
@@ -592,6 +594,8 @@ func (h *wsHandler) serve(ws *websocket.Conn) {
 	defer cancel()
 	c := &conn{h: h, ws: ws, ctx: ctx, models: map[string]string{}}
 	c.out = func(v any) error { return websocket.JSON.Send(ws, v) }
+	h.conns.Store(c, true)
+	defer h.conns.Delete(c)
 	defer c.stopSub()
 	defer c.closeShell()
 	if h.reloads != nil {
@@ -670,6 +674,7 @@ func (c *conn) handle(raw []byte) {
 		c.errf("bad frame: " + err.Error())
 		return
 	}
+	named := f.Session // session_clear tells no name from "default"
 	f.Session = normSession(f.Session)
 	switch f.T {
 	case "auth": // proved already (passGate), or -no-auth
@@ -699,6 +704,8 @@ func (c *conn) handle(raw []byte) {
 		c.sessionCreate(f.Group, f.Session)
 	case "session_delete":
 		go c.sessionDelete(f.Group, f.Session)
+	case "session_clear":
+		go c.sessionClear(f.Group, named)
 	case "config_get", "config_models", "config_set":
 		go c.configFrame(strings.TrimPrefix(f.T, "config_"), f)
 	case "interrupt":

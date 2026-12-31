@@ -1,14 +1,14 @@
 package main
 
 // Create and delete one named session of a group: "session_create" and
-// "session_delete", answered with one "session_ack" each. The daemon's
-// verbs are SessionCreate and Clear.
+// "session_delete", answered with one "session_ack" each. "session_clear" is
+// in sessclear.go. The daemon's verbs are SessionCreate and Clear.
 //
 // DANGER: Clear with an empty session wipes the WHOLE group, every
-// conversation and the full transcript. clearSessionOf is the only caller
-// of Clear in the bridge and never passes a name that checkDeletable did
-// not find in the group's own list. There is no message for a group-wide
-// clear or destroy.
+// conversation and the full transcript. callClear is the only caller of Clear
+// in the bridge and refuses an empty name; its callers never pass one that
+// checkIdle did not find in the group's own list. There is no message for a
+// group-wide clear or destroy.
 
 import (
 	"context"
@@ -32,7 +32,7 @@ type sessionAPI interface {
 	Clear(ctx context.Context, in *pb.GroupReq, opts ...grpc.CallOption) (*pb.BaseResp, error)
 }
 
-// clearTimeout bounds a delete: the daemon may boot the VM first and waits
+// clearTimeout bounds a delete or a clear: the daemon may boot the VM first and waits
 // up to 10 s for a turn to end (daemon clearFence).
 const clearTimeout = 3 * time.Minute
 
@@ -40,13 +40,16 @@ const clearTimeout = 3 * time.Minute
 // name as asked for. Notice is a remark on a success.
 type sessionAck struct {
 	T       string `json:"t"`  // "session_ack"
-	Op      string `json:"op"` // "create" or "delete"
+	Op      string `json:"op"` // "create", "delete" or "clear"
 	Group   string `json:"group"`
 	Session string `json:"session"`
 	OK      bool   `json:"ok"`
 	Mode    string `json:"mode,omitempty"` // create: the mode it starts in; "" = yolo
 	Notice  string `json:"notice,omitempty"`
 	Error   string `json:"error,omitempty"`
+	// Cleared with an error: the conversation is gone, and so is the session
+	// from the daemon's list.
+	Cleared bool `json:"cleared,omitempty"`
 }
 
 // nameRE is the daemon's shape of group and session names.
@@ -196,33 +199,43 @@ func (c *conn) clearSessionOf(group, session string) error {
 	ctx, cancel := context.WithTimeout(c.ctx, clearTimeout)
 	defer cancel()
 	if _, busy := c.h.deleting.LoadOrStore(group, true); busy {
-		return errors.New("another session of " + group + " is being deleted")
+		return errors.New("another session of " + group + " is being deleted or cleared")
 	}
 	defer c.h.deleting.Delete(group)
-	if err := c.checkDeletable(ctx, group, session); err != nil {
+	if _, err := c.checkIdle(ctx, group, session, false); err != nil {
 		return err
 	}
-	r, err := sa.Clear(ctx, &pb.GroupReq{Group: group, Session: session})
+	return callClear(ctx, sa, group, session, false)
+}
+
+// callClear asks the daemon to clear one session, the default one by the name
+// "default". keep asks it to leave the session on the group's list.
+func callClear(ctx context.Context, sa sessionAPI, group, session string, keep bool) error {
+	if session == "" {
+		return errors.New("no session named; nothing was cleared")
+	}
+	r, err := sa.Clear(ctx, &pb.GroupReq{Group: group, Session: session, KeepListed: keep})
 	return callErr("clear", r, err)
 }
 
-// checkDeletable refuses a session the group does not list and one with
-// live work, naming it. The daemon would cancel the turn, drop the queue and
-// leave jobs and goals without their session, so none may be left. Anything
-// it cannot find out is a refusal.
-func (c *conn) checkDeletable(ctx context.Context, group, session string) error {
+// checkIdle refuses a session the group does not list and one with live work,
+// naming it. The daemon would cancel the turn, drop the queue and leave jobs
+// and goals without their session, so none may be left. A session that stays
+// keeps its jobs. Anything it cannot find out is a refusal. session is "" for
+// the default one, which only a session that stays may be.
+func (c *conn) checkIdle(ctx context.Context, group, session string, stays bool) (*pb.GroupInfo, error) {
 	ctx, cancel := context.WithTimeout(ctx, rpcTimeout)
 	defer cancel()
 	gi, err := c.groupInfo(ctx, group)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if !slices.Contains(gi.GetSessions(), session) {
-		return fmt.Errorf("%s has no session %s", group, session)
+	if !slices.Contains(gi.GetSessions(), session) && !(stays && session == "") {
+		return nil, fmt.Errorf("%s has no session %s", group, session)
 	}
 	gl, err := c.h.api.GoalList(ctx, &pb.GoalListReq{Group: group})
 	if err := callErr("goal_list", gl, err); err != nil {
-		return err
+		return nil, err
 	}
 	var live []string
 	if n := gi.GetPendingApprovals()[session]; n > 0 {
@@ -234,8 +247,17 @@ func (c *conn) checkDeletable(ctx context.Context, group, session string) error 
 	case turnUnknown:
 		live = append(live, "a turn is running in "+group+" and it is not clear in which session")
 	}
-	// The daemon counts the queue per group only.
-	if n := gi.GetQueued(); n > 0 {
+	// What waits per session leaves out compactions, so for a delete the whole
+	// group's queue counts, and else what no other session accounts for.
+	n := gi.GetQueued()
+	if stays {
+		for s, w := range gi.GetQueuedSessions() {
+			if normSession(s) != session {
+				n -= w
+			}
+		}
+	}
+	if n > 0 {
 		live = append(live, fmt.Sprintf("%d queued in %s", n, group))
 	}
 	for _, g := range gl.GetGoals() {
@@ -244,14 +266,14 @@ func (c *conn) checkDeletable(ctx context.Context, group, session string) error 
 		}
 	}
 	for _, j := range gi.GetJobs() {
-		if gi.GetRunning() && normSession(j.GetSession()) == session && j.GetStatus() == "running" {
+		if !stays && gi.GetRunning() && normSession(j.GetSession()) == session && j.GetStatus() == "running" {
 			live = append(live, "job "+j.GetId()+" is running")
 		}
 	}
 	if len(live) > 0 {
-		return errors.New("still in use: " + strings.Join(live, ", "))
+		return nil, errors.New("still in use: " + strings.Join(live, ", "))
 	}
-	return nil
+	return gi, nil
 }
 
 // goalOver: the daemon's terminal goal states (daemon goalTerminal). A

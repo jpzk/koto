@@ -8,17 +8,18 @@ import (
 	"koto/clients/mygo/backend"
 )
 
-// evSessionAck answers a session_create or session_delete.
+// evSessionAck answers a session_create, session_delete or session_clear.
 const evSessionAck = "session_ack"
 
 type sessionAck struct {
-	Op      string `json:"op"` // "create" or "delete"
+	Op      string `json:"op"` // "create", "delete" or "clear"
 	Group   string `json:"group"`
 	Session string `json:"session"`
 	OK      bool   `json:"ok"`
 	Mode    string `json:"mode"`
 	Notice  string `json:"notice"`
 	Error   string `json:"error"`
+	Cleared bool   `json:"cleared"` // with an error: the clear itself worked
 
 	Provider string `json:"provider"` // config_ack of "models": whose
 	raw      []byte // the whole frame
@@ -38,6 +39,8 @@ var _ backend.SessionBackend = (*Client)(nil)
 // knows here whether it happened. The next list shows it.
 var ErrAckLost = errors.New("the connection dropped before the answer; the list shows what came of it")
 
+var errClearLost = errors.New("the connection dropped before the answer; reload to see whether it was cleared")
+
 // CreateSession implements backend.SessionBackend.
 func (c *Client) CreateSession(ctx context.Context, group, session string) (backend.Created, error) {
 	a, err := c.sessionCall(ctx, sessionOp{op: "create", group: group, session: session}, frame{T: "session_create"})
@@ -47,6 +50,22 @@ func (c *Client) CreateSession(ctx context.Context, group, session string) (back
 // DeleteSession implements backend.SessionBackend.
 func (c *Client) DeleteSession(ctx context.Context, group, session string) error {
 	_, err := c.sessionCall(ctx, sessionOp{op: "delete", group: group, session: session}, frame{T: "session_delete"})
+	return err
+}
+
+// ClearSession implements backend.SessionBackend. The default session goes out
+// by name: the bridge refuses an empty one.
+func (c *Client) ClearSession(ctx context.Context, group, session string) error {
+	if session == "" {
+		session = "default"
+	}
+	a, err := c.sessionCall(ctx, sessionOp{op: "clear", group: group, session: session}, frame{T: "session_clear"})
+	switch {
+	case err != nil && a.Cleared:
+		return backend.ErrNotListed{Why: err.Error()}
+	case errors.Is(err, ErrAckLost): // the list looks the same either way
+		return errClearLost
+	}
 	return err
 }
 

@@ -104,6 +104,21 @@ no target: 28 and 32 px.
 - The row goes when the daemon has confirmed. For 5 s a list from before that
   cannot bring it back, then the daemon's list counts again (`changes`).
 
+## Clear a session
+
+- "Clear session" stands above "Delete session" in the header's menu, the panel and the
+  phone's sheet. Also for default sessions and main, not for a goal's sessions.
+- The dialog is the same on both: it names group/session, says what is lost and, muted,
+  what stays. Cancel has the focus, "Clear session" is in the danger colour. It says when
+  a stopped VM has to start first and that background jobs go on.
+- A turn, a decision or a goal blocks it and is named, as for a delete.
+- Nothing changes until the daemon has confirmed: "Clearing", and an error stays in the
+  dialog. Closing it does not stop a clear; an error then shows above the message box.
+- Then the chat is empty and the phone goes back to it. The row stays where it was, with
+  its name and mode. The draft stays. Other open clients empty the chat too.
+- A daemon from before `keep_listed` takes a named session off its list, and koto-web puts
+  it back. If that fails the dialog says that the session was cleared and is off the list.
+
 ## Configure a group
 
 - "Configure <group>" is in the header's menu, the panel and the phone's sheet. The form

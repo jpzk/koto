@@ -993,7 +993,10 @@ func (s *kotoServer) Clear(_ context.Context, r *pb.GroupReq) (*pb.BaseResp, err
 	if isReservedSession(r.Session) {
 		return &pb.BaseResp{Error: "session " + r.Session + " is reserved for the goal loop"}, nil
 	}
-	br := clearCmd(groupReq{Group: r.Group, Session: r.Session})
+	if r.KeepListed && r.Session == "" {
+		return &pb.BaseResp{Error: "keep_listed needs a session; nothing was cleared"}, nil
+	}
+	br := clearCmd(groupReq{Group: r.Group, Session: r.Session, KeepListed: r.KeepListed})
 	return &pb.BaseResp{Ok: br.OK, Error: br.Error}, nil
 }
 

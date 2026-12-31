@@ -54,6 +54,37 @@ func TestSessionCalls(t *testing.T) {
 	}
 }
 
+// The default session goes out by its name, an ack without a session answers
+// nothing, and a clear whose second step failed says so.
+func TestClearCalls(t *testing.T) {
+	fb := newFakeBridge(t)
+	c := fb.client(t)
+	p := fb.accept(t)
+	p.expect(t, "list")
+	res := make(chan error, 1)
+	for _, tc := range []struct {
+		session, sent, ack, want string
+		off                      bool
+	}{
+		{"", "default", `"ok":true`, "", false},
+		{"default", "default", `"ok":true`, "", false},
+		{"b", "b", `"ok":false,"error":"guest is gone"`, "guest is gone", false},
+		{"b", "b", `"ok":false,"cleared":true,"error":"registry is full"`, "registry is full", true},
+	} {
+		go func() { res <- c.ClearSession(context.Background(), "demo", tc.session) }()
+		if f := p.expect(t, "session_clear"); f["group"] != "demo" || f["session"] != tc.sent {
+			t.Fatalf("clear frame %v", f)
+		}
+		p.send(t, `{"t":"session_ack","op":"clear","group":"demo","ok":false,"error":"no session"}`)
+		p.send(t, `{"t":"session_ack","op":"clear","group":"demo","session":"`+tc.sent+`",`+tc.ack+`}`)
+		err := <-res
+		var off backend.ErrNotListed
+		if got := errors.As(err, &off); got != tc.off || (err == nil) != (tc.want == "") || err != nil && err.Error() != tc.want {
+			t.Errorf("%q %s: %v", tc.session, tc.ack, err)
+		}
+	}
+}
+
 // A socket that drops ends the wait: the client cannot know what came of it,
 // and does not send it again by itself.
 func TestSessionCallSocketDrops(t *testing.T) {

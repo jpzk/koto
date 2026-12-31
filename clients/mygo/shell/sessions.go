@@ -1,7 +1,7 @@
 package shell
 
 // sessions.go: create a session in a group, from the "+" on the group's row,
-// and delete one, from the session's menu or its panel, after a dialog that
+// and delete one (clear.go clears one), from the session's menu or its panel, after a dialog that
 // says what goes. The daemon decides both: a row comes or goes once it has
 // confirmed, and on an error everything stays as it was.
 
@@ -37,11 +37,14 @@ type delSession struct {
 	focus bool // Cancel takes the focus in the next frame
 }
 
-// change is a session created or deleted here, kept for settleAfter: a list
-// that was on its way when the daemon answered must not undo it.
+// change is a session created, deleted or cleared here, kept for settleAfter:
+// a list that was on its way when the daemon answered must not undo it. It
+// also holds the row of a session that is being cleared, which an older daemon
+// takes off its list for a moment.
 type change struct {
-	dead bool
-	s    backend.Session // the new session, if not dead
+	dead  bool
+	empty bool            // cleared: the list's title and time are from before
+	s     backend.Session // the session, if not dead
 }
 
 const (
@@ -88,7 +91,27 @@ func (a *App) deletable(ref Ref) bool {
 
 // liveWork names what must end before ref can be deleted, as far as the
 // client sees it. The bridge asks the daemon again and also knows the queue.
-func (a *App) liveWork(ref Ref) (live []string) {
+func (a *App) liveWork(ref Ref) []string {
+	live := a.busyWith(ref)
+	for _, id := range a.runningJobs(ref) {
+		live = append(live, "job "+id+" is running")
+	}
+	return live
+}
+
+func (a *App) runningJobs(ref Ref) (ids []string) {
+	if n := a.node(ref); n != nil {
+		for _, j := range n.s.Jobs {
+			if a.shownStatus(ref.Group, j.Status) == "running" {
+				ids = append(ids, j.ID)
+			}
+		}
+	}
+	return ids
+}
+
+// busyWith is liveWork without the jobs, which only need the session to stay.
+func (a *App) busyWith(ref Ref) (live []string) {
 	n := a.node(ref)
 	if n == nil {
 		return nil
@@ -102,11 +125,6 @@ func (a *App) liveWork(ref Ref) (live []string) {
 	for _, g := range n.s.Goals {
 		if !goalOver(g.Status) {
 			live = append(live, "goal "+g.Name+" is "+strings.ReplaceAll(g.Status, "_", " "))
-		}
-	}
-	for _, j := range n.s.Jobs {
-		if a.shownStatus(ref.Group, j.Status) == "running" {
-			live = append(live, "job "+j.ID+" is running")
 		}
 	}
 	return live
@@ -128,7 +146,7 @@ func (a *App) AskDelete(ref Ref) {
 }
 
 func (a *App) dialogOpen() bool {
-	return a.newSess.open || a.delSess.open || a.confirmOpen || a.conf != nil
+	return a.newSess.open || a.delSess.open || a.clr.open || a.confirmOpen || a.conf != nil
 }
 
 // createSession sends the form. The new session is selected, and so can be
@@ -289,6 +307,9 @@ func (a *App) amend(g backend.Group) []backend.Session {
 		case s.Gone:
 			s.Gone, s.Mode = false, ch.s.Mode
 		}
+		if ch != nil && ch.empty {
+			s.Title, s.Last, s.Unread = "", 0, 0
+		}
 		have[s.Name] = true
 		out = append(out, s)
 	}
@@ -390,35 +411,49 @@ func (a *App) moreButton(c *ui.Context) {
 		if a.configBackend() != nil && m.Item("Configure "+ref.Group).Chosen() {
 			a.EditGroup(ref.Group)
 		}
+		if a.clearable(ref) && m.Item("Clear session").Danger().Chosen() {
+			a.AskClear(ref)
+		}
 		if a.deletable(ref) && m.Item("Delete session").Danger().Chosen() {
 			a.AskDelete(ref)
 		}
 	}, ui.PopoverMenuButtonOptions{At: ui.AnchorBottomEnd, Self: ui.AnchorTopEnd, Open: &a.sessMenu})
 }
 
-// deleteRow is the panel's last row, for a session that can go.
-func (a *App) deleteRow(c *ui.Context) {
-	if !a.deletable(a.selected) {
+// endRows are the panel's last rows: clear the session, and delete it.
+func (a *App) endRows(c *ui.Context) {
+	clr, del := a.clearable(a.selected), a.deletable(a.selected)
+	if !clr && !del {
 		return
 	}
+	ui.Column(c.Key("panel/end")).AlignItems(ui.Stretch).Children(func() {
+		if clr && a.dangerRow(c, "panel/clear", "Clear session") {
+			a.AskClear(a.selected)
+		}
+		if del && a.dangerRow(c, "panel/delete", "Delete session") {
+			a.AskDelete(a.selected)
+		}
+	})
+}
+
+func (a *App) dangerRow(c *ui.Context, key, label string) bool {
 	t, m := c.Theme(), a.metrics()
-	b := ui.ButtonBase(c.Key("panel/delete")).Label("Delete session").PaddingX(rowPad).MinHeight(max(btnH, a.touchMin())).
+	b := ui.ButtonBase(c.Key(key)).Label(label).PaddingX(rowPad).MinHeight(max(btnH, a.touchMin())).
 		Radius(radS).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "Delete session").FontSize(m.sub).TextColor(t.Danger)
+		ui.Text(c, label).FontSize(m.sub).TextColor(t.Danger)
 	})
 	if b.Hovered() {
 		b.Background(t.SurfaceHover)
 	}
-	a.mark("panel/delete", b)
-	if b.Clicked() {
-		a.AskDelete(a.selected)
-	}
+	a.mark(key, b)
+	return b.Clicked()
 }
 
 // sessionDialogs draws the form and the dialog, over either layout.
 func (a *App) sessionDialogs(c *ui.Context) {
 	a.newSessionForm(c)
 	a.deleteDialog(c)
+	a.clearDialog(c)
 	a.groupForm(c)
 }
 

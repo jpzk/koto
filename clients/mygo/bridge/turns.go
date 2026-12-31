@@ -3,7 +3,8 @@ package main
 // turns.go: which sessions of a group are in a turn. The daemon's activity
 // frame names the session only while exactly one turn runs, and History
 // leaves the ends of turns out, so the activity hub also follows the
-// "prompt" and "turn_end" events of its streams. Used to refuse a delete.
+// "prompt" and "turn_end" events of its streams. Used to refuse a
+// delete or a clear.
 
 import "koto-protocol/pb"
 
@@ -21,6 +22,7 @@ type groupTurns struct {
 	phase string          // the group's phase; "" is idle: no turn runs
 	open  map[string]bool // sessions seen in a turn
 	all   bool            // open is complete: nothing started before we looked
+	alone bool            // the last activity named the session that runs alone
 }
 
 // turnReset starts over: the stream opened (up) or dropped.
@@ -47,7 +49,7 @@ func (h *activityHub) turnEvent(g string, ev *pb.Event) {
 	case "turn_end":
 		delete(t.open, s)
 	case "activity":
-		t.phase = ev.GetName()
+		t.phase, t.alone = ev.GetName(), s != ""
 		switch {
 		case t.phase == "":
 			t.open, t.all = map[string]bool{}, true
@@ -74,6 +76,10 @@ func (h *wsHandler) turnOf(group, session string) turnState {
 	case t.open[session]:
 		return turnRuns
 	case !t.all:
+		return turnUnknown
+	case session == "" && !t.alone && len(t.open) < 2:
+		// No name is the default session alone, or several: with fewer than
+		// two seen, one that is not known yet may be this one.
 		return turnUnknown
 	}
 	return turnIdle
