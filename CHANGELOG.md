@@ -13,6 +13,18 @@
     itself could read the secret. See [docs/web.md](docs/web.md).
 
 ### Added
+- koto web: a large photo or screenshot is made smaller on your device before it is
+  sent, a phone photo to roughly a tenth. The attachment shows the size that goes,
+  and "Original" sends that one picture in full. Location and camera data are removed
+  both ways. Small pictures and animations go as they are (#306).
+- koto web: images in the chat load as small previews, about 100 KB for a photo, so
+  they show fast on a slow connection. Opening one loads the original, and the
+  preview shows until it is there (#305).
+  - The group's own VM makes the preview, the host decodes no image. The guest needs
+    the new agent for it: until a group runs on the new image, originals load as
+    before.
+  - `ReadFileReq` has the new field `preview`. Old clients, daemons and guests go on
+    working with new ones.
 - Voice messages in koto web (#275). Hold the send button, talk, let go: your own
   host turns it into text, and the text is sent like a typed prompt. English, up to
   30 seconds. See [docs/voice.md](docs/voice.md).

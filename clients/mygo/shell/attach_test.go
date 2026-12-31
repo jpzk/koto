@@ -47,7 +47,8 @@ func TestImageDropSend(t *testing.T) {
 		t.Fatalf("attached %q, err %q", h.app.Attached(), h.app.AttachError())
 	}
 	h.drainUntil("chip decoded", func() bool { return h.app.attach.bmp != nil })
-	h.want("shot.png 40x30")
+	h.want("shot.png")
+	h.want("40x30")
 	h.tt.Frame()
 	h.tt.Frame() // chip pixels released after it shows; still draws
 	h.click("Send")

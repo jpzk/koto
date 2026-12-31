@@ -121,7 +121,8 @@ stream):
   the worker user node/uid 1000 with HOME=/workspace, rather than the agent's
   root), `shell_attach` (bidi tmux attach behind `/shell`), `read_file`
   (one capped, no-follow, read-only file read under /workspace for the
-  ReadFile RPC, `fcguest/readfile.go`), `read_chunk` (at most 2 MiB of one
+  ReadFile RPC, or a small copy of a picture made in the guest,
+  `fcguest/readfile.go`, `fcguest/preview.go`), `read_chunk` (at most 2 MiB of one
   video under the same path rules, for the ReadFileChunk RPC,
   `fcguest/readchunk.go`), `put_file` (one video into `.cs/uploads` for the
   SendVideo RPC, raw bytes after the request, `fcguest/putfile.go`), `shutdown`

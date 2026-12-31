@@ -1126,7 +1126,7 @@ kernel: $(FCASSETS)/vmlinux
 # For a wire-format fix that is a silently unfixed guest; for anything else it
 # is a mismatch that surfaces as an unexplained runtime failure.
 PROTOCOL_SRC := $(wildcard protocol/*.proto) $(wildcard protocol/pb/*.go) protocol/go.mod protocol/go.sum
-FCGUEST_SRC := $(filter-out %_test.go,$(wildcard fcguest/*.go)) fcguest/go.mod fcguest/go.sum fcguest/Dockerfile.rootfs $(SIDECAR_SRC) $(PROTOCOL_SRC)
+FCGUEST_SRC := $(filter-out %_test.go,$(wildcard fcguest/*.go fcguest/picture/*.go)) fcguest/go.mod fcguest/go.sum fcguest/Dockerfile.rootfs $(SIDECAR_SRC) $(PROTOCOL_SRC)
 $(FCASSETS)/rootfs.img: $(FCGUEST_SRC)
 	./fcguest/build-rootfs.sh
 	$(prune-dangling)
@@ -1139,7 +1139,7 @@ rootfs: $(FCASSETS)/rootfs.img
 # inputs and reproducible: same commit, same bytes. This is the released
 # guest asset from 1.9.0; the monolithic rootfs above is kept buildable for
 # one release as the image=koto-default / offline fallback (design.md).
-GUEST_SRC := $(filter-out %_test.go,$(wildcard fcguest/*.go)) fcguest/go.mod fcguest/go.sum \
+GUEST_SRC := $(filter-out %_test.go,$(wildcard fcguest/*.go fcguest/picture/*.go)) fcguest/go.mod fcguest/go.sum \
   fcguest/Dockerfile.guest fcguest/build-guest.sh $(wildcard fcguest/guest/*) \
   $(wildcard fcguest/pi/install/*) fcguest/pi/models.minimax.json $(SIDECAR_SRC) $(PROTOCOL_SRC)
 $(FCASSETS)/guest.img: $(GUEST_SRC)

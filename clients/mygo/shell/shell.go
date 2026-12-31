@@ -146,6 +146,7 @@ type App struct {
 	attachMenu    bool                          // the attach menu is open: file, camera, location
 	place         *place                        // the place in the composer (place.go)
 	videoKit      VideoKit                      // nil: pictures only (attachvideo.go)
+	makeSmaller   shrinkFunc                    // attach.go
 	checking      *videoCheck                   // a picked file that is looked at
 	uploading     *upload                       // the video on its way
 	locate        Locator                       // nil: no location in the attach menu
@@ -271,7 +272,7 @@ type App struct {
 // New returns the UI state for be. post must run fn on the UI thread and
 // then redraw.
 func New(be backend.Backend, post func(func())) *App {
-	a := &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: sidebarWidth, link: "mock backend", chatScroll: dragScroll{follow: true}, deskChat: dragScroll{follow: true}, zoom: NewZoom(nil), termSplit: 50, termSplitM: 45, activity: map[string]actInfo{}, imgFrame: 1, settle: time.After}
+	a := &App{be: be, post: post, ctx: context.Background(), chats: map[Ref]*chat{}, sidebarW: sidebarWidth, link: "mock backend", chatScroll: dragScroll{follow: true}, deskChat: dragScroll{follow: true}, zoom: NewZoom(nil), termSplit: 50, termSplitM: 45, activity: map[string]actInfo{}, imgFrame: 1, settle: time.After, makeSmaller: backend.Image.Smaller}
 	a.SetHistory(newMemHistory())
 	return a
 }

@@ -28,6 +28,14 @@ type FileReader interface {
 	ReadFile(ctx context.Context, group, path string) (File, error)
 }
 
+// PreviewReader is implemented by backends that can ask for a small copy of a
+// large picture. The guest makes it (fcguest/preview.go). Where the bridge, the
+// daemon or the guest is too old for that, and for a file that is small already,
+// the file itself comes, by the same rules as from ReadFile.
+type PreviewReader interface {
+	ReadPreview(ctx context.Context, group, path string) (File, error)
+}
+
 // Why the bridge refused a file, for the ones a client words itself.
 var (
 	ErrVMStopped    = errors.New("the group's VM is not running") // 503

@@ -174,7 +174,7 @@ cookie, and script running in the koto-web page itself could read the secret.
 - Per-socket token bucket (20 frames/s, burst 40) and a 12 MiB max frame
   (images in `send` included). Oversized frames get an `err`, never buffered.
 - Unknown frame types are ignored.
-- `GET /file?group=G&path=P[&session=S]` reads a guest `/workspace` file
+- `GET /file?group=G&path=P[&session=S][&preview=1]` reads a guest `/workspace` file
   through the daemon's ReadFile RPC (#219). gRPC NotFound -> 404,
   PermissionDenied -> 403, InvalidArgument -> 400, Unavailable (VM stopped)
   -> 503, Unimplemented -> 501. A file the daemon refuses for its content:

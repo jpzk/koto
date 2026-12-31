@@ -19,6 +19,10 @@ func (f fileBackend) ReadFile(ctx context.Context, group, path string) (backend.
 	return f.site.ReadFile(ctx, group, path)
 }
 
+func (f fileBackend) ReadPreview(ctx context.Context, group, path string) (backend.File, error) {
+	return f.site.ReadPreview(ctx, group, path)
+}
+
 func (f fileBackend) Voice(ctx context.Context) (bool, error) { return f.site.Voice(ctx) }
 
 func (f fileBackend) Transcribe(ctx context.Context, pcm []byte) (string, error) {
@@ -29,6 +33,7 @@ func (f fileBackend) Transcribe(ctx context.Context, pcm []byte) (string, error)
 var (
 	_ backend.Backend        = fileBackend{}
 	_ backend.FileReader     = fileBackend{}
+	_ backend.PreviewReader  = fileBackend{}
 	_ backend.ShellBackend   = fileBackend{}
 	_ backend.InboxBackend   = fileBackend{}
 	_ backend.SessionBackend = fileBackend{}

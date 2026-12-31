@@ -22,7 +22,15 @@ var fileMimes = map[string]bool{
 // backend.ErrFileUnavailable. It refuses bodies over backend.MaxFile and
 // types outside the contract's list.
 func (s Site) ReadFile(ctx context.Context, group, path string) (backend.File, error) {
-	q := url.Values{"group": {group}, "path": {path}}
+	return s.read(ctx, url.Values{"group": {group}, "path": {path}})
+}
+
+// ReadPreview is ReadFile for the chat: a large picture may come smaller.
+func (s Site) ReadPreview(ctx context.Context, group, path string) (backend.File, error) {
+	return s.read(ctx, url.Values{"group": {group}, "path": {path}, "preview": {"1"}})
+}
+
+func (s Site) read(ctx context.Context, q url.Values) (backend.File, error) {
 	resp, err := s.do(ctx, Request{Method: "GET"}, "/file?"+q.Encode(), s.Secrets.Load())
 	if err != nil {
 		return backend.File{}, err

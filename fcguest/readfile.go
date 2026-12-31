@@ -98,8 +98,17 @@ func readWorkspaceFile(root, p string) (*pb.GuestFile, error) {
 	return &pb.GuestFile{Mime: mime, Data: data, Mtime: st.Mtim.Sec}, nil
 }
 
+// answerReadFile is the file req asks for, or its preview.
+func answerReadFile(root string, req *pb.GuestReadFileReq) (*pb.GuestFile, error) {
+	f, err := readWorkspaceFile(root, req.GetPath())
+	if err == nil && req.GetPreview() {
+		f.Data, f.Mime = previewer.make(f.Data, f.Mime)
+	}
+	return f, err
+}
+
 func handleReadFile(c *vconn, req *pb.GuestReadFileReq) {
-	f, err := readWorkspaceFile(readFileRoot, req.GetPath())
+	f, err := answerReadFile(readFileRoot, req)
 	if err != nil {
 		replyErr(c, err)
 		return
