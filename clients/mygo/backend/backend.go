@@ -36,6 +36,8 @@ const (
 	// EvQueue is the subscribed session's waiting prompts (Queue, More), all
 	// of them on each change. A daemon that cannot tell sends none.
 	EvQueue = "queue"
+	// EvCleared: another client cleared (Group, Session): its messages are gone.
+	EvCleared = "cleared"
 )
 
 // Roles of a Msg.

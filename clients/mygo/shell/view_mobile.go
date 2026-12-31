@@ -244,7 +244,7 @@ func (a *App) mobileSheet(c *ui.Context) {
 		a.lineage(c)
 		a.pinRow(c)
 		a.configRow(c)
-		a.deleteRow(c)
+		a.endRows(c)
 	})
 	if a.selected != sel {
 		a.mSheet = false

@@ -27,7 +27,7 @@ func (a *App) rightPanel(c *ui.Context) {
 		a.usageCard(c, "usagecard", "Usage", a.current())
 		a.lineage(c)
 		a.configRow(c)
-		a.deleteRow(c)
+		a.endRows(c)
 	})
 }
 

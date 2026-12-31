@@ -186,10 +186,12 @@ type SendReq struct {
 
 // GroupReq covers stop / destroy / restart / clear — all take `group`.
 // Session is read by clear only: "" = whole group, "-"/"default" = the
-// default session, a name = that session (see koto.proto GroupReq).
+// default session, a name = that session (see koto.proto GroupReq), and so
+// is KeepListed: that session stays on the group's list.
 type GroupReq struct {
-	Group   string `json:"group"`
-	Session string `json:"session,omitempty"`
+	Group      string `json:"group"`
+	Session    string `json:"session,omitempty"`
+	KeepListed bool   `json:"keep_listed,omitempty"`
 }
 
 // ConfigReq uses RawMessage per field so the dispatcher can distinguish
