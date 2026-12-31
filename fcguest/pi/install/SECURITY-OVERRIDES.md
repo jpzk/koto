@@ -69,3 +69,19 @@ npm 12.2.3 in the pinned fedora base; 10 entries changed, each verified
 lock integrity == registry == tarball sha512. `npm ci` + `pi --version`
 (1.11.0) work, no package has install scripts. PI_LOCK_SHA256 = 76cfb8eb… in
 all three places.
+
+2026-12-31 (CVE fixes, operator request; younger than 6 weeks for that reason only):
+`minimatch` 11.0.21 -> **11.0.25** (2026-12-25), `@isaacs/nonrecursive-glob-match`
+1.1.9 -> **1.1.13** (2026-12-25) and `brace-expansion` 5.0.12 -> **5.1.6**
+(2026-12-17), the last two because 11.0.25 needs them. GHSA-p9q2-3w37-w9wr /
+CVE-2026-162207 and GHSA-69rp-mmxg-f33g / CVE-2026-162208. Same maintainers, npm
+provenance, no install scripts, no new dependencies.
+
+**pi starts from `dist/cli.js` now, not from `dist/bundle/cli.js`.** The bundle has
+its own copies of these packages, so no override ever reached the code that ran.
+With upstream's regression triggers the bundle of pi 1.11.0, and of 1.12.0, is
+affected by both CVEs; `dist/cli.js` with this lock is not. It costs about 2 s more
+CPU per start of pi. Go back to the bundle only when it is shown to be fixed.
+`cross-spawn` has no override any more: upstream's 7.1.2 has the fixes for
+CVE-2026-137197, -137198 and -137199, and pi's own code cannot load 8.0.0.
+PI_LOCK_SHA256 = 619d9996… in all three places.

@@ -9,8 +9,9 @@
 	"overrides": {
 		"protobufjs": "8.8.1",
 		"ws": "8.23.4",
-		"minimatch": "11.0.21",
-		"cross-spawn": "8.0.0",
+		"minimatch": "11.0.25",
+		"@isaacs/nonrecursive-glob-match": "1.1.13",
+		"brace-expansion": "5.1.6",
 		"semver": "7.8.6"
 	},
 	"engines": {
