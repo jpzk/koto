@@ -1,0 +1,11 @@
+// Only for voicelink_test.go: the client's line of pieces against koto-web's
+// real /voice. The two are modules of their own and neither requires the other.
+//
+//	GOWORK=$PWD/voicelink.work go test -tags voicelink -run TestVoicePiecesOnNetworks -v .
+go 1.27.5
+
+use (
+	.
+	..
+	../../../protocol
+)

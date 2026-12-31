@@ -4,8 +4,10 @@ These texts belong to two files, published with koto releases and installed by
 `koto voice install`. koto runs them as a separate program (docs/voice.md).
 
   koto-voice                 one statically linked program, made of
-      voice/main.cpp         koto, GPL-2.0-or-later (LICENSE and COPYING of koto)
+      voice/main.cpp,        koto, GPL-2.0-or-later (LICENSE and COPYING of koto)
+      voice/decode.h
       whisper.cpp 1.9.5      with ggml, MIT; one routine from YaRN, MIT
+      libopus 1.6.1          the decoder of Opus, BSD (3 clauses)
       glibc 2.44             LGPL-2.1-or-later, with parts under other licences
       libstdc++, libgcc      of GCC 16.2.1, GPL-3.0-or-later with the GCC
                              Runtime Library Exception
@@ -16,6 +18,7 @@ Nothing of it was changed. The sources:
 
   whisper.cpp   https://github.com/ggml-org/whisper.cpp
                 commit d1be6fde11ac6e0407606b4e42fe72d34add8037
+  libopus       https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz
   glibc         https://kojipkgs.fedoraproject.org/packages/glibc/2.44/1.fc45/src/glibc-2.44-1.fc45.src.rpm
   GCC           https://kojipkgs.fedoraproject.org/packages/gcc/16.2.1/2.fc45.1/src/gcc-16.2.1-2.fc45.1.src.rpm
   the weights   https://huggingface.co/ggerganov/whisper.cpp
@@ -23,9 +26,9 @@ Nothing of it was changed. The sources:
 
 This program uses the GNU C Library, which is covered by the GNU Lesser General
 Public License, version 2.1 or later (below). You may change the library and
-link the program with your version of it: voice/build.sh, voice/main.cpp and
-voice/toolchain.sha256 in https://github.com/jpzk/koto, at the tag of the
-release, are everything that builds koto-voice from the sources above, each
+link the program with your version of it: voice/build.sh, voice/main.cpp,
+voice/decode.h and voice/toolchain.sha256 in https://github.com/jpzk/koto, at the
+tag of the release, are everything that builds koto-voice from the sources above, each
 named by its sha256. You may take the program apart to debug such changes. koto
 itself only starts the helper it knows by its hash, daemon/voice.sha256: put the
 hash of yours there and build koto (docs/voice.md, "Build").
@@ -79,6 +82,55 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+================================================================================
+libopus
+================================================================================
+
+Copyright 2001-2023 Xiph.Org, Skype Limited, Octasic,
+                    Jean-Marc Valin, Timothy B. Terriberry,
+                    CSIRO, Gregory Maxwell, Mark Borgerding,
+                    Erik de Castro Lopo, Mozilla, Amazon
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+- Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+
+- Redistributions in binary form must reproduce the above copyright
+notice, this list of conditions and the following disclaimer in the
+documentation and/or other materials provided with the distribution.
+
+- Neither the name of Internet Society, IETF or IETF Trust, nor the
+names of specific contributors, may be used to endorse or promote
+products derived from this software without specific prior written
+permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER
+OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Opus is subject to the royalty-free patent licenses which are
+specified at:
+
+Xiph.Org Foundation:
+https://datatracker.ietf.org/ipr/1524/
+
+Microsoft Corporation:
+https://datatracker.ietf.org/ipr/1914/
+
+Broadcom Corporation:
+https://datatracker.ietf.org/ipr/1526/
 
 ================================================================================
 Whisper, the weights of base.en

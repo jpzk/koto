@@ -92,8 +92,10 @@ const (
 
 // voiceState is all there is about voice messages.
 type voiceState struct {
-	mic Microphone // nil: the platform has none
-	on  bool       // koto-web has an engine
+	mic   Microphone  // nil: the platform has none
+	coder voice.Coder // nil: the platform has none
+	on    bool        // koto-web has an engine
+	opus  bool        // that takes Opus
 
 	// The press on the send button.
 	held    bool
@@ -105,6 +107,7 @@ type voiceState struct {
 	fingers map[uint64]bool // on the screen as it began
 
 	rec    *recording
+	line   voice.Line   // turns recordings into text, also while the user talks
 	notes  []*voiceNote // in the order they were spoken
 	notesN int
 
@@ -120,7 +123,12 @@ type recording struct {
 	locked bool // it goes on without the finger
 	asking bool // the platform asks for permission
 	over   bool // the question ended the hold: the answer starts nothing
+	full   bool // it reached voice.Max: the microphone is off, Send and Cancel are left
 	sound  *voice.Recording
+	err    error // of its last piece, once full
+	spoke  bool  // somebody spoke in a piece so far
+	talk   *voice.Talk
+	note   *voiceNote // what it becomes when it is sent
 	opened time.Time
 	bars   []float32
 	close  func()
@@ -129,8 +137,8 @@ type recording struct {
 type noteState int
 
 const (
-	noteWaiting noteState = iota // for the note before it
-	noteTurning                  // into text
+	noteTurning noteState = iota // into text
+	noteWaiting                  // with its text, for one that is being sent
 	noteSending
 	noteSent // its message has not come yet
 	noteFailed
@@ -142,17 +150,20 @@ type voiceNote struct {
 	id     int
 	ref    Ref
 	state  noteState
-	pcm    []byte
+	talk   *voice.Talk // nil: there was nothing to turn into text
 	bars   []float32
 	text   string
 	why    string
 	retry  bool
-	cancel context.CancelFunc
 	sentAt time.Time
 }
 
 // SetMicrophone gives the app the platform's microphone; nil: none.
 func (a *App) SetMicrophone(m Microphone) { a.voice.mic = m }
+
+// SetVoiceCoder gives the app the platform's Opus encoder; nil: none, the sound
+// goes as samples.
+func (a *App) SetVoiceCoder(c voice.Coder) { a.voice.coder = c }
 
 // voiceReady: the send button records when held.
 func (a *App) voiceReady() bool { return a.voice.mic != nil && a.voice.on && a.hasSel }
@@ -166,8 +177,8 @@ func (a *App) probeVoice() {
 	}
 	ctx := a.ctx
 	go func() {
-		if on, err := be.Voice(ctx); err == nil {
-			a.post(func() { a.voice.on = on })
+		if h, err := be.Voice(ctx); err == nil {
+			a.post(func() { a.voice.on, a.voice.opus = h.Installed, h.Opus })
 		}
 	}()
 }
@@ -331,8 +342,9 @@ func (a *App) micEvent(r *recording, ev MicEvent) {
 			return
 		}
 		r.asking, r.sound = false, s
+		a.startTalk(r)
 	case MicSound:
-		if r.sound == nil {
+		if r.sound == nil || r.full {
 			return
 		}
 		r.sound.Add(ev.Sound)
@@ -341,12 +353,66 @@ func (a *App) micEvent(r *recording, ev MicEvent) {
 			r.bars = append(r.bars, 0)
 		}
 		r.bars[i] = max(r.bars[i], float32(voice.Level(ev.Sound)))
+		for {
+			pcm, ok := r.sound.Cut()
+			if !ok {
+				break
+			}
+			r.add(pcm)
+		}
 		if r.sound.Full() {
-			a.endVoice()
+			a.limitVoice()
 		}
 	case MicFailed:
-		say(ev.Err.Error(), true)
+		if !r.full {
+			say(ev.Err.Error(), true)
+		}
 	}
+}
+
+// startTalk has r's pieces turned into text as they come. UI thread.
+func (a *App) startTalk(r *recording) {
+	n := &voiceNote{ref: r.ref}
+	r.note = n
+	r.talk = a.voice.line.Start(a.ctx, a.voiceTurner(), func(text string, err error) {
+		a.post(func() { a.noteText(n, text, err) })
+	})
+}
+
+// voiceTurner has koto-web turn the pieces of one recording into text. UI thread.
+func (a *App) voiceTurner() voice.Turner {
+	be, ok := a.be.(backend.VoiceBackend)
+	if !ok {
+		return func(context.Context, []byte) (string, error) { return "", backend.VoiceNotInstalled }
+	}
+	s := &voice.Sender{Post: be.Transcribe}
+	if a.voice.opus {
+		s.Coder = a.voice.coder
+		if w, ok := s.Coder.(voice.Warmer); ok {
+			w.Warm()
+		}
+	}
+	return s.Turn
+}
+
+// add gives the next piece to the engine.
+func (r *recording) add(pcm []byte) {
+	r.spoke = r.spoke || pcm != nil
+	r.talk.Add(pcm)
+}
+
+// limitVoice stops a recording that is as long as they get. It is not sent: the
+// user says so, or cancels. The finger that is still down does nothing more.
+func (a *App) limitVoice() {
+	r := a.voice.rec
+	if r.full {
+		return
+	}
+	r.full, r.locked, a.voice.spent = true, true, true
+	r.close()
+	var pcm []byte
+	pcm, r.err = r.sound.Rest() // no need to wait for Send
+	r.add(pcm)
 }
 
 // dropVoice ends the recording and forgets it, and the press with it: a finger
@@ -356,6 +422,9 @@ func (a *App) dropVoice() {
 	if r := a.voice.rec; r != nil {
 		a.voice.rec = nil
 		r.close()
+		if r.talk != nil {
+			r.talk.Cancel()
+		}
 	}
 }
 
@@ -372,24 +441,34 @@ func (a *App) endVoice() {
 	if r == nil {
 		return
 	}
-	a.dropVoice()
-	pcm, err := []byte(nil), voice.ErrShort
-	if r.sound != nil {
-		pcm, err = r.sound.Samples()
+	err := voice.ErrShort
+	switch {
+	case r.full:
+		err = r.err
+	case r.sound != nil:
+		var pcm []byte
+		pcm, err = r.sound.Rest()
+		r.add(pcm)
 	}
 	if errors.Is(err, voice.ErrShort) {
+		a.dropVoice()
 		v.hint, v.hintBad, v.hintUntil = "Too short. Hold the button while you talk.", false, time.Time{}
 		return
 	}
+	n := r.note
 	v.notesN++
-	n := &voiceNote{id: v.notesN, ref: r.ref, pcm: pcm, bars: r.bars}
-	if err != nil {
-		n.pcm, n.state, n.why = nil, noteFailed, "Nothing heard. Is the microphone muted?"
+	n.id, n.bars = v.notesN, r.bars
+	if r.spoke {
+		// The note has the recording now: only the microphone ends.
+		n.talk, r.talk = r.talk, nil
+		n.talk.End()
+	} else {
+		n.state, n.why = noteFailed, "Nothing heard. Is the microphone muted?"
 	}
+	a.dropVoice()
 	v.notes = append(v.notes, n)
 	a.chatScroll.toEnd() // where it shows
 	a.deskChat.toEnd()
-	a.nextNote()
 }
 
 // voiceTick runs once a frame, before the message box is built.
@@ -414,6 +493,7 @@ func (a *App) voiceTick(c *ui.Context) {
 		case c.Shortcut(0, ui.KeyEscape):
 			a.dropVoice()
 		case r.asking:
+		case r.full: // the microphone is off
 		case c.WindowHidden():
 			a.dropVoice()
 		case r.sound == nil && c.Now().Sub(r.since) > micWait:
@@ -421,7 +501,8 @@ func (a *App) voiceTick(c *ui.Context) {
 			a.voiceHint(c, MicLost.Error(), true)
 		case r.sound != nil && c.Now().Sub(r.opened) > voice.Max+2*time.Second:
 			// The sound comes slower than the clock runs.
-			a.endVoice()
+			a.limitVoice()
+			c.AnimationFrame()
 		default:
 			c.After(time.Second)
 		}
@@ -458,57 +539,45 @@ func (a *App) newFinger(c *ui.Context) bool {
 
 // ---- the messages ----
 
-// nextNote takes on the first note that waits, one at a time: koto-web turns
-// one recording of a login into text, and they are sent as they were spoken.
-// UI thread.
+// noteText is what became of n: all of its text, or why there is none. UI thread.
+func (a *App) noteText(n *voiceNote, text string, err error) {
+	if n.state != noteTurning || !slices.Contains(a.voice.notes, n) {
+		return // canceled
+	}
+	if err != nil {
+		n.state = noteFailed
+		if n.why, n.retry = voiceWhy(err); !n.retry {
+			n.forget()
+		}
+		return
+	}
+	n.state, n.text = noteWaiting, text
+	n.talk = nil
+	a.nextNote()
+}
+
+// forget lets go of the sound, and stops what is done with it.
+func (n *voiceNote) forget() {
+	if n.talk != nil {
+		n.talk.Cancel()
+		n.talk = nil
+	}
+}
+
+// nextNote sends the first note that has its text, one at a time and as they
+// were spoken. UI thread.
 func (a *App) nextNote() {
-	var n *voiceNote
-	for _, o := range a.voice.notes {
-		switch {
-		case o.state == noteTurning || o.state == noteSending:
+	for _, n := range a.voice.notes {
+		if n.state == noteSending {
 			return
-		case o.state == noteWaiting && n == nil:
-			n = o
 		}
 	}
-	if n == nil {
-		return
-	}
-	if n.text != "" {
-		a.sendNote(n)
-		return
-	}
-	be, ok := a.be.(backend.VoiceBackend)
-	if !ok {
-		return
-	}
-	ctx, cancel := context.WithCancel(a.ctx)
-	n.state, n.cancel = noteTurning, cancel
-	pcm := n.pcm
-	go func() {
-		text, err := be.Transcribe(ctx, pcm)
-		a.post(func() {
-			gone := ctx.Err() != nil // canceled, or logged out
-			cancel()
-			if gone || !slices.Contains(a.voice.notes, n) {
-				return
-			}
-			if text = strings.TrimSpace(text); err == nil && text == "" {
-				err = backend.VoiceNothing
-			}
-			if err != nil {
-				n.state = noteFailed
-				n.why, n.retry = voiceWhy(err)
-				if !n.retry {
-					n.pcm = nil
-				}
-				a.nextNote()
-				return
-			}
-			n.text, n.pcm = text, nil
+	for _, n := range a.voice.notes {
+		if n.state == noteWaiting {
 			a.sendNote(n)
-		})
-	}()
+			return
+		}
+	}
 }
 
 // sendNote sends n's text as a typed message goes, but leaves the message box
@@ -547,7 +616,9 @@ func voiceWhy(err error) (string, bool) {
 	case backend.VoiceTooLong:
 		return "Too long.", false
 	case backend.VoiceNotInstalled:
-		return "This koto cannot turn speech into text.", false
+		return "This koto cannot turn speech into text.", true
+	case backend.VoiceLogin:
+		return "This browser is logged out.", true
 	case backend.VoiceBusy:
 		return "Another recording is being turned into text.", true
 	case backend.VoiceRate:
@@ -559,10 +630,17 @@ func voiceWhy(err error) (string, bool) {
 }
 
 func (a *App) retryNote(n *voiceNote) {
-	if n.state == noteFailed && n.retry {
-		n.state, n.why, n.retry = noteWaiting, "", false
-		a.nextNote()
+	if n.state != noteFailed || !n.retry {
+		return
 	}
+	n.why, n.retry = "", false
+	if n.talk != nil {
+		n.state = noteTurning
+		n.talk.Retry() // only what has no text yet
+		return
+	}
+	n.state = noteWaiting
+	a.nextNote()
 }
 
 // removeNote is Cancel, or Dismiss. What is on its way to the session stays.
@@ -570,11 +648,8 @@ func (a *App) removeNote(n *voiceNote) {
 	if n.state == noteSending || n.state == noteSent {
 		return
 	}
-	if n.cancel != nil {
-		n.cancel()
-	}
+	n.forget()
 	a.dropNote(n)
-	a.nextNote()
 }
 
 func (a *App) dropNote(n *voiceNote) {
@@ -644,13 +719,13 @@ func (a *App) snapVoice() *SnapVoice {
 	}
 	s := &SnapVoice{Hint: v.hint, Notes: []string{}}
 	if r := v.rec; r != nil {
-		s.Recording, s.Locked = true, r.locked
+		s.Recording, s.Locked, s.Full = true, r.locked, r.full
 		if r.sound != nil {
 			s.Seconds = r.sound.Len().Seconds()
 		}
 	}
 	for _, n := range v.notes {
-		s.Notes = append(s.Notes, [...]string{"waiting", "turning", "sending", "sent", "failed: " + n.why}[n.state])
+		s.Notes = append(s.Notes, [...]string{"turning", "waiting", "sending", "sent", "failed: " + n.why}[n.state])
 	}
 	return s
 }

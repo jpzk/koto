@@ -18,10 +18,15 @@ import (
 )
 
 const (
-	// maxVoice is 30 s of 16 kHz mono samples of 16 bit, little endian.
+	// maxVoice is 30 s of 16 kHz mono samples of 16 bit, little endian. Opus
+	// packets are far smaller and have the same limit: only the helper in the
+	// daemon's jail looks inside and counts their seconds (voice/decode.h).
 	maxVoice = 30 * 16000 * 2
 	// maxVoiceRunes caps the text: 30 s of speech are some 500.
 	maxVoiceRunes = 4000
+	// voiceOpus is the Content-Type of Opus packets, each behind its length as 16
+	// bit little endian: mono, 20 ms. With any other the body is samples.
+	voiceOpus = "audio/x-koto-opus"
 	// maxVoiceRate is how many recordings a login may send in voicePer.
 	maxVoiceRate = 12
 	voicePer     = time.Minute
@@ -39,9 +44,11 @@ var (
 type voiceEngine interface {
 	// Installed reports whether there is an engine to ask.
 	Installed(ctx context.Context) bool
-	// Text returns what is said in pcm, 16 kHz mono samples of 16 bit, little
-	// endian; "" when nobody speaks. The text is not trusted.
-	Text(ctx context.Context, pcm []byte) (string, error)
+	// Opus reports whether Text takes Opus packets.
+	Opus(ctx context.Context) bool
+	// Text returns what is said in sound, 16 kHz mono samples of 16 bit, little
+	// endian, or Opus packets; "" when nobody speaks. The text is not trusted.
+	Text(ctx context.Context, opus bool, sound []byte) (string, error)
 }
 
 // What an engine may answer instead of a text; any other error is a failure.
@@ -49,6 +56,7 @@ var (
 	errVoiceAbsent = errors.New("voice: no engine installed")
 	errVoiceBusy   = errors.New("voice: the engine is busy")
 	errVoiceLong   = errors.New("voice: the recording is too long for the engine")
+	errVoiceNoOpus = errors.New("voice: the engine takes samples only")
 )
 
 // The reasons a client tells apart.
@@ -61,6 +69,7 @@ const (
 	voiceNothing      = "nothing_heard"
 	voiceLate         = "timeout"
 	voiceFailed       = "failed"
+	voiceNoOpus       = "no_opus" // send samples
 )
 
 // voiceAnswer is the body of every answer to POST /voice: a text or a reason.
@@ -113,7 +122,8 @@ func (s *server) takeVoice(r *http.Request) (release func(), reason string) {
 }
 
 // handleVoice serves /voice. GET says whether there is an engine: without one
-// the client offers no voice messages. POST takes raw samples and answers with JSON.
+// the client offers no voice messages, and without "opus" it sends samples. POST
+// takes a recording and answers with JSON.
 func (s *server) handleVoice(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Content-Type", "application/json")
@@ -123,7 +133,8 @@ func (s *server) handleVoice(w http.ResponseWriter, r *http.Request) {
 	case http.MethodGet:
 		ctx, cancel := context.WithTimeout(r.Context(), voiceProbe)
 		defer cancel()
-		_ = json.NewEncoder(w).Encode(map[string]bool{"installed": s.voice != nil && s.voice.Installed(ctx)})
+		on := s.voice != nil && s.voice.Installed(ctx)
+		_ = json.NewEncoder(w).Encode(map[string]bool{"installed": on, "opus": on && s.voice.Opus(ctx)})
 	case http.MethodPost:
 		code, a := s.voiceText(w, r)
 		w.WriteHeader(code)
@@ -160,7 +171,7 @@ func (s *server) voiceText(w http.ResponseWriter, r *http.Request) (int, voiceAn
 
 	rc := http.NewResponseController(w)
 	_ = rc.SetReadDeadline(time.Now().Add(voiceUpload)) // limitBody's is for a login code
-	pcm, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxVoice))
+	sound, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxVoice))
 	if err != nil {
 		var long *http.MaxBytesError
 		var late interface{ Timeout() bool }
@@ -173,7 +184,8 @@ func (s *server) voiceText(w http.ResponseWriter, r *http.Request) (int, voiceAn
 		return no(http.StatusBadRequest, voiceBad)
 	}
 	_ = rc.SetReadDeadline(time.Time{}) // one that passes ends the request's context
-	if len(pcm) == 0 || len(pcm)%2 != 0 {
+	opus := r.Header.Get("Content-Type") == voiceOpus
+	if len(sound) == 0 || !opus && len(sound)%2 != 0 {
 		return no(http.StatusBadRequest, voiceBad)
 	}
 
@@ -186,7 +198,7 @@ func (s *server) voiceText(w http.ResponseWriter, r *http.Request) (int, voiceAn
 	done := make(chan result, 1)
 	running = true
 	go func() { // an engine that does not stop holds the login's slot, not the answer
-		text, err := s.voice.Text(ctx, pcm)
+		text, err := s.voice.Text(ctx, opus, sound)
 		release() // before the answer: the next recording may follow at once
 		done <- result{text, err}
 	}()
@@ -204,6 +216,8 @@ func (s *server) voiceText(w http.ResponseWriter, r *http.Request) (int, voiceAn
 		return no(http.StatusConflict, voiceBusy)
 	case errors.Is(res.err, errVoiceLong):
 		return no(http.StatusRequestEntityTooLarge, voiceTooLong)
+	case errors.Is(res.err, errVoiceNoOpus):
+		return no(http.StatusUnsupportedMediaType, voiceNoOpus)
 	case errors.Is(res.err, context.DeadlineExceeded), errors.Is(res.err, context.Canceled):
 		return no(http.StatusGatewayTimeout, voiceLate)
 	default:

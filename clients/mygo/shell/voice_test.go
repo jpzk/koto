@@ -2,6 +2,7 @@ package shell
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"strings"
 	"testing"
@@ -190,7 +191,7 @@ func TestVoiceHoldSendsOnce(t *testing.T) {
 
 		r.hold()
 		r.speak(2*time.Second, 0.3)
-		r.want("0:02")
+		r.want("0:02 / 2:00")
 		r.want("Slide left to cancel, up to lock")
 		if got := r.app.rects["composer/send"]; got != b {
 			t.Errorf("the button moved under the finger: %v, was %v", got, b)
@@ -335,18 +336,156 @@ func TestVoiceNotInAttachMenu(t *testing.T) {
 	})
 }
 
-// At 30 s it stops and sends, once: letting go afterwards does nothing.
-func TestVoiceStopsAt30s(t *testing.T) {
+// numbers has the engine answer each piece with its number: "p1", "p2".
+func (r *voiceRig) numbers() {
+	n := 0
+	r.engine = func(context.Context) (string, error) { n++; return fmt.Sprint("p", n), nil }
+}
+
+// pieces is how much sound the engine got, piece by piece.
+func (r *voiceRig) pieces() (secs []float64) {
+	for {
+		select {
+		case b := <-r.heard:
+			secs = append(secs, float64(len(b))/32000)
+		default:
+			return secs
+		}
+	}
+}
+
+// At 2 minutes it stops, whatever the finger does, and is not sent. Send sends
+// all of it as one message, and Cancel none.
+func TestVoiceLimitDoesNotSend(t *testing.T) {
+	for _, way := range []string{"Send", "Cancel"} {
+		t.Run(way, func(t *testing.T) {
+			bothVoice(t, func(t *testing.T, r *voiceRig) {
+				r.numbers()
+				r.hold()
+				r.speak(112*time.Second, 0.3)
+				r.want("1:52 / 2:00")
+				r.want("8 s left, then it stops")
+				r.speak(9*time.Second, 0.3)
+				if r.mic.open != 0 {
+					t.Error("the microphone is still open")
+				}
+				r.up(0, 0)
+				for range 10 {
+					r.tt.Advance(time.Minute)
+					r.tt.Frame()
+				}
+				r.flush()
+				r.want("2:00 / 2:00")
+				r.want("That is the limit. It is not sent yet.")
+				nothingSent(t, r.sent)
+				if way == "Cancel" {
+					r.click("Cancel recording")
+					r.tt.Frame()
+					r.closed()
+					time.Sleep(50 * time.Millisecond)
+					r.flush()
+					nothingSent(t, r.sent)
+					if len(r.app.voice.notes) != 0 {
+						t.Error("a bubble is left")
+					}
+					return
+				}
+				r.click("Send recording")
+				r.closed()
+				if n := len(r.app.voice.notes); n != 1 {
+					t.Errorf("%d bubbles, want one", n)
+				}
+				var got sent
+				r.drainUntil("sent", func() bool {
+					select {
+					case got = <-r.sent:
+						return true
+					default:
+						return false
+					}
+				})
+				secs, sum, want := r.pieces(), 0.0, []string{}
+				for i, d := range secs {
+					sum += d
+					want = append(want, fmt.Sprint("p", i+1))
+					if d > 30 || d < 20 && i < len(secs)-1 {
+						t.Errorf("pieces of %.1f s", secs)
+					}
+				}
+				if math.Abs(sum-120) > 0.001 || len(secs) < 4 || got.text != strings.Join(want, " ") {
+					t.Errorf("sent %q for pieces of %.1f s, %.1f in all", got.text, secs, sum)
+				}
+				r.flush()
+				nothingSent(t, r.sent)
+			})
+		})
+	}
+}
+
+// The first piece is turned into text while the user still talks, and nothing
+// of that shows. Cancel stops it.
+func TestVoicePiecesWhileTalking(t *testing.T) {
 	bothVoice(t, func(t *testing.T, r *voiceRig) {
+		r.numbers()
 		r.hold()
-		r.speak(22*time.Second, 0.3)
-		r.want("8 s left, then it is sent")
-		r.speak(9*time.Second, 0.3)
-		r.closed()
+		r.speak(29*time.Second, 0.3)
+		if len(r.heard) != 0 {
+			t.Error("the first 29 s are cut already")
+		}
+		r.speak(2*time.Second, 0.3)
+		r.drainUntil("the first piece", func() bool { return len(r.heard) == 1 })
+		nothingSent(t, r.sent)
+		r.want("0:31 / 2:00")
+		r.wantNot("p1")
+		r.wantNot("Turning into text")
 		r.up(0, 0)
-		r.sentOnce(spoken)
-		if n := len(<-r.heard); n != 960000 {
-			t.Errorf("the engine got %d bytes, want 30 s", n)
+		r.sentOnce("p1 p2")
+		r.drainUntil("idle", func() bool { return !r.app.running() })
+		r.pieces()
+
+		stopped := make(chan struct{})
+		r.engine = func(ctx context.Context) (string, error) { <-ctx.Done(); close(stopped); return "late", nil }
+		r.hold()
+		r.speak(31*time.Second, 0.3)
+		r.drainUntil("the first piece", func() bool { return len(r.heard) == 1 })
+		r.up(-slideCancel-5, 0)
+		r.closed()
+		<-stopped
+		time.Sleep(20 * time.Millisecond)
+		r.flush()
+		nothingSent(t, r.sent)
+	})
+}
+
+// A piece that has no text makes the whole message fail, once and in one
+// bubble. Retry does only what is missing.
+func TestVoicePieceFails(t *testing.T) {
+	bothVoice(t, func(t *testing.T, r *voiceRig) {
+		r.app.voice.line.Pauses = []time.Duration{time.Millisecond}
+		n, broken := 0, true
+		r.engine = func(context.Context) (string, error) {
+			if n == 1 && broken {
+				return "", backend.VoiceFailed
+			}
+			n++
+			return fmt.Sprint("p", n), nil
+		}
+		r.hold()
+		r.speak(31*time.Second, 0.3)
+		r.up(0, 0)
+		r.want("Turning into text")
+		r.drainUntil("the error", func() bool { return r.tt.HasText("That did not work.") })
+		if len(r.app.voice.notes) != 1 {
+			t.Errorf("%d bubbles", len(r.app.voice.notes))
+		}
+		r.wantNot("p1")
+		nothingSent(t, r.sent)
+		r.pieces()
+		broken = false
+		r.click("Retry voice message")
+		r.sentOnce("p1 p2")
+		if got := r.pieces(); len(got) != 1 {
+			t.Errorf("Retry sent pieces of %.1f s, want only the one without a text", got)
 		}
 	})
 }
@@ -427,6 +566,8 @@ func TestVoiceNoText(t *testing.T) {
 		r.tt.Frame()
 		r.want("Too short. Hold the button while you talk.")
 
+		// Busy is tried again by itself, for a while.
+		r.app.voice.line.Pauses, r.app.voice.line.Patience = []time.Duration{20 * time.Millisecond}, 30*time.Millisecond
 		r.engine = func(context.Context) (string, error) { return "", backend.VoiceBusy }
 		r.hold()
 		r.speak(time.Second, 0.3)
@@ -523,4 +664,38 @@ func TestVoiceWhileRunning(t *testing.T) {
 		}
 		nothingSent(t, r.sent)
 	})
+}
+
+type fakeCoder struct{}
+
+func (fakeCoder) Code(context.Context, []byte) (backend.VoiceSound, error) {
+	return backend.VoiceSound{Type: backend.VoiceOpus, Data: []byte("coded")}, nil
+}
+
+// The sound goes as Opus only to a host that says it takes that. An older one
+// gets samples, whatever the browser can do.
+func TestVoiceCoding(t *testing.T) {
+	for _, opus := range []bool{false, true} {
+		r := voiceRigWith(t, false, mock.Options{})
+		r.app.SetVoiceCoder(fakeCoder{})
+		if r.app.voice.opus {
+			t.Fatal("the mock says nothing of Opus")
+		}
+		r.app.voice.opus = opus
+		r.hold()
+		r.speak(time.Second, 0.3)
+		r.up(0, 0)
+		var got []byte
+		r.drainUntil("a recording", func() bool {
+			select {
+			case got = <-r.heard:
+				return true
+			default:
+				return false
+			}
+		})
+		if (string(got) == "coded") != opus {
+			t.Errorf("host with Opus %v: %d bytes went out", opus, len(got))
+		}
+	}
 }

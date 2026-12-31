@@ -44,9 +44,16 @@ const (
 	voiceModelName  = "ggml-base.en-q5_1.bin"
 	voiceDefaultDir = webLibDir + "/voice"
 
-	voiceMaxBytes = 960000 // 30 s of 16 kHz mono, 16 bit
+	voiceMaxBytes = 960000  // 30 s of 16 kHz mono, 16 bit
+	voiceOpusBit  = 1 << 31 // in the byte count of a request: Opus packets
 	voiceMaxText  = 16384
 	voiceMaxConns = 8 // each may hold one recording in memory
+)
+
+// The first byte that the helper reads says what follows (voice/decode.h).
+const (
+	voiceSamples byte = 1
+	voiceOpus    byte = 2
 )
 
 // The status byte of a reply.
@@ -236,11 +243,12 @@ func (v *voiceServer) stop() {
 
 // handle serves one connection, which is one request:
 //
-//	request  uint32 byte count, samples
+//	request  uint32 byte count, samples; with voiceOpusBit in the count, Opus
 //	reply    status byte, uint32 byte count, text
 //
-// little endian. A request without samples asks only whether voice messages are
-// installed, and never waits for the helper.
+// little endian. A request without sound asks only whether voice messages are
+// installed, and never waits for the helper. Nothing here looks into the sound:
+// Opus is decoded by the helper, in its jail, and never to more than 30 s.
 func (v *voiceServer) handle(c *net.UnixConn) {
 	defer c.Close()
 	if uid, err := webPeerUID(c); err != nil || uid != os.Getuid() {
@@ -260,30 +268,36 @@ func (v *voiceServer) handle(c *net.UnixConn) {
 	if _, err := io.ReadFull(c, head[:]); err != nil {
 		return
 	}
-	n := binary.LittleEndian.Uint32(head[:])
+	n, format := binary.LittleEndian.Uint32(head[:]), voiceSamples
+	if n&voiceOpusBit != 0 {
+		n, format = n&^voiceOpusBit, voiceOpus
+	}
 	if n > voiceMaxBytes {
 		v.reply(c, voiceTooLong, "")
 		return
 	}
-	pcm := make([]byte, n)
-	if _, err := io.ReadFull(c, pcm); err != nil {
+	sound := make([]byte, 1+n)
+	sound[0] = format
+	if _, err := io.ReadFull(c, sound[1:]); err != nil {
 		return // gone, or too slow: nobody to answer
 	}
-	st, text := v.answer(c, pcm)
+	st, text := v.answer(c, sound)
 	v.reply(c, st, text)
 }
 
-func (v *voiceServer) answer(c *net.UnixConn, pcm []byte) (byte, string) {
+// answer has the helper work on sound: the format byte, then the recording.
+func (v *voiceServer) answer(c *net.UnixConn, sound []byte) (byte, string) {
+	size := len(sound) - 1
 	if err := v.installed(); err != nil {
-		if len(pcm) > 0 {
+		if size > 0 {
 			emitLogf("voice", "warn", "voice message refused: %v", err)
 		}
 		return voiceAbsent, ""
 	}
-	if len(pcm) == 0 {
+	if size == 0 {
 		return voiceOK, ""
 	}
-	if len(pcm)%2 != 0 {
+	if sound[0] == voiceSamples && size%2 != 0 {
 		return voiceFailed, ""
 	}
 	select {
@@ -296,17 +310,20 @@ func (v *voiceServer) answer(c *net.UnixConn, pcm []byte) (byte, string) {
 	defer cancel()
 	go voiceWatchPeer(ctx, c, cancel)
 	began := time.Now()
-	text, err := v.run(ctx, pcm)
-	took, secs := time.Since(began).Round(10*time.Millisecond), float64(len(pcm))/32000
+	text, err := v.run(ctx, sound)
+	took, what := time.Since(began).Round(10*time.Millisecond), fmt.Sprintf("%.1f s", float64(size)/32000)
+	if sound[0] == voiceOpus { // how long it is only the helper knows
+		what = fmt.Sprintf("%.1f kB", float64(size)/1000)
+	}
 	switch {
 	case errors.Is(err, errVoiceAbsent):
 		emitLogf("voice", "error", "voice message refused: %v", err)
 		return voiceAbsent, ""
 	case err != nil:
-		emitLogf("voice", "warn", "voice message of %.1f s failed after %s: %v", secs, took, err)
+		emitLogf("voice", "warn", "voice message of %s failed after %s: %v", what, took, err)
 		return voiceFailed, ""
 	}
-	emitLogf("voice", "info", "voice message of %.1f s transcribed in %s", secs, took)
+	emitLogf("voice", "info", "voice message of %s transcribed in %s", what, took)
 	return voiceOK, text
 }
 
@@ -370,7 +387,7 @@ func (o *voiceOutput) Write(p []byte) (int, error) {
 
 // run starts the helper in its jail, gives it the recording and returns the
 // text. When it returns, the helper is gone.
-func (v *voiceServer) run(ctx context.Context, pcm []byte) (string, error) {
+func (v *voiceServer) run(ctx context.Context, sound []byte) (string, error) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	pr, pw, err := os.Pipe()
@@ -385,7 +402,7 @@ func (v *voiceServer) run(ctx context.Context, pcm []byte) (string, error) {
 		return "", err
 	}
 	out := &voiceOutput{over: func() { cancel(errors.New("the helper printed too much")) }}
-	cmd.Stdin, cmd.Stdout = bytes.NewReader(pcm), out
+	cmd.Stdin, cmd.Stdout = bytes.NewReader(sound), out
 	cmd.WaitDelay = 2 * time.Second
 
 	// The helper dies with the thread that started it (PR_SET_PDEATHSIG).

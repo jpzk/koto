@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build koto-voice, the optional speech helper (docs/voice.md): upstream
-# whisper.cpp plus voice/main.cpp, one static binary.
+# whisper.cpp and the decoder of libopus plus voice/main.cpp, one static binary.
 #
 #   voice/build.sh [outdir]      default: dist-voice/ (gitignored)
 #   MODEL=1 voice/build.sh ...   also download the model
@@ -8,7 +8,7 @@
 #                                failing when the binary differs from the pin
 #
 # Everything that comes from outside is pinned by sha256 and checked before it
-# is used: the source archive, the base image, all 34 compiler packages, the
+# is used: the source archives, the base image, all 34 compiler packages, the
 # model. The compile step has no network. The same inputs give the same bytes,
 # so the result is compared with daemon/voice.sha256, which the daemon enforces.
 # A mismatch is an error. Never work around it: find out why.
@@ -23,6 +23,8 @@ OUT=$(cd "$OUT" && pwd); CACHE=$(cd "$CACHE" && pwd)
 WHISPER_VERSION=1.9.5
 WHISPER_COMMIT=d1be6fde11ac6e0407606b4e42fe72d34add8037
 WHISPER_SHA256=645445da884df6dbd52b30f82d7be7c01d1767c938714e477e786b88d529e9f4
+OPUS_VERSION=1.6.1
+OPUS_SHA256=6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1
 MODEL_COMMIT=5359861c739e955e79d9a303bcbc70fb988958b1
 MODEL_FILE=ggml-base.en-q5_1.bin
 BUILDER=docker.io/library/fedora@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c
@@ -44,6 +46,7 @@ CONTAINER=${CONTAINER:-$(command -v docker 2>/dev/null || command -v podman 2>/d
 [ -n "$CONTAINER" ] || die "podman or docker is required"
 
 fetch "https://codeload.github.com/ggml-org/whisper.cpp/tar.gz/$WHISPER_COMMIT" "$CACHE/whisper.cpp-$WHISPER_VERSION.tar.gz" "$WHISPER_SHA256"
+fetch "https://downloads.xiph.org/releases/opus/opus-$OPUS_VERSION.tar.gz" "$CACHE/opus-$OPUS_VERSION.tar.gz" "$OPUS_SHA256"
 if [ -n "${MODEL:-}" ]; then
   want=$(sed -n "s/  $MODEL_FILE\$//p" "$PINS")
   [ -n "$want" ] || die "no pin for $MODEL_FILE in $PINS"
@@ -63,13 +66,14 @@ say "compile (no network)"
 # Everything is mounted read only, the binary comes back on stdout: no owner or
 # mode questions between docker, podman and rootless podman.
 "$CONTAINER" run --rm -i --network none --security-opt label=disable \
-  -v "$CACHE:/cache:ro" -v "$HERE/voice:/voice:ro" -e JOBS="${JOBS:-2}" -e SRC="whisper.cpp-$WHISPER_VERSION.tar.gz" \
+  -v "$CACHE:/cache:ro" -v "$HERE/voice:/voice:ro" -e JOBS="${JOBS:-2}" -e SRC="whisper.cpp-$WHISPER_VERSION.tar.gz" -e OPUS="opus-$OPUS_VERSION.tar.gz" \
   "$BUILDER" sh -eu >"$OUT/koto-voice.tmp" <<'EOF'
 exec 3>&1 1>&2
 cp /cache/rpm/*.rpm /tmp/ && cd /tmp && sha256sum --quiet -c /voice/toolchain.sha256
 rpm -U --oldpackage --replacepkgs --quiet /tmp/*.rpm
 g++ --version | head -1
-mkdir /src /obj && tar -xzf "/cache/$SRC" -C /src --strip-components=1
+mkdir /src /obj /opus && tar -xzf "/cache/$SRC" -C /src --strip-components=1
+tar -xzf "/cache/$OPUS" -C /opus --strip-components=1
 export SOURCE_DATE_EPOCH=0 LC_ALL=C
 # Each function in a section of its own, so that the link drops what nothing calls.
 F="-ffunction-sections -fdata-sections -fstack-protector-strong -fPIE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS"
@@ -79,9 +83,12 @@ cmake -S /src -B /obj -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
   -DGGML_NATIVE=OFF -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON \
   -DGGML_OPENMP=OFF -DGGML_CCACHE=OFF
 cmake --build /obj --target whisper -j "$JOBS"
-g++ -O2 -std=c++17 -Wall -Wextra $F -I/src/include -I/src/ggml/include -static-pie -Wl,--gc-sections,-z,relro,-z,now \
+cmake -S /opus -B /opus/obj -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF "-DCMAKE_C_FLAGS=$F" \
+  -DOPUS_BUILD_PROGRAMS=OFF -DOPUS_BUILD_TESTING=OFF -DOPUS_DISABLE_INTRINSICS=ON -DOPUS_INSTALL_PKG_CONFIG_MODULE=OFF
+cmake --build /opus/obj --target opus -j "$JOBS"
+g++ -O2 -std=c++17 -Wall -Wextra $F -I/src/include -I/src/ggml/include -I/opus/include -static-pie -Wl,--gc-sections,-z,relro,-z,now \
   -o /tmp/koto-voice.sym /voice/main.cpp \
-  $(find /obj -name libwhisper.a) $(find /obj -name libggml.a) $(find /obj -name libggml-cpu.a) $(find /obj -name libggml-base.a) -lpthread
+  $(find /obj -name libwhisper.a) $(find /obj -name libggml.a) $(find /obj -name libggml-cpu.a) $(find /obj -name libggml-base.a) /opus/obj/libopus.a -lpthread
 # ggml can load backends from shared libraries: from the directory of the
 # program and from GGML_BACKEND_PATH. Nothing here calls that, so the link has
 # to have dropped it. This proves it, on the binary before its names are gone.
@@ -91,6 +98,8 @@ grep -q ' whisper_full$' /tmp/names || { echo "no symbols to check"; exit 1; }
 if grep -E ' (dl_load_library|dl_get_sym|ggml_backend_load|ggml_backend_registry::load)' /tmp/names || grep -a -q GGML_BACKEND_PATH /tmp/koto-voice.sym; then
   echo "the binary can load backends from shared libraries"; exit 1
 fi
+# Only the decoder of libopus is in it.
+if grep -E ' opus_encode' /tmp/names; then echo "the encoder of libopus is in the binary"; exit 1; fi
 echo "checked: no code that loads backends from shared libraries"
 strip -o /tmp/koto-voice /tmp/koto-voice.sym
 cat /tmp/koto-voice >&3

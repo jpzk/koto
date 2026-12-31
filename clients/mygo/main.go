@@ -116,6 +116,7 @@ func (r *root) start() {
 	app.SetPicker(pickImage)
 	app.SetCamera(pickCamera)
 	app.SetMicrophone(newMicrophone())
+	app.SetVoiceCoder(newVoiceCoder())
 	app.SetVideoKit(newVideoKit())
 	app.SetLocator(locate)
 	app.SetOpener(newOpener())

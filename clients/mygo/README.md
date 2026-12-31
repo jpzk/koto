@@ -43,6 +43,10 @@ the same way (see "Native builds"). `?mock=1`, natively `-mock`, runs over the m
                     in a cache named by the content-hash version; NEVER
                     intercepts `/ws`, `/auth`, `/logout`, `/file`, `/video` or `/voice`
                     (always network)
+- `web/opusenc.js`, `web/opusenc.wasm`  the encoder of voice messages, a worker
+                    with our own build of libopus. The wasm file is committed
+                    and made by `voice/encoder.sh`; `node web/opusenc_test.mjs`
+                    tests both without a browser
 - `web/manifest.webmanifest` PWA manifest (standalone, theme #1e1e2e)
 - `cmd/genicons`    writes the PWA icons with image/png (no external tools):
                     icon-192, icon-512, icon-maskable-512, apple-touch-icon

@@ -91,14 +91,20 @@ func (a *App) recordingView(c *ui.Context, r *recording) {
 		spoken = r.sound.Len()
 	}
 	ui.Row(c).Gap(sp3).AlignItems(ui.Center).Children(func() {
-		dot(c, t.Danger)
-		ui.Text(c, clockOf(spoken)).FontSize(txtM).NoWrap().MinWidth(32)
+		on := t.Danger
+		if r.full {
+			on = t.TextMuted
+		}
+		dot(c, on)
+		ui.Text(c, clockOf(spoken)+" / "+clockOf(voice.Max)).FontSize(txtM).NoWrap().MinWidth(80)
 		voiceBars(ui.Column(c.Key("voice/live")).Width(178).Shrink(1), r.bars, true, t.Accent)
 	})
 	left := int((voice.Max - spoken + time.Second - 1) / time.Second)
 	switch {
+	case r.full:
+		ui.Text(c, "That is the limit. It is not sent yet.").FontSize(txtS).TextColor(t.Warning)
 	case left <= lastSeconds:
-		ui.Text(c, fmt.Sprintf("%d s left, then it is sent", left)).FontSize(txtS).TextColor(t.Warning)
+		ui.Text(c, fmt.Sprintf("%d s left, then it stops", left)).FontSize(txtS).TextColor(t.Warning)
 	case r.sound == nil:
 		ui.Text(c, "Opening the microphone").FontSize(txtS).TextColor(t.TextMuted)
 	case !r.locked:
@@ -147,10 +153,16 @@ func (a *App) noteBubble(c *ui.Context, n *voiceNote) {
 			case noteFailed:
 				ui.Text(c, n.why).FontSize(txtS).TextColor(t.Danger)
 				ui.Row(c).Gap(sp2).Justify(ui.End).Children(func() {
-					if button("dismiss", "Dismiss") {
+					if !n.retry {
+						if button("dismiss", "Dismiss") {
+							a.removeNote(n)
+						}
+						return
+					}
+					if button("cancel", "Cancel") {
 						a.removeNote(n)
 					}
-					if n.retry && button("retry", "Retry") {
+					if button("retry", "Retry") {
 						a.retryNote(n)
 					}
 				})
