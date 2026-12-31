@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Security
+- Guest kernel 7.3.11 (was 7.3.10). By the CVE records of kernel.org it fixes 180 CVEs that
+  affect 7.3.10; many are in drivers the guest does not have.
 - pi in the guest runs without its bundle, so the patched `minimatch` 11.0.25 is the one
   in use (CVE-2026-162207, CVE-2026-162208). The bundled copy could be made very slow
   or run out of memory by a crafted file pattern, inside the guest only. Every start
