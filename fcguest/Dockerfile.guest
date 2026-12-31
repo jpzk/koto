@@ -132,6 +132,8 @@ ARG NPM_SHA512=a2f98d4517bbe89bdca7513a88e78f43a1fd66be1730eaea81f69e18d86d46f3f
 # operator waived the 6-week rule 2026-12-22 (update-all);
 # Before that: claude 2.1.353 (published 2026-12-18), codex 0.179.0
 # (2026-12-17) -- operator
+# pi 1.11.0 (2026-12-21) starts from dist/cli.js, NOT dist/bundle/cli.js: the bundle
+# has its own minimatch, which no override reaches (CVE-2026-162207, -162208).
 # pi 1.10.0 -> 1.11.0 (published 2026-12-21), lock override minimatch 11.0.21.
 # Before that: waived the 6-week rule 2026-12-19 (chore/deps-latest); pi stayed
 # 1.10.0 (then latest), its lock gained ws 8.23.4 / minimatch 11.0.19 overrides. Before that:
@@ -149,7 +151,7 @@ ARG CODEX_VERSION=0.179.0
 ARG CODEX_SHA256=8b465d21c85547983e2b4c789f5c05075b746fcff7cd67455b65481c78c93e74
 ARG CODEX_CODE_MODE_HOST_SHA256=38d6eed0a9bd7c7aad9d038c9a9c3bad36edf669b9523aec4723abef11b3763a
 ARG PI_VERSION=1.11.0
-ARG PI_LOCK_SHA256=76cfb8ebe0f2f9b8674fa3c951021e6eeb978c696a2808ee439d130b9cfa5630
+ARG PI_LOCK_SHA256=619d9996b132d97aad7c393a5149784ad2b0e9c8d973502113970702140e356f
 
 ENV PATH=/g/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
 
@@ -208,13 +210,14 @@ RUN set -eu; cd /g/opt/pi; \
     HOME=/tmp/pihome npm ci --ignore-scripts --omit=dev --no-audit --no-fund --loglevel=warn; \
     rm -rf /tmp/pihome; \
     printf '%s  %s\n' "$PI_LOCK_SHA256" package-lock.json > .artifact.sha256; \
-    ln -s node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js pi; \
+    ln -s node_modules/@earendil-works/pi-coding-agent/dist/cli.js pi; \
     ln -s ../opt/pi/pi /g/bin/pi; \
     test "$(PI_OFFLINE=1 PI_TELEMETRY=0 PI_SKIP_VERSION_CHECK=1 pi --version)" = "$PI_VERSION"; \
     v() { node -p "require('$1').version"; }; \
     test "$(v ./node_modules/undici/package.json)" = 8.12.4; \
     test -z "$(find . -path '*/node_modules/undici/package.json' -exec node -p 'v=require(process.argv[1]).version; v==="8.12.4"?"":v' {} \; | tr -d '\n')"; \
-    test -z "$(find . -path '*/node_modules/brace-expansion/package.json' -exec node -p 'v=require(process.argv[1]).version; v==="5.0.12"?"":v' {} \; | tr -d '\n')"
+    test -z "$(find . -path '*/node_modules/brace-expansion/package.json' -exec node -p 'v=require(process.argv[1]).version; v==="5.1.6"?"":v' {} \; | tr -d '\n')"; \
+    test -z "$(find . -path '*/node_modules/minimatch/package.json' -exec node -p 'v=require(process.argv[1]).version; v==="11.0.25"?"":v' {} \; | tr -d '\n')"
 
 RUN cp /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem /g/etc/ssl/ca-bundle.crt
 COPY fcguest/pi/models.minimax.json /g/share/koto/pi/models.minimax.json
