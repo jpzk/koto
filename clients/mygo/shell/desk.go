@@ -198,6 +198,7 @@ type card struct {
 	working bool // its own turn runs (SessState.Turn)
 	kids    bool // a goal it set moves (SessState.Goal)
 	st      SessState
+	pinned  bool // in the desktop's Pinned section, where its marks have another name
 }
 
 func (a *App) cardOf(s *sessionNode) card {

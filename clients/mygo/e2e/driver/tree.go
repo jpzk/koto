@@ -239,7 +239,11 @@ func (c *cdp) sessionFlow(name string, touch bool) (string, error) {
 	}
 
 	// create
-	if err := c.hit("plus/tg", touch); err != nil {
+	plus := "plus/tg"
+	if touch {
+		plus = "m/new" // the phone shows one group, tg
+	}
+	if err := c.hit(plus, touch); err != nil {
 		return "", err
 	}
 	if _, err := c.until("the form", 10*time.Second, func(s state) bool { return s.App.New != nil && s.App.New.Group == "tg" }); err != nil {
@@ -343,7 +347,7 @@ func (c *cdp) sessionFlow(name string, touch bool) (string, error) {
 	if st, err = c.state(); err != nil {
 		return "", err
 	}
-	if st.row(key) != nil || strings.Contains(st.raw, ref) || st.row("g/tg") == nil || st.row(webRow) == nil {
+	if st.row(key) != nil || strings.Contains(st.raw, ref) || !touch && st.row("g/tg") == nil || st.row(webRow) == nil {
 		return "", fmt.Errorf("after the delete and a reload: tree %+v", st.App.Tree)
 	}
 	if err := c.hit("row/tg/web", touch); err != nil {

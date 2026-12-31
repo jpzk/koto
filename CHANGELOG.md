@@ -45,6 +45,16 @@
   so it cannot use up the tries of a pairing code by itself.
 
 ### Added
+- koto web on the phone shows one group at a time (#303). The group's name is the title,
+  a tap on it opens a menu of all groups with their status: pinned groups first, then by
+  what happened last, groups with a stopped VM at the end. A dot says that another group
+  waits for a decision. The search still covers all groups. The desktop keeps the tree.
+- koto web: pin sessions and groups (#298, #303). Pinned sessions have a section above the
+  groups on the desktop and come first in their group on the phone. Pin a session in its
+  menu or sheet, a group in the phone's group menu (hold it, or its "more" button). The
+  daemon keeps the pins, so they are the same on every device. An older daemon offers none.
+- New rpc `Pin` (verb `pin`, denied to roles until `acl.json` grants it) and the fields
+  `pin`, `session_pins` and `can_pin` of `GroupInfo` ([docs/protocol.md](docs/protocol.md)).
 - Voice messages in koto web (#275). Hold the send button, talk, let go: your own
   host turns it into text, and the text is sent like a typed prompt. English, up to
   30 seconds. See [docs/voice.md](docs/voice.md).

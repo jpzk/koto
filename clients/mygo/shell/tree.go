@@ -286,7 +286,7 @@ func (a *App) goalStatus(n *treeNode) nodeStatus {
 	status := a.shownStatus(n.group, gl.Status)
 	switch {
 	case pending > 0:
-		return nodeStatus{"decision", fmt.Sprintf("Decision %d", pending), pending}
+		return decisionStatus(pending)
 	case a.vmUp(n.group) && a.sessionWorking(n.ref) && a.activity[n.group].phase == "retry":
 		return nodeStatus{kind: "retry", txt: "retrying"}
 	case a.goalWorking(n.group, *gl):
@@ -300,6 +300,10 @@ func (a *App) goalStatus(n *treeNode) nodeStatus {
 		return nodeStatus{kind: "state", txt: "stopped"} // the group's row says why
 	}
 	return nodeStatus{kind: "state", txt: strings.ReplaceAll(status, "_", " ")}
+}
+
+func decisionStatus(n int) nodeStatus {
+	return nodeStatus{"decision", fmt.Sprintf("Decision %d", n), n}
 }
 
 // status is what row n shows: its own status, and folded the most urgent
@@ -410,6 +414,7 @@ const (
 // cannot read opens nothing.
 func (a *App) SetStore(s Store) {
 	a.store, a.opened = s, nil
+	a.loadGroup(s)
 	v, ok := s.Get(OpenedKey)
 	if !ok || len(v) > maxOpened*(maxRowKey+3) {
 		return
@@ -463,8 +468,8 @@ func (a *App) toggleFold(key string) {
 	a.store.Set(OpenedKey, string(b))
 }
 
-// shownRows are the tree's rows that no fold hides, top down as rowsUnder
-// draws them.
+// shownRows are the list's rows that no fold hides, top down as rowsUnder
+// draws them: the whole tree, on the phone the shown group's part of it.
 func (a *App) shownRows() (out []SnapRow) {
 	if strings.TrimSpace(a.search) != "" {
 		return nil
@@ -490,6 +495,14 @@ func (a *App) shownRows() (out []SnapRow) {
 		if n.kind == kindGroup {
 			jobs()
 		}
+	}
+	if a.mobile { // one group, whose own row is the header
+		if g := a.listGroup(); g != nil {
+			for _, k := range g.kids {
+				walk(k, 0)
+			}
+		}
+		return out
 	}
 	for _, g := range a.tree() {
 		walk(g, 0)

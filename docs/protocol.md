@@ -101,6 +101,16 @@ Unary, group lifecycle and chat:
   `prompt` event. `GroupInfo.queued_sessions` has the count per session.
   `Steer` with `queued` and `queue_id` promotes the prompt of that id and no
   other; `SteerResp.queueable` marks a refused steer that `Send` would take.
+- `Pin(PinReq{group, session, on}) → BaseResp` (`daemon/pins.go`). Keeps a
+  group (`session` "") or a session (`-`/`default` or a name) at the top of
+  the lists of every client, or lets it go. Verb `pin`, group-scoped, not on
+  the in-guest ctl plane. Refused for a session that is not in the registry
+  and for a goal's; at most 64 sessions of a group. Pinning twice keeps the
+  place. `GroupInfo.pin` and `GroupInfo.session_pins` give the order of
+  pinning over the whole daemon (0 or absent = not pinned), in `List` and
+  `WatchState`. A client offers pins only where `GroupInfo.can_pin` is set,
+  which an older daemon does not do. Stored in `groups/<g>/.cs/pins.json`; a
+  deleted session or group loses its pin, so a new one of that name has none.
 - `Config(ConfigReq) → ConfigResp`. Each setting is proto3 `optional`, so
   there are three states: absent = unchanged, present `""` = clear, present
   value = set. Fields: `model`, `effort`, `ports`, `provider`, `internet`

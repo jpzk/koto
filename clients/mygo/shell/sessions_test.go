@@ -99,6 +99,8 @@ func TestCreateSession(t *testing.T) {
 			})
 			a := h.app
 			was := a.selected
+			a.showGroup("researcher") // the phone's "+" is its group's
+			h.measure()
 			h.click("New session in researcher")
 			h.measure()
 			h.want("Starts in plan: plans only.")
@@ -410,6 +412,12 @@ func TestLateLists(t *testing.T) {
 func TestPlusTarget(t *testing.T) {
 	for _, sz := range layoutSizes {
 		h := layoutHarness(t, sz.w, sz.h)
+		if h.app.mobile { // one "+" by the group's name
+			if r := h.app.rects["m/new"]; r[2] < TouchTarget || r[3] < TouchTarget {
+				t.Errorf("%d: + is %v x %v", sz.w, r[2], r[3])
+			}
+			continue
+		}
 		n := 0
 		for name, r := range h.app.rects {
 			g, ok := strings.CutPrefix(name, "plus/")
@@ -417,9 +425,6 @@ func TestPlusTarget(t *testing.T) {
 				continue
 			}
 			n++
-			if h.app.mobile && (r[2] < TouchTarget || r[3] < TouchTarget) {
-				t.Errorf("%d: %s is %v x %v", sz.w, name, r[2], r[3])
-			}
 			if f := h.app.rects["fold/g/"+g]; f[0]+f[2] > r[0] {
 				t.Errorf("%d: %s starts at %v, in the fold target that ends at %v", sz.w, name, r[0], f[0]+f[2])
 			}
