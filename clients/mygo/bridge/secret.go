@@ -66,10 +66,7 @@ func credOf(r *http.Request) (c cred) {
 func (a *authStore) provesLocked(c cred) (key string, ok bool) {
 	k := sessKey(c.cookie)
 	s, found := a.liveLocked(k)
-	if !found {
-		return "", false
-	}
-	if subtle.ConstantTimeCompare([]byte(sessKey(c.secret)), []byte(s.secret)) != 1 {
+	if !found || subtle.ConstantTimeCompare([]byte(sessKey(c.secret)), []byte(s.secret)) != 1 {
 		return "", false
 	}
 	return k, true
@@ -83,7 +80,8 @@ func (a *authStore) provedLocked(c cred) (key string, ok bool) {
 	return key, ok
 }
 
-// proves is valid for a request that comes by itself: it is no use of the login.
+// proves is valid without being a use of the login: for a request that comes by
+// itself, and to see which of several cookies is meant (cookies.go).
 func (a *authStore) proves(c cred) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -162,8 +160,8 @@ func passGate(ws *websocket.Conn) (ctx context.Context, leave func(), ok bool) {
 // with a WebSocket, and the URL is no place for a secret.
 func (s *server) wsGate() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		cookie := credOf(r).cookie
-		if !s.noAuth && !s.auth.known(cookie) {
+		cookies := cookiesOf(r)
+		if !s.noAuth && !slices.ContainsFunc(cookies, s.auth.known) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -175,7 +173,7 @@ func (s *server) wsGate() http.Handler {
 			http.Error(w, "ws not available", http.StatusServiceUnavailable)
 			return
 		}
-		g := gate(func(ws *websocket.Conn) (context.Context, func(), bool) { return s.auth.prove(ws, cookie) })
+		g := gate(func(ws *websocket.Conn) (context.Context, func(), bool) { return s.auth.prove(ws, cookies) })
 		if s.noAuth {
 			g = func(ws *websocket.Conn) (context.Context, func(), bool) {
 				return ws.Request().Context(), func() {}, true
@@ -186,11 +184,12 @@ func (s *server) wsGate() http.Handler {
 }
 
 // prove waits for the socket's first frame and answers "ready" if it carries
-// the secret of cookie's session. Otherwise the socket hears nothing.
-func (a *authStore) prove(ws *websocket.Conn, cookie string) (ctx context.Context, leave func(), ok bool) {
+// the secret of the session of one of the cookies. Otherwise the socket hears
+// nothing.
+func (a *authStore) prove(ws *websocket.Conn, cookies []string) (ctx context.Context, leave func(), ok bool) {
 	ws.MaxPayloadBytes = maxAuthFrame
 	_ = ws.SetDeadline(time.Now().Add(authWait))
-	done := a.wait(cookie, func() { _ = ws.SetDeadline(time.Now()) })
+	done := a.wait(cookies[0], func() { _ = ws.SetDeadline(time.Now()) })
 	var raw []byte
 	err := websocket.Message.Receive(ws, &raw)
 	done()
@@ -201,7 +200,11 @@ func (a *authStore) prove(ws *websocket.Conn, cookie string) (ctx context.Contex
 	if err != nil || json.Unmarshal(raw, &f) != nil || f.T != "auth" {
 		return nil, nil, false
 	}
-	if ctx, leave, ok = a.attach(ws.Request().Context(), cred{cookie, f.Secret}, true); !ok {
+	i := slices.IndexFunc(cookies, func(c string) bool { return a.proves(cred{c, f.Secret}) })
+	if i < 0 {
+		return nil, nil, false
+	}
+	if ctx, leave, ok = a.attach(ws.Request().Context(), cred{cookies[i], f.Secret}, true); !ok {
 		return nil, nil, false
 	}
 	_ = ws.SetDeadline(time.Now().Add(writeTimeout))

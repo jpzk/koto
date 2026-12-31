@@ -74,10 +74,14 @@ func planWebUpdate(root, lib, unit string, web *webConfig, version string) (webU
 	if !handed {
 		return webUpdate{notes: webMissingNotes(root, version)}, nil
 	}
-	if fi, err := os.Lstat(filepath.Join(hand, "koto-web")); err != nil || !fi.Mode().IsRegular() {
-		return webUpdate{}, fmt.Errorf("%s has no koto-web file", hand)
+	if _, err := cloneFile(root, filepath.Join(webHandover, "koto-web")); err != nil {
+		return webUpdate{}, fmt.Errorf("%s has no koto-web file: %w", hand, err)
 	}
-	f, err := os.Open(filepath.Join(hand, webHandoverTar))
+	tarball, err := cloneFile(root, filepath.Join(webHandover, webHandoverTar))
+	if err != nil {
+		return webUpdate{}, err
+	}
+	f, err := os.Open(tarball)
 	if err != nil {
 		return webUpdate{}, err
 	}

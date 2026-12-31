@@ -1551,6 +1551,10 @@ func (s *kotoServer) AttachShell(stream pb.Koto_AttachShellServer) error {
 	for {
 		in, rerr := stream.Recv()
 		if rerr != nil {
+			switch status.Code(rerr) {
+			case codes.Unauthenticated, codes.PermissionDenied:
+				return rerr // revoked meanwhile (aclStream.RecvMsg): the client is told why
+			}
 			return nil // client closed/cancelled — normal end
 		}
 		if in.Group != group {

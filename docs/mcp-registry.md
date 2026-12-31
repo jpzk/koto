@@ -94,8 +94,9 @@ Notes:
   stdin with `-`. The value is never accepted on the command line, so it
   does not end up in shell history or process listings.
 - Re-running `add` on an existing connection replaces URL, ceiling and
-  class but keeps the whitelist, grants and the stored auth header (unless
-  a new `--auth-file` is given).
+  class but keeps the whitelist and grants. The stored credential (header or
+  OAuth client) stays too, unless you give a new one, but only while scheme, host
+  and port are the same. For another server `add` stops and asks for its own.
 - `deny` removes the group and all its grants. `rm` removes the
   connection with all of its groups.
 - `show`, `ls` and `effective` never print the auth header value; it is
@@ -133,7 +134,11 @@ following:
    client with PKCE and redirect `http://127.0.0.1:8976/koto/oauth/callback`.
    If the AS has no `registration_endpoint` (GitHub, for example), pass a
    pre-registered client with `--oauth-client-file`, a file (or `-` for
-   stdin) holding `{"client_id":"..","client_secret":".."}`.
+   stdin) holding `{"client_id":"..","client_secret":"..","issuer":"https://.."}`.
+   `issuer` is the authorization server where you registered the client. It is
+   required with a secret, and `add` sends nothing if the MCP server names
+   another one: which one it uses is only what that server says. The message
+   names it.
 3. First grant. Every token request carries `resource=<url>` (RFC 8707),
    so the AS binds the token's audience to this server.
    - `client_credentials`: one token is minted to prove the client works.
