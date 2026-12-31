@@ -13,7 +13,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// sessionList is the list's content: the tree, or what the search finds.
+// sessionList is the list's content: the pinned sessions and the tree, on the
+// phone one group of it, or what the search finds in all groups.
 func (a *App) sessionList(c *ui.Context) {
 	m := a.metrics()
 	a.listPressed = false
@@ -31,7 +32,13 @@ func (a *App) sessionList(c *ui.Context) {
 		}
 		return
 	}
-	for i, g := range a.tree() {
+	if a.mobile {
+		a.groupList(c)
+		return
+	}
+	tree := a.tree()
+	a.pinnedSection(c, tree)
+	for i, g := range tree {
 		if i > 0 {
 			ui.Box(c).Height(sp2)
 		}
@@ -161,9 +168,10 @@ func (a *App) rowHit(c *ui.Context, b ui.Element) bool {
 	return b.Clicked() && !a.treeScroll.justDragged(c)
 }
 
-// openRow is rowHit for a row that opens a session, lit while that shows.
-func (a *App) openRow(c *ui.Context, b ui.Element, ref Ref) {
-	hit := a.rowHit(c, b)
+// openRow is rowHit for a row that opens a session, lit while that shows. held:
+// the press on it is no tap (pinHeld).
+func (a *App) openRow(c *ui.Context, b ui.Element, ref Ref, held bool) {
+	hit := a.rowHit(c, b) && !held
 	if a.hasSel && a.selected == ref && !a.inboxOpen {
 		b.Background(selBg)
 	}
@@ -191,6 +199,9 @@ func (a *App) sessionRow(c *ui.Context, cd card, n *treeNode, depth int, st node
 	m := a.metrics()
 	s := cd.s
 	ref := s.ref.String()
+	if cd.pinned {
+		ref = "pin:" + ref
+	}
 	kids := n != nil && n.hasChildren()
 	ui.Column(c.Key("row/" + ref)).AlignItems(ui.Stretch).Children(func() {
 		b := ui.ButtonBase(c.Key("open")).Label(SessionLabel(s.s)).Tooltip(a.rowTip(cd)).Column(). // the label tests click
@@ -212,6 +223,9 @@ func (a *App) sessionRow(c *ui.Context, cd card, n *treeNode, depth int, st node
 				} else {
 					a.queueCount(c, ref, a.queued(s))
 				}
+				if a.mobile && s.s.Pin > 0 {
+					a.mark("pinned/"+ref, ui.Icon(c, icPin).Width(iconS).Height(iconS).TextColor(t.TextMuted).Shrink(0))
+				}
 				if kids {
 					// The chevron's place; foldButton draws it over this.
 					a.mark("chev/"+ref, ui.Box(c).Width(iconS).Height(iconS).Shrink(0))
@@ -220,7 +234,11 @@ func (a *App) sessionRow(c *ui.Context, cd card, n *treeNode, depth int, st node
 			})
 		})
 		a.mark("row/"+ref, b)
-		a.openRow(c, b, s.ref)
+		can := a.mobile && n != nil && a.canPin(s.ref, false)
+		a.openRow(c, b, s.ref, can && a.pinHeld(c, b, n.key))
+		if can {
+			defer a.pinLine(c, n.key, "", s.ref, false)
+		}
 		if !kids {
 			return
 		}
@@ -277,7 +295,7 @@ func (a *App) lineRow(c *ui.Context, n *treeNode, depth int) {
 			}
 		})
 		a.mark("line/"+n.key, b)
-		a.openRow(c, b, n.ref)
+		a.openRow(c, b, n.ref, false)
 		if kids {
 			a.foldButton(c, n, label, (m.child-m.foldW)/2, rowPad)
 		}

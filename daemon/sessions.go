@@ -154,6 +154,7 @@ func removeSession(g, s string) {
 	if s == "" {
 		return
 	}
+	defer forgetSessionPins(g, s) // once sessRegMu is free: Pin takes them the other way round
 	sessRegMu.Lock()
 	defer sessRegMu.Unlock()
 	cur := readSessionReg(g)
@@ -169,6 +170,7 @@ func removeSession(g, s string) {
 }
 
 func clearSessionReg(g string) {
+	defer forgetSessionPins(g, "")
 	sessRegMu.Lock()
 	defer sessRegMu.Unlock()
 	_ = os.Remove(sessionRegPath(g))

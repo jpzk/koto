@@ -8,8 +8,8 @@ import (
 	"koto/clients/mygo/backend"
 )
 
-// A fresh browser lists the groups only, each with the most urgent status of
-// what it hides, on the desktop and on the phone; the row the operator opens
+// A fresh browser lists the groups only, on the phone one group's sessions, each
+// with the most urgent status of what it hides; the row the operator opens
 // is still open after a reload, and a search finds what is folded.
 func TestFreshShowsGroupsOnly(t *testing.T) {
 	for _, sz := range layoutSizes {
@@ -17,6 +17,10 @@ func TestFreshShowsGroupsOnly(t *testing.T) {
 		a, store := h.app, MemStore{}
 		a.SetStore(store)
 		h.measure()
+		if a.mobile {
+			freshPhone(t, h, store, sz.w, sz.h)
+			continue
+		}
 		groups := []string{}
 		for _, g := range a.tree() {
 			groups = append(groups, g.key)
@@ -52,6 +56,37 @@ func TestFreshShowsGroupsOnly(t *testing.T) {
 		if _, ok := a.rects["row/main/triage"]; !ok {
 			t.Errorf("%d: the search does not find a session in a folded group", sz.w)
 		}
+	}
+}
+
+func freshPhone(t *testing.T, h *harness, store Store, w, hh int) {
+	t.Helper()
+	h.parts(func() {
+		for _, r := range h.app.Snapshot().Tree {
+			if !strings.HasPrefix(r.Key, "s/") || r.Depth != 0 {
+				t.Errorf("%d: a fresh phone shows %+v", w, r)
+			}
+		}
+	})
+	h.app.showGroup("researcher")
+	h.measure()
+	if _, ok := h.app.rects["slot/researcher/btc-signal/decision"]; !ok {
+		t.Errorf("%d: the folded session does not show the plan that waits in it", w)
+	}
+	h.click("Fold researcher/btc-signal")
+	h.measure()
+	reload := layoutHarness(t, w, hh)
+	reload.app.SetStore(store)
+	reload.measure()
+	for _, x := range []*harness{h, reload} {
+		if !x.hasRow("o/researcher/btc-signal") || x.hasRow("o/researcher/slippage-model") {
+			t.Errorf("%d: with btc-signal open the rows are %q", w, x.rowKeys())
+		}
+	}
+	h.app.search = "triage"
+	h.measure()
+	if _, ok := h.app.rects["row/main/triage"]; !ok {
+		t.Errorf("%d: the search does not find a session of another group", w)
 	}
 }
 

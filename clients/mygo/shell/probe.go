@@ -58,6 +58,9 @@ type Snapshot struct {
 	StatusNeed  float32               `json:"status_need"` // the width the desktop header's status needs
 	Cards       []SnapCard            `json:"cards"`       // every session, whatever is folded
 	Tree        []SnapRow             `json:"tree"`        // the list's rows, top down (empty while a search shows)
+	Pinned      []string              `json:"pinned"`      // the pinned sessions, first pinned first
+	Group       string                `json:"group"`       // phone: the group the list shows
+	GroupMenu   []string              `json:"group_menu"`  // phone: the groups in the open menu, top down
 	// Rects are the marked elements' boxes, x y w h in content DIPs, only
 	// after MeasureLayout (layout.go).
 	Rects map[string][4]float32 `json:"rects,omitempty"`
@@ -294,6 +297,15 @@ func (a *App) Snapshot() Snapshot {
 			Meta: ModelEffort(a.group(cd.s.ref.Group))})
 	}
 	s.Tree = a.shownRows()
+	for _, n := range a.pinnedSessions() {
+		s.Pinned = append(s.Pinned, n.ref.String())
+	}
+	if a.mobile {
+		s.Group = a.shownGroup()
+	}
+	if a.groupMenuShows() {
+		s.GroupMenu = append(s.GroupMenu, a.menu.order...)
+	}
 	if ch := a.current(); ch != nil {
 		for _, it := range ch.items {
 			m := SnapMessage{T: it.T, Role: it.Role, Text: shownText(it), ImageMime: it.ImageMime,

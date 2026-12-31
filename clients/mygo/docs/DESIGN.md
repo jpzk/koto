@@ -29,7 +29,8 @@ box (`listInset` 8 from the edge) and the same padding inside it (`rowPad` 12).
 Statuses and modes end 20 px from the right. A level keeps the box and the right
 edge and indents only its content, by `step`: 16 px on the desktop, 12 on the
 phone. Below `maxDepth` rows no longer move in, so the deepest title keeps 55 %
-of a phone's width (`TestDeepestTitleRoom`).
+of a phone's width (`TestDeepestTitleRoom`). The phone has no group rows, so its
+sessions start at the edge.
 
 ## The tree
 
@@ -59,7 +60,45 @@ of a phone's width (`TestDeepestTitleRoom`).
 - Rows never move away from under a click: while the pointer is over the list, or
   a finger presses, drags or has just flung it, the order stands and new rows come
   last. It catches up once the list is let go (`ordered`, `holdList`).
-- A search shows a flat list of the sessions that match, each naming its group.
+- A search shows a flat list of the sessions that match, each naming its group. It
+  is over all groups, on the phone too.
+
+## One group at a time (phone)
+
+`groupmenu.go`. The desktop has the tree of all groups and none of this.
+
+- The title is the group's name, the list its sessions and goals. "+" beside it
+  makes a session in this group. A stopped VM is said in a line above the list, as
+  there is no group row to say it.
+- A tap on the title opens the menu: each group with its sessions counted and the most
+  urgent status in it, a question in the inbox included. Back, Escape and a tap beside
+  the menu close it.
+- Order (`menuGroups`): the pinned groups in the order in which they were pinned, then
+  the others by what happened last (a message, a new session, something for the inbox),
+  then those with a stopped VM. A pinned group stays on top when its VM stops. While a
+  finger is on the menu or a pin line is open, no row moves.
+- An amber dot by the title says that another group waits for a decision. Unread
+  messages make no dot.
+- The group last open on this device shows first (`koto.group` in the Store). If it is
+  gone, the first of the menu does, and stays.
+- Opening a session of another group, from the search, the inbox, a link or the
+  history, makes that group the shown one, so back leads to its list.
+
+## Pins
+
+- Groups and sessions are pinned in the daemon (`pins.go`, rpc `Pin`), so every device
+  has the same. They keep the order in which they were pinned; activity moves none.
+- Desktop: a "Pinned" section above the groups, only there when something is pinned.
+  Its rows name the group and stay when the group is folded. They show no children, so
+  their status counts what is under the session. The session keeps its place in the
+  tree, which has no mark of it.
+- Phone: pinned sessions come first in their group, pinned groups first in the menu,
+  both with a small pin on the second line.
+- Pin and unpin: the session's menu in the desktop's header, its sheet on the phone. On
+  the phone holding a row for 0.45 s opens a line under it with "Pin" or "Unpin"; a group
+  has a "more" button for the same. A hold is no tap: letting go opens nothing.
+- An older daemon does not say that it keeps pins (`can_pin`). Then nothing offers one.
+- A goal's sessions cannot be pinned.
 
 ## Session row (52 px desktop, 68 px phone)
 
@@ -92,7 +131,8 @@ no target: 28 and 32 px.
 
 ## Create and delete a session
 
-- "+" ends a group's row, its glyph on the list's edge, beside the fold target.
+- "+" ends a group's row, its glyph on the list's edge, beside the fold target. On the
+  phone it is in the header, for the group that shows.
   The form has the name, the mode the session starts in, and the error inline.
   The session is selected, and so can be written to, once the daemon has it: a
   message that got there first would start it in yolo.

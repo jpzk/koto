@@ -48,6 +48,7 @@ const (
 	Koto_Clear_FullMethodName           = "/koto.Koto/Clear"
 	Koto_Drain_FullMethodName           = "/koto.Koto/Drain"
 	Koto_SessionCreate_FullMethodName   = "/koto.Koto/SessionCreate"
+	Koto_Pin_FullMethodName             = "/koto.Koto/Pin"
 	Koto_Approve_FullMethodName         = "/koto.Koto/Approve"
 	Koto_ListPending_FullMethodName     = "/koto.Koto/ListPending"
 	Koto_Jobs_FullMethodName            = "/koto.Koto/Jobs"
@@ -147,6 +148,12 @@ type KotoClient interface {
 	// goal-reserved "goal-" namespace. No VM boot: the guest pins the
 	// conversation id on the first send, exactly as before.
 	SessionCreate(ctx context.Context, in *GroupReq, opts ...grpc.CallOption) (*BaseResp, error)
+	// Pin keeps a group or a session at the top of the clients' lists, or lets
+	// it go again (daemon/pins.go). The pins are the daemon's: the same for
+	// every client, and GroupInfo carries them. Idempotent: a pin that is
+	// there keeps its place. Targeted, denied by default to every non-admin
+	// role until acl.json grants `pin`; not on the in-guest ctl plane.
+	Pin(ctx context.Context, in *PinReq, opts ...grpc.CallOption) (*BaseResp, error)
 	// Approve answers one pending tool-approval request of a session in
 	// mode=confirm (daemon/approvals.go). The pending table is keyed
 	// (group, session, slot, id); the FIRST answer wins and is written down
@@ -530,6 +537,16 @@ func (c *kotoClient) SessionCreate(ctx context.Context, in *GroupReq, opts ...gr
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(BaseResp)
 	err := c.cc.Invoke(ctx, Koto_SessionCreate_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *kotoClient) Pin(ctx context.Context, in *PinReq, opts ...grpc.CallOption) (*BaseResp, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BaseResp)
+	err := c.cc.Invoke(ctx, Koto_Pin_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -1071,6 +1088,12 @@ type KotoServer interface {
 	// goal-reserved "goal-" namespace. No VM boot: the guest pins the
 	// conversation id on the first send, exactly as before.
 	SessionCreate(context.Context, *GroupReq) (*BaseResp, error)
+	// Pin keeps a group or a session at the top of the clients' lists, or lets
+	// it go again (daemon/pins.go). The pins are the daemon's: the same for
+	// every client, and GroupInfo carries them. Idempotent: a pin that is
+	// there keeps its place. Targeted, denied by default to every non-admin
+	// role until acl.json grants `pin`; not on the in-guest ctl plane.
+	Pin(context.Context, *PinReq) (*BaseResp, error)
 	// Approve answers one pending tool-approval request of a session in
 	// mode=confirm (daemon/approvals.go). The pending table is keyed
 	// (group, session, slot, id); the FIRST answer wins and is written down
@@ -1354,6 +1377,9 @@ func (UnimplementedKotoServer) Drain(context.Context, *GroupReq) (*DrainResp, er
 }
 func (UnimplementedKotoServer) SessionCreate(context.Context, *GroupReq) (*BaseResp, error) {
 	return nil, status.Error(codes.Unimplemented, "method SessionCreate not implemented")
+}
+func (UnimplementedKotoServer) Pin(context.Context, *PinReq) (*BaseResp, error) {
+	return nil, status.Error(codes.Unimplemented, "method Pin not implemented")
 }
 func (UnimplementedKotoServer) Approve(context.Context, *ApproveReq) (*ApproveResp, error) {
 	return nil, status.Error(codes.Unimplemented, "method Approve not implemented")
@@ -1765,6 +1791,24 @@ func _Koto_SessionCreate_Handler(srv interface{}, ctx context.Context, dec func(
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(KotoServer).SessionCreate(ctx, req.(*GroupReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Koto_Pin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PinReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(KotoServer).Pin(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Koto_Pin_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(KotoServer).Pin(ctx, req.(*PinReq))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -2502,6 +2546,10 @@ var Koto_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SessionCreate",
 			Handler:    _Koto_SessionCreate_Handler,
+		},
+		{
+			MethodName: "Pin",
+			Handler:    _Koto_Pin_Handler,
 		},
 		{
 			MethodName: "Approve",
