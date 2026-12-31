@@ -1,13 +1,29 @@
 # OCI images for groups
 
-By default every group boots the shipped Fedora rootfs
-(`fcassets/rootfs.img`, the built-in image `koto-default`). A group can
-instead boot any linux/amd64 OCI image (Debian, Ubuntu, your own) while koto
-keeps its own guest tools, its `/workspace` disk and its turn loop unchanged.
+A group without `image=` boots koto's default image, Fedora, pulled once from a
+registry by digest. A group can instead boot any linux/amd64 OCI image (Debian,
+Ubuntu, your own) while koto keeps its own guest tools (`fcassets/guest.img`), its
+`/workspace` disk and its turn loop unchanged.
 
-Groups without `image=` boot exactly as before: same drives, same kernel
-command line, same rootfs (`fcVMConfig` in `daemon/fc.go`; golden test
-`daemon/fcimage_golden_test.go`).
+### The older `rootfs.img` and `koto-default`
+
+Releases up to 1.8.x shipped a whole guest system, `fcassets/rootfs.img`, the
+built-in image `koto-default`. Newer releases do not, so no signature covers one in
+a source tree and `koto install` does not take it from there. It leaves a copy that
+is already in the state directory alone. Two things still use that file:
+
+- **`image=koto-default`.** Without the file such a group does not start:
+  `image=koto-default needs <file>, which this install does not have; set image= to
+  fedora (koto image apply)`.
+- **The first start of a group while the registry cannot be reached.** With the file
+  the group boots it that one time, and the daemon log says `default image
+  unavailable (...); booting the legacy rootfs.img this time`. Without it the group
+  does not start, the error is `add default image fedora: ...`, and `koto image add
+  fedora` once online repairs it. After the default image is in the catalog the
+  network is not needed any more.
+
+If you built a `rootfs.img` yourself (`make rootfs`), copy it to
+`<state>/fcassets/rootfs.img` by hand while the daemon is stopped.
 
 ## Quick start
 

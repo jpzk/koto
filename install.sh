@@ -10,10 +10,10 @@
 #   3. setup      koto setup: TLS identities, credentials, start (= make wizard)
 #   4. tui        koto tui: /new <name> spawns your first agent, /exit detaches
 #
-# WHY A CLONE. `koto install` integrates more than the five artifacts — the
-# harness prompts (prompts/global.md is the policy every group runs under) come
-# from the source tree — so the script installs from a shallow checkout of the
-# release tag, exactly as a user who cloned would. The clone also carries the
+# WHY A CLONE. `koto install` runs from a source tree, so the script installs
+# from a shallow checkout of the release tag, exactly as a user who cloned
+# would. (Up to 1.19.1 it also took the harness prompts from there; they are
+# built into koto now.) The clone also carries the
 # committed artifacts.sha256, which gives the download a second, independent
 # check (below). It lives in a temp dir and is removed once installed.
 #
@@ -69,8 +69,9 @@
 # WHAT IT DOES NOT PROVE. That the release is what the koto authors intended —
 # only that it was signed by the key this script names. The source clone is
 # fetched over HTTPS from the repository and is not signature-checked, so it
-# is trusted for the prompts and the manifest only: before `koto install` runs
-# this script deletes any creds/ and daemon state (groups, groups*.json,
+# is used for the manifest only (koto 1.19.1 and older also take the prompts
+# from it): before `koto install` runs this script deletes any fcassets/,
+# creds/ and daemon state (groups, groups*.json,
 # schedules.json, goals.json, metrics.jsonl) a tag may have committed, and
 # `koto install` itself never imports them without -migrate-clone. If
 # this script itself was served to you modified, the fingerprint in it could
@@ -263,6 +264,8 @@ if [ "$DO_INSTALL" -eq 1 ]; then
 		die "could not clone $REPO_URL at $VERSION"
 	DEST="$SRC/koto"
 	MANIFEST="$DEST/artifacts.sha256"
+	# The guest assets come from the signed download alone, not from the tag.
+	rm -rf -- "$DEST/fcassets" || die "could not remove fcassets from the clone"
 	# The tag is not signed. A tag author without the release key could commit
 	# trust anchors (creds/ca.key, server.key, clients.allow, tokens.json,
 	# acl.json) or standing orders (schedules.json, goals.json) for a fresh

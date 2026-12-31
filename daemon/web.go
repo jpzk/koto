@@ -396,14 +396,8 @@ func webCertAllowed(credsDir string, cert *x509.Certificate) bool {
 // webAllowLines are the clients.allow fingerprints currently named "web".
 func webAllowLines(credsDir string) map[string]bool {
 	out := map[string]bool{}
-	b, err := os.ReadFile(filepath.Join(credsDir, "clients.allow"))
-	if err != nil {
-		return out
-	}
-	for _, line := range strings.Split(string(b), "\n") {
-		if f := strings.Fields(line); len(f) >= 2 && f[1] == webClientName {
-			out[strings.ToLower(f[0])] = true
-		}
+	for _, fp := range allowLines(credsDir, webClientName) {
+		out[fp] = true
 	}
 	return out
 }

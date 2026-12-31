@@ -9,6 +9,7 @@ package main
 import (
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/vt"
 )
 
@@ -196,5 +197,35 @@ func TestShellChaseRearmsOnListRefresh(t *testing.T) {
 	m = fireChase(t, m, (*scheduled)[1])
 	if got := *attached; len(got) != 1 || got[0] != "fresh/koto-shell" {
 		t.Fatalf("attached = %v, want [fresh/koto-shell]", got)
+	}
+}
+
+// TestStaleShellPaneTakesNoFocus: until the pane has followed a switch it shows
+// the conversation before, so neither a click on it nor alt+→ may give it the
+// keys. Once it has followed, both do.
+func TestStaleShellPaneTakesNoFocus(t *testing.T) {
+	focus := map[string]func(*testing.T, Model) Model{
+		"click": func(t *testing.T, m Model) Model {
+			ox, oy := m.shellMouseOrigin()
+			if !m.handleLeftClick(ox+5, oy+3) {
+				t.Fatal("in-grid click not claimed")
+			}
+			return m
+		},
+		"alt+right": func(t *testing.T, m Model) Model { return pressAlt(t, m, tea.KeyRight) },
+	}
+	for name, do := range focus {
+		t.Run(name, func(t *testing.T) {
+			m, _, scheduled := chaseShellModel(t)
+			m.cur = "b"
+			m.chaseShell()
+			if m = do(t, m); m.focus != focusInput {
+				t.Fatalf("focus = %v while the pane still shows main, want focusInput", m.focus)
+			}
+			m = fireChase(t, m, (*scheduled)[0])
+			if m = do(t, m); m.focus != focusShell || m.shell.group != "b" {
+				t.Fatalf("focus = %v, shell of %q after the pane followed, want focusShell of b", m.focus, m.shell.group)
+			}
+		})
 	}
 }
