@@ -121,17 +121,27 @@ func (a *App) closeViewer() { a.view, a.viewOpen = nil, false }
 func (a *App) viewerBody(c *ui.Context, v *fileView) {
 	t := c.Theme()
 	switch {
-	case v.preview != nil:
-		// The zoom goes by the size at fit, so it stays when the original
-		// takes the preview's place.
-		line, col := "Loading the original", t.TextMuted
-		if v.err != nil {
-			line, col = "This is the small preview. The original: "+imageReason(v.err), t.Danger
-		}
-		ui.Row(c.Key("viewer/note")).PaddingX(sp3).PaddingY(sp1).Shrink(0).Children(func() {
-			ui.Text(c, line).FontSize(txtS).TextColor(col).SingleLine().MinWidth(0)
+	case v.shown() != nil:
+		ui.Column(c.Key("viewer/shown")).Grow(1).MinHeight(0).Children(func() {
+			a.viewPicture(c, v)
+			if v.preview == nil {
+				// Once it has shown, the GPU keeps the textures; drop the CPU copy.
+				if v.frames++; v.frames == 2 {
+					v.img.ReleasePixels()
+				}
+				return
+			}
+			line, col := "Loading the original", t.TextMuted
+			if v.err != nil {
+				line, col = "This is the small preview. The original: "+imageReason(v.err), t.Danger
+			}
+			// Over the picture: in a row of its own it would move the picture
+			// when it goes.
+			ui.Row(c.Key("viewer/note")).Absolute().Left(0).Right(0).Top(0).PaddingX(sp3).PaddingY(sp1).
+				Background(t.Background.Alpha(0.72)).PassThrough().Children(func() {
+				ui.Text(c, line).FontSize(txtS).TextColor(col).SingleLine().MinWidth(0)
+			})
 		})
-		a.viewPicture(c, v)
 	case v.loading:
 		ui.Text(c, "loading "+v.name()).TextColor(t.TextMuted).Padding(12)
 	case errors.Is(v.err, backend.ErrFileUnavailable):
@@ -146,12 +156,6 @@ func (a *App) viewerBody(c *ui.Context, v *fileView) {
 		})
 	case v.err != nil:
 		ui.Text(c, "error: "+v.err.Error()).TextColor(t.Danger).Padding(12)
-	case v.img != nil:
-		a.viewPicture(c, v)
-		// Once it has shown, the GPU keeps the textures; drop the CPU copy.
-		if v.frames++; v.frames == 2 {
-			v.img.ReleasePixels()
-		}
 	default:
 		ui.Scroll(c.Key("viewer/scroll")).Grow(1).Padding(12).Children(func() {
 			if v.mime == "text/markdown" {

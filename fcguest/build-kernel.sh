@@ -106,14 +106,14 @@ OUT="${KOTO_FCASSETS_OUT:-$HERE/fcassets}"
 CACHE="$HERE/.kernelcache"
 mkdir -p "$OUT" "$CACHE"
 
-# Pins. kernel.org 7.3.10 (moniker "stable") was released 2026-12-19 and pinned
-# the same day (see WHY 7.x STABLE above). Read by scripts/supplychain/sbomagg (SBOM) and
+# Pins. kernel.org 7.3.11 (moniker "stable") was released 2026-12-23 and pinned
+# 2026-12-31 (see WHY 7.x STABLE above). Read by scripts/supplychain/sbomagg (SBOM) and
 # .github/workflows/kernel-watch.yml — keep the KEY="${KEY:-value}" shape.
-KERNEL_VERSION="${KERNEL_VERSION:-7.3.10}"
+KERNEL_VERSION="${KERNEL_VERSION:-7.3.11}"
 # sha256 of linux-$KERNEL_VERSION.tar.xz (as listed in kernel.org's
 # autosigner-signed sha256sums.asc). The signature is over the uncompressed
 # tar, so both are checked: this pin for the exact bytes, the .sign for who released them.
-KERNEL_TARBALL_SHA256="${KERNEL_TARBALL_SHA256:-42d0e97a7573f377b98f372b69a71c4e7551c9694937917134f076d4961030a1}"
+KERNEL_TARBALL_SHA256="${KERNEL_TARBALL_SHA256:-8113b22d40f3b971283e134e5c666b3ad7f3874d9c1e9bbc0356ca3ff6cfc65e}"
 FC_VERSION="${FC_VERSION:-v1.18.0}"                          # guest-config source tag
 # sha256 of FC's microvm-kernel-ci-x86_64-6.18.config at FC_VERSION. The source
 # is verified by sha + signature; this config decides what it becomes — a

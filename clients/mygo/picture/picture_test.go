@@ -139,13 +139,13 @@ func TestKeep(t *testing.T) {
 	anim := encPNG(t, photo(900, 600))
 	anim = append(append(append([]byte{}, anim[:33]...), 0, 0, 0, 8, 'a', 'c', 'T', 'L', 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0), anim[33:]...)
 	webp := append([]byte("RIFF\x00\x00\x00\x00WEBPVP8X\x0a\x00\x00\x00\x02"), make([]byte, 2000)...)
-	flat := encPNG(t, image.NewPaletted(image.Rect(0, 0, 4000, 3000), color.Palette{color.White, color.Black}))
+	flat := encPNG(t, image.NewPaletted(image.Rect(0, 0, 3000, 2000), color.Palette{color.White, color.Black}))
 	for name, c := range map[string]struct {
 		b    []byte
 		mime string
 	}{
 		"gif": {g.Bytes(), "image/gif"}, "animated png": {anim, "image/png"}, "animated webp": {webp, "image/webp"},
-		"small file": {encJPEG(t, photo(16, 16))[:900], "image/jpeg"}, "flat png": {flat, "image/png"},
+		"small file": {encJPEG(t, photo(16, 16)), "image/jpeg"}, "flat png": {flat, "image/png"},
 	} {
 		if _, err := Shrink(c.b, c.mime, 0, opts); !errors.Is(err, ErrKeep) {
 			t.Errorf("%s: %v", name, err)

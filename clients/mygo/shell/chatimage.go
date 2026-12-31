@@ -346,13 +346,13 @@ func imageReason(err error) string {
 		return "over 10 MB"
 	case errors.Is(err, backend.ErrFileType):
 		return errNotImage.Error()
-	case errors.Is(err, backend.ErrFilePixels):
+	case errors.Is(err, backend.ErrFilePixels), errors.Is(err, errManyPixels):
 		return errManyPixels.Error()
 	case errors.Is(err, backend.ErrFileUnavailable):
 		return "not available"
 	case errors.Is(err, context.DeadlineExceeded):
 		return "timed out"
-	case errors.Is(err, errNotImage), errors.Is(err, errBroken), errors.Is(err, errManyPixels):
+	case errors.Is(err, errNotImage), errors.Is(err, errBroken):
 		return err.Error()
 	}
 	return "loading failed"

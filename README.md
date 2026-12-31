@@ -59,7 +59,7 @@ the release tag once:
 
 - koto and koto-tui built with Go go1.27.5 (pinned `golang:1.27.5-alpine` image digest)
 - Firecracker v1.19.0, built `--locked` from a committed `Cargo.lock`
-- guest kernel: vanilla kernel.org 7.3.10
+- guest kernel: vanilla kernel.org 7.3.11
 - `guest.img` on a digest-pinned Fedora 45 base: claude-code 2.1.355,
   codex 0.179.0, pi 1.11.0, node 24.24.0, tmux 3.8a
 
@@ -115,8 +115,8 @@ personality, plus a capability bounding set that leaves only what
 
 Every group boots the same `fcassets/vmlinux`, built by `fcguest/build-kernel.sh`
 (containerized, no host toolchain). **No patches**: the source is the vanilla
-kernel.org stable release, currently **7.3.10**, pinned by the sha256 of
-`linux-7.3.10.tar.xz` and verified against the detached signature of a stable
+kernel.org stable release, currently **7.3.11**, pinned by the sha256 of
+`linux-7.3.11.tar.xz` and verified against the detached signature of a stable
 maintainer key checked in under `fcguest/kernel-keys/`; everything koto adds
 is `.config`.
 
