@@ -90,6 +90,14 @@ func toPBGroupInfo(gi GroupInfo) *pb.GroupInfo {
 		Network:   sanitize(gi.Network),
 		Root:      gi.Root,
 		Allow:     sanitizeAll(gi.Allow),
+		Pin:       gi.Pin,
+		CanPin:    true,
+	}
+	if len(gi.SessionPins) > 0 {
+		out.SessionPins = make(map[string]int64, len(gi.SessionPins))
+		for k, v := range gi.SessionPins {
+			out.SessionPins[sanitize(k)] = v
+		}
 	}
 	if len(gi.SessionOrigins) > 0 {
 		out.SessionOrigins = make(map[string]string, len(gi.SessionOrigins))

@@ -24,6 +24,8 @@ func TestMobileLayout(t *testing.T) {
 	all := h.app.Sessions()
 	target := all[len(all)-1]
 
+	h.app.showGroup(target.Group)
+	h.tt.Frame()
 	lbl := "goal mygo-web" // the last session is a goal's: its row
 	h.tapTarget(lbl)
 	h.click(lbl)
@@ -142,15 +144,15 @@ func TestMobileDragScroll(t *testing.T) {
 func TestMobileTreeDrag(t *testing.T) {
 	h := newHarness(t, 0)
 	h.settleGoals()
-	h.tt.SetSize(390, 300)
+	h.app.showGroup("main")
+	h.tt.SetSize(390, 220)
 	h.tt.Frame()
 	st := &h.app.treeScroll.st
 	if st.MaxY <= 0 {
-		t.Skipf("mock tree fits in 300 DIPs (MaxY %v)", st.MaxY)
+		t.Fatalf("the group fits in 220 DIPs (MaxY %v)", st.MaxY)
 	}
-	// Inside the list: under the title and the filter pill, above the
-	// floating tab bar.
-	x, y := float32(195), float32(210)
+	// Inside the list: under the title, above the floating tab bar.
+	x, y := float32(195), float32(130)
 	h.tt.Press(x, y)
 	h.tt.Frame()
 	for range 5 {

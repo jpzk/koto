@@ -110,6 +110,10 @@ type GroupInfo struct {
 	// narrowing). A corrupt stored list shows as one "!invalid" marker and
 	// is enforced as deny-all.
 	Allow []string `json:"allow,omitempty"`
+	// Pin and SessionPins are the pins of the group and of its sessions, by
+	// the order in which they were pinned (daemon/pins.go). See koto.proto.
+	Pin         int64            `json:"pin,omitempty"`
+	SessionPins map[string]int64 `json:"session_pins,omitempty"`
 	// SessionOrigins maps each live goal session whose goal was set from a
 	// NAMED session to that origin session (goals.go goalSessionOrigins), so
 	// clients can nest the goal rows under it; a goal session absent here

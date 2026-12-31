@@ -75,7 +75,7 @@ func TestMobileTabs(t *testing.T) {
 	calls := 0
 	h.app.SetLogout(func() { calls++ })
 	h.phone()
-	h.want("Sessions")
+	h.want("Group " + h.app.Snapshot().Group)
 	h.wantNoLabel("Log out")
 	for _, s := range []string{"Chats", "Stats", "Settings"} {
 		h.tapTarget(s)
@@ -140,6 +140,8 @@ func TestMobileThread(t *testing.T) {
 	h.phone()
 	all := h.app.Sessions()
 	target := all[len(all)-1]
+	h.app.showGroup(target.Group)
+	h.tt.Frame()
 	lbl := "goal mygo-web" // the last session is a goal's: its row
 	h.click(lbl)
 	h.tt.Frame()

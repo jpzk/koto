@@ -327,18 +327,22 @@ RUN set -eu; cd /tmp; \
 #   - the eight @earendil-works/* 1.11.0 entries upstream left without an
 #     integrity got their registry dist.integrity filled in (each checked
 #     against the registry's dist.integrity and the tarball's own sha512).
-# plus four overrides in package.json, each at the newest npm release
+# plus five overrides in package.json, each at the newest npm release
 # (bump-1172 2026-12-13, majors included; ws/minimatch refreshed
 # chore/deps-latest 2026-12-19; minimatch 11.0.21 with pi 1.11.0 on
 # 2026-12-22, update-all; notes in
 # fcguest/pi/install/SECURITY-OVERRIDES.md):
 #   - protobufjs 7.6.6 (upstream's own override) -> 8.8.1 (major)
 #   - ws 8.21.0 -> 8.23.4 (GHSA-37g9-w4hg-h9qr / CVE-2026-140009)
-#   - minimatch 11.0.9 -> 11.0.21 (GHSA-cf2h-pxjq-68xw / CVE-2026-140008,
+#   - minimatch 11.0.9 -> 11.0.25 (GHSA-cf2h-pxjq-68xw / CVE-2026-140008,
 #     GHSA-c859-jr93-m5j4 / CVE-2026-140006, GHSA-hqmv-qgp3-jx75 /
-#     CVE-2026-140007 fixed by 11.0.8; @isaacs/nonrecursive-glob-match 1.1.9)
-#   - cross-spawn 7.1.2 -> 8.0.0 (major; GHSA-ghv9-86vm-4v8m /
-#     CVE-2026-137199; pulls path-key 4.0.0, drops which/isexe)
+#     CVE-2026-140007 fixed by 11.0.8; CVE-2026-162207 and
+#     -162208 by 11.0.25 with @isaacs/nonrecursive-glob-match 1.1.13 and
+#     brace-expansion 5.1.6, all three overrides since 2026-12-31)
+# cross-spawn stays at upstream's 7.1.2: it has all fixes, and pi does not start
+# with 8.0.0 outside its bundle (no default export).
+# pi starts from dist/cli.js, not dist/bundle/cli.js: the bundle carries its own
+# copies of these packages, which no override reaches.
 # The lock was regenerated with `npm install --package-lock-only` (no
 # `npm update`) using node 22.24.0 / npm 12.2.3 from the pins below inside
 # the fedora@sha256:a7d72ba2 base; only those four entries (and their
@@ -353,14 +357,14 @@ RUN set -eu; cd /tmp; \
 # PI_VERSION and PI_LOCK_SHA256 (= sha256sum fcguest/pi/install/package-lock.json)
 # here, in Dockerfile.guest and in verify-rootfs.sh.
 ARG PI_VERSION=1.11.0
-ARG PI_LOCK_SHA256=76cfb8ebe0f2f9b8674fa3c951021e6eeb978c696a2808ee439d130b9cfa5630
+ARG PI_LOCK_SHA256=619d9996b132d97aad7c393a5149784ad2b0e9c8d973502113970702140e356f
 COPY fcguest/pi/install/package.json fcguest/pi/install/package-lock.json /opt/pi/
 RUN set -eu; cd /opt/pi; \
     printf '%s  package-lock.json\n' "$PI_LOCK_SHA256" | sha256sum -c -; \
     npm ci --ignore-scripts --omit=dev --no-audit --no-fund --loglevel=warn; \
     npm cache clean --force; \
     printf '%s  %s\n' "$PI_LOCK_SHA256" package-lock.json > /opt/pi/.artifact.sha256; \
-    ln -s node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js /opt/pi/pi; \
+    ln -s node_modules/@earendil-works/pi-coding-agent/dist/cli.js /opt/pi/pi; \
     ln -s /opt/pi/pi /usr/local/bin/pi; \
     chmod -R a+rX /opt/pi; \
     test "$(pi --version)" = "$PI_VERSION"; \
@@ -368,7 +372,8 @@ RUN set -eu; cd /opt/pi; \
     test "$(jq -r .version node_modules/@earendil-works/pi-coding-agent/package.json)" = "$PI_VERSION"; \
     test "$(jq -r .version node_modules/undici/package.json)" = 8.12.4; \
     test -z "$(find /opt/pi -path '*/node_modules/undici/package.json' -exec jq -r 'select(.version != "8.12.4") | .version' {} +)"; \
-    test -z "$(find /opt/pi -path '*/node_modules/brace-expansion/package.json' -exec jq -r 'select(.version != "5.0.12") | .version' {} +)"
+    test -z "$(find /opt/pi -path '*/node_modules/brace-expansion/package.json' -exec jq -r 'select(.version != "5.1.6") | .version' {} +)"; \
+    test -z "$(find /opt/pi -path '*/node_modules/minimatch/package.json' -exec jq -r 'select(.version != "11.0.25") | .version' {} +)"
 
 # pi must stay local and quiet in every guest execution path. Keep these
 # provider-neutral: provider credentials and endpoints arrive separately at

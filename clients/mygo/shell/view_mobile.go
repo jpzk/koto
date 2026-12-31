@@ -1,7 +1,7 @@
 package shell
 
 // view_mobile.go: the phone layout, after T3 Code's: a list screen (big
-// title, search, the session tree,
+// title that is the group, search, that group's sessions (groupmenu.go),
 // a floating tab bar) and a thread screen (back, the
 // title over "group · status", the actions, the chat and a pill
 // composer). Only data the backend has shows (docs/t3-features.md).
@@ -57,6 +57,13 @@ func (a *App) OpenChat() {
 // or the list screen with its tabs.
 func (a *App) mobileView(c *ui.Context) {
 	t := c.Theme()
+	if a.mobileChat && a.hasSel {
+		a.showGroup(a.selected.Group) // back from here is this group's list
+		a.pins.open = ""
+	}
+	if !a.groupMenuShows() {
+		a.menu.open = false
+	}
 	ui.Column(c).Fill().Background(t.Background).Children(func() {
 		switch {
 		case a.view != nil:
@@ -97,35 +104,9 @@ func screenTitle(c *ui.Context, title string, right func()) {
 	})
 }
 
-// mobileList is the chats tab: the session tree.
-func (a *App) mobileList(c *ui.Context) {
-	t := c.Theme()
-	screenTitle(c, "Sessions", func() {
-		a.inboxButton(c, "m/inbox", TouchTarget)
-		if iconButtonMin(c, "m/searchbtn", "Search", "Search the sessions", icSearch, a.mSearch, TouchTarget) {
-			a.mSearch = !a.mSearch
-			if !a.mSearch {
-				a.search = ""
-			}
-		}
-	})
-	if a.mSearch {
-		a.searchField(c, "m/search")
-	}
-	a.treeScroll.before()
-	sc := ui.Scroll(c.Key("m/tree")).Grow(1).PaddingX(listInset).PaddingBottom(sp2).AlignItems(ui.Stretch).Children(func() {
-		if !a.loaded {
-			ui.Text(c, "loading groups").FontSize(txtM).TextColor(t.TextMuted).Padding(sp3, rowPad)
-			return
-		}
-		a.sessionList(c)
-	})
-	a.holdList(c, a.treeScroll.attach(c, sc))
-}
-
 // tabBar is T3's floating pill of tabs at the bottom of the list screens.
 // T3 also has a round compose button: here a session is created in a group,
-// so the "+" is on the group's row (sessions.go).
+// so the "+" is by the group's name (groupmenu.go).
 func (a *App) tabBar(c *ui.Context) {
 	t := c.Theme()
 	ui.Row(c).Justify(ui.Center).PaddingX(sp4).PaddingY(sp2).Children(func() {
@@ -261,6 +242,7 @@ func (a *App) mobileSheet(c *ui.Context) {
 		a.contextCard(c)
 		a.usageCard(c, "usagecard", "Usage", a.current())
 		a.lineage(c)
+		a.pinRow(c)
 		a.configRow(c)
 		a.endRows(c)
 	})

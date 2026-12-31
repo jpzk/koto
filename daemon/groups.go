@@ -483,6 +483,7 @@ func listGroups() map[string]GroupInfo {
 	out := map[string]GroupInfo{}
 	for g, p := range readGroups() {
 		cfg := loadGroupConfig(g) // ONE read+parse for all five config knobs
+		pins := listPins(g)
 		out[g] = GroupInfo{
 			Port:             p,
 			Running:          fcRunning(g),
@@ -501,6 +502,8 @@ func listGroups() map[string]GroupInfo {
 			Network:          cfg.network(),
 			Root:             cfg.root(),
 			Allow:            groupAllowDisplay(g, cfg),
+			Pin:              pins.Group,
+			SessionPins:      pins.Sessions,
 		}
 	}
 	return out
@@ -769,6 +772,9 @@ func destroyCtx(ctx context.Context, g string) baseResp {
 		writeGroups(m)
 	}
 	groupsLock.Unlock()
+	// After the name is gone, so that no Pin can write them again, and before
+	// the workspace goes, in case that fails: the name is reusable.
+	forgetGroupPins(g)
 	if hadPort {
 		// Release the proxy listener with the allocation. Without this the
 		// port stays bound to the dead group's name and the allocator's next

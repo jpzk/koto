@@ -72,6 +72,12 @@ service Koto {
   // goal-reserved "goal-" namespace. No VM boot: the guest pins the
   // conversation id on the first send, exactly as before.
   rpc SessionCreate (GroupReq)     returns (BaseResp);
+  // Pin keeps a group or a session at the top of the clients' lists, or lets
+  // it go again (daemon/pins.go). The pins are the daemon's: the same for
+  // every client, and GroupInfo carries them. Idempotent: a pin that is
+  // there keeps its place. Targeted, denied by default to every non-admin
+  // role until acl.json grants `pin`; not on the in-guest ctl plane.
+  rpc Pin         (PinReq)         returns (BaseResp);
   // Approve answers one pending tool-approval request of a session in
   // mode=confirm (daemon/approvals.go). The pending table is keyed
   // (group, session, slot, id); the FIRST answer wins and is written down
@@ -498,6 +504,14 @@ message GroupInfo {
   // Prompts waiting per session (key "" = default session). Unlike `queued`
   // it leaves out compactions. Absent = 0.
   map<string, int32> queued_sessions = 17;
+  // Pins (rpc Pin). The numbers give the order in which they were pinned,
+  // smaller = earlier, over all groups and sessions; they say nothing else.
+  // pin 0 = the group is not pinned; session_pins has the pinned sessions
+  // only (key "" = default session). can_pin: this daemon has rpc Pin; an
+  // older one leaves it false, and a client then offers no pins.
+  int64 pin = 18;
+  map<string, int64> session_pins = 19;
+  bool can_pin = 20;
 }
 
 // One background job (sidecar/cs-job) in a group's guest, attributed to the
@@ -586,6 +600,9 @@ message SendReq   {
 // "" (the whole group) Clear refuses and clears nothing. A daemon from before
 // the field ignores it, so a caller that needs the session listed checks.
 message GroupReq  { string group = 1; string session = 2; string mode = 3; bool keep_listed = 4; }
+// session scopes as in Clear: "" = the group itself, "-"/"default" = its
+// default session, a name = that session. on: pin, else unpin.
+message PinReq    { string group = 1; string session = 2; bool on = 3; }
 message ListReq   {}
 message LogsReq   {}
 message WatchReq  {}

@@ -411,6 +411,9 @@ func (a *App) moreButton(c *ui.Context) {
 		if a.configBackend() != nil && m.Item("Configure "+ref.Group).Chosen() {
 			a.EditGroup(ref.Group)
 		}
+		if a.canPin(ref, false) && m.Item(pinWord(a.pinned(ref, false))+" session").Chosen() {
+			a.togglePin(ref, false)
+		}
 		if a.clearable(ref) && m.Item("Clear session").Danger().Chosen() {
 			a.AskClear(ref)
 		}
