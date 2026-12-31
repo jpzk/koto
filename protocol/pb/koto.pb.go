@@ -1934,11 +1934,17 @@ func (x *SendReq) GetQueueId() string {
 // Only a NEW session still at yolo takes it (session_create is not a posture
 // verb). A harness that does not support the mode yet (codex, pi, venice)
 // refuses it with an error — never a silent yolo.
+//
+// `keep_listed` is read by Clear only: the named session stays on the group's
+// list, empty and with its mode, instead of leaving it. It needs a session: with
+// "" (the whole group) Clear refuses and clears nothing. A daemon from before
+// the field ignores it, so a caller that needs the session listed checks.
 type GroupReq struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Group         string                 `protobuf:"bytes,1,opt,name=group,proto3" json:"group,omitempty"`
 	Session       string                 `protobuf:"bytes,2,opt,name=session,proto3" json:"session,omitempty"`
 	Mode          string                 `protobuf:"bytes,3,opt,name=mode,proto3" json:"mode,omitempty"`
+	KeepListed    bool                   `protobuf:"varint,4,opt,name=keep_listed,json=keepListed,proto3" json:"keep_listed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1992,6 +1998,13 @@ func (x *GroupReq) GetMode() string {
 		return x.Mode
 	}
 	return ""
+}
+
+func (x *GroupReq) GetKeepListed() bool {
+	if x != nil {
+		return x.KeepListed
+	}
+	return false
 }
 
 // session scopes as in Clear: "" = the group itself, "-"/"default" = its
@@ -8132,11 +8145,13 @@ const file_koto_proto_rawDesc = "" +
 	"audio_mime\x18\x06 \x01(\tR\taudioMime\x12\x18\n" +
 	"\asession\x18\a \x01(\tR\asession\x12\x16\n" +
 	"\x06queued\x18\b \x01(\bR\x06queued\x12\x19\n" +
-	"\bqueue_id\x18\t \x01(\tR\aqueueId\"N\n" +
+	"\bqueue_id\x18\t \x01(\tR\aqueueId\"o\n" +
 	"\bGroupReq\x12\x14\n" +
 	"\x05group\x18\x01 \x01(\tR\x05group\x12\x18\n" +
 	"\asession\x18\x02 \x01(\tR\asession\x12\x12\n" +
-	"\x04mode\x18\x03 \x01(\tR\x04mode\"H\n" +
+	"\x04mode\x18\x03 \x01(\tR\x04mode\x12\x1f\n" +
+	"\vkeep_listed\x18\x04 \x01(\bR\n" +
+	"keepListed\"H\n" +
 	"\x06PinReq\x12\x14\n" +
 	"\x05group\x18\x01 \x01(\tR\x05group\x12\x18\n" +
 	"\asession\x18\x02 \x01(\tR\asession\x12\x0e\n" +

@@ -104,7 +104,7 @@ func TestPanelSharedEdges(t *testing.T) {
 				}
 			}
 		}
-		want := 9 // the card, the usage card, three goals, two jobs, configure, delete
+		want := 10 // the card, the usage card, three goals, two jobs, configure, clear, delete
 		if a.mobile {
 			want++ // pin, which the desktop has in the session's menu
 		}

@@ -73,6 +73,8 @@ Background jobs show nowhere for now (`showJobs` in shell/tree.go).
   (TestGoalRowOpensGoal). Folds: TestFoldEveryLevel. Rows come folded: TestFreshShowsGroupsOnly. No jobs: TestNoJobAnywhere.
 - New session: "+" on the group's row. Delete session: header menu (D), panel (D), context
   sheet (M). TestCreateSession, TestDeleteSession, TestDeleteBlocked.
+- Clear session: same places, also for default sessions and main. TestClearSession,
+  TestClearBlocked, TestClearSecondStepFails.
 - Configure group (the TUI's ctrl+e): same places as delete. All ten fields of the TUI;
   its MCP plan (alt+m) is not here. TestGroupFormSendsChanges, TestGroupFormFits.
 - No arrow keys in the tree: the list never had them; ctrl+o walks the sessions.

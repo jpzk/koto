@@ -158,6 +158,7 @@ func (a *App) layers() []layer {
 	}
 	add(a.newSess.open, "new", "", nil)
 	add(a.delSess.open, "delete", "", nil)
+	add(a.clr.open, "clear", "", nil)
 	if f := a.conf; f != nil && f.open {
 		add(true, "conf", "", nil)
 		add(f.picking() != "", "pick", f.picking(), nil)
@@ -199,6 +200,8 @@ func (a *App) closeLayer(l layer) {
 		a.newSess.open = false
 	case "delete":
 		a.delSess.open = false
+	case "clear":
+		a.clr.open = false
 	case "conf":
 		a.conf = nil
 	case "pick":

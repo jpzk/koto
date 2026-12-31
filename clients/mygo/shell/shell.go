@@ -241,6 +241,8 @@ type App struct {
 	// Sessions created and deleted here (sessions.go).
 	newSess    newSession
 	delSess    delSession
+	clr        clrSession
+	clearing   map[Ref]bool // the clears under way, their dialog open or not
 	changes    map[Ref]*change
 	born       map[Ref]float64 // when a session was created here: without messages it is as recent as that
 	settle     func(time.Duration) <-chan time.Time
@@ -481,6 +483,10 @@ func (a *App) apply(ch *chat, ev backend.Event) {
 		}
 	case backend.EvGroups:
 		a.setGroups(ev.Groups)
+	case backend.EvCleared:
+		if ref := (Ref{ev.Group, ev.Session}); a.node(ref) != nil && !a.clearing[ref] {
+			a.emptied(ref)
+		}
 	case backend.EvErr:
 		a.errText = ev.Msg
 	}

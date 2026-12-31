@@ -82,7 +82,9 @@ Unary, group lifecycle and chat:
 - `Stop`, `Interrupt`, `Destroy`, `Clear` `(GroupReq) → BaseResp`;
   `Restart(GroupReq) → SpawnResp`. `GroupReq{group, session}`; per the proto
   comment `session` is read by `Clear` only ("" = whole group, `-`/`default`
-  = default session, a name = that session). `Drain` also scopes by
+  = default session, a name = that session). With `keep_listed` that session
+  stays on the group's list; with an empty `session` such a `Clear` is refused.
+  An older daemon ignores the field. `Drain` also scopes by
   `session` (below).
 - `Drain(GroupReq) → DrainResp{ok, error, dropped}`. Discards the queued
   (waiting) prompts only; VM, memory and the in‑flight turn are untouched.
