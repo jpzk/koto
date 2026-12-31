@@ -68,6 +68,7 @@ type inFrame struct {
 	Provider string            `json:"provider"`
 	// stats_watch: the sessions the Stats view shows; none ends it
 	Refs []refIn `json:"refs"`
+	On   bool    `json:"on"` // pin_group, pin_session: false lets it go
 }
 
 // Outgoing frames. Field names follow contract.md exactly.
@@ -94,6 +95,7 @@ type (
 		Pending int       `json:"pending,omitempty"` // open tool approvals
 		Gone    bool      `json:"gone,omitempty"`    // not a session the daemon lists, only named by a goal or job
 		Queued  int32     `json:"queued,omitempty"`  // prompts that wait
+		Pin     int64     `json:"pin,omitempty"`     // its place in the order of pinning; 0 = not pinned
 	}
 	groupOut struct {
 		Name     string       `json:"name"`
@@ -103,6 +105,8 @@ type (
 		Sessions []sessionOut `json:"sessions"`
 		// NewMode is the mode a session created here starts in ("" = yolo).
 		NewMode string `json:"new_mode,omitempty"`
+		Pin     int64  `json:"pin,omitempty"`     // as a session's, in the same order
+		CanPin  bool   `json:"can_pin,omitempty"` // the daemon keeps pins (pins.go)
 	}
 	groupsFrame struct {
 		T      string     `json:"t"`
@@ -230,12 +234,18 @@ func buildGroups(groups map[string]*pb.GroupInfo, goals []*pb.GoalItem) []groupO
 				sess[i].Queued = w
 			}
 		}
+		for k, p := range gi.GetSessionPins() {
+			if i, ok := idx[normSession(k)]; ok && p > 0 {
+				sess[i].Pin = p
+			}
+		}
 		for k, p := range gi.GetPendingApprovals() {
 			if i, ok := idx[normSession(k)]; ok && p > 0 {
 				sess[i].Pending = int(p)
 			}
 		}
-		out = append(out, groupOut{Name: n, Running: gi.GetRunning(), Model: gi.GetModel(), Effort: gi.GetEffort(), Sessions: sess, NewMode: newSessionMode(gi.GetProvider())})
+		out = append(out, groupOut{Name: n, Running: gi.GetRunning(), Model: gi.GetModel(), Effort: gi.GetEffort(), Sessions: sess, NewMode: newSessionMode(gi.GetProvider()),
+			Pin: gi.GetPin(), CanPin: gi.GetCanPin()})
 	}
 	return out
 }
@@ -699,6 +709,8 @@ func (c *conn) handle(raw []byte) {
 		c.sessionCreate(f.Group, f.Session)
 	case "session_delete":
 		go c.sessionDelete(f.Group, f.Session)
+	case "pin_group", "pin_session":
+		c.pin(f)
 	case "config_get", "config_models", "config_set":
 		go c.configFrame(strings.TrimPrefix(f.T, "config_"), f)
 	case "interrupt":

@@ -455,6 +455,17 @@ func stateHash(gs map[string]GroupInfo) string {
 			fld(k)
 			fmt.Fprintf(&b, "%d|", gi.QueuedSessions[k])
 		}
+		fmt.Fprintf(&b, "pins%d|", gi.Pin)
+		pinKeys := make([]string, 0, len(gi.SessionPins))
+		for k := range gi.SessionPins {
+			pinKeys = append(pinKeys, k)
+		}
+		sort.Strings(pinKeys)
+		for _, k := range pinKeys {
+			fld(k)
+			fmt.Fprintf(&b, "%d|", gi.SessionPins[k])
+		}
+		fld("jobs")
 		for _, j := range gi.Jobs {
 			fld(j.ID)
 			fld(j.Session)
