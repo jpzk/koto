@@ -147,7 +147,7 @@ Makefile `ARTIFACTS` и `artifacts` в `daemon/install.go` перечисляю�
 - `koto-tui`
 - `fcassets/firecracker`
 - `fcassets/vmlinux`
-- `fcassets/rootfs.img`
+- `fcassets/guest.img`
 
 Оба пути производят ровно эти файлы.
 
@@ -213,7 +213,7 @@ fetch/build, затем запускает `./koto install` (цели Makefile `
 3. Он отказывается от root: ``run as your normal user, not root — the daemon runs as you (sudo is used only for the system files)``.
 4. Он запускает проверки требований хоста (`preflightGate`, §5).
 5. Он останавливает работающий демон (`installStopDaemon`).
-6. Он инициализирует каталог состояния (`seedStateDir`). Если каталог отсутствует, он создаёт его через `sudo install -d -o <uid> -g <gid> -m 0750`. Существующий каталог должен пройти `stateDirTrusted`: он не должен быть симлинком, должен быть каталогом, должен принадлежать вам и не иметь бита записи для группы/остальных. Отказ читается как ``<dir>: <reason> — remove it or choose another -state``. Затем install создаёт `groups/`, `creds/`, `fcassets/`, `prompts/` и `run/` (режим 0750), создаёт ссылку `.claude -> creds` и переносит `groups/`, `groups.json`, `schedules.json`, `goals.json` и `metrics.jsonl` из клона. Он никогда не перезаписывает (`migrateState`). У промптов в `prompts/` два владельца. `global.md` принадлежит koto, и каждый install его обновляет. `operator.md` принадлежит вам: пишите туда свой текст системного промпта, install никогда его не перезаписывает. Изменённый `global.md` сначала сохраняется в резервную копию (`global.md.backup-<time>`), а ваши добавления переносятся в `operator.md`; если install печатает `ACTION NEEDED`, скопируйте свой текст из копии вручную (`seedPrompts`).
+6. Он инициализирует каталог состояния (`seedStateDir`). Если каталог отсутствует, он создаёт его через `sudo install -d -o <uid> -g <gid> -m 0750`. Существующий каталог должен пройти `stateDirTrusted`: он не должен быть симлинком, должен быть каталогом, должен принадлежать вам и не иметь бита записи для группы/остальных. Отказ читается как ``<dir>: <reason> — remove it or choose another -state``. Затем install создаёт `groups/`, `creds/`, `fcassets/`, `prompts/` и `run/` (режим 0750), создаёт ссылку `.claude -> creds` и переносит `groups/`, `groups.json`, `schedules.json`, `goals.json` и `metrics.jsonl` из клона. Он никогда не перезаписывает (`migrateState`). У промптов в `prompts/` два владельца. `global.md` принадлежит koto, и каждый install его обновляет. `operator.md` принадлежит вам: пишите туда свой текст системного промпта, install никогда его не перезаписывает. Изменённый `global.md` сначала сохраняется в резервную копию (`global.md.backup-<time>`), а ваши добавления переносятся в `operator.md`; если install печатает `ACTION NEEDED`, скопируйте свой текст из копии вручную (`seedPrompts`). Промпты встроены в бинарник `koto` и не читаются из клона; `rootfs.img` из клона не устанавливается.
 7. Он устанавливает бинарники: `sudo install -m 0755 <self> /usr/local/bin/koto`, а `koto-tui` — в `/usr/local/bin/koto-tui`. Когда `koto-tui` отсутствует, он только предупреждает.
 8. Если AppArmor ограничивает userns и оператор принял предложение (или профиль koto уже существует), он устанавливает или обновляет профиль AppArmor (`installAppArmorProfile`).
 9. Он находит CLI `claude` (`installClaudeBin`) и записывает `/etc/koto/koto.env` (`writeEnvFile`; ключи — в [configuration.md](configuration.md)).

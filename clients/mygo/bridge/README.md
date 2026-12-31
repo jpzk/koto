@@ -166,6 +166,8 @@ cookie, and script running in the koto-web page itself could read the secret.
   `SameSite` lets through. No header (old browser, script): the other checks
   decide. These two and the static files carry
   `Cross-Origin-Resource-Policy: same-origin`.
+- The page carries `Cross-Origin-Opener-Policy: same-origin`: a site that opened
+  it in a window cannot send that window from one wrong pairing code to the next.
 - One session has at most 4 `/video` answers open, 429 above that.
 - A request body, but a video's, has 10 s to arrive and an idle connection is closed after
   2 min.

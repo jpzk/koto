@@ -118,7 +118,10 @@ func (m *Model) handleLeftClick(x, y int) bool {
 	if m.focus != focusShell && m.shellSplitVisible() {
 		ox, oy := m.shellMouseOrigin()
 		if x >= ox && y >= oy && x < ox+m.shell.cols && y < oy+m.shell.rows {
-			m.focusShellPane()
+			// Inert while the pane has not followed a switch yet (chaseShell).
+			if m.shellFocusable() {
+				m.focusShellPane()
+			}
 			return true
 		}
 	}

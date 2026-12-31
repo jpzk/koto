@@ -11,6 +11,34 @@
   - A guest port on the same hostname still receives the cookie and can log you
     out, so keep guest apps on another name. Script running in the koto web page
     itself could read the secret. See [docs/web.md](docs/web.md).
+- A stream that is already open follows a change of its client's rights. Removing
+  the token, the certificate or the role stops input to an open shell at once, and
+  every open stream shows nothing more after 5 seconds at most. A log, inbox or
+  state stream whose role now covers other groups ends, and the TUI opens it again
+  with the new ones. See [docs/acl-and-auth.md](docs/acl-and-auth.md).
+- `koto install` takes only signed files from a source tree. The system prompt
+  `global.md` and the `/prompt` templates are built into the `koto` binary now.
+  - A `fcassets/rootfs.img` in the tree is not installed any more, and install says
+    so. One that the host already has stays. See [docs/images.md](docs/images.md)
+    for what still uses it.
+  - A symlink in place of an artifact stops the install before anything changes.
+  - A template you edited in `<state>/prompts/` stays yours, as before.
+- A key, token or certificate that koto writes again gets the mode of a new one
+  (0600 for keys and tokens), also when the file had been opened up to others.
+- `koto pki client` says when the name had a certificate before. The older one stays
+  valid, and the output has the lines to delete from `clients.allow` to end that.
+- `koto ctl mcp add --oauth-client-file` sends a client secret only to the
+  authorization server it was registered at. **The file needs an `issuer` now**;
+  without it `add` stops and names the one the MCP server uses.
+- `koto ctl mcp add` on an existing connection keeps the stored credential only
+  while the URL is on the same server. For another one it asks for a new credential.
+- TUI: right after a switch to another conversation, the terminal pane takes no
+  click and no `alt+→` until it shows the shell of that conversation. Before,
+  what was typed then went to the shell shown before.
+- koto web: a second `koto_web` cookie, set by a page on another port of the same
+  hostname, no longer keeps a browser from logging in.
+- koto web: a site that opens koto web in a window can no longer steer that window,
+  so it cannot use up the tries of a pairing code by itself.
 
 ### Added
 - koto web: a large photo or screenshot is made smaller on your device before it is

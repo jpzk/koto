@@ -136,7 +136,7 @@ Makefile `ARTIFACTS` and `daemon/install.go` `artifacts` both list them:
 - `koto-tui`
 - `fcassets/firecracker`
 - `fcassets/vmlinux`
-- `fcassets/rootfs.img`
+- `fcassets/guest.img`
 
 Both routes produce exactly these.
 
@@ -148,7 +148,7 @@ Both routes produce exactly these.
 - `DIST_VERSION ?= 1.0.5`
 - `DIST_ARCH ?= x86_64`
 
-Release assets are zstd-compressed and named `<basename>_<version>_<arch>.zst`, for example `rootfs.img_fedora44_x86_64.zst` (Makefile comment above `DIST_ARCH`). The committed `artifacts.sha256` checksums the artifacts as they are installed, after decompression (Makefile comment above `MANIFEST`).
+Release assets are zstd-compressed and named `<basename>_<version>_<arch>.zst`, for example `guest.img_1.9.0_x86_64.zst` (Makefile comment above `DIST_ARCH`). The committed `artifacts.sha256` checksums the artifacts as they are installed, after decompression (Makefile comment above `MANIFEST`).
 
 If `DIST_VERSION` is `unreleased`, fetch exits 1 with
 ``no koto release has been published yet, so there is nothing to fetch.``
@@ -194,7 +194,7 @@ These steps are from `runInstall` in `daemon/install.go`:
 3. It refuses root: ``run as your normal user, not root — the daemon runs as you (sudo is used only for the system files)``.
 4. It runs the host requirement checks (`preflightGate`, §5).
 5. It stops a running daemon (`installStopDaemon`).
-6. It seeds the state dir (`seedStateDir`). It creates the directory with `sudo install -d -o <uid> -g <gid> -m 0750` when it is absent. An existing directory must pass `stateDirTrusted`: it must not be a symlink, must be a directory, must be owned by you and must have no group/other write bit. Failure reads ``<dir>: <reason> — remove it or choose another -state``. Install then creates `groups/`, `creds/`, `fcassets/`, `prompts/` and `run/` (mode 0750), links `.claude -> creds`, and migrates `groups/`, `groups.json`, `schedules.json`, `goals.json` and `metrics.jsonl` from the clone. It never overwrites (`migrateState`). The prompts in `prompts/` have two owners. `global.md` belongs to koto and every install refreshes it. `operator.md` belongs to you: put your own system prompt text there, install never writes over it. An edited `global.md` is backed up first (`global.md.backup-<time>`) and your additions move to `operator.md`; if install prints `ACTION NEEDED`, copy your text from the backup by hand (`seedPrompts`).
+6. It seeds the state dir (`seedStateDir`). It creates the directory with `sudo install -d -o <uid> -g <gid> -m 0750` when it is absent. An existing directory must pass `stateDirTrusted`: it must not be a symlink, must be a directory, must be owned by you and must have no group/other write bit. Failure reads ``<dir>: <reason> — remove it or choose another -state``. Install then creates `groups/`, `creds/`, `fcassets/`, `prompts/` and `run/` (mode 0750), links `.claude -> creds`, and copies `firecracker`, `vmlinux` and `guest.img` from the clone. Those are the files a release signs. A `rootfs.img` in the clone is not installed, and install says so. A symlink in place of one of these files stops the install. Daemon state (`groups/`, `groups.json`, `schedules.json`, `goals.json`, `metrics.jsonl`) and `creds/` come from the clone only with `-migrate-clone`, never over what is there (`migrateState`). The prompts are built into the `koto` binary, install does not read `prompts/` of the clone. The installed ones have two owners. `global.md` belongs to koto and every install refreshes it. `operator.md` belongs to you: put your own system prompt text there, install never writes over it. An edited `global.md` is backed up first (`global.md.backup-<time>`) and your additions move to `operator.md`; if install prints `ACTION NEEDED`, copy your text from the backup by hand (`seedPrompts`).
 7. It installs the binaries: `sudo install -m 0755 <self> /usr/local/bin/koto`, and `koto-tui` to `/usr/local/bin/koto-tui`. When `koto-tui` is missing it only warns.
 8. If AppArmor restricts userns and the operator accepted the offer (or a koto profile already exists), it installs or refreshes the AppArmor profile (`installAppArmorProfile`).
 9. It resolves the `claude` CLI (`installClaudeBin`) and writes `/etc/koto/koto.env` (`writeEnvFile`; keys in [configuration.md](configuration.md)).

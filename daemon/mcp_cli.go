@@ -40,7 +40,8 @@ const mcpUsage = `usage: koto ctl mcp ls
            [--oauth-client-file <file>|-]   (instead of --auth-file)
       the daemon discovers the AS from the server's 401 (RFC 9728/8414),
       registers a client (RFC 7591) unless --oauth-client-file holds
-      {"client_id","client_secret"}, runs the grant with resource=<url>
+      {"client_id","client_secret","issuer"} (issuer = the authorization server
+      the client is registered at), runs the grant with resource=<url>
       and stores client secret / refresh token 0600 on the host only.
       authorization_code is headless (AS must auto-approve) for now.
   admin-only: the daemon refuses any other role.
@@ -195,7 +196,7 @@ func mcpCliParse(args []string, readFile func(string) ([]byte, error)) (*pb.McpR
 				o["scope"] = oauthScope
 			}
 			if oauthClientFile != "" {
-				// pre-registered client: {"client_id":..,"client_secret":..}
+				// pre-registered client: {"client_id":..,"client_secret":..,"issuer":..}
 				b, err := readFile(oauthClientFile)
 				if err != nil {
 					return nil, fmt.Errorf("--oauth-client-file: %v", err)
@@ -203,11 +204,15 @@ func mcpCliParse(args []string, readFile func(string) ([]byte, error)) (*pb.McpR
 				var c struct {
 					ClientID     string `json:"client_id"`
 					ClientSecret string `json:"client_secret"`
+					Issuer       string `json:"issuer"`
 				}
 				if json.Unmarshal(b, &c) != nil || c.ClientID == "" {
-					return nil, errors.New(`--oauth-client-file must hold {"client_id":"..","client_secret":".."}`)
+					return nil, errors.New(`--oauth-client-file must hold {"client_id":"..","client_secret":"..","issuer":"https://.."}`)
 				}
 				o["client_id"], o["client_secret"] = c.ClientID, c.ClientSecret
+				if c.Issuer != "" { // the daemon asks for it, and names the server's
+					o["issuer"] = c.Issuer
+				}
 			}
 			b, _ := json.Marshal(o)
 			req.OauthJson = string(b)

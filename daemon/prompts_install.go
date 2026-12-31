@@ -14,7 +14,7 @@ package main
 import (
 	"bytes"
 	"crypto/sha256"
-	_ "embed"
+	"embed"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -29,6 +29,21 @@ const (
 	globalPromptName   = "global.md"
 	operatorPromptName = "operator.md"
 )
+
+// shippedPromptsFS is the repository's prompts/ (the Makefile refreshes the
+// copy, a test compares the two). They come from the binary, which the release
+// signature covers, and not from the clone, which it does not.
+//
+//go:embed installer/prompts/*.md
+var shippedPromptsFS embed.FS
+
+func shippedPrompts() fs.FS {
+	sub, err := fs.Sub(shippedPromptsFS, "installer/prompts")
+	if err != nil {
+		panic(err) // a constant, valid path
+	}
+	return sub
+}
 
 // harnessLinesTxt has a hash of every line a published global.md ever had
 // (scripts/harness-lines.sh).
@@ -48,7 +63,7 @@ func harnessLineHash(l string) (string, bool) {
 	return hex.EncodeToString(s[:8]), true
 }
 
-// seedPrompts copies the clone's prompts into the state dir.
+// seedPrompts copies the shipped prompts into the state dir.
 //
 // Every failure in here used to be discarded (audit 2026-09-11 L61): an
 // unreadable source directory, an unreadable file, a failed write. The
@@ -58,23 +73,23 @@ func harnessLineHash(l string) (string, bool) {
 // policy at all. Copying a file is not a best-effort nicety here; global.md
 // is the policy every guest runs under, so any trouble with it is fatal. The
 // templates are advisory and only warn.
-func seedPrompts(u *setupUI, srcDir, dstDir string) error {
-	entries, err := os.ReadDir(srcDir)
+func seedPrompts(u *setupUI, src fs.FS, dstDir string) error {
+	entries, err := fs.ReadDir(src, ".")
 	if err != nil {
-		return fmt.Errorf("read %s: %w", srcDir, err)
+		return fmt.Errorf("read the shipped prompts: %w", err)
 	}
 	for _, e := range entries {
 		switch {
 		case e.IsDir():
 		case e.Name() == operatorPromptName:
-			// Never from the clone: it is the operator's file, and the clone
-			// is not trusted to speak for the operator.
+			// Never shipped: it is the operator's file, and koto does not
+			// speak for the operator.
 		case e.Name() == globalPromptName:
-			if err := seedGlobalPrompt(u, srcDir, dstDir); err != nil {
+			if err := seedGlobalPrompt(u, src, dstDir); err != nil {
 				return err
 			}
 		default:
-			if err := seedTemplate(u, srcDir, dstDir, e.Name()); err != nil {
+			if err := seedTemplate(u, src, dstDir, e.Name()); err != nil {
 				u.warn("%v", err)
 			}
 		}
@@ -88,10 +103,10 @@ func seedPrompts(u *setupUI, srcDir, dstDir string) error {
 
 // seedTemplate refreshes a /prompt template unless the operator edited it.
 // The .dist copy is how the two are told apart.
-func seedTemplate(u *setupUI, srcDir, dstDir, name string) error {
+func seedTemplate(u *setupUI, src fs.FS, dstDir, name string) error {
 	dst := filepath.Join(dstDir, name)
 	dist := dst + ".dist"
-	shipped, err := os.ReadFile(filepath.Join(srcDir, name))
+	shipped, err := fs.ReadFile(src, name)
 	if err != nil {
 		return err
 	}
@@ -118,15 +133,15 @@ func seedTemplate(u *setupUI, srcDir, dstDir, name string) error {
 //  2. create operator.md, when the operator's text is certain
 //  3. replace global.md
 //  4. record the shipped file as .dist
-func seedGlobalPrompt(u *setupUI, srcDir, dstDir string) error {
+func seedGlobalPrompt(u *setupUI, src fs.FS, dstDir string) error {
 	dst := filepath.Join(dstDir, globalPromptName)
 	dist := dst + ".dist"
-	shipped, err := os.ReadFile(filepath.Join(srcDir, globalPromptName))
+	shipped, err := fs.ReadFile(src, globalPromptName)
 	if err != nil {
 		return err
 	}
 	if len(bytes.TrimSpace(shipped)) == 0 {
-		return fmt.Errorf("%s is empty — refusing to install it as the harness policy", filepath.Join(srcDir, globalPromptName))
+		return fmt.Errorf("the shipped %s is empty — refusing to install it as the harness policy", globalPromptName)
 	}
 	cur, err := os.ReadFile(dst)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {

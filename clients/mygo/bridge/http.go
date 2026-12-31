@@ -305,13 +305,16 @@ func (s *server) handler() http.Handler {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
+		// A page of another origin that opened this one gets no hold of it: it could
+		// steer it to pairing links with wrong codes, and five of them end the real one.
+		w.Header().Set("Cross-Origin-Opener-Policy", "same-origin")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
 		w.Header().Set("Permissions-Policy", "microphone=(self)") // voice messages: this page, no frame in it
 		s.static.ServeHTTP(w, r)
 	}))
-	return limitBody(s.hosts.wrap(mux))
+	return limitBody(s.hosts.wrap(s.ownCookie(mux)))
 }
 
 // evictOldestLocked drops the longest unused session, one with an open socket
