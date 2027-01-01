@@ -20,10 +20,19 @@ func (m *Mock) stats(group, session string, usage backend.Event) backend.Event {
 	case "researcher":
 		s.TokS, s.CPU, s.Mem, s.Space = 54, 0.87, 0.61, 0.33
 		s.VM = vm(2, 1.2, 2, 2.6, 8, 3.3, 3.9, 0)
+	case "codex":
+		s.TokS, s.CPU, s.Mem, s.Space = 31, 0.44, 0.83, 0.52
+		s.VM = vm(2, 3.3, 4, 8.3, 16, 2.1, 3.9, 0.05)
+	case "infrastructure-nightly-sweeps":
+		s.TokS, s.CPU, s.Mem, s.Space = 7, 0.03, 0.29, 0.96
+		s.VM = vm(1, 0.6, 2, 23, 24, 3.8, 3.9, 1.2)
 	default: // stopped: only what the host knows
 		s.TokS, s.VM = 0, &backend.VMStats{Alloc: gb(2.2)}
 	}
 	s.Info = m.info(group)
+	if m.opt.Layout { // it has two more groups
+		s.TokSAll += 31 + 7
+	}
 	if m.opt.HighUsage {
 		s.RL5h, s.RL7d = 0.86, 0.82
 		if s.Mem >= 0 {

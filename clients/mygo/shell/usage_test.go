@@ -193,7 +193,7 @@ func wantCard(h *harness) {
 }
 
 // Every Stats field is in the usage card: the desktop panel and the
-// phone's context sheet, both opened by the line, and the Stats tab.
+// phone's context sheet, both opened by the line.
 func TestUsageCardShowsAllStats(t *testing.T) {
 	const line = "Usage: 76% context"
 	h := usageHarness(t, 1440, 76, calm)
@@ -216,14 +216,6 @@ func TestUsageCardShowsAllStats(t *testing.T) {
 	h.click(phoneLine)
 	h.tt.Frame()
 	h.want("Goals")
-	wantCard(h)
-
-	h = usageHarness(t, 390, 76, calm)
-	h.click("Back")
-	h.tt.Frame()
-	h.click("Stats")
-	h.tt.Frame()
-	h.want("Fleet")
 	wantCard(h)
 }
 

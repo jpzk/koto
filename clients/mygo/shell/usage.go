@@ -3,8 +3,8 @@ package shell
 // usage.go: what the session has used. Under the message box there is one
 // quiet line, the context fill, on the phone also the VM's cpu, memory and
 // disk, joined by a metric only when it needs attention; every number is in
-// the usage card, which the right panel, the phone's context
-// sheet and the Stats tab share.
+// the usage card, which the right panel and the phone's context
+// sheet share. The Stats tab has the numbers of the groups (statsview.go).
 
 import (
 	"fmt"
@@ -339,6 +339,9 @@ func usageGroup(c *ui.Context, name string, show bool, rows func()) {
 	})
 }
 
+// usageLabelW is the room of a label before its bar.
+const usageLabelW = 84
+
 // usageBar is a row: label, a thin flat bar, the percentage. warns colors
 // it past the marks, as the line does. Unknown draws nothing.
 func usageBar(c *ui.Context, label string, pct int, warns bool) {
@@ -351,7 +354,7 @@ func usageBar(c *ui.Context, label string, pct int, warns bool) {
 		bar, val = usageColor(t, pct, bar), usageColor(t, pct, val)
 	}
 	ui.Row(c.Key("use/" + label)).Gap(sp2).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, label).FontSize(txtS).TextColor(t.TextMuted).Width(84).NoWrap()
+		ui.Text(c, label).FontSize(txtS).TextColor(t.TextMuted).Width(usageLabelW).NoWrap()
 		ui.Box(c).Grow(1).Height(4).Radius(2).Background(t.SurfacePressed).Draw(func(p *ui.Painter, r ui.Rect) {
 			r.W *= float32(min(pct, 100)) / 100
 			p.Fill(r, bar, 2)

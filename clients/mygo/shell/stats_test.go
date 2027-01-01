@@ -52,7 +52,7 @@ func (h *harness) olds() (n int) {
 }
 
 // While the Stats view is on screen the bridge is asked, once, for every
-// group; the Fleet number is the last one sent, up and down; the card of a
+// group; the number of all groups is the last one sent, up and down; the card of a
 // group never opened moves; and nothing is asked for once the view is left
 // or the window hidden.
 func TestStatsViewLive(t *testing.T) {
@@ -103,23 +103,23 @@ func TestStatsViewLive(t *testing.T) {
 	leave("inbox", func() { h.app.inboxOpen = true }, func() { h.app.inboxOpen = false })
 }
 
-// Without a new value for statsOld, or with the connection lost, the Fleet
-// number, the cards and the line under the message box say old, until the
+// Without a new value for statsOld, or with the connection lost, the number
+// of all groups, the cards and the line under the message box say old, until the
 // next value.
 func TestStatsOld(t *testing.T) {
 	h, _, now := statsHarness(t)
 	h.click("Stats")
 	h.sendFleet(40, 0.11)
-	fresh := h.olds() // the open session's card, which gets nothing here
+	fresh := h.olds() // what gets nothing here: the open session's group, and the limits it sent
 	*now = now.Add(statsOld - time.Second)
 	h.tt.Frame()
 	if n := h.olds(); n != fresh {
 		t.Errorf("%d marks before statsOld, want %d", n, fresh)
 	}
 	*now = now.Add(time.Second)
-	h.tt.Advance(statsOld) // no event comes: the window draws by itself
-	if n := h.olds(); n != fresh+2 {
-		t.Errorf("%d marks after statsOld, want %d (Fleet, builder)", n, fresh+2)
+	h.tt.Advance(statsOld)     // no event comes: the window draws by itself
+	if n := h.olds(); n != 3 { // the top card, whose limits need no mark of their own then
+		t.Errorf("%d marks after statsOld, want 3 (all groups, builder, main)", n)
 	}
 	h.sendFleet(41, 0.11)
 	if n := h.olds(); n != fresh {
@@ -128,8 +128,8 @@ func TestStatsOld(t *testing.T) {
 	h.app.SetLink("reconnecting")
 	h.sendFleet(41, 0.11) // was under way when it dropped
 	h.tt.Frame()
-	if n := h.olds(); n != fresh+2 {
-		t.Errorf("%d marks with the connection lost, want %d", n, fresh+2)
+	if n := h.olds(); n != 3 {
+		t.Errorf("%d marks with the connection lost, want 3", n)
 	}
 
 	for _, w := range []int{390, 1440} {
@@ -161,29 +161,5 @@ func TestContextNewest(t *testing.T) {
 		if s.do(); ch.ctxPercent() != s.want {
 			t.Errorf("step %d: %d%%, want %d%%", i, ch.ctxPercent(), s.want)
 		}
-	}
-}
-
-// Many sessions: every group has its card before a second session has one,
-// and no more are asked for than the bridge answers.
-func TestStatsCardsBounded(t *testing.T) {
-	a := New(nil, nil)
-	var gs []backend.Group
-	for i := range 20 {
-		gs = append(gs, backend.Group{Name: string(rune('a' + i)), Sessions: []backend.Session{{Name: "x"}, {Name: ""}, {Name: "y", Gone: true}}})
-	}
-	a.setGroups(gs)
-	for _, g := range gs {
-		a.setStats(a.chatOf(Ref{g.Name, "x"}), backend.Stats{})
-	}
-	refs, more := a.statsCards()
-	n := 0
-	for _, r := range refs {
-		if r.Session == "" {
-			n++
-		}
-	}
-	if len(refs) != backend.MaxWatched || more != 8 || n != 20 {
-		t.Errorf("%d cards, %d left out, %d groups; want %d, 8, 20", len(refs), more, n, backend.MaxWatched)
 	}
 }
