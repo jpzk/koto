@@ -52,8 +52,7 @@ func TestFirstOpen(t *testing.T) {
 	}
 	evs = append(evs, said("last", backend.RoleAssistant, "the very last answer", 99))
 	hb.ch <- hist(evs...)
-	fn := <-h.q // one post
-	fn()
+	h.drainUntil("a step that brings messages", func() bool { return len(ch.items) > 0 })
 	h.tt.Frame()
 	h.tt.Frame()
 	if len(ch.items) != 61 {
@@ -140,7 +139,11 @@ func TestOlderOnScroll(t *testing.T) {
 		}
 		return
 	}
-	step := func(ev backend.Event) { hb.ch <- ev; (<-h.q)() }
+	step := func(ev backend.Event) {
+		n := len(h.app.current().items)
+		hb.ch <- ev
+		h.drainUntil("the messages", func() bool { return len(h.app.current().items) > n })
+	}
 	first := hist(page("new", 1000)...)
 	first.Older = 1000
 	step(first)
