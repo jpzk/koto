@@ -96,7 +96,7 @@ There are three distinct log surfaces.
   `/proc/<pid>/stat`), so a wedged or stopped guest still reports.
 - Exception: guest memory and the guest's own disk usage are read from
   inside each **running** guest with a bounded exec of `resGuestProbe`
-  (`stat -f ... /workspace; cat /proc/meminfo`). The exec has a 5s timeout
+  (`stat -f ... /workspace; stat -f ... /; cat /proc/meminfo`). The exec has a 5s timeout
   (`resGuestExecTimeout`), runs at most 8 at a time (`resGuestExecPar`), and
   the whole sweep has a 20s deadline (`resSweepDeadline`). Stopped VMs are
   never booted for it. If a running guest misses a refresh, its last
@@ -119,6 +119,7 @@ Both planes are built from the same `resourcesSnapshot`
   `alloc_pct`, `growth_bytes_per_hour`, `growth_span_seconds`, `rss_bytes`,
   `cpu_pct`, `vcpus`, `mem_mib`, `guest_disk_total_bytes`,
   `guest_disk_avail_bytes`, `guest_disk_used_bytes`, `guest_disk_used_pct`,
+  `guest_root_total_bytes`, `guest_root_avail_bytes`, `guest_root_used_bytes`,
   `guest_mem_total_bytes`, `guest_mem_avail_bytes`, `guest_mem_used_pct`,
   `mem_committed_mib`.
 - Host: `fs_total_bytes`, `fs_free_bytes`, `fs_used_pct`,
@@ -134,6 +135,9 @@ What they mean:
 - `guest_disk_used_pct` is how full the guest filesystem is, computed like
   `df`: used ÷ (used + avail), so ext4's reserved blocks count as neither
   (`resGuestDiskPct`). Use this one to tell if a group is about to fill up.
+- `guest_root_*_bytes` are the same for the guest's `/`, an overlay on the
+  group's `sys.img`. This is the disk that `dnf install` fills. They are 0
+  (unknown) for a VM that has no `sys.img` (`resValidateRoot`).
 - `growth_bytes_per_hour` is measured over a trailing 10-minute window
   (`resGrowthWindow`). It reads **0 with `growth_span_seconds` 0** until the
   sample history covers a full window (for example, right after a daemon

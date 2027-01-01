@@ -254,6 +254,12 @@ cookie, and script running in the koto-web page itself could read the secret.
   `stats_watch`; one without refs ends it. However many sessions and sockets,
   the daemon gets one `List` and one `Resources` call per tick. When it does
   not answer nothing is sent, so the client can tell that its numbers are old.
+  The frame's `host` has the host's disk, the memory promised to the VMs and how
+  many groups run.
+- `stats`, alone or in a `fleet` frame, has next to the percentages `vm` (sizes in
+  bytes, vCPUs, disk growth, the root filesystem, the cost on the host) and `info`
+  (running, stalled, provider, network, allowlist, sudo), see
+  `bridge/vmstats.go`. A field that is missing is unknown, not 0.
 - `queue {group, session, queue, more}` is the whole list of prompts that wait in
   the subscribed session (`bridge/queue.go`): after `sub`, and on each change.
   An entry has `id, text, cut, bytes, ts, steer, image, video, by, starting`. The `msg`

@@ -156,9 +156,11 @@ type Event struct {
 	Since     float64     `json:"since,omitempty"`
 	Stats     *Stats      `json:"stats,omitempty"`
 	Items     []InboxItem `json:"items,omitempty"` // EvInbox: the whole inbox
-	// EvFleet: every group's output tokens/s, and the sessions asked for
+	// EvFleet: every group's output tokens/s, the sessions asked for, and the
+	// host, nil when it is unknown
 	TokS  float64        `json:"tok_s,omitempty"`
 	Cards []SessionStats `json:"sessions,omitempty"`
+	Host  *HostStats     `json:"host,omitempty"`
 	// EvQueue, in the order they run; More wait past those. On a user msg,
 	// QID is the waiting prompt it was.
 	Queue []Queued `json:"queue,omitempty"`
@@ -252,6 +254,9 @@ type Stats struct {
 	CPU      float64 `json:"cpu"`         // the group VM's cpu, all vcpus
 	Mem      float64 `json:"mem"`         // its memory
 	Space    float64 `json:"space"`       // its /workspace filesystem
+	// nil from a bridge that does not send them: unknown.
+	VM   *VMStats    `json:"vm,omitempty"`
+	Info *GroupStats `json:"info,omitempty"`
 }
 
 // InboxItem is one inbox entry. Kind: "approval" (a tool call waiting in a

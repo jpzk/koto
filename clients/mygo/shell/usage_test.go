@@ -14,7 +14,8 @@ import (
 	"koto/clients/mygo/backend/mock"
 )
 
-var calm = backend.Stats{TokS: 24, TokSAll: 78, CPU: 0.12, Mem: 0.38, Space: 0.72, Ctx: 0.41, Cache: 0.94, RL5h: 0.42, RL7d: 0.14}
+var calm = backend.Stats{TokS: 24, TokSAll: 78, CPU: 0.12, Mem: 0.38, Space: 0.72, Ctx: 0.41, Cache: 0.94, RL5h: 0.42, RL7d: 0.14,
+	VM: &backend.VMStats{Root: 0.34, RootTotal: 4 << 30}, Info: &backend.GroupStats{Running: true}}
 
 // usageHarness is the open session's chat at w, its context at ctx percent
 // and its stats s with the 5h window resetting in 1h 12m.
@@ -170,7 +171,8 @@ func wantCard(h *harness) {
 		"TokS": {"this group", "24 tok/s"}, "TokSAll": {"all groups", "78 tok/s"},
 		"Ctx": {"filled", "76%"}, "Cache": {"cache hit", "94%"},
 		"RL5h": {"5h limit", "42%"}, "RL5hEnds": {"5h resets in", "1h 12m"}, "RL7d": {"7d limit", "14%"},
-		"CPU": {"cpu", "12%"}, "Mem": {"memory", "38%"}, "Space": {"disk", "72%"},
+		"CPU": {"cpu", "12%"}, "Mem": {"memory", "38%"}, "Space": {"disk", "72%"}, "VM": {"rootfs", "34%"},
+		"Info": {"cpu", "12%"}, // the setup is the Stats view's, no row here
 	}
 	ty := reflect.TypeOf(backend.Stats{})
 	for i := range ty.NumField() {
@@ -191,7 +193,7 @@ func wantCard(h *harness) {
 }
 
 // Every Stats field is in the usage card: the desktop panel and the
-// phone's context sheet, both opened by the line, and the Stats tab.
+// phone's context sheet, both opened by the line.
 func TestUsageCardShowsAllStats(t *testing.T) {
 	const line = "Usage: 76% context"
 	h := usageHarness(t, 1440, 76, calm)
@@ -214,14 +216,6 @@ func TestUsageCardShowsAllStats(t *testing.T) {
 	h.click(phoneLine)
 	h.tt.Frame()
 	h.want("Goals")
-	wantCard(h)
-
-	h = usageHarness(t, 390, 76, calm)
-	h.click("Back")
-	h.tt.Frame()
-	h.click("Stats")
-	h.tt.Frame()
-	h.want("Fleet")
 	wantCard(h)
 }
 

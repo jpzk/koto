@@ -1007,6 +1007,13 @@ message GroupResources {
   // runs: mem_mib + the per-VM VMM margin — the same figure fcHostMemAdmit
   // charges against HostResources.mem_cap_mib. 0 for a stopped group.
   int32  mem_committed_mib = 19;
+  // Guest-reported / filesystem, mirrored as guest_disk_* is and with the same
+  // meaning of total, avail and used. / is an overlay on the group's sys.img,
+  // the disk that installed packages fill. 0 = unknown, also for a VM without
+  // a sys.img (read-only root).
+  int64  guest_root_total_bytes = 20;
+  int64  guest_root_avail_bytes = 21;
+  int64  guest_root_used_bytes  = 22;
 }
 
 // Fleet-wide rollup for the filesystem the groups directory lives on.

@@ -85,13 +85,13 @@ func TestMobileTabs(t *testing.T) {
 	if h.app.MobileTab() != "stats" {
 		t.Fatalf("tab %q", h.app.MobileTab())
 	}
-	h.app.current().hasStats, h.app.fleet = false, fleet{} // as before the first stats event
+	h.app.groupStats, h.app.fleet = nil, fleet{} // as before the first stats event
 	h.tt.Frame()
 	h.want("no data yet")
 	// Then some for the open session.
 	h.app.apply(h.app.current(), backend.Event{T: backend.EvStats, Stats: &backend.Stats{TokS: 12, TokSAll: 40, CPU: 0.3, Mem: 0.5, Space: 0.2, Ctx: 0.4, Cache: 0.9, RL5h: 0.1, RL7d: 0.2}})
 	h.tt.Frame()
-	h.want("Fleet")
+	h.want(allGroups)
 	h.want("40 tok/s")
 	h.click("Settings")
 	h.tt.Frame()

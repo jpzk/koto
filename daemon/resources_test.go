@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"koto-protocol/pb"
 )
 
 // A sparse file must be reported by its ALLOCATED blocks, not its apparent
@@ -607,7 +609,7 @@ func TestResParseGuestFS(t *testing.T) {
 	// blocks=2038452, free=1715000, avail=1613017 — free > avail by ext4's
 	// root reserve, which is the whole reason `used` is read rather than
 	// derived.
-	total, avail, used := resParseGuestFS("MemTotal: 1 kB\nKOTOFS 4096 2038452 1715000 1613017\nMemAvailable: 1 kB\n")
+	total, avail, used := resParseGuestFS("MemTotal: 1 kB\nKOTOFS 4096 2038452 1715000 1613017\nMemAvailable: 1 kB\n", resGuestProbeTag)
 	if want := int64(4096 * 2038452); total != want {
 		t.Errorf("total = %d, want %d", total, want)
 	}
@@ -625,7 +627,7 @@ func TestResParseGuestFS(t *testing.T) {
 		"KOTOFS w x y z", "KOTOFS 0 100 90 50", "KOTOFS 4096 0 0 0",
 		"KOTOFS 4096 100 200 50", // free > blocks: nonsense
 		"4096 2038452 1715000 1613017"} {
-		if tot, av, us := resParseGuestFS(s); tot != 0 || av != 0 || us != 0 {
+		if tot, av, us := resParseGuestFS(s, resGuestProbeTag); tot != 0 || av != 0 || us != 0 {
 			t.Errorf("resParseGuestFS(%q) = (%d, %d, %d), want zeros", s, tot, av, us)
 		}
 	}
@@ -658,10 +660,130 @@ func TestResGuestProbeParsesBothHalves(t *testing.T) {
 	if total, avail := resParseMemInfo(out); total == 0 || avail == 0 {
 		t.Errorf("memory half unparsed: (%d, %d)", total, avail)
 	}
-	if total, avail, used := resParseGuestFS(out); total == 0 || avail == 0 || used == 0 {
+	if total, avail, used := resParseGuestFS(out, resGuestProbeTag); total == 0 || avail == 0 || used == 0 {
 		t.Errorf("filesystem half unparsed: (%d, %d, %d)", total, avail, used)
 	}
 	if !strings.Contains(resGuestProbe, resGuestProbeTag) {
 		t.Error("probe command does not emit its own tag")
+	}
+}
+
+// The guest's / comes from the same exec, on a line of its own: a guest that
+// does not print it, or prints nonsense, loses only that figure.
+func TestResGuestRoot(t *testing.T) {
+	const rest = "KOTOFS 4096 1000 500 400\nMemTotal: 1000 kB\nMemAvailable: 500 kB\n"
+	for _, c := range []struct {
+		name, line         string
+		total, avail, used int64
+	}{
+		{"read", "KOTOROOT 4096 900 700 600\n", 4096 * 900, 4096 * 600, 4096 * 200},
+		{"missing", "", 0, 0, 0},
+		{"cut", "KOTOROOT 4096 900\n", 0, 0, 0},
+		{"nonsense", "KOTOROOT 4096 900 1000 600\n", 0, 0, 0},
+	} {
+		out := c.line + rest
+		if total, avail, used := resParseGuestFS(out, resRootFSTag); total != c.total || avail != c.avail || used != c.used {
+			t.Errorf("%s: / = (%d, %d, %d), want (%d, %d, %d)", c.name, total, avail, used, c.total, c.avail, c.used)
+		}
+		if total, _, used := resParseGuestFS(out, resGuestProbeTag); total != 4096*1000 || used != 4096*500 {
+			t.Errorf("%s: /workspace = %d, %d", c.name, total, used)
+		}
+		if total, avail := resParseMemInfo(out); total != 1000<<10 || avail != 500<<10 {
+			t.Errorf("%s: memory = %d, %d", c.name, total, avail)
+		}
+	}
+	if !strings.Contains(resGuestProbe, "'"+resRootFSTag+" %S %b %f %a' /;") {
+		t.Errorf("the probe does not read /: %s", resGuestProbe)
+	}
+}
+
+// What a guest says of its / has to fit the group's sys.img. Without one the
+// root is read-only and there is nothing to report.
+func TestResValidateRoot(t *testing.T) {
+	prevRoot := ROOT
+	ROOT = t.TempDir()
+	t.Cleanup(func() { ROOT = prevRoot })
+	const g = "rootfs"
+	if total, _, _ := resValidateRoot(g, 100, 50, 40); total != 0 {
+		t.Errorf("no sys.img: total %d, want unknown", total)
+	}
+	if err := os.MkdirAll(vol(g), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(vol(g), "sys.img"), make([]byte, 1000), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name               string
+		total, avail, used int64
+		ok                 bool
+	}{
+		{"plausible", 900, 500, 300, true},
+		{"larger than its disk", 1001, 500, 300, false},
+		{"more than it holds", 900, 700, 300, false},
+		{"negative", 900, -1, 300, false},
+	} {
+		total, avail, used := resValidateRoot(g, c.total, c.avail, c.used)
+		if c.ok && (total != c.total || avail != c.avail || used != c.used) || !c.ok && (total != 0 || avail != 0 || used != 0) {
+			t.Errorf("%s: (%d, %d, %d)", c.name, total, avail, used)
+		}
+	}
+}
+
+// The figure reaches gRPC and the ctl plane, for a running VM only.
+func TestResGuestRootOnBothPlanes(t *testing.T) {
+	dir := t.TempDir()
+	oldRoot, oldGroupsFile := ROOT, GROUPS_FILE
+	ROOT, GROUPS_FILE = filepath.Join(dir, "groups"), filepath.Join(dir, "groups.json")
+	const g = "rootplanes"
+	set := func(vm *fcVM) {
+		fcMu.Lock()
+		defer fcMu.Unlock()
+		if vm == nil {
+			delete(fcVMs, g)
+			return
+		}
+		fcVMs[g] = vm
+	}
+	t.Cleanup(func() {
+		ROOT, GROUPS_FILE = oldRoot, oldGroupsFile
+		set(nil)
+		resGuestMu.Lock()
+		delete(resGuestMap, g)
+		resGuestMu.Unlock()
+		resLiveForget(g)
+	})
+	if err := os.MkdirAll(filepath.Join(ROOT, g), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(GROUPS_FILE, []byte(`{"`+g+`":9999}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	resGuestMu.Lock()
+	resGuestMap[g] = resGuestMem{totalBytes: 2, availBytes: 1, rootTotal: 900, rootAvail: 600, rootUsed: 200, at: time.Now()}
+	resGuestMu.Unlock()
+
+	for _, running := range []bool{true, false} {
+		var want [3]int64
+		if set(nil); running {
+			set(&fcVM{pid: os.Getpid()})
+			want = [3]int64{900, 600, 200}
+		}
+		resSnapMu.Lock()
+		resSnapAt = time.Time{}
+		resSnapMu.Unlock()
+		rpc, err := (&kotoServer{}).Resources(t.Context(), &pb.ResourcesReq{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for plane, r := range map[string]*pb.ResourcesResp{"grpc": rpc, "ctl": toPBResources(resourcesCtlResp())} {
+			if len(r.Groups) != 1 {
+				t.Fatalf("%s: %d groups, want 1", plane, len(r.Groups))
+			}
+			x := r.Groups[0]
+			if got := [3]int64{x.GuestRootTotalBytes, x.GuestRootAvailBytes, x.GuestRootUsedBytes}; got != want || x.Running != running {
+				t.Errorf("%s, running %v: / = %v, want %v", plane, running, got, want)
+			}
+		}
 	}
 }
