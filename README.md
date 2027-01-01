@@ -60,8 +60,8 @@ the release tag once:
 - koto and koto-tui built with Go go1.27.5 (pinned `golang:1.27.5-alpine` image digest)
 - Firecracker v1.19.0, built `--locked` from a committed `Cargo.lock`
 - guest kernel: vanilla kernel.org 7.3.11
-- `guest.img` on a digest-pinned Fedora 45 base: claude-code 2.1.355,
-  codex 0.179.0, pi 1.11.0, node 24.24.0, tmux 3.8a
+- `guest.img` on a digest-pinned Fedora 45 base: claude-code 2.1.358,
+  codex 0.180.0, pi 1.12.0, node 24.24.0, tmux 3.8b
 
 ## Architecture
 

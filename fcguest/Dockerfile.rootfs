@@ -45,7 +45,10 @@ FROM docker.io/library/fedora@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf33
 #   done
 # and cross-check each against `npm view @anthropic-ai/<p>@$V dist.integrity`
 # (base64 of the same digest).
-# Pin: 2.1.355 (dist-tag latest=next; published 2026-12-22T05:44:20Z; dist-tag
+# Pin: 2.1.358 (npm latest, published 2026-12-24; operator waived the 6-week rule
+# 2027-01-01, #321; sha512 == npm dist.integrity; the same noTelemetryEnv names are
+# in the linux-x64 binary as before).
+# Previously 2.1.355 (dist-tag latest=next; published 2026-12-22T05:44:20Z; dist-tag
 # stable 2.1.352; operator waived the 6-week rule 2026-12-22, chore/deps-latest
 # update-all; first support for Claude Opus 5.6 (claude-opus-5-6) is 2.1.354,
 # the id is present in the 2.1.355 linux-x64 binary; sha512 cross-checked
@@ -60,9 +63,9 @@ FROM docker.io/library/fedora@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf33
 # chore/bump-latest). Before that
 # 2.1.332 (dist-tag latest; published 2026-11-24T22:06:38Z -- NOT
 # age-gated, operator override 2026-11-26 chore/bump-all; dist-tag stable 2.1.326).
-ARG CLAUDE_CODE_VERSION=2.1.355
-ARG CLAUDE_CODE_SHA512=a55632c58dffb754d1cb73d45b6ed537b050413c4317ac49a5a02913b9bc4de424ed1224895e67869870df8c0dbc2358546fbec440f32e77eecb413ac78ee920
-ARG CLAUDE_CODE_LINUX_X64_SHA512=092ad78a603d990af70309687201ead99d25220131db7212aa5e37e115f2adb54255285c839516289734c218caf6be6baeab274c78cd57c9543c63a6eaefad8d
+ARG CLAUDE_CODE_VERSION=2.1.358
+ARG CLAUDE_CODE_SHA512=bce863c7c75fd5d1c7d1d1b56c85fbc30fb141a6266d961b020c0760d6732cfabbf3f8837c6b613bdb4151bb6edac4ae2da720b730144d1ae39575aafca7d7e8
+ARG CLAUDE_CODE_LINUX_X64_SHA512=849ceaecafa85b02d901ee95969080be4d961376502b26f34af7811376bef550f920240792873e279c2ed5a89a6c9b9369f308987112f62f4241823a2df17528
 
 # Security-front RPMs, PINNED by NEVRA + SHA-256 under the 6-week age gate
 # (a build is eligible once its Bodhi update went stable >= 6 weeks before the
@@ -197,7 +200,10 @@ RUN set -eu; cd /tmp; \
 # resolution. Pinned by version AND by the SHA-256 of the release tarball,
 # checked here before anything is unpacked.
 #
-# Pin: rust-v0.179.0, the newest non-prerelease (published 2026-12-17T22:51:58Z)
+# Pin: rust-v0.180.0, the newest non-prerelease (published 2026-12-23T01:47:07Z)
+# -- operator waived the 6-week rule 2027-01-01 (#321). Downloads == the digests
+# GitHub states: codex musl sha256:5e71d014...8ea008, code-mode-host musl
+# sha256:2de8c46c...636c98. Previously rust-v0.179.0 (published 2026-12-17T22:51:58Z)
 # -- operator waived the 6-week rule 2026-12-19 (chore/deps-latest). Asset
 # digests (GitHub "digest" == downloaded sha256): codex musl
 # sha256:8b465d21...c93e74 125716598 bytes, code-mode-host musl
@@ -210,7 +216,7 @@ RUN set -eu; cd /tmp; \
 # sha256:be7a350d...bf2bca), before that rust-v0.172.0 (published 2026-11-24T00:03:55Z)
 # -- NOT age-gated, operator override 2026-11-26 (earlier: 2026-11-20, 2026-11-16, 2026-10-19). The digest is the
 # "digest" GitHub reports for the asset, cross-checked by downloading it:
-#   T=rust-v0.179.0; A=codex-x86_64-unknown-linux-musl.tar.gz
+#   T=rust-v0.180.0; A=codex-x86_64-unknown-linux-musl.tar.gz
 #   curl -fsSL https://api.github.com/repos/openai/codex/releases/tags/$T \
 #     | jq -r --arg a "$A" '.published_at, (.assets[] | select(.name==$a) | .digest)'
 #   curl -fsSL "https://github.com/openai/codex/releases/download/$T/$A" | sha256sum
@@ -226,7 +232,7 @@ RUN set -eu; cd /tmp; \
 # codex-rs/features/src/lib.rs:1177-1182; the 0.169.1..0.172.0 changelogs list no
 # removal); the managed config and the turn's
 # -c flag (fcguest/codex.go) set it explicitly anyway. Verify:
-#   T=rust-v0.179.0; A=codex-code-mode-host-x86_64-unknown-linux-musl.tar.gz
+#   T=rust-v0.180.0; A=codex-code-mode-host-x86_64-unknown-linux-musl.tar.gz
 #   curl -fsSL https://api.github.com/repos/openai/codex/releases/tags/$T \
 #     | jq -r --arg a "$A" '.published_at, (.assets[] | select(.name==$a) | .digest, .size)'
 #   curl -fsSL "https://github.com/openai/codex/releases/download/$T/$A" | sha256sum
@@ -287,10 +293,14 @@ RUN set -eu; cd /tmp; \
 # 0.178 also changes the default model when none is configured -- koto always
 # passes -m. Knobs check_for_update_on_startup/analytics/feedback/otel still in
 # the binary. cosign bundles NOT re-verified (no pinned cosign on the build host).
+# Bumped 0.179.0 -> 0.180.0 (2027-01-01, #321, operator waived the 6-week rule):
+# Cargo.lock sha256 169a68a2...940c62; exec_events.rs adds only an optional
+# progress field of MCP tool calls. Knobs as before still in the binary. cosign
+# bundles NOT re-verified (no pinned cosign on the build host).
 # Re-check codex-rs/Cargo.lock for the tag before bumping.
-ARG CODEX_VERSION=0.179.0
-ARG CODEX_SHA256=8b465d21c85547983e2b4c789f5c05075b746fcff7cd67455b65481c78c93e74
-ARG CODEX_CODE_MODE_HOST_SHA256=38d6eed0a9bd7c7aad9d038c9a9c3bad36edf669b9523aec4723abef11b3763a
+ARG CODEX_VERSION=0.180.0
+ARG CODEX_SHA256=5e71d014a798f154f0bf569f7b3b580b6506ddc3981fadbe8c7947c9bb8ea008
+ARG CODEX_CODE_MODE_HOST_SHA256=2de8c46ca180946201e04e0ccbdadc595c859b95a4530310ae07b9e6a9636c98
 
 RUN set -eu; cd /tmp; \
     a=codex-x86_64-unknown-linux-musl; \
@@ -315,37 +325,32 @@ RUN set -eu; cd /tmp; \
 
 # pi coding agent, installed from npm with a committed lockfile.
 # The self-contained Linux archive (pi-linux-x64.tar.gz, a bun single binary)
-# compiles its deps in, so they cannot be patched or audited. pi 1.11.0
-# (published 2026-12-21T22:24:09Z -- NOT age-gated, operator override
-# 2026-12-22, update-all; before that pi 1.10.0, bump-1172 2026-12-13)
-# still pins undici 8.12.4 and brace-expansion 5.0.12 itself, so no undici /
-# brace-expansion override is needed (the earlier ones, through pi 1.5.0,
-# covered GHSA-xjj6-f33q-929c, GHSA-4qv8-2p9j-2685, GHSA-f72v-6w45-q472).
+# compiles its deps in, so they cannot be patched or audited. pi 1.12.0
+# (published 2026-12-25 -- NOT age-gated, operator override 2027-01-01, #321;
+# before that pi 1.11.0, update-all 2026-12-22)
+# still pins undici 8.12.4 itself, so no undici override is needed (the earlier
+# ones, through pi 1.5.0, covered GHSA-xjj6-f33q-929c, GHSA-4qv8-2p9j-2685).
 # fcguest/pi/install/ is that release's own installer root
 # (pi-coding-agent-install-package{,-lock}.json, sha256 per its SHA256SUMS:
-# d01c1896…a4783c / d78e1cc0…b2def) with exactly one edit:
-#   - the eight @earendil-works/* 1.11.0 entries upstream left without an
+# 2d29ee73…85007a0 / 723aded7…740b85) with exactly one edit:
+#   - the eight @earendil-works/* 1.12.0 entries upstream left without an
 #     integrity got their registry dist.integrity filled in (each checked
 #     against the registry's dist.integrity and the tarball's own sha512).
-# plus five overrides in package.json, each at the newest npm release
-# (bump-1172 2026-12-13, majors included; ws/minimatch refreshed
-# chore/deps-latest 2026-12-19; minimatch 11.0.21 with pi 1.11.0 on
-# 2026-12-22, update-all; notes in
-# fcguest/pi/install/SECURITY-OVERRIDES.md):
+# plus the overrides in package.json, each at the newest npm release of
+# 2027-01-01 (notes in fcguest/pi/install/SECURITY-OVERRIDES.md):
 #   - protobufjs 7.6.6 (upstream's own override) -> 8.8.1 (major)
-#   - ws 8.21.0 -> 8.23.4 (GHSA-37g9-w4hg-h9qr / CVE-2026-140009)
-#   - minimatch 11.0.9 -> 11.0.25 (GHSA-cf2h-pxjq-68xw / CVE-2026-140008,
-#     GHSA-c859-jr93-m5j4 / CVE-2026-140006, GHSA-hqmv-qgp3-jx75 /
-#     CVE-2026-140007 fixed by 11.0.8; CVE-2026-162207 and
-#     -162208 by 11.0.25 with @isaacs/nonrecursive-glob-match 1.1.13 and
-#     brace-expansion 5.1.6, all three overrides since 2026-12-31)
+#   - ws 8.23.1 -> 8.23.4 (GHSA-37g9-w4hg-h9qr / CVE-2026-140009, fixed by 8.23.0)
+#   - minimatch 11.0.13 -> 11.0.33 (CVE-2026-162207 and -162208 fixed by
+#     11.0.25), with @isaacs/nonrecursive-glob-match 1.1.15 and
+#     brace-expansion 5.0.12 -> 5.1.6, which it needs
+#   - semver 7.8.6 (upstream has the same now)
 # cross-spawn stays at upstream's 7.1.2: it has all fixes, and pi does not start
 # with 8.0.0 outside its bundle (no default export).
 # pi starts from dist/cli.js, not dist/bundle/cli.js: the bundle carries its own
 # copies of these packages, which no override reaches.
 # The lock was regenerated with `npm install --package-lock-only` (no
-# `npm update`) using node 22.24.0 / npm 12.2.3 from the pins below inside
-# the fedora@sha256:a7d72ba2 base; only those four entries (and their
+# `npm update`) using node 24.24.0 / npm 12.2.3 inside the
+# fedora@sha256:a7d72ba2 base; only the overridden packages (and their
 # dependency trees) changed.
 # Every entry carries a SHA-512, so `npm ci` installs exactly these bytes.
 # Lifecycle scripts are skipped (esbuild/protobufjs/@google/genai do not need
@@ -356,8 +361,8 @@ RUN set -eu; cd /tmp; \
 # release locks undici < 8.12.4 or brace-expansion < 5.0.12, update
 # PI_VERSION and PI_LOCK_SHA256 (= sha256sum fcguest/pi/install/package-lock.json)
 # here, in Dockerfile.guest and in verify-rootfs.sh.
-ARG PI_VERSION=1.11.0
-ARG PI_LOCK_SHA256=619d9996b132d97aad7c393a5149784ad2b0e9c8d973502113970702140e356f
+ARG PI_VERSION=1.12.0
+ARG PI_LOCK_SHA256=23d55901ff53726d58581aaa036d94157143d6bd9cd9f54fb89571c01f5ff732
 COPY fcguest/pi/install/package.json fcguest/pi/install/package-lock.json /opt/pi/
 RUN set -eu; cd /opt/pi; \
     printf '%s  package-lock.json\n' "$PI_LOCK_SHA256" | sha256sum -c -; \
@@ -373,7 +378,7 @@ RUN set -eu; cd /opt/pi; \
     test "$(jq -r .version node_modules/undici/package.json)" = 8.12.4; \
     test -z "$(find /opt/pi -path '*/node_modules/undici/package.json' -exec jq -r 'select(.version != "8.12.4") | .version' {} +)"; \
     test -z "$(find /opt/pi -path '*/node_modules/brace-expansion/package.json' -exec jq -r 'select(.version != "5.1.6") | .version' {} +)"; \
-    test -z "$(find /opt/pi -path '*/node_modules/minimatch/package.json' -exec jq -r 'select(.version != "11.0.25") | .version' {} +)"
+    test -z "$(find /opt/pi -path '*/node_modules/minimatch/package.json' -exec jq -r 'select(.version != "11.0.33") | .version' {} +)"
 
 # pi must stay local and quiet in every guest execution path. Keep these
 # provider-neutral: provider credentials and endpoints arrive separately at

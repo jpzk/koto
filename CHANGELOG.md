@@ -222,6 +222,7 @@
   [docs/client-telemetry.md](docs/client-telemetry.md) (#288).
 
 ### Changed
+- The guest image ships claude-code 2.1.358, codex 0.180.0, pi 1.12.0 and tmux 3.8b (#321).
 - koto web: a login ends after 7 days without use, not 7 days after pairing. A
   device in use stays logged in until you log out there or run
   `koto web logout-all`, so run that for a lost phone. The cookie alone does not
