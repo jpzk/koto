@@ -38,6 +38,9 @@ const (
 	EvQueue = "queue"
 	// EvCleared: another client cleared (Group, Session): its messages are gone.
 	EvCleared = "cleared"
+	// EvHistory is the recent transcript in one piece (Events), or why there
+	// is none (Msg).
+	EvHistory = "history"
 )
 
 // Roles of a Msg.
@@ -132,6 +135,7 @@ type Msg struct {
 type Event struct {
 	T         string      `json:"t"`
 	Groups    []Group     `json:"groups,omitempty"`
+	NoShell   bool        `json:"no_shell,omitempty"` // EvGroups: no shared terminal there
 	Group     string      `json:"group,omitempty"`
 	Session   string      `json:"session,omitempty"`
 	ID        string      `json:"id,omitempty"`
@@ -160,6 +164,12 @@ type Event struct {
 	Queue []Queued `json:"queue,omitempty"`
 	More  int      `json:"more,omitempty"`
 	QID   string   `json:"qid,omitempty"`
+	// EvHistory: msg and tool events, oldest first, each id once. Before is
+	// what History was asked for (0: the recent ones, which are the state);
+	// Older gets the ones before these, 0: there are none.
+	Before float64 `json:"before,omitempty"`
+	Older  float64 `json:"older,omitempty"`
+	Events []Event `json:"events,omitempty"`
 }
 
 // AsMsg returns the Msg of a "msg" event.
@@ -173,11 +183,12 @@ type Backend interface {
 	// Groups returns the groups with their sessions, goals and jobs.
 	Groups(ctx context.Context) ([]Group, error)
 	// Subscribe streams a session's events until ctx is done, when the
-	// channel is closed. It starts with the recent transcript as "msg"
-	// and "tool" events, then the current "usage" and "turn".
+	// channel is closed. The recent transcript comes as one "history"
+	// event, ahead of the live events and again after a reconnect.
 	Subscribe(ctx context.Context, group, session string) (<-chan Event, error)
-	// History returns messages older than before (a unix ts in seconds;
-	// 0 means newest), oldest first.
+	// History asks for messages older than before (a unix ts in seconds;
+	// 0 means newest). They come as an EvHistory of the subscription, or are
+	// returned, oldest first.
 	History(ctx context.Context, group, session string, before float64) ([]Msg, error)
 	// Send posts a user message; its echo and the reply arrive as events.
 	// While a turn runs it waits in the queue. An error means that it was

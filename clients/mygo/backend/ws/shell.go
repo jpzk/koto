@@ -17,6 +17,13 @@ const (
 	evShellEnd  = "sh_end"
 )
 
+// ShellOff reports that the bridge has no shared terminal.
+func (c *Client) ShellOff() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.noShell
+}
+
 // wsShell is the socket's one shared terminal. Its output is queued
 // without bound, as a subscription's, so the socket never waits on the UI.
 type wsShell struct {

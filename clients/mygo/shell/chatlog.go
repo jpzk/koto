@@ -22,6 +22,7 @@ const (
 	rowStarting         // a prompt on its way
 	rowVoice            // a spoken message on its way (voice.go)
 	rowNone             // no session picked
+	rowLoading          // the transcript is on its way
 )
 
 // logRow is a row of the log.
@@ -88,6 +89,10 @@ func (a *App) chatLogList(c *ui.Context, key string, ch *chat, d *dragScroll) ui
 	switch {
 	case ch == nil:
 		more = []logRow{{kind: rowNone}}
+	case ch.loading():
+		if ch.slow {
+			more = []logRow{{kind: rowLoading}}
+		}
 	default:
 		rows = ch.logRows()
 		if a.running() {
@@ -117,6 +122,7 @@ func (a *App) chatLogList(c *ui.Context, key string, ch *chat, d *dragScroll) ui
 	a.logFrame++
 	el := ui.List(c.Key(key), &d.list, n, func(i int) { a.logRowView(c, ch, row(i), i == 0, i == n-1) }).Grow(1)
 	if ch != nil {
+		a.wantOlder(c, ch, d)
 		a.findImages(ch)
 		if ch.pics {
 			a.placeUnbuilt(rows)
@@ -152,6 +158,11 @@ func (a *App) logRowView(c *ui.Context, ch *chat, r *logRow, first, last bool) {
 		}
 	}
 	el.Children(func() {
+		if first && ch != nil && ch.older.asked {
+			ui.Row(c).FillWidth().Justify(ui.Center).PaddingBottom(sp3).Children(func() {
+				ui.Text(c, "Loading older messages").FontSize(txtS).TextColor(c.Theme().TextMuted)
+			})
+		}
 		switch r.kind {
 		case rowMessage:
 			a.message(c, ch, r.items[0])
@@ -163,6 +174,10 @@ func (a *App) logRowView(c *ui.Context, ch *chat, r *logRow, first, last bool) {
 			a.startingBubble(c, ch)
 		case rowVoice:
 			a.noteBubble(c, r.note)
+		case rowLoading:
+			ui.Column(c).PaddingY(80).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "Loading messages").FontSize(txtS).TextColor(c.Theme().TextMuted)
+			})
 		case rowNone:
 			ui.Column(c).PaddingY(80).AlignItems(ui.Center).Gap(sp2).Children(func() {
 				ui.Text(c, "koto").FontSize(txtXL).Bold()

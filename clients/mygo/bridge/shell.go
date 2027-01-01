@@ -75,7 +75,10 @@ func (c *conn) shellFrame(f inFrame) {
 		return
 	}
 	if !c.h.shell {
-		c.errf("shell: disabled (koto-web runs without -shell)")
+		if f.T == "sh_open" { // an end, or the client takes it for open and sends each key
+			c.logErr("shell off", nil)
+			_ = c.send(shEndFrame{T: "sh_end", Msg: "the shared terminal is off (koto-web runs without -shell)"})
+		}
 		return
 	}
 	switch f.T {
@@ -113,8 +116,7 @@ func (c *conn) shellSend(in any) {
 	s := c.sh
 	c.mu.Unlock()
 	if s == nil {
-		c.errf("shell: not open")
-		return
+		return // it ended, and the client hears that by sh_end
 	}
 	msg := &pb.ShellInput{Group: s.group}
 	switch v := in.(type) {
@@ -131,11 +133,11 @@ func (c *conn) shellSend(in any) {
 func (c *conn) openShell(f inFrame) {
 	api, ok := c.h.api.(shellAPI)
 	if !ok {
-		c.errf("shell: not supported by this daemon client")
+		_ = c.send(shEndFrame{T: "sh_end", Msg: "not supported by this daemon client"})
 		return
 	}
 	if f.Group == "" || !tmuxName.MatchString(f.Session) || !validDim(f.Cols) || !validDim(f.Rows) {
-		c.errf("shell: bad sh_open")
+		_ = c.send(shEndFrame{T: "sh_end", Msg: "bad sh_open"})
 		return
 	}
 	c.closeShell()

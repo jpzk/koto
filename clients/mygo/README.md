@@ -28,7 +28,8 @@ the same way (see "Native builds"). `?mock=1`, natively `-mock`, runs over the m
                     chat pane (messages, streaming text, collapsed tool output),
                     message bar, usage line and card (`usage.go`), status line; `login.go` the
                     login screen (QR scanner, or address and code). One subscription at a time: switching sessions
-                    re-subscribes, entries merge by id.
+                    re-subscribes; the transcript comes in one piece
+                    and is shown in one step (`transcript.go`).
                     `zoom.go` the app zoom (below), `viewzoom.go` the zoom of
                     the picture in the viewer.
 - `voice/`          the sound of a voice message in plain Go: to 16 kHz, levelled,

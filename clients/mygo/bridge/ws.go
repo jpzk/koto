@@ -15,6 +15,7 @@ import (
 
 	"golang.org/x/net/websocket"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/status"
 	"koto-protocol/pb"
 )
 
@@ -25,6 +26,7 @@ const (
 	rpcTimeout     = 15 * time.Second
 	writeTimeout   = 10 * time.Second
 	maxToolOut     = 64 << 10 // tool frame "out" is truncated to its tail
+	maxPastToolOut = 8 << 10  // and in a history, which has many
 	maxSummary     = 400
 	groupsDebounce = time.Second
 )
@@ -69,6 +71,11 @@ type inFrame struct {
 	// stats_watch: the sessions the Stats view shows; none ends it
 	Refs []refIn `json:"refs"`
 	On   bool    `json:"on"` // pin_group, pin_session: false lets it go
+	// sub: the bridge sends the session's history in one frame, then what
+	// happens, and keeps at it (follow.go).
+	Hold bool `json:"hold"`
+	// history: older messages, in one frame too.
+	Batch bool `json:"batch"`
 }
 
 // Outgoing frames. Field names follow contract.md exactly.
@@ -109,8 +116,9 @@ type (
 		CanPin  bool   `json:"can_pin,omitempty"` // the daemon keeps pins (pins.go)
 	}
 	groupsFrame struct {
-		T      string     `json:"t"`
-		Groups []groupOut `json:"groups"`
+		NoShell bool       `json:"no_shell,omitempty"` // no shared terminal (koto-web without -shell)
+		T       string     `json:"t"`
+		Groups  []groupOut `json:"groups"`
 	}
 	msgFrame struct {
 		T         string  `json:"t"`
@@ -433,6 +441,16 @@ func (t *translator) apply(ev *pb.Event) []any {
 		t.toolName, t.toolSummary, t.toolOut = ev.GetName(), truncHead(ev.GetInput(), maxSummary), ""
 		t.seg++
 		return append(f, toolFrame{T: "tool", Group: g, Session: s, ID: t.toolID, Name: t.toolName, Summary: t.toolSummary})
+	case "tool_result_done": // all of it, and all that a history has of it
+		if t.toolID == "" || ev.GetBody() == "" {
+			return nil
+		}
+		n := maxToolOut
+		if !t.live {
+			n = maxPastToolOut
+		}
+		t.toolOut = truncTail(ev.GetBody(), n)
+		return []any{toolFrame{T: "tool", Group: g, Session: s, ID: t.toolID, Name: t.toolName, Summary: t.toolSummary, Out: t.toolOut}}
 	case "tool_result":
 		if t.toolID == "" {
 			return nil
@@ -566,6 +584,9 @@ type conn struct {
 	mu       sync.Mutex
 	models   map[string]string
 	subCan   context.CancelFunc
+	errSince time.Time // logErr
+	errCount int
+	older    sync.Mutex         // held while older messages are fetched
 	watchCan context.CancelFunc // ends the stats_watch
 	// The subscribed session's stats: how to start sending them, how to end
 	// it, and whether the client wants none now (holdStats).
@@ -590,7 +611,38 @@ func (c *conn) send(v any) error {
 	return c.out(v)
 }
 
-func (c *conn) errf(msg string) { _ = c.send(errFrame{T: "err", Msg: msg}) }
+// errf tells the client what went wrong. The log gets the operation only: the
+// rest may name a group, and logErr has the daemon's code.
+func (c *conn) errf(msg string) {
+	op, _, _ := strings.Cut(msg, ":")
+	c.logErr(op, nil)
+	_ = c.send(errFrame{T: "err", Msg: msg})
+}
+
+// logErr logs a failure without its text, at most errLogMax a minute for each
+// socket, as a client may make one with every key.
+func (c *conn) logErr(op string, err error) {
+	c.mu.Lock()
+	now := time.Now()
+	if now.Sub(c.errSince) >= time.Minute {
+		if n := c.errCount - errLogMax; n > 0 {
+			log.Printf("ws: %d more errors", n)
+		}
+		c.errSince, c.errCount = now, 0
+	}
+	c.errCount++
+	quiet := c.errCount > errLogMax
+	c.mu.Unlock()
+	switch {
+	case quiet:
+	case err != nil:
+		log.Printf("ws: error: %s: %s", op, status.Code(err))
+	default:
+		log.Printf("ws: error: %s", op)
+	}
+}
+
+const errLogMax = 20
 
 func (h *wsHandler) serve(ws *websocket.Conn) {
 	// Nothing before this line may call the daemon or send.
@@ -653,6 +705,11 @@ func (h *wsHandler) serve(ws *websocket.Conn) {
 			lim = &sb
 		}
 		if !lim.allow(time.Now()) {
+			if f, ok := followFrame(raw); ok {
+				// Only the last of these counts, and it waits for the daemon's sake.
+				c.follow(f.Group, normSession(f.Session), time.Second)
+				continue
+			}
 			c.rateLimited(raw)
 			continue
 		}
@@ -671,6 +728,12 @@ func (c *conn) rateLimited(raw []byte) {
 	}
 	if parsed && f.T == "inbox_act" {
 		_ = c.send(inboxResult{T: "inbox_result", Req: f.Req, Msg: "rate limited, nothing was sent"})
+		return
+	}
+	if json.Unmarshal(raw, &f) == nil && f.T == "history" && f.Batch {
+		if f.Before > 0 {
+			_ = c.send(historyFrame{T: "history", Group: f.Group, Session: normSession(f.Session), Before: f.Before, Events: []any{}, Msg: "history: rate limited"})
+		}
 		return
 	}
 	c.errf("rate limited")
@@ -693,7 +756,11 @@ func (c *conn) handle(raw []byte) {
 		c.list()
 		c.startWatch()
 	case "sub":
-		c.sub(f.Group, f.Session)
+		if f.Hold {
+			c.follow(f.Group, f.Session, 0)
+		} else {
+			c.sub(f.Group, f.Session)
+		}
 	case "stats_watch":
 		c.watchStats(f.Refs)
 	case "stats_hold", "stats_live":
@@ -731,7 +798,8 @@ func (c *conn) handle(raw []byte) {
 func (c *conn) result(op string, err error, ok bool, msg string) {
 	switch {
 	case err != nil:
-		c.errf(op + ": " + err.Error())
+		c.logErr(op, err)
+		_ = c.send(errFrame{T: "err", Msg: op + ": " + err.Error()})
 	case !ok:
 		c.errf(op + ": " + msg)
 	}
@@ -760,7 +828,7 @@ func (c *conn) groupsFrom(groups map[string]*pb.GroupInfo) groupsFrame {
 	c.mu.Unlock()
 	out := buildGroups(groups, goals)
 	c.h.recent.annotate(c.ctx, c.h.api, out)
-	return groupsFrame{T: "groups", Groups: out}
+	return groupsFrame{T: "groups", NoShell: !c.h.shell, Groups: out}
 }
 
 func (c *conn) list() {
@@ -832,6 +900,7 @@ func (c *conn) stopSub() {
 }
 
 // sub replaces the socket's subscription with (group, session).
+// A client from before "hold" asks for the history itself.
 func (c *conn) sub(group, session string) {
 	c.stopSub()
 	ctx, cancel := context.WithCancel(c.ctx)
@@ -916,9 +985,15 @@ func (c *conn) usage(group, session string) {
 }
 
 func (c *conn) history(f inFrame) {
+	if f.Batch {
+		if f.Before > 0 { // the recent ones come with the sub
+			go c.historyBefore(f)
+		}
+		return
+	}
 	ctx, cancel := context.WithTimeout(c.ctx, rpcTimeout)
 	defer cancel()
-	r, err := c.h.api.History(ctx, &pb.HistoryReq{Group: f.Group, Before: f.Before})
+	r, err := c.h.api.History(ctx, &pb.HistoryReq{Group: f.Group, Before: f.Before, Session: &f.Session}, historyRecv)
 	if err != nil || !r.GetOk() {
 		c.result("history", err, r.GetOk(), r.GetError())
 		return

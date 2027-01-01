@@ -68,6 +68,11 @@ func (f fileBackend) Subscribe(ctx context.Context, group, session string) (<-ch
 			if ev.T == backend.EvMsg {
 				f.came.Add(1)
 			}
+			for _, e := range ev.Events {
+				if e.T == backend.EvMsg {
+					f.came.Add(1)
+				}
+			}
 		}
 	}()
 	return out, nil

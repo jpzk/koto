@@ -634,6 +634,9 @@ message HistoryReq {
   string group  = 1;
   int32  limit  = 2; // 0 => server default
   double before = 3; // 0 => tail page; else events with ts < before
+  // Set: only this session's events fill the page ("", "-" and "default" =
+  // the default session). Unset: the whole group's.
+  optional string session = 4;
 }
 
 // Queue (see the Queue rpc comment). session "" = the default session.
