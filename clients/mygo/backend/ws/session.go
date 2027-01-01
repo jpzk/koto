@@ -8,11 +8,12 @@ import (
 	"koto/clients/mygo/backend"
 )
 
-// evSessionAck answers a session_create, session_delete or session_clear.
+// evSessionAck answers a session_create, session_delete, session_clear
+// or session_mode.
 const evSessionAck = "session_ack"
 
 type sessionAck struct {
-	Op      string `json:"op"` // "create", "delete" or "clear"
+	Op      string `json:"op"` // "create", "delete", "clear" or "mode"
 	Group   string `json:"group"`
 	Session string `json:"session"`
 	OK      bool   `json:"ok"`
@@ -71,6 +72,14 @@ func (c *Client) ClearSession(ctx context.Context, group, session string) error 
 		return errClearLost
 	}
 	return err
+}
+
+var _ backend.ModeBackend = (*Client)(nil)
+
+// SetSessionMode implements backend.ModeBackend.
+func (c *Client) SetSessionMode(ctx context.Context, group, session, mode string) (backend.Created, error) {
+	a, err := c.sessionCall(ctx, sessionOp{op: "mode", group: group, session: session}, frame{T: "session_mode", Mode: mode})
+	return backend.Created{Mode: a.Mode, Notice: a.Notice}, err
 }
 
 // sessionCall sends f for op and waits for the ack that names op.

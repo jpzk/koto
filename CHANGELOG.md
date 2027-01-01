@@ -47,6 +47,11 @@
   so it cannot use up the tries of a pairing code by itself.
 
 ### Added
+- koto web: change a session's mode (plan, confirm, yolo), on the phone and on the
+  desktop. The message box always shows the mode; a tap on it, or on the mode in the
+  session's panel, offers the modes the group's provider has. Yolo asks first. During a
+  turn it says that the running work is stopped and begun again and that open approvals
+  are denied. The mode shown changes once the daemon has confirmed it (#319).
 - koto web on the phone: the Stats view shows groups, one card each however many
   sessions a group has. The card on top has the speed of all groups, the 5h and 7d
   limits once, the host's disk, the memory promised to VMs and how many groups run.

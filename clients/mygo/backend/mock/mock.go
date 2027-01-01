@@ -40,7 +40,7 @@ type Options struct {
 	// OnSendNow, when set, sees every SendNow first; its error is the answer.
 	OnSendNow func(group, session string, q backend.Queued) error
 	// OnSession, when set, sees every CreateSession ("create"), DeleteSession
-	// ("delete") and ClearSession ("clear") first; its error is the answer. It may block.
+	// ("delete"), ClearSession ("clear") and SetSessionMode ("mode plan") first; its error is the answer. It may block.
 	OnSession func(op, group, session string) error
 	// OnPin, when set, sees every PinGroup (session "") and PinSession first;
 	// its error is the answer. It may block.
@@ -182,8 +182,11 @@ func (m *Mock) add(g *backend.Group, s backend.Session, ctxPct float64, in, out 
 	m.sess[key{g.Name, s.Name}] = sd
 }
 
+// allModes are what a group on claude has.
+var allModes = []string{"plan", "confirm", "yolo"}
+
 func (m *Mock) seed() {
-	main := &backend.Group{Name: "main", Running: true, Model: "claude-opus-5", Effort: "high", NewMode: "plan"}
+	main := &backend.Group{Name: "main", Running: true, Model: "claude-opus-5", Effort: "high", NewMode: "plan", Modes: allModes}
 	m.add(main, backend.Session{Name: "default", Jobs: []backend.Job{{ID: "etfvt6fv", Status: "done", Cmd: "git clone koto"}}},
 		20.6, 41200, 3100,
 		user("sup, what is running right now?"),
@@ -196,7 +199,7 @@ func (m *Mock) seed() {
 		user("anything red in CI?"),
 		assistant("No. All 5 modules green on develop at 14be7fb; govulncheck and osv clean."),
 	)
-	res := &backend.Group{Name: "researcher", Running: true, Model: "claude-opus-5", Effort: "medium", NewMode: "plan"}
+	res := &backend.Group{Name: "researcher", Running: true, Model: "claude-opus-5", Effort: "medium", NewMode: "plan", Modes: allModes}
 	m.add(res, backend.Session{Name: "btc-signal", Mode: "plan",
 		Goals: []backend.Goal{{Name: "btc-signal", Status: "running", Iteration: 4, Max: 10}},
 		Jobs:  []backend.Job{{ID: "Kq2b9xLm", Status: "running", Cmd: "go run ./backtest"}}},
@@ -208,7 +211,7 @@ func (m *Mock) seed() {
 	// builder is stopped: the daemon pauses its running/planning goals on
 	// stop (goalPauseOnStop, PausedReason "stopped") and its jobs die with
 	// the VM (cs-job "orphaned"), so nothing on it reads running.
-	bld := &backend.Group{Name: "builder", Running: false, Model: "claude-opus-5", NewMode: "plan"}
+	bld := &backend.Group{Name: "builder", Running: false, Model: "claude-opus-5", NewMode: "plan", Modes: allModes}
 	m.add(bld, backend.Session{Name: "goal-mygo-web",
 		Goals: []backend.Goal{{Name: "mygo-web", Status: "paused", Iteration: 1, Max: 8}},
 		Jobs: []backend.Job{

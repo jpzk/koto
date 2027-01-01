@@ -16,9 +16,9 @@ import (
 // not open have stats, for the phone's Stats tab.
 func (m *Mock) seedLayout() {
 	grp := func(name, model, effort string, up bool) *backend.Group {
-		g := &backend.Group{Name: name, Model: model, Effort: effort, Running: up, NewMode: "plan"}
+		g := &backend.Group{Name: name, Model: model, Effort: effort, Running: up, NewMode: "plan", Modes: allModes}
 		if name == "codex" { // its harness has no plan mode
-			g.NewMode = ""
+			g.NewMode, g.Modes = "", []string{"yolo"}
 		}
 		return g
 	}

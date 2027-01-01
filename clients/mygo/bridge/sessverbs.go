@@ -36,15 +36,16 @@ type sessionAPI interface {
 // up to 10 s for a turn to end (daemon clearFence).
 const clearTimeout = 3 * time.Minute
 
-// sessionAck answers a session_create or session_delete. Session is the
+// sessionAck answers a session_create, session_delete, session_clear or
+// session_mode. Session is the
 // name as asked for. Notice is a remark on a success.
 type sessionAck struct {
 	T       string `json:"t"`  // "session_ack"
-	Op      string `json:"op"` // "create", "delete" or "clear"
+	Op      string `json:"op"` // "create", "delete", "clear" or "mode"
 	Group   string `json:"group"`
 	Session string `json:"session"`
 	OK      bool   `json:"ok"`
-	Mode    string `json:"mode,omitempty"` // create: the mode it starts in; "" = yolo
+	Mode    string `json:"mode,omitempty"` // create: the mode it starts in, "" = yolo; mode: the one it has now
 	Notice  string `json:"notice,omitempty"`
 	Error   string `json:"error,omitempty"`
 	// Cleared with an error: the conversation is gone, and so is the session

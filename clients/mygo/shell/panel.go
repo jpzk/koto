@@ -69,11 +69,7 @@ func (a *App) contextCard(c *ui.Context) {
 			})
 		}
 		if sn != nil {
-			mode := sn.s.Mode
-			if mode == "" {
-				mode = "yolo"
-			}
-			panelRowEl(c, "mode", func() { panelVal(c, mode).Tooltip(modeTip(mode)) })
+			a.modeRow(c, sn.s.Mode)
 			if sn.s.Pending > 0 {
 				panelRowEl(c, "approve", func() { panelVal(c, plural(sn.s.Pending, "tool call")+" waiting").TextColor(t.Warning) })
 			}

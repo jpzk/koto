@@ -114,3 +114,34 @@ func TestSessionCallSocketDrops(t *testing.T) {
 	case <-time.After(50 * time.Millisecond):
 	}
 }
+
+// A mode goes out with its session, "" for the default one, and only its own
+// ack answers it.
+func TestSetSessionMode(t *testing.T) {
+	fb := newFakeBridge(t)
+	c := fb.client(t)
+	p := fb.accept(t)
+	p.expect(t, "list")
+	type res struct {
+		made backend.Created
+		err  error
+	}
+	got := make(chan res, 1)
+	for _, session := range []string{"", "b"} {
+		for _, ack := range []string{`"ok":true,"mode":"plan","notice":"n"`, `"ok":false,"error":"no"`} {
+			go func() {
+				m, err := c.SetSessionMode(context.Background(), "demo", session, "plan")
+				got <- res{m, err}
+			}()
+			if f := p.expect(t, "session_mode"); f["group"] != "demo" || f["mode"] != "plan" || session != "" && f["session"] != session {
+				t.Fatalf("frame %v", f)
+			}
+			p.send(t, `{"t":"session_ack","op":"mode","group":"demo","session":"other","ok":true,"mode":"yolo"}`)
+			p.send(t, `{"t":"session_ack","op":"mode","group":"demo","session":"`+session+`",`+ack+`}`)
+			r := <-got
+			if ok := ack[5] == 't'; ok && (r.err != nil || r.made != (backend.Created{Mode: "plan", Notice: "n"})) || !ok && (r.err == nil || r.err.Error() != "no") {
+				t.Errorf("%q %s: %+v", session, ack, r)
+			}
+		}
+	}
+}

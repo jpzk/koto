@@ -276,6 +276,8 @@ type App struct {
 
 	voice voiceState // voice messages (voice.go)
 
+	mode modeState // the change of a session's mode (sessmode.go)
+
 	menu groupMenu // the phone's group and its menu (groupmenu.go)
 	pins pinState  // pins.go
 
@@ -354,7 +356,7 @@ func (a *App) setGroups(groups []backend.Group) {
 	was := a.Sessions()
 	nodes := make([]*groupNode, 0, len(groups))
 	for _, g := range groups {
-		g.Sessions = a.amend(g)
+		g.Sessions = a.heldModes(g.Name, a.amend(g))
 		n := &groupNode{g: g}
 		for _, s := range g.Sessions {
 			n.sessions = append(n.sessions, &sessionNode{ref: Ref{g.Name, s.Name}, s: s})
