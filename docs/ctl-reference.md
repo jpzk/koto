@@ -185,6 +185,9 @@ helper is given.
   - `-effort E`
   - `-ports P` (comma list)
   - `-autostart yes|no`
+  - `-mode yolo|confirm|plan` with `-session S`: the permission mode of one
+    chat session, the default one without `-session`. It applies to a running
+    turn too, which is stopped and begun again.
   - `-kvm yes|no`: nested virtualization (`/dev/kvm` in the guest). **Not
     listed in `ctlUsage`**, but defined in `ctlConfig`.
 

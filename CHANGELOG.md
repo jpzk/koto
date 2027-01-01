@@ -51,6 +51,8 @@
   fresh system disk and then at a start when the last good run is older than a day. It
   runs in the background and turns work meanwhile. Without a network or with little space
   nothing changes. See [docs/images.md](docs/images.md#package-updates) (#321).
+- `koto ctl config <group> -mode plan|confirm|yolo [-session S]` changes the mode of one
+  session. The docs had such a command, but it did not exist (#319).
 - koto web: change a session's mode (plan, confirm, yolo), on the phone and on the
   desktop. The message box always shows the mode; a tap on it, or on the mode in the
   session's panel, offers the modes the group's provider has. Yolo asks first. During a
