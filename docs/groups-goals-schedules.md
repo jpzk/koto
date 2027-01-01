@@ -349,7 +349,8 @@ for the operator as an approval card in the goal session.
 #### Live mode changes
 
 A session's mode (yolo, confirm, plan) can be changed with tab, `/mode`, or
-`koto ctl config -session S mode=X`. The change applies to the turn that is
+`koto ctl config <group> -session S -mode X`, and in koto web in the message
+box. The change applies to the turn that is
 already running, not only to the next one (`daemon/mode_live.go`,
 design in `docs/design/mode-live.md`):
 

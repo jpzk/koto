@@ -85,6 +85,8 @@ config
          [-size small|medium|large|xlarge] [-root yes|no] [-effort E] [-ports P]
          [-autostart yes|no] [-allow "a,b,c"]
                                            set keys ("" clears a key)
+  config <group> -mode yolo|confirm|plan [-session S]
+                                           permission mode of one session
 
 streams
   metrics [group [session]]
@@ -963,6 +965,8 @@ func ctlConfig(args []string) {
 	kvm := fs.String("kvm", "", "yes|no — nested virtualization (/dev/kvm in the guest)")
 	image := fs.String("image", "", "catalog image name (koto image ls) or koto-default; applies on /restart")
 	allow := fs.String("allow", "", `egress allowlist, comma list (IPs, CIDR, 10.0.0.*, a-b, host, *.host); ""=clear; applies live`)
+	mode := fs.String("mode", "", "yolo|confirm|plan, of one session (-session); applies to a running turn too")
+	session := fs.String("session", "", "with -mode: the chat session (\"\" = default)")
 	fs.Parse(rest)
 	if fs.NArg() != 0 {
 		ctlFatal(2, "config: unexpected args after group: %v (flags follow the group)", fs.Args())
@@ -1003,6 +1007,14 @@ func ctlConfig(args []string) {
 	}
 	if seen["allow"] {
 		req.Allow = allow
+	}
+	// The daemon reads the session only together with a mode. Without one the
+	// other flags would go to the whole group, which is not what -session says.
+	switch {
+	case seen["mode"]:
+		req.Mode, req.Session = mode, *session
+	case seen["session"]:
+		ctlFatal(2, "config: -session needs -mode, every other key is the whole group's")
 	}
 
 	cl := ctlClient()
