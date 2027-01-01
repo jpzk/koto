@@ -107,7 +107,7 @@
   отчитывается.
 - Исключение: память гостя и использование его собственного диска читаются
   изнутри каждого **запущенного** гостя ограниченным exec-ом
-  `resGuestProbe` (`stat -f ... /workspace; cat /proc/meminfo`). У exec —
+  `resGuestProbe` (`stat -f ... /workspace; stat -f ... /; cat /proc/meminfo`). У exec —
   таймаут 5 с (`resGuestExecTimeout`), параллельно не более 8
   (`resGuestExecPar`), и у всей выборки — дедлайн 20 с
   (`resSweepDeadline`). Остановленные VM для этого никогда не загружаются.
@@ -132,6 +132,7 @@
   `alloc_pct`, `growth_bytes_per_hour`, `growth_span_seconds`, `rss_bytes`,
   `cpu_pct`, `vcpus`, `mem_mib`, `guest_disk_total_bytes`,
   `guest_disk_avail_bytes`, `guest_disk_used_bytes`, `guest_disk_used_pct`,
+  `guest_root_total_bytes`, `guest_root_avail_bytes`, `guest_root_used_bytes`,
   `guest_mem_total_bytes`, `guest_mem_avail_bytes`, `guest_mem_used_pct`,
   `mem_committed_mib`.
 - Хост: `fs_total_bytes`, `fs_free_bytes`, `fs_used_pct`,
@@ -149,6 +150,9 @@
   считается как `df`: used ÷ (used + avail), так что зарезервированные
   блоки ext4 не считаются ни тем, ни другим (`resGuestDiskPct`). Именно по
   нему судите, не вот-вот ли группа заполнится.
+- `guest_root_*_bytes` — то же для гостевого `/`, это overlay поверх
+  `sys.img` группы. Именно этот диск заполняет `dnf install`. У VM без
+  `sys.img` они равны 0 (неизвестно) (`resValidateRoot`).
 - `growth_bytes_per_hour` измеряется по скользящему 10-минутному окну
   (`resGrowthWindow`). Он читается как **0 с `growth_span_seconds` 0**,
   пока история образцов не покроет полное окно (например, сразу после

@@ -384,7 +384,8 @@ func tally(jobs []backend.Job) string {
 // ---- jobs ----
 
 // showJobs is the one switch for background jobs in the UI. Off, no row,
-// count, tooltip or status shows one. The bridge still sends them, and what
+// count, tooltip or status shows one, but for the number of running ones in a
+// group's detail in the Stats view. The bridge still sends them, and what
 // protects work (the warning before a VM restart, the check before a delete)
 // still counts them. A variable only so that the tests of the job rows can
 // turn it on.

@@ -151,6 +151,7 @@ func (a *App) layers() []layer {
 	add(a.mobile && a.mobileChat && a.mSheet, "sheet", "", func() { a.mSheet = true })
 	add(thread && a.attachMenu && a.hasAttachMenu(), "attach", "", nil)
 	add(a.groupMenuShows(), "groups", "", nil)
+	add(a.statsMenuShows(), "statsmenu", "", nil)
 	add(a.inboxOpen, "inbox", "", a.returnToInbox)
 	add(!a.mobile && a.sessMenu, "menu", "", nil)
 	if v := a.view; v != nil && a.viewOpen {
@@ -192,6 +193,8 @@ func (a *App) closeLayer(l layer) {
 		a.attachMenu = false
 	case "groups":
 		a.closeGroupMenu()
+	case "statsmenu":
+		a.statsMenu = false
 	case "inbox":
 		a.CloseInbox()
 	case "menu":

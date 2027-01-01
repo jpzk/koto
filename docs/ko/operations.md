@@ -101,7 +101,7 @@ Day-2 참조 문서: 로그가 어디로 가는지, 자원 모니터링과 알�
   `/proc/<pid>/stat`). 따라서 멈췄거나 중지된 게스트도 보고됩니다.
 - 예외: 게스트 메모리와 게스트 자신의 디스크 사용량은 **실행 중인**
   게스트 내부에서 `resGuestProbe`의 제한된 exec로 읽습니다
-  (`stat -f ... /workspace; cat /proc/meminfo`). exec에는 5초 타임아웃
+  (`stat -f ... /workspace; stat -f ... /; cat /proc/meminfo`). exec에는 5초 타임아웃
   (`resGuestExecTimeout`)이 있고, 한 번에 최대 8개 실행
   (`resGuestExecPar`), 전체 스윕에는 20초 기한(`resSweepDeadline`)이
   있습니다. 중지된 VM은 이를 위해 절대 부팅되지 않습니다. 실행 중인
@@ -125,7 +125,8 @@ Day-2 참조 문서: 로그가 어디로 가는지, 자원 모니터링과 알�
   `alloc_pct`, `growth_bytes_per_hour`, `growth_span_seconds`,
   `rss_bytes`, `cpu_pct`, `vcpus`, `mem_mib`, `guest_disk_total_bytes`,
   `guest_disk_avail_bytes`, `guest_disk_used_bytes`,
-  `guest_disk_used_pct`, `guest_mem_total_bytes`,
+  `guest_disk_used_pct`, `guest_root_total_bytes`,
+  `guest_root_avail_bytes`, `guest_root_used_bytes`, `guest_mem_total_bytes`,
   `guest_mem_avail_bytes`, `guest_mem_used_pct`, `mem_committed_mib`.
 - 호스트: `fs_total_bytes`, `fs_free_bytes`, `fs_used_pct`,
   `alloc_total_bytes`, `provisioned_bytes`, `groups`, `running_groups`,
@@ -142,6 +143,9 @@ Day-2 참조 문서: 로그가 어디로 가는지, 자원 모니터링과 알�
   처럼 계산됩니다: used ÷ (used + avail). 따라서 ext4의 예약 블록은
   어느 쪽에도 들어가지 않습니다(`resGuestDiskPct`). 그룹이 가득 차기
   직전인지 판단할 때는 이것을 쓰세요.
+- `guest_root_*_bytes`는 게스트의 `/`에 대한 같은 값이며, `/`는 그룹의
+  `sys.img` 위의 overlay입니다. `dnf install`이 채우는 디스크가 이것입니다.
+  `sys.img`가 없는 VM에서는 0(알 수 없음)입니다(`resValidateRoot`).
 - `growth_bytes_per_hour`는 직전 10분 창에서 측정됩니다
   (`resGrowthWindow`). 샘플 이력이 창 전체를 덮기 전까지는(예: 데몬
   재시작 직후) **`growth_span_seconds` 0과 함께 0**으로 읽히며, 절대

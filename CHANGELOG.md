@@ -52,6 +52,17 @@
   session's panel, offers the modes the group's provider has. Yolo asks first. During a
   turn it says that the running work is stopped and begun again and that open approvals
   are denied. The mode shown changes once the daemon has confirmed it (#319).
+- koto web on the phone: the Stats view shows groups, one card each however many
+  sessions a group has. The card on top has the speed of all groups, the 5h and 7d
+  limits once, the host's disk, the memory promised to VMs and how many groups run.
+  A menu picks one group and shows it in full: sizes in GB, vCPUs, disk growth, what
+  it costs the host, provider, model, network, sudo, and its goals, jobs, prompts and
+  approvals. What is not known is left out (#320).
+- The use of a group's root filesystem, which installed packages fill up. koto web
+  shows it as "rootfs" in the usage panel and in the Stats view. `Resources` and
+  `koto ctl resources` have the new fields `guest_root_total_bytes`,
+  `guest_root_avail_bytes` and `guest_root_used_bytes`; an older daemon does not
+  send them, and then there is no row (#320).
 - koto web: a large photo or screenshot is made smaller on your device before it is
   sent, a phone photo to roughly a tenth. The attachment shows the size that goes,
   and "Original" sends that one picture in full. Location and camera data are removed

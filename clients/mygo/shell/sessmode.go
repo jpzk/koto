@@ -36,9 +36,8 @@ type modeState struct {
 	drawn bool // desktop: its popover was drawn in this frame
 	focus bool // the current mode takes the focus in the next frame
 
-	ask      bool // the question before a change
-	to       string
-	askFocus bool // No takes the focus in the next frame
+	ask bool // the question before a change
+	to  string
 
 	calls map[Ref]*modeCall
 }
@@ -122,7 +121,7 @@ func (a *App) chooseMode(to string) {
 	switch {
 	case n == nil || cmpMode(n.s.Mode) == to:
 	case to == "yolo" || a.modeCuts(m.ref):
-		m.ask, m.to, m.askFocus = true, to, true
+		m.ask, m.to = true, to
 	default:
 		a.setMode(m.ref, to)
 	}
@@ -361,11 +360,8 @@ func (a *App) modeQuestion(c *ui.Context) {
 				a.mark("mode/cuts", ui.Text(c, "The running work is stopped and begun again in "+m.to+" mode. Open approvals are denied.").FontSize(txtM).TextColor(t.Warning))
 			}
 			ui.Row(c).Gap(sp2).Justify(ui.End).Children(func() {
+				// The first button: the dialog gives it the focus.
 				no := a.dialogButton(c, "modeask/no", "No", nil, false)
-				if m.askFocus {
-					m.askFocus = false
-					no.Focus()
-				}
 				if no.Clicked() {
 					m.ask = false
 				}

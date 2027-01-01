@@ -109,7 +109,7 @@ Hay tres superficies de log distintas.
   reportando.
 - Excepción: la memoria del invitado y el uso de su propio disco se leen
   desde dentro de cada invitado **en ejecución** con un exec acotado de
-  `resGuestProbe` (`stat -f ... /workspace; cat /proc/meminfo`). El exec
+  `resGuestProbe` (`stat -f ... /workspace; stat -f ... /; cat /proc/meminfo`). El exec
   tiene un timeout de 5 s (`resGuestExecTimeout`), corre como máximo 8 a la
   vez (`resGuestExecPar`), y el barrido completo tiene un plazo de 20 s
   (`resSweepDeadline`). Las VMs paradas nunca se arrancan para esto. Si un
@@ -134,6 +134,7 @@ Ambos planos se construyen a partir del mismo `resourcesSnapshot`
   `alloc_pct`, `growth_bytes_per_hour`, `growth_span_seconds`, `rss_bytes`,
   `cpu_pct`, `vcpus`, `mem_mib`, `guest_disk_total_bytes`,
   `guest_disk_avail_bytes`, `guest_disk_used_bytes`, `guest_disk_used_pct`,
+  `guest_root_total_bytes`, `guest_root_avail_bytes`, `guest_root_used_bytes`,
   `guest_mem_total_bytes`, `guest_mem_avail_bytes`, `guest_mem_used_pct`,
   `mem_committed_mib`.
 - Host: `fs_total_bytes`, `fs_free_bytes`, `fs_used_pct`,
@@ -152,6 +153,9 @@ Qué significan:
   los bloques reservados de ext4 no cuentan ni como lo uno ni como lo otro
   (`resGuestDiskPct`). Usa este para saber si un grupo está a punto de
   llenarse.
+- `guest_root_*_bytes` son lo mismo para el `/` del invitado, un overlay
+  sobre el `sys.img` del grupo. Es el disco que llena `dnf install`. Son 0
+  (desconocido) en una VM sin `sys.img` (`resValidateRoot`).
 - `growth_bytes_per_hour` se mide sobre una ventana móvil de 10 minutos
   (`resGrowthWindow`). Lee **0 con `growth_span_seconds` 0** hasta que el
   historial de muestras cubre una ventana completa (por ejemplo, justo

@@ -688,6 +688,9 @@ func (s *kotoServer) Resources(ctx context.Context, _ *pb.ResourcesReq) (*pb.Res
 			GuestDiskTotalBytes: g.GuestDiskTotal,
 			GuestDiskAvailBytes: g.GuestDiskAvail,
 			GuestDiskUsedBytes:  g.GuestDiskUsed,
+			GuestRootTotalBytes: g.GuestRootTotal,
+			GuestRootAvailBytes: g.GuestRootAvail,
+			GuestRootUsedBytes:  g.GuestRootUsed,
 			MemCommittedMib:     g.MemCommittedMiB,
 		})
 	}

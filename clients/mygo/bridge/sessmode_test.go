@@ -210,7 +210,7 @@ func TestSessionModeSlow(t *testing.T) {
 			t.Fatal("not under way")
 		}
 	}
-	c.sessionMode("demo", "side", "confirm")
+	go c.sessionMode("demo", "side", "confirm")
 	if ack := ackOf(t, frames); ack["ok"] != false || !strings.Contains(ack["error"].(string), "being changed") {
 		t.Errorf("ack %v", ack)
 	}

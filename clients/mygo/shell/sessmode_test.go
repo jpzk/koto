@@ -202,6 +202,9 @@ func TestModeYoloAsks(t *testing.T) {
 				h.measure()
 				h.want("Run tools without asking?")
 				h.want("Only for main/triage.")
+				if !h.tt.Focused("No") || h.tt.Focused("Yes") {
+					t.Error("the focus is not on No")
+				}
 				if _, cuts := a.rects["mode/cuts"]; cuts {
 					t.Error("idle, and it says that work is stopped")
 				}

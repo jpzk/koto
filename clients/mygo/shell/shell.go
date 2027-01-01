@@ -112,11 +112,19 @@ type App struct {
 	// was laid out for.
 	usageLine []SnapText
 	usageW    float32
-	fleet     fleet                // stats.go
-	watched   []backend.SessionRef // what the Stats view asked for
-	chatStats int8                 // the open chat's numbers: 0 nothing said yet, 1 wanted, -1 not (watchStats)
-	errText   string
-	sidebarW  float32
+	fleet     fleet // stats.go
+	limits    limits
+	host      host
+	// groupStats are the groups' numbers by name, statsPick the group that the
+	// Stats view shows, "" for all, and statsMenu its open menu.
+	groupStats  map[string]*groupStats
+	statsPick   string
+	statsMenu   bool
+	statsScroll dragScroll
+	watched     []backend.SessionRef // what the Stats view asked for
+	chatStats   int8                 // the open chat's numbers: 0 nothing said yet, 1 wanted, -1 not (watchStats)
+	errText     string
+	sidebarW    float32
 
 	subRef    Ref
 	subCancel context.CancelFunc
@@ -359,6 +367,7 @@ func (a *App) setGroups(groups []backend.Group) {
 	sort.SliceStable(nodes, func(i, j int) bool { return nodes[i].g.Name == "main" && nodes[j].g.Name != "main" })
 	a.groups, a.loaded = nodes, true
 	a.inboxFilterGone(had)
+	a.statsGroupsGone()
 	for _, ref := range was {
 		if a.group(ref.Group) != nil && !strings.HasPrefix(ref.Session, goalPrefix) && !a.listed(ref) {
 			a.forgetSession(ref)
@@ -480,6 +489,7 @@ func (a *App) apply(ch *chat, ev backend.Event) {
 		if ev.Stats != nil {
 			a.setFleet(ev.Stats.TokSAll)
 			a.setStats(ch, *ev.Stats)
+			a.setGroupStats(ev.Group, *ev.Stats)
 		}
 	case backend.EvFleet:
 		a.applyFleet(ev)
