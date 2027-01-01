@@ -154,7 +154,8 @@ packages is in it. The worker runs as uid 1000, because
 `claude --dangerously-skip-permissions` refuses root.
 
 **Packages stay up to date.** On Fedora the agent runs `dnf upgrade` as root in the
-background: when a group gets a new `sys.img`, and then at a start when the last good run
+background: at the first start with a network on a new `sys.img` (a new group starts with
+`network=none`), and then at a start when the last good run
 is older than 24 hours. Turns work meanwhile. Without a network or with less than 1 GB
 free nothing happens, and the next start tries again. Fedora 45 stays Fedora 45. The log
 is `/var/log/koto-update.log`; [docs/images.md](docs/images.md#package-updates) has the

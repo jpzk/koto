@@ -270,7 +270,8 @@ dnf upgrade -y --refresh --setopt=install_weak_deps=False
 dnf clean all
 ```
 
-- **When:** at the first start on a fresh `sys.img` (new group, `image apply`), and then
+- **When:** at the first start with a network on a fresh `sys.img` (new group, `image
+  apply`), and then
   at a start when the last good run is older than 24 hours. A group that runs for weeks
   is updated at its next start, not in between.
 - **Where:** only if `/etc/os-release` says `ID=fedora` and `/usr/bin/dnf` exists. Other
@@ -282,9 +283,9 @@ dnf clean all
 - **As root, also with `root=no`.** It is koto's own fixed command. Environment, working
   directory and arguments are fixed, and nothing in `/workspace` is read. `provision.sh`
   is different, see below.
-- **Limits:** at least 1 GB free on `/`, 20 minutes, and a group with `network=none` is
-  skipped. After a skipped or failed run the group works as before and the next start
-  tries again.
+- **Limits:** at least 1 GB free on `/` and 20 minutes. A group with `network=none`, the
+  default of a new group, is skipped. After a skipped or failed run the group works as
+  before and the next start tries again.
 - **Never a new Fedora release.** Fedora 45 stays 45; that is `image apply`. Signatures
   are checked as Fedora's own configuration says.
 - **Log:** `/var/log/koto-update.log`, the last run only. The time of the last good run is
