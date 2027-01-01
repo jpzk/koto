@@ -486,11 +486,12 @@ func appendLine(path, line string) error {
 // (uid/gid 1000) otherwise — root=no must not be bypassable by planting a
 // script. Runs in the background so a slow script never holds the agent's RPC
 // listener back; /run/koto-provisioning exists while it runs so work that
-// depends on it can wait. Output goes to the sys upper (root-owned), not to
-// the worker-writable workspace. Only a run that exits 0 (or a base without a
+// depends on it can wait, also while the script itself still waits for the
+// package update (updated is closed when that is over). Output goes to the sys
+// upper (root-owned), not to the worker-writable workspace. Only a run that exits 0 (or a base without a
 // script) writes the marker; a failed, refused or killed run retries on the
 // next boot.
-func provisionOnce(root bool) {
+func provisionOnce(root bool, updated <-chan struct{}) {
 	if imageMode == nil {
 		return
 	}
@@ -509,6 +510,7 @@ func provisionOnce(root bool) {
 	_ = os.WriteFile(provisionRunning, nil, 0o644)
 	go func() {
 		defer os.Remove(provisionRunning)
+		<-updated // dnf has the rpm lock until then
 		t0 := time.Now()
 		_ = os.MkdirAll(filepath.Dir(provisionLog), 0o755)
 		lf, err := os.OpenFile(provisionLog, os.O_CREATE|os.O_WRONLY|os.O_TRUNC|unix.O_NOFOLLOW, 0o644)

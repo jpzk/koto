@@ -185,10 +185,10 @@ func TestWorkerRegistryEveryHarness(t *testing.T) {
 func TestTurnWorkersOnlyStartViaStartWorker(t *testing.T) {
 	allowed := map[string]bool{
 		"startWorker": true, // the turn-worker path (registers)
-		// non-turn helpers: exec ops, shell attach, tar upload, boot fsck, image provisioning
+		// non-turn helpers: exec ops, shell attach, tar upload, boot fsck, image provisioning, package update
 		"handleExec": true, "handleExecStream": true, "handleRunScript": true, "handleShellAttach": true,
 		"runReapedOut": true, "untarInto": true, "mountWorkspace": true, "execAsWorker": true,
-		"provisionOnce": true, "provisionCmd": true, "startTracked": true,
+		"provisionOnce": true, "provisionCmd": true, "updateCmd": true, "dnfRun": true, "startTracked": true,
 		"runReapedCmd": true, "tmuxCmd": true, // short reaped helpers; tmux as the worker
 	}
 	fset := token.NewFileSet()
