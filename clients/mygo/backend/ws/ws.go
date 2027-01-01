@@ -359,6 +359,7 @@ type frame struct {
 	Restart  bool                 `json:"restart,omitempty"`
 	Provider string               `json:"provider,omitempty"`
 	Refs     []backend.SessionRef `json:"refs,omitempty"`  // stats_watch
+	Force    bool                 `json:"force,omitempty"` // session_delete
 	On       bool                 `json:"on,omitempty"`    // pin_group, pin_session
 	Hold     bool                 `json:"hold,omitempty"`  // sub: live events wait for the history
 	Batch    bool                 `json:"batch,omitempty"` // history: in one frame

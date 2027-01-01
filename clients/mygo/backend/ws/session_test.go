@@ -30,11 +30,11 @@ func TestSessionCalls(t *testing.T) {
 	if f := p.expect(t, "session_create"); f["group"] != "demo" || f["session"] != "a" {
 		t.Fatalf("create frame %v", f)
 	}
-	go func() { gone <- res{err: c.DeleteSession(context.Background(), "demo", "b")} }()
+	go func() { gone <- res{err: c.DeleteSession(context.Background(), "demo", "b", false)} }()
 	if f := p.expect(t, "session_delete"); f["group"] != "demo" || f["session"] != "b" {
 		t.Fatalf("delete frame %v", f)
 	}
-	if err := c.DeleteSession(context.Background(), "demo", "b"); err == nil {
+	if err := c.DeleteSession(context.Background(), "demo", "b", false); err == nil {
 		t.Error("a second delete of the same session went out")
 	}
 	p.send(t, `{"t":"session_ack","op":"delete","group":"demo","session":"a","ok":true}`)
@@ -93,7 +93,7 @@ func TestSessionCallSocketDrops(t *testing.T) {
 	p := fb.accept(t)
 	p.expect(t, "list")
 	res := make(chan error, 1)
-	go func() { res <- c.DeleteSession(context.Background(), "demo", "b") }()
+	go func() { res <- c.DeleteSession(context.Background(), "demo", "b", false) }()
 	p.expect(t, "session_delete")
 	_ = p.ws.Close()
 	select {

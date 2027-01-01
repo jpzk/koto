@@ -101,7 +101,7 @@ func (s spyBackend) CreateSession(context.Context, string, string) (backend.Crea
 	s.note("create")
 	return backend.Created{}, nil
 }
-func (s spyBackend) DeleteSession(context.Context, string, string) error {
+func (s spyBackend) DeleteSession(context.Context, string, string, bool) error {
 	s.note("delete")
 	return nil
 }

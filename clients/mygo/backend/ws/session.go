@@ -20,6 +20,7 @@ type sessionAck struct {
 	Notice  string `json:"notice"`
 	Error   string `json:"error"`
 	Cleared bool   `json:"cleared"` // with an error: the clear itself worked
+	Busy    bool   `json:"busy"`    // with an error: force deletes it
 
 	Provider string `json:"provider"` // config_ack of "models": whose
 	raw      []byte // the whole frame
@@ -48,8 +49,11 @@ func (c *Client) CreateSession(ctx context.Context, group, session string) (back
 }
 
 // DeleteSession implements backend.SessionBackend.
-func (c *Client) DeleteSession(ctx context.Context, group, session string) error {
-	_, err := c.sessionCall(ctx, sessionOp{op: "delete", group: group, session: session}, frame{T: "session_delete"})
+func (c *Client) DeleteSession(ctx context.Context, group, session string, force bool) error {
+	a, err := c.sessionCall(ctx, sessionOp{op: "delete", group: group, session: session}, frame{T: "session_delete", Force: force})
+	if err != nil && a.Busy {
+		return backend.ErrBusy{Why: err.Error()}
+	}
 	return err
 }
 

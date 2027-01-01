@@ -33,6 +33,7 @@ type delSession struct {
 	open  bool
 	ref   Ref
 	err   string
+	inUse bool // the daemon found live work: err names it
 	busy  bool
 	focus bool // Cancel takes the focus in the next frame
 }
@@ -89,7 +90,7 @@ func (a *App) deletable(ref Ref) bool {
 	return n != nil && !n.s.Gone
 }
 
-// liveWork names what must end before ref can be deleted, as far as the
+// liveWork names what a delete of ref would end or leave without a session, as far as the
 // client sees it. The bridge asks the daemon again and also knows the queue.
 func (a *App) liveWork(ref Ref) []string {
 	live := a.busyWith(ref)
@@ -211,21 +212,23 @@ func (a *App) created(ref Ref, made backend.Created) {
 // deleteSession sends the delete the dialog shows.
 func (a *App) deleteSession() {
 	d := &a.delSess
-	if d.busy || !a.deletable(d.ref) || len(a.liveWork(d.ref)) > 0 {
+	if d.busy || !a.deletable(d.ref) {
 		return
 	}
-	d.busy, d.err = true, ""
+	force := d.inUse || len(a.liveWork(d.ref)) > 0 // the dialog says so
+	d.busy, d.err, d.inUse = true, "", false
 	ref, sb := d.ref, a.sessionBackend()
 	go func() {
 		ctx, cancel := context.WithTimeout(a.ctx, deleteTimeout)
 		defer cancel()
-		err := sb.DeleteSession(ctx, ref.Group, ref.Session)
+		err := sb.DeleteSession(ctx, ref.Group, ref.Session, force)
 		a.post(func() {
 			a.tel.fail(telemetry.SessionFailed, err)
 			mine := d.open && d.ref == ref
 			if err != nil {
 				if mine {
 					d.busy, d.err, d.focus = false, callText(err), true
+					d.inUse = errors.As(err, new(backend.ErrBusy))
 				} else {
 					a.errText = "delete " + ref.String() + ": " + callText(err)
 				}
@@ -538,6 +541,12 @@ func (a *App) deleteDialog(c *ui.Context) {
 				a.mark("del/error", ui.Text(c, msg).FontSize(txtS).TextColor(t.Danger))
 			}
 			ok, cancel := "Delete", "Cancel"
+			if len(live) > 0 || d.inUse {
+				ok = "Delete anyway"
+				if !d.busy {
+					ui.Text(c, "Deleting stops its turn and drops what it has waiting. Its jobs and goals go on.").FontSize(txtM).TextColor(t.TextMuted)
+				}
+			}
 			if d.busy {
 				ok, cancel = "Deleting", "Close"
 			}
@@ -550,7 +559,7 @@ func (a *App) deleteDialog(c *ui.Context) {
 				if b.Clicked() {
 					d.open = false
 				}
-				if a.dialogButton(c, "del/delete", ok, &t.Danger, d.busy || len(live) > 0).Clicked() {
+				if a.dialogButton(c, "del/delete", ok, &t.Danger, d.busy).Clicked() {
 					a.deleteSession()
 				}
 			})

@@ -303,7 +303,32 @@ func TestDeleteSession(t *testing.T) {
 	}
 }
 
-// Live work blocks the delete, names what it is, and sends nothing.
+// Work only the daemon knows of: the dialog says so, and a second tap deletes.
+func TestDeleteBusy(t *testing.T) {
+	n := 0
+	h, _ := sessHarness(t, 390, 844, func(op, g, s string) error {
+		if n++; n == 1 {
+			return backend.ErrBusy{Why: "still in use: 1 queued in researcher"}
+		}
+		return nil
+	})
+	ref := Ref{"researcher", "btc-signal"}
+	w := &h.app.node(ref).s
+	w.Goals, w.Jobs, w.Pending = nil, nil, 0
+	h.app.AskDelete(ref)
+	h.measure()
+	h.click("Delete")
+	h.drainUntil("the refusal", func() bool { return h.app.delSess.inUse })
+	h.measure()
+	h.want("still in use: 1 queued in researcher")
+	h.click("Delete anyway")
+	h.drainUntil("the delete", func() bool { return !h.app.listed(ref) })
+	if h.app.delSess.open || n != 2 {
+		t.Fatalf("open %v after %d calls", h.app.delSess.open, n)
+	}
+}
+
+// Live work does not keep a session: the dialog names it and asks again.
 func TestDeleteBlocked(t *testing.T) {
 	ref := Ref{"researcher", "btc-signal"}
 	quiet := func(s *backend.Session) { s.Goals, s.Jobs, s.Pending = nil, nil, 0 }
@@ -342,14 +367,15 @@ func TestDeleteBlocked(t *testing.T) {
 			if tc.want != "" {
 				h.want("Still in use: " + tc.want + ".")
 			}
-			_ = h.tt.Click("Delete") // a disabled button may refuse the click
-			a.deleteSession()
-			h.tt.Frame()
-			if busy := a.delSess.busy; busy != (tc.want == "") {
-				t.Fatalf("busy %v", busy)
+			if tc.want == "" {
+				h.wantNoLabel("Delete anyway")
+				h.click("Delete")
+			} else {
+				h.click("Delete anyway")
 			}
-			if tc.want != "" && len(sent) != 0 {
-				t.Error("a delete was sent")
+			h.drainUntil("the answer", func() bool { return a.delSess.err != "" })
+			if len(sent) != 1 {
+				t.Errorf("%d deletes sent, want 1", len(sent))
 			}
 		})
 	}
