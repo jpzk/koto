@@ -96,7 +96,7 @@ Day-2 参考：日志去向、资源监控与告警的工作方式、用 `koto u
   `/proc/<pid>/stat`），因此卡死（wedged）或已停止的 guest 仍有数据。
 - 例外：guest 内存和 guest 自身的磁盘用量是在每个**运行中的** guest 内
   用一次有界 exec 读取的，即 `resGuestProbe`
-  （`stat -f ... /workspace; cat /proc/meminfo`）。该 exec 有 5s 超时
+  （`stat -f ... /workspace; stat -f ... /; cat /proc/meminfo`）。该 exec 有 5s 超时
   （`resGuestExecTimeout`），同时最多运行 8 个（`resGuestExecPar`），
   整轮扫描有 20s 期限（`resSweepDeadline`）。绝不会为此启动已停止的 VM。
   运行中的 guest 若错过一次刷新，其上次读数最多保留 3 个采样周期
@@ -117,6 +117,7 @@ Day-2 参考：日志去向、资源监控与告警的工作方式、用 `koto u
   `alloc_pct`、`growth_bytes_per_hour`、`growth_span_seconds`、`rss_bytes`、
   `cpu_pct`、`vcpus`、`mem_mib`、`guest_disk_total_bytes`、
   `guest_disk_avail_bytes`、`guest_disk_used_bytes`、`guest_disk_used_pct`、
+  `guest_root_total_bytes`、`guest_root_avail_bytes`、`guest_root_used_bytes`、
   `guest_mem_total_bytes`、`guest_mem_avail_bytes`、`guest_mem_used_pct`、
   `mem_committed_mib`。
 - 宿主机：`fs_total_bytes`、`fs_free_bytes`、`fs_used_pct`、
@@ -132,6 +133,9 @@ Day-2 参考：日志去向、资源监控与告警的工作方式、用 `koto u
 - `guest_disk_used_pct` 是 guest 文件系统的占用程度，按 `df` 的方式计算：
   used ÷ (used + avail)，因此 ext4 的保留块两边都不计
   （`resGuestDiskPct`）。要判断一个 group 是否快满，用这个。
+- `guest_root_*_bytes` 是 guest 的 `/` 的同类数值，它是该 group 的 `sys.img` 上的
+  overlay。`dnf install` 填满的就是这块盘。没有 `sys.img` 的 VM 读作 0（未知）
+  （`resValidateRoot`）。
 - `growth_bytes_per_hour` 在一个尾随 10 分钟窗口上测量
   （`resGrowthWindow`）。在样本历史覆盖完整窗口之前（例如守护进程刚重启
   后），它读作 **0 且 `growth_span_seconds` 为 0**，并且永不为负

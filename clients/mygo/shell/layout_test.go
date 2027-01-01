@@ -296,8 +296,8 @@ func textSizeProblems(t *testing.T, src map[string]string) (bad []string, n map[
 	return bad, n
 }
 
-// The phone's Stats tab draws the usage card of every session that has sent
-// stats, each with its own numbers.
+// The phone's Stats tab draws a card for each group, without a word about the
+// sessions that sent the numbers.
 func TestStatsTabMeters(t *testing.T) {
 	h := layoutHarness(t, 390, 844)
 	a := h.app
@@ -309,13 +309,14 @@ func TestStatsTabMeters(t *testing.T) {
 	a.Back()
 	a.MobileTabSet("stats")
 	h.measure()
-	for _, w := range []string{"Fleet", "researcher/goal-btc-signal", "main/release-1.19.0", "cpu", "memory", "disk", "filled", "5h limit", "7d limit", "88%", "71%"} {
+	for _, w := range []string{"All groups", "cpu", "memory", "disk", "5h limit", "7d limit"} {
 		h.want(w)
 	}
 	for _, ref := range refs {
-		if _, ok := a.rects["panel/m/st/"+ref.String()]; !ok {
-			t.Errorf("%s has no usage card", ref)
+		if _, ok := a.rects["stats/card/"+ref.Group]; !ok {
+			t.Errorf("%s has no card", ref.Group)
 		}
+		h.wantNot(ref.Session)
 	}
 }
 

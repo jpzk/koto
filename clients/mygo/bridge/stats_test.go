@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"sync"
 	"testing"
@@ -244,4 +245,69 @@ func TestStatsHold(t *testing.T) {
 			t.Fatalf("%d frames a tick later, want 4", n)
 		}
 	})
+}
+
+// sizesAPI is a daemon with one group whose answers the test sets.
+type sizesAPI struct {
+	*fakeAPI
+	info *pb.GroupInfo
+	res  *pb.ResourcesResp
+}
+
+func (f *sizesAPI) List(context.Context, *pb.ListReq, ...grpc.CallOption) (*pb.ListResp, error) {
+	return &pb.ListResp{Ok: true, Groups: map[string]*pb.GroupInfo{"a": f.info}}, nil
+}
+
+func (f *sizesAPI) Resources(context.Context, *pb.ResourcesReq, ...grpc.CallOption) (*pb.ResourcesResp, error) {
+	return f.res, nil
+}
+
+// The sizes, the setup and the host's numbers reach the client, and what the
+// daemon does not know, or what does not add up, is not in the frame at all.
+func TestStatsSizes(t *testing.T) {
+	const gb = 1 << 30
+	full := &sizesAPI{fakeAPI: &fakeAPI{},
+		info: &pb.GroupInfo{Running: true, Stalled: true, Provider: "claudesdk", Network: "wan", Root: true, Allow: []string{"x.org", "y.org"}},
+		res: &pb.ResourcesResp{Ok: true, Host: &pb.HostResources{FsTotalBytes: 500 * gb, FsFreeBytes: 200 * gb, MemCapMib: 2048, MemCommittedMib: 1024, Groups: 5, RunningGroups: 3},
+			Groups: []*pb.GroupResources{{Group: "a", Vcpus: 4, AllocBytes: 9, RssBytes: 8, GrowthBytesPerHour: -7, GrowthSpanSeconds: 600,
+				GuestMemTotalBytes: 100, GuestMemAvailBytes: 40, GuestDiskTotalBytes: 100, GuestDiskAvailBytes: 45, GuestDiskUsedBytes: 50,
+				GuestRootTotalBytes: 100, GuestRootAvailBytes: 30, GuestRootUsedBytes: 60}}}}
+	// An older daemon, and one whose guest says nonsense.
+	old := &sizesAPI{fakeAPI: &fakeAPI{}, info: &pb.GroupInfo{}, res: &pb.ResourcesResp{}}
+	bad := &sizesAPI{fakeAPI: &fakeAPI{}, info: &pb.GroupInfo{Network: "none", Allow: []string{"!invalid (deny-all)"}},
+		res: &pb.ResourcesResp{Ok: true, Host: &pb.HostResources{FsTotalBytes: 1, FsFreeBytes: 2}, Groups: []*pb.GroupResources{{Group: "a", GrowthBytesPerHour: 5,
+			GuestMemTotalBytes: 1, GuestMemAvailBytes: 2, GuestDiskTotalBytes: 1, GuestDiskUsedBytes: 2, GuestRootTotalBytes: 100, GuestRootAvailBytes: 50, GuestRootUsedBytes: 60}}}}
+	type m = map[string]any
+	for _, c := range []struct {
+		name           string
+		api            *sizesAPI
+		vm, info, host any
+	}{
+		{"full", full,
+			m{"vcpus": 4., "mem_used": 60., "mem_total": 100., "disk_used": 50., "disk_total": 100., "root": 60. / 90, "root_used": 60., "root_total": 100.,
+				"growth": -7., "growth_span": 600., "alloc": 9., "rss": 8.},
+			m{"running": true, "stalled": true, "provider": "claudesdk", "network": "wan", "allow": 2., "sudo": true},
+			m{"disk_free": 200. * gb, "disk_total": 500. * gb, "mem_committed": 1. * gb, "mem_cap": 2. * gb, "groups": 5., "running": 3.}},
+		{"old", old, nil, m{}, nil},
+		{"bad", bad, m{}, m{"network": "none", "allow_bad": true}, m{}},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			conn, frames := recConn(c.api)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			conn.ctx = ctx
+			conn.watchStats([]refIn{{Group: "a"}})
+			synctest.Wait()
+			f := frames()
+			if len(f) != 1 {
+				t.Fatalf("%s: %d frames", c.name, len(f))
+			}
+			st := f[0]["sessions"].([]any)[0].(m)["stats"].(m)
+			for k, v := range map[string][2]any{"vm": {st["vm"], c.vm}, "info": {st["info"], c.info}, "host": {f[0]["host"], c.host}} {
+				if !reflect.DeepEqual(v[0], v[1]) {
+					t.Errorf("%s: %s is %v, want %v", c.name, k, v[0], v[1])
+				}
+			}
+		})
+	}
 }

@@ -215,6 +215,9 @@ func toPBResources(r resourcesResp) *pb.ResourcesResp {
 			GuestDiskAvailBytes: g.GuestDiskAvailBytes,
 			GuestDiskUsedBytes:  g.GuestDiskUsedBytes,
 			GuestDiskUsedPct:    g.GuestDiskUsedPct,
+			GuestRootTotalBytes: g.GuestRootTotalBytes,
+			GuestRootAvailBytes: g.GuestRootAvailBytes,
+			GuestRootUsedBytes:  g.GuestRootUsedBytes,
 			MemCommittedMib:     g.MemCommittedMiB,
 		})
 	}

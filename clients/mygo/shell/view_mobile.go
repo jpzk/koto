@@ -64,6 +64,9 @@ func (a *App) mobileView(c *ui.Context) {
 	if !a.groupMenuShows() {
 		a.menu.open = false
 	}
+	if !a.statsMenuShows() {
+		a.statsMenu = false
+	}
 	ui.Column(c).Fill().Background(t.Background).Children(func() {
 		switch {
 		case a.view != nil:
