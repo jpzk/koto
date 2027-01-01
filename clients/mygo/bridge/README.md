@@ -249,6 +249,13 @@ cookie, and script running in the koto-web page itself could read the secret.
   with any other key or a bad value is refused before the daemon sees it. The
   daemon's ACL has the last word: network, size, root, autostart, kvm, ports
   and allow need an admin credential (`config_posture`).
+- `session_mode {group, session, mode}` gives one session the mode `plan`, `confirm` or
+  `yolo` (`bridge/sessmode.go`) through the daemon's `Config`. The answer is a
+  `session_ack` with op `mode`, the mode the daemon has now, and a `notice` when the old
+  turn has not ended yet. It may take 10 s and more; then every socket gets a `groups`
+  frame. A mode that the group's provider does not have (`modes` of a group) is refused
+  before the daemon sees it: the daemon would stop a running turn for it. So are a goal's
+  sessions. It needs an admin credential (`config_posture`).
 - `stats_watch {refs:[{group, session}]}` asks for one `fleet` frame every 3 s
   with the stats of all these sessions (at most 32), until the next
   `stats_watch`; one without refs ends it. However many sessions and sockets,

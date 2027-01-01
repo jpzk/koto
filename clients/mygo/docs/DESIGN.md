@@ -159,6 +159,25 @@ no target: 28 and 32 px.
 - A daemon from before `keep_listed` takes a named session off its list, and koto-web puts
   it back. If that fails the dialog says that the session was cleared and is off the list.
 
+## Change a session's mode
+
+- A chip in the message box always shows the mode, in the colour its letter has on the
+  rows: left on the desktop, beside the send button on the phone. It opens a picker with
+  a line per mode: a popover above the chip, a sheet from below on the phone. The mode
+  row of the panel opens the same one.
+- It is for this session only. Yolo asks "Run tools without asking?", No has the focus.
+- While a turn runs or a decision is open, any change first says that the running work is
+  stopped and begun again and that open approvals are denied. The daemon does both.
+- The chip and the rows keep the old mode until the daemon has confirmed, which may take
+  10 s and more. Meanwhile the chip has a spinner and a line in the box says what it
+  waits for. An error shows where errors do, and the old mode stays. For 5 s after the
+  answer a list from before cannot bring the old mode back (`modeCall`).
+- Only the modes of the group's provider are offered (`modes` of a group). A goal's
+  sessions show theirs and cannot be changed: the goal loop owns them. The same with an
+  older koto web, which sends no `modes`.
+- The phone's box has the model too only from 390 px on and while no turn runs; the
+  draft keeps 70 px at least (`TestModeComposerRoom`).
+
 ## Configure a group
 
 - "Configure <group>" is in the header's menu, the panel and the phone's sheet. The form

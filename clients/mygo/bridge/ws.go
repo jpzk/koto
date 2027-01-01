@@ -73,8 +73,9 @@ type inFrame struct {
 	On   bool    `json:"on"` // pin_group, pin_session: false lets it go
 	// sub: the bridge sends the session's history in one frame, then what
 	// happens, and keeps at it (follow.go).
-	Hold  bool `json:"hold"`
-	Force bool `json:"force"` // session_delete: also with live work
+	Hold  bool   `json:"hold"`
+	Force bool   `json:"force"` // session_delete: also with live work
+	Mode  string `json:"mode"`  // session_mode: plan, confirm or yolo
 	// history: older messages, in one frame too.
 	Batch bool `json:"batch"`
 }
@@ -113,8 +114,10 @@ type (
 		Sessions []sessionOut `json:"sessions"`
 		// NewMode is the mode a session created here starts in ("" = yolo).
 		NewMode string `json:"new_mode,omitempty"`
-		Pin     int64  `json:"pin,omitempty"`     // as a session's, in the same order
-		CanPin  bool   `json:"can_pin,omitempty"` // the daemon keeps pins (pins.go)
+		// Modes are the ones a session here can be given (session_mode).
+		Modes  []string `json:"modes,omitempty"`
+		Pin    int64    `json:"pin,omitempty"`     // as a session's, in the same order
+		CanPin bool     `json:"can_pin,omitempty"` // the daemon keeps pins (pins.go)
 	}
 	groupsFrame struct {
 		NoShell bool       `json:"no_shell,omitempty"` // no shared terminal (koto-web without -shell)
@@ -253,7 +256,7 @@ func buildGroups(groups map[string]*pb.GroupInfo, goals []*pb.GoalItem) []groupO
 				sess[i].Pending = int(p)
 			}
 		}
-		out = append(out, groupOut{Name: n, Running: gi.GetRunning(), Model: gi.GetModel(), Effort: gi.GetEffort(), Sessions: sess, NewMode: newSessionMode(gi.GetProvider()),
+		out = append(out, groupOut{Name: n, Running: gi.GetRunning(), Model: gi.GetModel(), Effort: gi.GetEffort(), Sessions: sess, NewMode: newSessionMode(gi.GetProvider()), Modes: sessionModes(gi.GetProvider()),
 			Pin: gi.GetPin(), CanPin: gi.GetCanPin()})
 	}
 	return out
@@ -546,6 +549,8 @@ type wsHandler struct {
 	recent recentCache
 	// deleting are the groups with a delete or clear under way (sessverbs.go).
 	deleting sync.Map
+	// moding are the sessions with a session_mode under way (sessmode.go).
+	moding sync.Map
 	// conns are the open sockets, for what all of them must hear (sessclear.go).
 	conns sync.Map
 	// configuring are the groups with a config_set under way (config.go).
@@ -748,7 +753,7 @@ func (c *conn) handle(raw []byte) {
 		c.errf("bad frame: " + err.Error())
 		return
 	}
-	named := f.Session // session_clear tells no name from "default"
+	named := f.Session // session_mode repeats it, session_clear tells no name from "default"
 	f.Session = normSession(f.Session)
 	switch f.T {
 	case "auth": // proved already (passGate), or -no-auth
@@ -784,6 +789,8 @@ func (c *conn) handle(raw []byte) {
 		go c.sessionDelete(f.Group, f.Session, f.Force)
 	case "session_clear":
 		go c.sessionClear(f.Group, named)
+	case "session_mode":
+		go c.sessionMode(f.Group, named, f.Mode)
 	case "pin_group", "pin_session":
 		c.pin(f)
 	case "config_get", "config_models", "config_set":
