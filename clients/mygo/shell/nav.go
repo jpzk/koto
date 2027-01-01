@@ -164,6 +164,8 @@ func (a *App) layers() []layer {
 		add(true, "conf", "", nil)
 		add(f.picking() != "", "pick", f.picking(), nil)
 	}
+	add(a.mode.open, "mode", "", nil)
+	add(a.mode.ask, "modeask", "", nil)
 	add(a.confirmOpen, "confirm", "", nil)
 	return out
 }
@@ -211,6 +213,10 @@ func (a *App) closeLayer(l layer) {
 		if a.conf != nil {
 			clear(a.conf.pick)
 		}
+	case "mode":
+		a.mode.open = false
+	case "modeask":
+		a.mode.ask = false
 	case "confirm":
 		a.confirmOpen = false
 	}

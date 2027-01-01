@@ -147,7 +147,7 @@ func (a *App) AskDelete(ref Ref) {
 }
 
 func (a *App) dialogOpen() bool {
-	return a.newSess.open || a.delSess.open || a.clr.open || a.confirmOpen || a.conf != nil
+	return a.newSess.open || a.delSess.open || a.clr.open || a.confirmOpen || a.conf != nil || a.mode.open || a.mode.ask
 }
 
 // createSession sends the form. The new session is selected, and so can be
@@ -461,6 +461,7 @@ func (a *App) sessionDialogs(c *ui.Context) {
 	a.deleteDialog(c)
 	a.clearDialog(c)
 	a.groupForm(c)
+	a.modeDialogs(c)
 }
 
 // dialogColumn is a dialog's content: as wide as the phone allows.

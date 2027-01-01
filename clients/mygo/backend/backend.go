@@ -106,7 +106,10 @@ type Group struct {
 	// NewMode is the permission mode a session created here starts in, ""
 	// is yolo.
 	NewMode string `json:"new_mode,omitempty"`
-	Pin     int64  `json:"pin,omitempty"` // as Session.Pin
+	// Modes are the permission modes a session here can be given: "plan",
+	// "confirm", "yolo". None: an older bridge, which cannot change one.
+	Modes []string `json:"modes,omitempty"`
+	Pin   int64    `json:"pin,omitempty"` // as Session.Pin
 	// CanPin: the daemon keeps pins. An older one, or an older bridge, does
 	// not say so, and then nothing here can be pinned.
 	CanPin bool `json:"can_pin,omitempty"`

@@ -2,8 +2,8 @@ package backend
 
 import "context"
 
-// Created is what the daemon made of a CreateSession: the permission mode
-// the session starts in ("" is yolo) and a remark, if there is one.
+// Created is what the daemon made of a CreateSession or SetSessionMode: the
+// permission mode the session has ("" is yolo) and a remark, if there is one.
 type Created struct{ Mode, Notice string }
 
 // ErrNotListed is a ClearSession whose first half worked: the conversation is
@@ -16,6 +16,16 @@ func (e ErrNotListed) Error() string { return e.Why }
 type ErrBusy struct{ Why string }
 
 func (e ErrBusy) Error() string { return e.Why }
+
+// ModeBackend is a Backend that can change a session's permission mode.
+type ModeBackend interface {
+	// SetSessionMode gives the session, "" or "default" for the default one,
+	// the mode "plan", "confirm" or "yolo" and returns the one the daemon says
+	// it has, with a remark if there is one. A running turn is stopped and
+	// begun again in it, and its open approvals are denied. It returns once the
+	// daemon has answered, which may take 10 s and more.
+	SetSessionMode(ctx context.Context, group, session, mode string) (Created, error)
+}
 
 // SessionBackend is a Backend that can create, delete and clear one session of
 // a group. All return once the daemon has answered. There is no way to ask for

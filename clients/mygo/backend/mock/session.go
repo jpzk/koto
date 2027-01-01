@@ -101,6 +101,31 @@ func (m *Mock) ClearSession(_ context.Context, group, session string) error {
 	return nil
 }
 
+var _ backend.ModeBackend = (*Mock)(nil)
+
+// SetSessionMode implements backend.ModeBackend, with the bridge's refusals.
+func (m *Mock) SetSessionMode(_ context.Context, group, session, mode string) (backend.Created, error) {
+	if err := m.onSession("mode "+mode, group, session); err != nil {
+		return backend.Created{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	g := m.groupAt(group)
+	if g == nil || strings.HasPrefix(session, "goal-") || !slices.Contains(g.Modes, mode) {
+		return backend.Created{}, errors.New("refused")
+	}
+	i := slices.IndexFunc(g.Sessions, func(s backend.Session) bool { return s.Name == session })
+	if i < 0 {
+		return backend.Created{}, fmt.Errorf("%s has no session %s", group, session)
+	}
+	if g.Sessions[i].Mode = mode; mode == "yolo" {
+		g.Sessions[i].Mode = ""
+	}
+	g.Sessions[i].Pending = 0
+	m.sendGroups()
+	return backend.Created{Mode: mode}, nil
+}
+
 // sendGroups sends the list to every subscriber. Caller holds mu.
 func (m *Mock) sendGroups() {
 	ev := backend.Event{T: backend.EvGroups, Groups: cloneGroups(m.groups)}

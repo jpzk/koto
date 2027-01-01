@@ -411,12 +411,16 @@ func dot(c *ui.Context, col ui.Color) { ui.Box(c).Width(8).Height(8).Radius(4).B
 // coral and amber also mean an error and a decision, so it is no pill and no
 // dot and does not sit where the status does.
 func (a *App) modeBadge(c *ui.Context, ref, mode string) {
+	a.mark("mode/"+ref, a.modeLetter(c, mode, a.metrics().subH).Label(modeTip(mode)))
+}
+
+// modeLetter is the square itself.
+func (a *App) modeLetter(c *ui.Context, mode string, side float32) ui.Element {
 	letter, col := modeLook(c.Theme(), mode)
-	side := a.metrics().subH
-	a.mark("mode/"+ref, ui.Row(c).Label(modeTip(mode)).Width(side).Height(side).Radius(sp1).Shrink(0).
+	return ui.Row(c).Width(side).Height(side).Radius(sp1).Shrink(0).
 		Justify(ui.Center).AlignItems(ui.Center).Background(col.Alpha(modeTint)).Children(func() {
 		ui.Text(c, letter).FontSize(txtS).FontWeight(wtBold).TextColor(col).NoWrap()
-	}))
+	})
 }
 
 // modeTint is how much of its colour a mode's badge is filled with.

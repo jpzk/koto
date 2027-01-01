@@ -511,8 +511,10 @@ func (a *App) composerCard(c *ui.Context) {
 	ui.Column(c.Key("card")).Radius(radL).Background(t.Surface).PaddingX(sp4).PaddingY(sp3).Gap(sp2).Children(func() {
 		a.draftBox(c, running).PaddingY(sp1)
 		a.attachMenuRow(c)
+		a.modeWaitLine(c)
 		ui.Row(c).Gap(sp2).AlignItems(ui.Center).Children(func() {
 			a.attachButton(c, icAttach)
+			a.modeChip(c)
 			ui.Spacer(c)
 			a.modelLabel(c)
 			a.sendButtons(c, running)
@@ -520,18 +522,26 @@ func (a *App) composerCard(c *ui.Context) {
 	})
 }
 
+// modelWidth is the least width of a phone whose message box has room for the
+// model beside the mode, and then not beside Interrupt. The panel has it too.
+const modelWidth = 390
+
 // composerPill is the phone's message box, after T3's: one rounded pill,
-// "+" (attach) on the left, the draft, then the model and send.
+// "+" (attach) and the mode on the left, the draft, then the model and send.
 func (a *App) composerPill(c *ui.Context, running bool) {
 	t := c.Theme()
 	ui.Column(c.Key("pill")).Radius(24).Background(t.Surface).PaddingX(sp1).PaddingY(2).Gap(sp1).Children(func() {
 		a.attachMenuRow(c)
+		a.modeWaitLine(c)
 		// Keyed, as the pill and what holds it are: a row coming or going
 		// above would else make the draft another element, without the focus.
 		ui.Row(c.Key("pill/row")).Gap(sp1).AlignItems(ui.Center).Children(func() {
 			a.attachButton(c, icPlus)
+			a.modeChip(c)
 			a.draftBox(c, running).Grow(1).Shrink(1).PaddingY(10).MinHeight(TouchTarget)
-			a.modelLabel(c)
+			if !running && a.width >= modelWidth {
+				a.modelLabel(c)
+			}
 			a.sendButtons(c, running)
 		})
 	})
