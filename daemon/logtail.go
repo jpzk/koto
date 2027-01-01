@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -665,7 +666,7 @@ func markTail(p string) bool {
 // session itself. Merge is stable, so within a stream the file order always
 // survives.
 func readHistory(g string, limit int, before float64) ([]Event, bool) {
-	return readHistoryCtx(context.Background(), g, limit, before)
+	return readHistoryCtx(context.Background(), g, limit, before, nil)
 }
 
 // readHistoryCtx is readHistory that gives up when the caller has (audit
@@ -674,13 +675,29 @@ func readHistory(g string, limit int, before float64) ([]Event, bool) {
 // actually is — and the caller that cancelled is not waiting for any of it.
 // Limits are still applied to whatever was read, so a cancelled call returns
 // consistent (if partial) data rather than a half-built slice.
-func readHistoryCtx(ctx context.Context, g string, limit int, before float64) ([]Event, bool) {
+//
+// With a session the page holds only its events: a page is the newest of what
+// it is of, and without this a busy session pushes a quiet one out of it.
+func readHistoryCtx(ctx context.Context, g string, limit int, before float64, session *string) ([]Event, bool) {
 	events := []Event{}
 	for _, p := range logPaths(g) {
 		if ctx.Err() != nil {
 			break
 		}
 		events = append(events, readStreamHistory(g, p)...)
+	}
+	if session != nil {
+		want := *session
+		if want == "-" || want == "default" {
+			want = ""
+		}
+		events = slices.DeleteFunc(events, func(ev Event) bool {
+			s := ev.Session
+			if s == "-" || s == "default" {
+				s = ""
+			}
+			return s != want
+		})
 	}
 	sort.SliceStable(events, func(i, j int) bool { return events[i].Ts < events[j].Ts })
 	// Apply paging filter: drop events at or after `before`, then keep the

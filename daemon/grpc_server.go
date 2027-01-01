@@ -595,7 +595,7 @@ func (s *kotoServer) History(ctx context.Context, r *pb.HistoryReq) (*pb.History
 	if err := ctx.Err(); err != nil {
 		return nil, status.FromContextError(err).Err()
 	}
-	evs, more := readHistoryCtx(ctx, r.Group, int(r.Limit), r.Before)
+	evs, more := readHistoryCtx(ctx, r.Group, int(r.Limit), r.Before, r.Session)
 	if err := ctx.Err(); err != nil {
 		return nil, status.FromContextError(err).Err()
 	}

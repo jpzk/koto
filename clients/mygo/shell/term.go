@@ -53,7 +53,13 @@ type termPane struct {
 }
 
 // CanShell reports whether the backend has the shared terminal.
-func (a *App) CanShell() bool { _, ok := a.be.(backend.ShellBackend); return ok }
+func (a *App) CanShell() bool {
+	if off, ok := a.be.(interface{ ShellOff() bool }); ok && off.ShellOff() {
+		return false
+	}
+	_, ok := a.be.(backend.ShellBackend)
+	return ok
+}
 
 // ShellOpen reports whether the terminal pane shows beside the chat.
 func (a *App) ShellOpen() bool { return a.termOpen }

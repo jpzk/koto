@@ -143,6 +143,10 @@ type sentFrame struct {
 func (c *conn) sent(f inFrame, why string, queued bool) {
 	switch {
 	case f.Req != 0:
+		if why != "" {
+			op, _, _ := strings.Cut(why, ":")
+			c.logErr(op, nil)
+		}
 		_ = c.send(sentFrame{T: "sent", Req: f.Req, OK: why == "", Msg: why, Queued: queued})
 	case why != "":
 		c.errf(why)

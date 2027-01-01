@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -263,9 +264,7 @@ func (m *Mock) Subscribe(ctx context.Context, group, session string) (<-chan bac
 	}
 	ch := make(chan backend.Event, 256+len(sd.log))
 	// Replay under the lock so no live event can slip in before it.
-	for _, ev := range sd.log {
-		ch <- ev
-	}
+	ch <- backend.Event{T: backend.EvHistory, Group: group, Session: session, Events: slices.Clone(sd.log)}
 	ch <- sd.usage
 	ch <- m.sessionStats(group, session, sd)
 	ch <- backend.Event{T: backend.EvTurn, Group: group, Session: session, State: sd.turn}

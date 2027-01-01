@@ -81,6 +81,11 @@ type chat struct {
 	rows   []logRow
 	rowsOf int
 	rowsOK bool
+	// loaded: its transcript came (transcript.go). slow: it takes long enough
+	// to say so. histErr is why it did not come, as shown.
+	loaded, slow bool
+	histErr      string
+	older        olderPages
 	// pics: a message has images, whose places are kept (placeUnbuilt).
 	pics bool
 }
@@ -405,12 +410,14 @@ func (a *App) show(ref Ref) {
 	ctx, cancel := context.WithCancel(a.ctx)
 	a.subRef, a.subCancel = ref, cancel
 	a.tel.opening(ch, seen)
+	a.awaitHistory(ctx, ch)
 	go func() {
 		events, err := a.be.Subscribe(ctx, ref.Group, ref.Session)
 		if err != nil {
 			a.post(func() {
 				if ctx.Err() == nil { // else another session was picked since
 					a.errText = err.Error()
+					ch.loaded = true // nothing more comes
 					a.tel.fail(telemetry.SubscribeFailed, err)
 				}
 			})
@@ -430,6 +437,8 @@ func (a *App) apply(ch *chat, ev backend.Event) {
 	_, dup := ch.byID[ev.ID]
 	a.tel.event(ch, &ev, dup)
 	switch ev.T {
+	case backend.EvHistory:
+		a.setHistory(ch, ev)
 	case backend.EvMsg, backend.EvTool:
 		if ev.QID != "" {
 			a.queueArrived(ch, ev.QID)

@@ -2302,10 +2302,13 @@ func (x *StateFrame) GetGlobalTokPerSec() float64 {
 }
 
 type HistoryReq struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Group         string                 `protobuf:"bytes,1,opt,name=group,proto3" json:"group,omitempty"`
-	Limit         int32                  `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`    // 0 => server default
-	Before        float64                `protobuf:"fixed64,3,opt,name=before,proto3" json:"before,omitempty"` // 0 => tail page; else events with ts < before
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Group  string                 `protobuf:"bytes,1,opt,name=group,proto3" json:"group,omitempty"`
+	Limit  int32                  `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`    // 0 => server default
+	Before float64                `protobuf:"fixed64,3,opt,name=before,proto3" json:"before,omitempty"` // 0 => tail page; else events with ts < before
+	// Set: only this session's events fill the page ("", "-" and "default" =
+	// the default session). Unset: the whole group's.
+	Session       *string `protobuf:"bytes,4,opt,name=session,proto3,oneof" json:"session,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2359,6 +2362,13 @@ func (x *HistoryReq) GetBefore() float64 {
 		return x.Before
 	}
 	return 0
+}
+
+func (x *HistoryReq) GetSession() string {
+	if x != nil && x.Session != nil {
+		return *x.Session
+	}
+	return ""
 }
 
 // Queue (see the Queue rpc comment). session "" = the default session.
@@ -8170,12 +8180,15 @@ const file_koto_proto_rawDesc = "" +
 	"\x12global_tok_per_sec\x18\x03 \x01(\x01R\x0fglobalTokPerSec\x1aJ\n" +
 	"\vGroupsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12%\n" +
-	"\x05value\x18\x02 \x01(\v2\x0f.koto.GroupInfoR\x05value:\x028\x01\"P\n" +
+	"\x05value\x18\x02 \x01(\v2\x0f.koto.GroupInfoR\x05value:\x028\x01\"{\n" +
 	"\n" +
 	"HistoryReq\x12\x14\n" +
 	"\x05group\x18\x01 \x01(\tR\x05group\x12\x14\n" +
 	"\x05limit\x18\x02 \x01(\x05R\x05limit\x12\x16\n" +
-	"\x06before\x18\x03 \x01(\x01R\x06before\":\n" +
+	"\x06before\x18\x03 \x01(\x01R\x06before\x12\x1d\n" +
+	"\asession\x18\x04 \x01(\tH\x00R\asession\x88\x01\x01B\n" +
+	"\n" +
+	"\b_session\":\n" +
 	"\bQueueReq\x12\x14\n" +
 	"\x05group\x18\x01 \x01(\tR\x05group\x12\x18\n" +
 	"\asession\x18\x02 \x01(\tR\asession\"\xce\x01\n" +
@@ -9091,6 +9104,7 @@ func file_koto_proto_init() {
 		(*ShellInput_Resize)(nil),
 		(*ShellInput_Close)(nil),
 	}
+	file_koto_proto_msgTypes[20].OneofWrappers = []any{}
 	file_koto_proto_msgTypes[24].OneofWrappers = []any{}
 	file_koto_proto_msgTypes[40].OneofWrappers = []any{}
 	file_koto_proto_msgTypes[42].OneofWrappers = []any{}

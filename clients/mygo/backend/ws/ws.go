@@ -80,6 +80,7 @@ type Client struct {
 	acts    map[string]backend.Event // every group's live phase, replayed to a new sub
 	inbox   *backend.Event           // the latest inbox snapshot, replayed to a new sub
 	watch   []backend.SessionRef     // what WatchStats last asked for (stats.go)
+	noShell bool                     // the bridge has no shared terminal
 	// statsHeld: ShowStats(false), the open session's stats are not shown.
 	statsHeld bool
 	// Calls waiting for their inbox_result or sent frame, by req (ask).
@@ -262,8 +263,8 @@ func (c *Client) resubscribe(conn Conn, sub *subscription) bool {
 	current := c.sub == sub
 	c.mu.Unlock()
 	return !current ||
-		c.writeOn(conn, frame{T: "sub", Group: sub.group, Session: sub.session}) == nil &&
-			c.writeOn(conn, frame{T: "history", Group: sub.group, Session: sub.session}) == nil
+		c.writeOn(conn, frame{T: "sub", Group: sub.group, Session: sub.session, Hold: true}) == nil &&
+			c.writeOn(conn, frame{T: "history", Group: sub.group, Session: sub.session, Batch: true}) == nil
 }
 
 // dispatch routes one bridge frame. Unknown kinds and frames that do not
@@ -299,6 +300,7 @@ func (c *Client) dispatch(raw []byte) {
 	defer c.mu.Unlock()
 	switch ev.T {
 	case backend.EvGroups:
+		c.noShell = ev.NoShell
 		for _, w := range c.want {
 			w <- ev.Groups // buffered 1, each waiter served once
 		}
@@ -327,7 +329,7 @@ func (c *Client) dispatch(raw []byte) {
 		if c.sub != nil {
 			c.sub.push(ev)
 		}
-	case backend.EvMsg, backend.EvDelta, backend.EvTool, backend.EvUsage, backend.EvTurn, backend.EvStats, backend.EvQueue:
+	case backend.EvMsg, backend.EvDelta, backend.EvTool, backend.EvUsage, backend.EvTurn, backend.EvStats, backend.EvQueue, backend.EvHistory:
 		if c.sub != nil && ev.Group == c.sub.group && ev.Session == c.sub.session {
 			c.sub.push(ev)
 		}
@@ -356,8 +358,10 @@ type frame struct {
 	Set      map[string]string    `json:"set,omitempty"`
 	Restart  bool                 `json:"restart,omitempty"`
 	Provider string               `json:"provider,omitempty"`
-	Refs     []backend.SessionRef `json:"refs,omitempty"` // stats_watch
-	On       bool                 `json:"on,omitempty"`   // pin_group, pin_session
+	Refs     []backend.SessionRef `json:"refs,omitempty"`  // stats_watch
+	On       bool                 `json:"on,omitempty"`    // pin_group, pin_session
+	Hold     bool                 `json:"hold,omitempty"`  // sub: live events wait for the history
+	Batch    bool                 `json:"batch,omitempty"` // history: in one frame
 }
 
 func (c *Client) writeOn(conn Conn, f frame) error {
@@ -418,8 +422,9 @@ func (c *Client) drop(w chan []backend.Group) {
 
 // Subscribe makes (group, session) the socket's subscription, replacing
 // (and closing) any previous one. The transcript is requested with
-// "history" and arrives as msg/tool events, as after every reconnect, so
-// subscribers must treat a repeated id as an update. Offline, the sub is
+// "history" and arrives as one EvHistory, as after every reconnect, so
+// subscribers must take it as the new state. A bridge that is older sends
+// it as msg and tool events: a repeated id is an update. Offline, the sub is
 // sent when the socket comes back. Callers may race: a call whose ctx is
 // done by its turn replaces nothing and returns ctx's error.
 func (c *Client) Subscribe(ctx context.Context, group, session string) (<-chan backend.Event, error) {
@@ -450,8 +455,8 @@ func (c *Client) Subscribe(ctx context.Context, group, session string) (<-chan b
 	conn := c.conn
 	c.mu.Unlock()
 	if conn != nil {
-		_ = c.writeOn(conn, frame{T: "sub", Group: group, Session: session})
-		_ = c.writeOn(conn, frame{T: "history", Group: group, Session: session})
+		_ = c.writeOn(conn, frame{T: "sub", Group: group, Session: session, Hold: true})
+		_ = c.writeOn(conn, frame{T: "history", Group: group, Session: session, Batch: true})
 	}
 	go func() {
 		select {
@@ -469,11 +474,10 @@ func (c *Client) Subscribe(ctx context.Context, group, session string) (<-chan b
 	return s.out, nil
 }
 
-// History requests older messages. The bridge streams them as "msg"
-// frames on the socket without an end marker, so they are delivered to
-// the active subscription of that session and History returns none.
+// History requests older messages. They come as one EvHistory with that Before
+// on the subscription of the session, and History returns none.
 func (c *Client) History(_ context.Context, group, session string, before float64) ([]backend.Msg, error) {
-	return nil, c.write(frame{T: "history", Group: group, Session: session, Before: before})
+	return nil, c.write(frame{T: "history", Group: group, Session: session, Before: before, Batch: true})
 }
 
 // Interrupt stops the running turn.
