@@ -98,7 +98,7 @@ Background jobs show nowhere for now (`showJobs` in shell/tree.go).
 - Streaming cursor on the running assistant message -> unchanged.
 - Live line "spinner phase · clocks (detail) Stop" while a turn runs -> unchanged.
 - Header status of the SELECTED session (section 0)  D: beside the title. M: in the thread sub
-  line. tok/s, its sparkline and the fleet sum: Usage card, "Output", M also the Stats tab.
+  line. tok/s, its sparkline and the fleet sum: Usage card, "Output", M also the Stats tab, by group.
 - Images: thumbnails in user bubbles (click opens viewer) -> unchanged.
 - Auto-follow log end, keep position when scrolled up -> unchanged.
 - Error text (errText)  D: error line above the composer (was not shown on desktop before,
@@ -119,7 +119,7 @@ Background jobs show nowhere for now (`showJobs` in shell/tree.go).
 ## 4. Right panel (desktop, toggleable) / mobile equivalent
 
 - Context card (T3 machine card): group and its VM, session, turn, model, mode, pending
-  decisions. Usage card under it: context, limits, VM, output. No branch/commit/changes/open-in-editor (no git data in koto).
+  decisions. Usage card under it: context, limits, VM with its root filesystem, output. No branch/commit/changes/open-in-editor (no git data in koto).
 - "Goals · N running" (T3 Lineage): the session's goals (status, i/max, opens the goal
   session). No per-child elapsed time (pending operator).
 - Panel starts hidden (chat keeps the width). D: top bar icons [inbox] [terminal] [context
@@ -136,8 +136,8 @@ Background jobs show nowhere for now (`showJobs` in shell/tree.go).
 - Sidebar hide/show  D: collapse icon next to "koto web", show icon in the top bar.
 - Connection state + log out  D: sidebar footer [dot + state] [log out icon]. M: Settings tab
   (connection, Log out, zoom hint text); moved off the old list footer.
-- Stats (NEW tab, T3 stats)  M: Stats tab = fleet tok/s + a usage card per group, opened before
-  or not, and per other session that sent stats (`stats.go`). While the tab is on screen the
+- Stats (NEW tab, T3 stats)  M: Stats tab = a card for all groups (tok/s, limits, host), a menu, and a
+  short card per group or the picked one in full (`statsview.go`, DESIGN.md "Stats"). While it shows the
   bridge sends all of them in one message every 3 s (`stats_watch`, `fleet`). A number without a
   new value for 15 s, or from before a lost connection, says "old". D: the usage card in the right
   panel (M: also the context sheet). Under the composer one line: "76% context", plus at most

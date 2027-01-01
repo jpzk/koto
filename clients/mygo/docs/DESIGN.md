@@ -178,6 +178,26 @@ Title, then one short muted status. The group shows in the desktop header only
 when the sidebar is hidden (the selected row has it otherwise). tok/s moved to
 the Usage card. The inbox count overlaps its icon.
 
+## Stats (phone tab)
+
+Groups only, never a session: a group with ten sessions has one card. What is
+about a session (context, cache, tokens) stays in its Usage card.
+
+- On top one card for all groups: the output in large, the account's limits once,
+  from the newest reading of any group, the host's disk, the memory promised to
+  VMs and how many groups run.
+- Under it the menu, "Show: All groups". Open, it lists every group with its
+  speed, 44 px a row, in the place of the cards. Back closes it.
+- All groups: a short card each, by name, with output, cpu, memory, disk and the
+  root filesystem ("rootfs"), which fills up with installed packages.
+- One group: a single card in full. The sizes stand under the bars ("1.7 of 4 GB"),
+  then what it costs the host, its setup, and its work over all its sessions.
+- A picked group that goes away leads back to all groups.
+- What is not known has no row; it is never a 0. What is old says "old", and a part
+  of the top card that is older than the speed says so itself.
+- The desktop has no Stats place. Its right panel has the Usage card of the open
+  session, with the VM and the root filesystem of its group.
+
 ## Inbox
 
 - Decisions first, the one that waits longest on top, then the notes. A card has
