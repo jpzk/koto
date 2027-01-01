@@ -47,6 +47,10 @@
   so it cannot use up the tries of a pairing code by itself.
 
 ### Added
+- Groups on Fedora keep their packages up to date: `dnf upgrade` runs in the guest on a
+  fresh system disk and then at a start when the last good run is older than a day. It
+  runs in the background and turns work meanwhile. Without a network or with little space
+  nothing changes. See [docs/images.md](docs/images.md#package-updates) (#321).
 - koto web: a large photo or screenshot is made smaller on your device before it is
   sent, a phone photo to roughly a tenth. The attachment shows the size that goes,
   and "Original" sends that one picture in full. Location and camera data are removed

@@ -66,14 +66,14 @@ Source: `daemon/image_cli.go` (CLI), `daemon/imagecmd.go` (daemon side).
   TSV row each: `name label source digest created` (`-` = empty; source is
   `builtin`, the ref recorded at add/update, `-` for a catalog entry with none, else the well-known ref). The list is
   defined once in `daemon/ociimage/known.go`:
-  - `default` -> `koto-default` (built-in Fedora rootfs, nothing to pull)
+  - `fedora` -> `docker.io/library/fedora@sha256:...`, the default, pinned by digest
   - `debian` -> `docker.io/library/debian:latest`
   - `ubuntu` -> `docker.io/library/ubuntu:latest`
   - `kali` -> `docker.io/kalilinux/kali-rolling:latest`
 
   `add <name>` without a ref works for these names: the daemon fills in the
-  ref from that list. "latest" is resolved to a digest at add time and
-  pinned like any other entry.
+  ref from that list. For the others "latest" is resolved to a
+  digest at add time and pinned like any other entry.
 
 Image age is logged, never enforced: koto has no age gate (`ociimage.Pull`).
 
@@ -166,12 +166,13 @@ Per-group key `image=<catalog name>` (`daemon/config_image.go`):
 
 Drives (`daemon/fcimage.go`, `ociimage.FixedDevices`):
 
-- `vda` `tools.img` read-only: koto guest agent (`fc-agent`), claude, codex
-  and sidecar scripts, mounted at `/opt/koto`.
+- `vda` `guest.img` read-only: koto guest agent (`fc-agent`), node, npm, claude,
+  codex, pi, tmux and the sidecar scripts, mounted at `/opt/koto`.
 - `vdb` `workspace.img` read-write: the existing `/workspace` disk. Image
   operations never touch it.
 - `vdc` `sys.img` read-write, per group: the overlay upper layer (your
-  `apt install`s and `/etc` edits live here).
+  `apt install`s, `/etc` edits and the [package updates](#package-updates) live
+  here). 4 GB.
 - `vdd..` one read-only ext4 drive per OCI layer, bottom to top.
 
 Every drive carries the group's disk rate limiter, as the default boot's
@@ -252,16 +253,46 @@ daemon makes during a pull goes through the same policy
   retried, up to 3 attempts. Cancelling the `koto image` call (Ctrl-C, or
   the client disconnecting) cancels the requests in flight.
 
-## tools.img
+## guest.img
 
-`tools.img` is derived on the host from the shipped, already-verified
-`fcassets/rootfs.img` (`ociimage.RootfsTools`): the needed files are dumped
-with `debugfs` and written into a small read-only ext4. Nothing is
-downloaded. It is keyed by the rootfs hash (and an optional `KOTO_IMAGE_AGENT`
-override for a development fc-agent), so a koto update rebuilds it.
+`guest.img` is a signed release asset (`fcguest/build-guest.sh`), attached as it is.
+Its version changes with a koto update, never inside the guest. A state directory that
+has only the old `rootfs.img` gets the same tools derived from that on the host
+(`ociimage.RootfsTools`, `tools/<key>.img`).
 
-Follow-up: build and sign `tools.img` in the release pipeline next to
-`rootfs.img` instead of deriving it on each host.
+## Package updates
+
+A base image has the packages of the day it was made. So on Fedora the guest agent
+updates them inside the VM (`fcguest/pkgupdate.go`):
+
+```sh
+dnf upgrade -y --refresh --setopt=install_weak_deps=False
+dnf clean all
+```
+
+- **When:** at the first start on a fresh `sys.img` (new group, `image apply`), and then
+  at a start when the last good run is older than 24 hours. A group that runs for weeks
+  is updated at its next start, not in between.
+- **Where:** only if `/etc/os-release` says `ID=fedora` and `/usr/bin/dnf` exists. Other
+  images, also those derived from Fedora with another `ID`, are left alone: use
+  `provision.sh` there.
+- **How:** in the background, with the lowest priority for CPU and disk. The start of the
+  VM does not wait and turns run meanwhile. `provision.sh` does wait, because both need
+  the rpm lock; `/run/koto-provisioning` exists during that time too.
+- **As root, also with `root=no`.** It is koto's own fixed command. Environment, working
+  directory and arguments are fixed, and nothing in `/workspace` is read. `provision.sh`
+  is different, see below.
+- **Limits:** at least 1 GB free on `/`, 20 minutes, and a group with `network=none` is
+  skipped. After a skipped or failed run the group works as before and the next start
+  tries again.
+- **Never a new Fedora release.** Fedora 45 stays 45; that is `image apply`. Signatures
+  are checked as Fedora's own configuration says.
+- **Log:** `/var/log/koto-update.log`, the last run only. The time of the last good run is
+  in `/var/lib/koto/updated`, which is in `sys.img`, so a rollback brings back the one of
+  that disk.
+- **Off:** `sudo touch /etc/koto/no-update` in a group with `root=yes`. The file is in
+  `sys.img`, so a fresh one does not have it. With `root=no` nobody in the guest can write
+  there: put the file into an image of your own.
 
 ## Updating an image, provisioning, rollback
 
@@ -274,7 +305,8 @@ koto image rollback mygroup
 `apply` archives the group's `sys.img` as `sys-<olddigest12>.img` and boots
 the new base with a fresh `sys.img`, so system changes made on the old base
 are gone while `/workspace` is untouched. If `/workspace/.koto/provision.sh`
-exists it runs on the first boot of each new base, after the network is up
+exists it runs on the first boot of each new base, after the network is up and
+the [package update](#package-updates) is over
 (marker `/var/lib/koto/provisioned` inside `sys.img`, log
 `/var/log/koto-provision.log`); put your `apt install` lines there.
 
@@ -299,8 +331,6 @@ changed under `/` (sudoers, setuid files, units) does not carry over.
 ## Limitations in image mode
 
 - musl images (Alpine): `add` warns; claude (glibc) will not run.
-- providers that need `node` (venice, pi) need `node` in the image.
-- shell attach (`/shell`, `koto ctl shell`) needs `tmux` in the image.
 - `root=yes` needs `sudo` in the image (the root filesystem is writable via
   the sys overlay anyway).
 - the image config's `Env` (e.g. `LD_LIBRARY_PATH`, a custom `PATH`) is not
