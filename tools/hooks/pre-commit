@@ -38,7 +38,9 @@
 # DIGEST (linux/amd64 manifest). v1.10.1, 2026-11-12, bumped in chore/bump-all
 # with the 6-week age rule waived by the operator; v1.10.0+ also stops running
 # repo-local git textconv helpers during scans (GHSA-93cv-92xc-php5).
-# A native `betterleaks` on PATH is preferred.
+# Stays on 1.x: betterleaks 2 has no --pre-commit and --staged (checked with 2.0.3,
+# 2027-01-01), so it cannot scan what a commit is about to add.
+# A native `betterleaks` on PATH is preferred, a 1.x for the same reason.
 
 set -u
 

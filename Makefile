@@ -947,7 +947,7 @@ metrics:
 # 6-week age rule waived by the operator): betterleaks v1.10.1 (2026-11-12 — gitleaks' author's
 # successor project, drop-in flags; config passed explicitly via --config since
 # v1.10.0 stopped auto-loading it; see tools/hooks/pre-commit for why)
-# and trufflehog v3.100.1 (2026-11-23). Neither tool recognises koto's own byte-random tokens or the
+# and trufflehog v3.101.0 (2026-12-22). Neither tool recognises koto's own byte-random tokens or the
 # sk-ant-oat01- OAuth token (canary-tested 2026-09-05), so secrets-scan also
 # greps history for the LIVE values in the installed creds dir, verbatim (one
 # per line — the token files carry no trailing newline, so a bare cat glues
@@ -955,7 +955,7 @@ metrics:
 # lists every credential-shaped filename ever committed. creds/ staying out of
 # the tree is .gitignore's job; these are the checks that it did.
 BETTERLEAKS_IMAGE ?= ghcr.io/betterleaks/betterleaks@sha256:07ef039be491a6c076b239dd8b8e42fdde984af6609c8541bdb7c9507708403e
-TRUFFLEHOG_IMAGE  ?= docker.io/trufflesecurity/trufflehog@sha256:9c7a8325d43a4af2960d3f21d61a08981d8a1bf0542e007efa2e47097e386452
+TRUFFLEHOG_IMAGE  ?= docker.io/trufflesecurity/trufflehog@sha256:690ced359cf0dbb746e191ec3e418e0624aeb7af919944128137ce5220e0bdbf
 SCAN_RUN = $(CONTAINER) run --rm --security-opt label=disable -v "$(CURDIR):/src:ro" -w /src \
   -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src
 
