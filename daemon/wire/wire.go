@@ -319,10 +319,15 @@ type GroupResources struct {
 	// GuestDiskUsedPct is the guest filesystem's own fullness — the figure
 	// that answers "is this group about to wedge". AllocPct answers a
 	// different question (host cost against what was provisioned).
-	GuestDiskUsedPct   float64 `json:"guest_disk_used_pct,omitempty"`
-	GuestMemTotalBytes int64   `json:"guest_mem_total_bytes,omitempty"`
-	GuestMemAvailBytes int64   `json:"guest_mem_avail_bytes,omitempty"`
-	GuestMemUsedPct    float64 `json:"guest_mem_used_pct,omitempty"`
+	GuestDiskUsedPct float64 `json:"guest_disk_used_pct,omitempty"`
+	// GuestRoot* are the guest's / (the group's sys.img), where installed
+	// packages go. Fullness is used/(used+avail), as for the disk.
+	GuestRootTotalBytes int64   `json:"guest_root_total_bytes,omitempty"`
+	GuestRootAvailBytes int64   `json:"guest_root_avail_bytes,omitempty"`
+	GuestRootUsedBytes  int64   `json:"guest_root_used_bytes,omitempty"`
+	GuestMemTotalBytes  int64   `json:"guest_mem_total_bytes,omitempty"`
+	GuestMemAvailBytes  int64   `json:"guest_mem_avail_bytes,omitempty"`
+	GuestMemUsedPct     float64 `json:"guest_mem_used_pct,omitempty"`
 	// MemCommittedMiB is the VM's share of the fleet memory cap while it
 	// runs (mem_mib + VMM margin — what admission charges); 0 when stopped.
 	MemCommittedMiB int32 `json:"mem_committed_mib,omitempty"`

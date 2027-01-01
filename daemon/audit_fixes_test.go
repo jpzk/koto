@@ -8470,7 +8470,7 @@ func TestGuestFilesystemCountersAreValidated(t *testing.T) {
 	mk := func(bs, blocks, free, avail int64) string {
 		return fmt.Sprintf("%s %d %d %d %d\n", resGuestProbeTag, bs, blocks, free, avail)
 	}
-	if tot, av, used := resParseGuestFS(mk(4096, 1000, 400, 300)); tot != 4096000 || av != 1228800 || used != 2457600 {
+	if tot, av, used := resParseGuestFS(mk(4096, 1000, 400, 300), resGuestProbeTag); tot != 4096000 || av != 1228800 || used != 2457600 {
 		t.Fatalf("an honest reading was mangled: %d %d %d", tot, av, used)
 	}
 	for name, probe := range map[string]string{
@@ -8483,7 +8483,7 @@ func TestGuestFilesystemCountersAreValidated(t *testing.T) {
 		"negative block size":  mk(-4096, 1000, 400, 300),
 		"negative block count": mk(4096, -1000, 0, 0),
 	} {
-		tot, av, used := resParseGuestFS(probe)
+		tot, av, used := resParseGuestFS(probe, resGuestProbeTag)
 		if tot != 0 || av != 0 || used != 0 {
 			t.Errorf("%s produced %d/%d/%d instead of unknown", name, tot, av, used)
 		}

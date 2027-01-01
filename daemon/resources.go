@@ -45,6 +45,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -119,6 +120,10 @@ type resGuestMem struct {
 	diskTotal int64
 	diskAvail int64
 	diskUsed  int64
+	// rootTotal/rootAvail/rootUsed are the guest's / (see resRootFSTag).
+	rootTotal int64
+	rootAvail int64
+	rootUsed  int64
 	at        time.Time
 }
 
@@ -158,10 +163,17 @@ const resGuestExecPar = 8
 // parser now finds its own data anywhere in the output, in any order.
 const resGuestProbeTag = "KOTOFS"
 
-const resGuestProbe = `stat -f -c '` + resGuestProbeTag + ` %S %b %f %a' /workspace; cat /proc/meminfo`
+// resRootFSTag marks the line of the guest's /, which is an overlay on the
+// group's sys.img: statfs on it answers for that disk, the one a package
+// install fills up. A tag and a line of its own, so that a / that cannot be
+// read costs neither of the other two figures.
+const resRootFSTag = "KOTOROOT"
 
-// resParseGuestFS pulls the guest /workspace filesystem out of the probe
-// output: the tagged line is block size, total blocks, FREE blocks, and blocks
+const resGuestProbe = `stat -f -c '` + resGuestProbeTag + ` %S %b %f %a' /workspace; ` +
+	`stat -f -c '` + resRootFSTag + ` %S %b %f %a' /; cat /proc/meminfo`
+
+// resParseGuestFS pulls the filesystem tagged tag (/workspace or /) out of the
+// probe output: the tagged line is block size, total blocks, FREE blocks, and blocks
 // AVAILABLE to unprivileged users. All three counts, because used is not
 // total-minus-available: ext4 reserves ~5% of the filesystem for root, which
 // is neither used nor available to the agent. Deriving used from the other two
@@ -173,10 +185,10 @@ const resGuestProbe = `stat -f -c '` + resGuestProbeTag + ` %S %b %f %a' /worksp
 //
 // Scans for its tagged line rather than assuming a position, so nothing else
 // the probe prints can break it. Missing or unparseable → zeros = unknown.
-func resParseGuestFS(s string) (total, avail, used int64) {
+func resParseGuestFS(s, tag string) (total, avail, used int64) {
 	for _, line := range strings.Split(s, "\n") {
 		f := strings.Fields(line)
-		if len(f) < 5 || f[0] != resGuestProbeTag {
+		if len(f) < 5 || f[0] != tag {
 			continue
 		}
 		bs, err1 := strconv.ParseInt(f[1], 10, 64)
@@ -293,7 +305,7 @@ func resSweepGuestMem(groups []string) {
 		go func(g string) {
 			defer wg.Done()
 			running := fcRunning(g)
-			var total, avail, dTotal, dAvail, dUsed int64
+			var total, avail, dTotal, dAvail, dUsed, rTotal, rAvail, rUsed int64
 			probe := running
 			if running {
 				select {
@@ -314,7 +326,8 @@ func resSweepGuestMem(groups []string) {
 				<-sem
 				if err == nil && rc == 0 {
 					total, avail = resParseMemInfo(out)
-					dTotal, dAvail, dUsed = resParseGuestFS(out)
+					dTotal, dAvail, dUsed = resParseGuestFS(out, resGuestProbeTag)
+					rTotal, rAvail, rUsed = resParseGuestFS(out, resRootFSTag)
 					// The probe runs `stat` and `cat` inside the guest, as the
 					// guest's own user — and a root=yes group has a writable
 					// /usr overlay, so it can replace both (audit 2026-09-11
@@ -323,13 +336,15 @@ func resSweepGuestMem(groups []string) {
 					// gave the VM, so a reading outside it is provably a lie
 					// and is dropped rather than cached, hashed and alerted on.
 					total, avail, dTotal, dAvail, dUsed = resValidateGuest(g, total, avail, dTotal, dAvail, dUsed)
+					rTotal, rAvail, rUsed = resValidateRoot(g, rTotal, rAvail, rUsed)
 				}
 			}
 			resGuestMu.Lock()
 			defer resGuestMu.Unlock()
 			prev, had := resGuestMap[g]
 			fresh := resGuestMem{totalBytes: total, availBytes: avail,
-				diskTotal: dTotal, diskAvail: dAvail, diskUsed: dUsed}
+				diskTotal: dTotal, diskAvail: dAvail, diskUsed: dUsed,
+				rootTotal: rTotal, rootAvail: rAvail, rootUsed: rUsed}
 			if next, keep := resGuestRetain(prev, had, running, fresh, now); keep {
 				resGuestMap[g] = next
 			} else {
@@ -369,14 +384,35 @@ func resValidateGuest(g string, mTotal, mAvail, dTotal, dAvail, dUsed int64) (in
 	// Filesystem: /workspace is the workspace image, so its size is the
 	// ceiling; used and available both come out of the same filesystem and
 	// cannot together exceed it.
-	if dTotal < 0 || dAvail < 0 || dUsed < 0 || dAvail > dTotal || dUsed > dTotal ||
-		dUsed+dAvail > dTotal || (diskBytes > 0 && dTotal > diskBytes) {
+	if !resFSPlausible(dTotal, dAvail, dUsed, diskBytes) {
 		if dTotal != 0 || dAvail != 0 || dUsed != 0 {
 			resGuestLie(g, "filesystem")
 		}
 		dTotal, dAvail, dUsed = 0, 0, 0
 	}
 	return mTotal, mAvail, dTotal, dAvail, dUsed
+}
+
+// resFSPlausible: a guest-reported filesystem is coherent and fits its disk.
+// limit <= 0 means the disk's size is not known.
+func resFSPlausible(total, avail, used, limit int64) bool {
+	return total >= 0 && avail >= 0 && used >= 0 && avail <= total && used <= total-avail &&
+		(limit <= 0 || total <= limit)
+}
+
+// resValidateRoot is resValidateGuest for the guest's /. Its disk is the
+// group's sys.img. Without one the VM runs the old read-only rootfs.img, which
+// nothing can fill: that one reads as unknown, not as a full disk.
+func resValidateRoot(g string, total, avail, used int64) (int64, int64, int64) {
+	fi, err := os.Lstat(filepath.Join(vol(g), "sys.img"))
+	if err != nil || !fi.Mode().IsRegular() {
+		return 0, 0, 0
+	}
+	if !resFSPlausible(total, avail, used, fi.Size()) {
+		resGuestLie(g, "root filesystem")
+		return 0, 0, 0
+	}
+	return total, avail, used
 }
 
 // resGuestLie logs an implausible reading once in a while per subject. At warn
@@ -1027,6 +1063,10 @@ type groupResources struct {
 	GuestDiskTotal int64
 	GuestDiskAvail int64
 	GuestDiskUsed  int64
+	// GuestRoot* are the same for the guest's / (sys.img). 0 = unknown.
+	GuestRootTotal int64
+	GuestRootAvail int64
+	GuestRootUsed  int64
 	// MemCommittedMiB is the group's share of the fleet memory cap while it
 	// runs (MemMiB + VMM margin); 0 when stopped.
 	MemCommittedMiB int32
@@ -1083,6 +1123,9 @@ func resourcesCtlResp() resourcesResp {
 			GuestDiskTotalBytes: g.GuestDiskTotal,
 			GuestDiskAvailBytes: g.GuestDiskAvail,
 			GuestDiskUsedBytes:  g.GuestDiskUsed,
+			GuestRootTotalBytes: g.GuestRootTotal,
+			GuestRootAvailBytes: g.GuestRootAvail,
+			GuestRootUsedBytes:  g.GuestRootUsed,
 			MemCommittedMiB:     g.MemCommittedMiB,
 		}
 		if g.DeclaredBytes > 0 {
@@ -1206,6 +1249,7 @@ func resourcesSnapshotLocked() ([]groupResources, hostResources) {
 			gr.GuestMemTotal, gr.GuestMemAvail = gm.totalBytes, gm.availBytes
 			gr.GuestDiskTotal, gr.GuestDiskAvail = gm.diskTotal, gm.diskAvail
 			gr.GuestDiskUsed = gm.diskUsed
+			gr.GuestRootTotal, gr.GuestRootAvail, gr.GuestRootUsed = gm.rootTotal, gm.rootAvail, gm.rootUsed
 		}
 		resGuestMu.Unlock()
 		// Allocation is read LIVE, never from the ring. The ring lags by up to

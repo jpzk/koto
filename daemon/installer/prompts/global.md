@@ -444,6 +444,7 @@ through these verbs:
   touches a peer's VM and never boots one. Per group you get
   `guest_disk_used_pct` (**how full the disk actually is — use this one**),
   `guest_disk_total_bytes` / `guest_disk_avail_bytes` / `guest_disk_used_bytes`,
+  the same three as `guest_root_*_bytes` for `/`, where installed packages go,
   `guest_mem_used_pct`, and `alloc_bytes` / `declared_bytes` / `alloc_pct`
   (host COST, not fullness — allocation is a high-water mark: virtio-blk has
   no discard, so a block the guest frees is never returned. A churny group can

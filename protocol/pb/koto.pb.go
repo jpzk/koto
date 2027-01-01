@@ -5199,8 +5199,15 @@ type GroupResources struct {
 	// runs: mem_mib + the per-VM VMM margin — the same figure fcHostMemAdmit
 	// charges against HostResources.mem_cap_mib. 0 for a stopped group.
 	MemCommittedMib int32 `protobuf:"varint,19,opt,name=mem_committed_mib,json=memCommittedMib,proto3" json:"mem_committed_mib,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Guest-reported / filesystem, mirrored as guest_disk_* is and with the same
+	// meaning of total, avail and used. / is an overlay on the group's sys.img,
+	// the disk that installed packages fill. 0 = unknown, also for a VM without
+	// a sys.img (read-only root).
+	GuestRootTotalBytes int64 `protobuf:"varint,20,opt,name=guest_root_total_bytes,json=guestRootTotalBytes,proto3" json:"guest_root_total_bytes,omitempty"`
+	GuestRootAvailBytes int64 `protobuf:"varint,21,opt,name=guest_root_avail_bytes,json=guestRootAvailBytes,proto3" json:"guest_root_avail_bytes,omitempty"`
+	GuestRootUsedBytes  int64 `protobuf:"varint,22,opt,name=guest_root_used_bytes,json=guestRootUsedBytes,proto3" json:"guest_root_used_bytes,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *GroupResources) Reset() {
@@ -5362,6 +5369,27 @@ func (x *GroupResources) GetGuestDiskUsedPct() float64 {
 func (x *GroupResources) GetMemCommittedMib() int32 {
 	if x != nil {
 		return x.MemCommittedMib
+	}
+	return 0
+}
+
+func (x *GroupResources) GetGuestRootTotalBytes() int64 {
+	if x != nil {
+		return x.GuestRootTotalBytes
+	}
+	return 0
+}
+
+func (x *GroupResources) GetGuestRootAvailBytes() int64 {
+	if x != nil {
+		return x.GuestRootAvailBytes
+	}
+	return 0
+}
+
+func (x *GroupResources) GetGuestRootUsedBytes() int64 {
+	if x != nil {
+		return x.GuestRootUsedBytes
 	}
 	return 0
 }
@@ -8423,7 +8451,7 @@ const file_koto_proto_rawDesc = "" +
 	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x14\n" +
 	"\x05error\x18\x02 \x01(\tR\x05error\x12,\n" +
 	"\x06groups\x18\x03 \x03(\v2\x14.koto.GroupResourcesR\x06groups\x12'\n" +
-	"\x04host\x18\x04 \x01(\v2\x13.koto.HostResourcesR\x04host\"\xf8\x05\n" +
+	"\x04host\x18\x04 \x01(\v2\x13.koto.HostResourcesR\x04host\"\x95\a\n" +
 	"\x0eGroupResources\x12\x14\n" +
 	"\x05group\x18\x01 \x01(\tR\x05group\x12\x18\n" +
 	"\arunning\x18\x02 \x01(\bR\arunning\x12\x1f\n" +
@@ -8445,7 +8473,10 @@ const file_koto_proto_rawDesc = "" +
 	"\talloc_pct\x18\x10 \x01(\x01R\ballocPct\x12+\n" +
 	"\x12guest_mem_used_pct\x18\x11 \x01(\x01R\x0fguestMemUsedPct\x12-\n" +
 	"\x13guest_disk_used_pct\x18\x12 \x01(\x01R\x10guestDiskUsedPct\x12*\n" +
-	"\x11mem_committed_mib\x18\x13 \x01(\x05R\x0fmemCommittedMib\"\x8a\x03\n" +
+	"\x11mem_committed_mib\x18\x13 \x01(\x05R\x0fmemCommittedMib\x123\n" +
+	"\x16guest_root_total_bytes\x18\x14 \x01(\x03R\x13guestRootTotalBytes\x123\n" +
+	"\x16guest_root_avail_bytes\x18\x15 \x01(\x03R\x13guestRootAvailBytes\x121\n" +
+	"\x15guest_root_used_bytes\x18\x16 \x01(\x03R\x12guestRootUsedBytes\"\x8a\x03\n" +
 	"\rHostResources\x12$\n" +
 	"\x0efs_total_bytes\x18\x01 \x01(\x03R\ffsTotalBytes\x12\"\n" +
 	"\rfs_free_bytes\x18\x02 \x01(\x03R\vfsFreeBytes\x12*\n" +
