@@ -49,7 +49,7 @@ func (m *Mock) CreateSession(_ context.Context, group, session string) (backend.
 
 // DeleteSession implements backend.SessionBackend, with the bridge's
 // refusals as far as the mock has the state for them.
-func (m *Mock) DeleteSession(_ context.Context, group, session string) error {
+func (m *Mock) DeleteSession(_ context.Context, group, session string, force bool) error {
 	if err := m.onSession("delete", group, session); err != nil {
 		return err
 	}
@@ -62,8 +62,8 @@ func (m *Mock) DeleteSession(_ context.Context, group, session string) error {
 	if err != nil {
 		return err
 	}
-	if sd.turn == backend.TurnRunning {
-		return errors.New("still in use: its turn is running")
+	if sd.turn == backend.TurnRunning && !force {
+		return backend.ErrBusy{Why: "still in use: its turn is running"}
 	}
 	g := m.groupAt(group)
 	g.Sessions = slices.DeleteFunc(g.Sessions, func(s backend.Session) bool { return s.Name == session })

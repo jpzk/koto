@@ -219,7 +219,7 @@ func TestPinsSharedAndKept(t *testing.T) {
 			t.Errorf("%s: the menu starts with %+v", name, g)
 		}
 	}
-	if err := h.app.be.(*mock.Mock).DeleteSession(context.Background(), "researcher", "papers"); err != nil {
+	if err := h.app.be.(*mock.Mock).DeleteSession(context.Background(), "researcher", "papers", false); err != nil {
 		t.Fatal(err)
 	}
 	h.drainUntil("the delete", func() bool { return h.app.node(Ref{"researcher", "papers"}) == nil })

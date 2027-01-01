@@ -73,7 +73,8 @@ type inFrame struct {
 	On   bool    `json:"on"` // pin_group, pin_session: false lets it go
 	// sub: the bridge sends the session's history in one frame, then what
 	// happens, and keeps at it (follow.go).
-	Hold bool `json:"hold"`
+	Hold  bool `json:"hold"`
+	Force bool `json:"force"` // session_delete: also with live work
 	// history: older messages, in one frame too.
 	Batch bool `json:"batch"`
 }
@@ -780,7 +781,7 @@ func (c *conn) handle(raw []byte) {
 	case "session_create":
 		c.sessionCreate(f.Group, f.Session)
 	case "session_delete":
-		go c.sessionDelete(f.Group, f.Session)
+		go c.sessionDelete(f.Group, f.Session, f.Force)
 	case "session_clear":
 		go c.sessionClear(f.Group, named)
 	case "pin_group", "pin_session":

@@ -167,6 +167,18 @@ func TestDeleteRefusals(t *testing.T) {
 			if n := len(api.clearCalls()); n != 0 {
 				t.Fatalf("Clear was called %d times: %v", n, api.clears)
 			}
+			// Force is for live work and for nothing else.
+			busy := strings.HasPrefix(msg, "still in use: ")
+			if b, _ := ack["busy"].(bool); b != busy {
+				t.Errorf("busy %v with %q", b, msg)
+			}
+			cn.handle([]byte(strings.TrimSuffix(c.frame, "}") + `,"force":true}`))
+			for end := time.Now().Add(5 * time.Second); len(only(frames(), "session_ack")) < 2 && time.Now().Before(end); {
+				time.Sleep(time.Millisecond)
+			}
+			if f := only(frames(), "session_ack"); len(f) != 2 || f[1]["ok"] != busy || (len(api.clearCalls()) == 1) != busy {
+				t.Errorf("forced: %v, Clear calls %v", f, api.clears)
+			}
 		})
 	}
 }
@@ -184,6 +196,10 @@ func TestDelete(t *testing.T) {
 			f.goals = []*pb.GoalItem{{Group: "demo", Name: "a", Status: "met", OriginSession: "side"},
 				{Group: "demo", Name: "b", Status: "cancelled", OriginSession: "side"},
 				{Group: "demo", Name: "c", Status: "exhausted", OriginSession: "side"}}
+		}},
+		{"others wait", func(f *sessFake, _ *conn) {
+			f.groups["demo"].Queued = 3
+			f.groups["demo"].QueuedSessions = map[string]int32{"other": 2, "": 1}
 		}},
 		{"others work", func(f *sessFake, c *conn) {
 			f.groups["demo"].Jobs = []*pb.JobInfo{{Id: "j1", Session: "other", Status: "running"}, {Id: "j2", Status: "running"}}
@@ -227,7 +243,7 @@ func TestDeleteFails(t *testing.T) {
 		api := idleFake()
 		api.clearErr = err
 		cn, frames := sessConn(api)
-		cn.sessionDelete("demo", "side")
+		cn.sessionDelete("demo", "side", false)
 		if ack := ackOf(t, frames); ack["ok"] != false || !strings.Contains(ack["error"].(string), want) {
 			t.Errorf("ack %v, want %q", ack, want)
 		}

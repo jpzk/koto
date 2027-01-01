@@ -50,6 +50,9 @@ type sessionAck struct {
 	// Cleared with an error: the conversation is gone, and so is the session
 	// from the daemon's list.
 	Cleared bool `json:"cleared,omitempty"`
+	// Busy, with an error: only live work is in the way, and "force" deletes
+	// the session all the same.
+	Busy bool `json:"busy,omitempty"`
 }
 
 // nameRE is the daemon's shape of group and session names.
@@ -171,11 +174,12 @@ func (c *conn) createSession(group, session string) (mode, notice string, err er
 
 // sessionDelete forgets one session for good. The daemon may boot the VM
 // for it, so it runs beside the socket's reader.
-func (c *conn) sessionDelete(group, session string) {
-	err := c.clearSessionOf(group, session)
+func (c *conn) sessionDelete(group, session string, force bool) {
+	err := c.clearSessionOf(group, session, force)
 	ack := sessionAck{T: "session_ack", Op: "delete", Group: group, Session: session, OK: err == nil}
 	if err != nil {
 		ack.Error = err.Error()
+		ack.Busy = errors.As(err, new(errInUse))
 	} else {
 		c.h.recent.forget(group)
 	}
@@ -185,7 +189,10 @@ func (c *conn) sessionDelete(group, session string) {
 	}
 }
 
-func (c *conn) clearSessionOf(group, session string) error {
+// clearSessionOf deletes a session. With live work it needs force: the daemon
+// then ends the session's turn and drops its queue first (clearFence), and its
+// jobs and goals go on without it, as after the TUI's ctrl+x.
+func (c *conn) clearSessionOf(group, session string, force bool) error {
 	if err := checkSessionName(group, session); err != nil {
 		return err
 	}
@@ -202,7 +209,7 @@ func (c *conn) clearSessionOf(group, session string) error {
 		return errors.New("another session of " + group + " is being deleted or cleared")
 	}
 	defer c.h.deleting.Delete(group)
-	if _, err := c.checkIdle(ctx, group, session, false); err != nil {
+	if _, err := c.checkIdle(ctx, group, session, false); err != nil && !(force && errors.As(err, new(errInUse))) {
 		return err
 	}
 	return callClear(ctx, sa, group, session, false)
@@ -247,14 +254,12 @@ func (c *conn) checkIdle(ctx context.Context, group, session string, stays bool)
 	case turnUnknown:
 		live = append(live, "a turn is running in "+group+" and it is not clear in which session")
 	}
-	// What waits per session leaves out compactions, so for a delete the whole
-	// group's queue counts, and else what no other session accounts for.
+	// What waits per session leaves out compactions: what no other session
+	// accounts for may be this one's.
 	n := gi.GetQueued()
-	if stays {
-		for s, w := range gi.GetQueuedSessions() {
-			if normSession(s) != session {
-				n -= w
-			}
+	for s, w := range gi.GetQueuedSessions() {
+		if normSession(s) != session {
+			n -= w
 		}
 	}
 	if n > 0 {
@@ -271,10 +276,15 @@ func (c *conn) checkIdle(ctx context.Context, group, session string, stays bool)
 		}
 	}
 	if len(live) > 0 {
-		return nil, errors.New("still in use: " + strings.Join(live, ", "))
+		return nil, errInUse(strings.Join(live, ", "))
 	}
 	return gi, nil
 }
+
+// errInUse is a refusal for live work, which it names.
+type errInUse string
+
+func (e errInUse) Error() string { return "still in use: " + string(e) }
 
 // goalOver: the daemon's terminal goal states (daemon goalTerminal). A
 // status not known here counts as live.
