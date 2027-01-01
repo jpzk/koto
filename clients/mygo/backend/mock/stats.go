@@ -16,9 +16,14 @@ func (m *Mock) stats(group, session string, usage backend.Event) backend.Event {
 	switch group {
 	case "main":
 		s.TokS, s.CPU, s.Mem, s.Space = 24, 0.12, 0.38, 0.72
+		s.VM = vm(4, 1.5, 4, 17.3, 24, 1.3, 3.9, 0.4)
 	case "researcher":
 		s.TokS, s.CPU, s.Mem, s.Space = 54, 0.87, 0.61, 0.33
+		s.VM = vm(2, 1.2, 2, 2.6, 8, 3.3, 3.9, 0)
+	default: // stopped: only what the host knows
+		s.TokS, s.VM = 0, &backend.VMStats{Alloc: gb(2.2)}
 	}
+	s.Info = m.info(group)
 	if m.opt.HighUsage {
 		s.RL5h, s.RL7d = 0.86, 0.82
 		if s.Mem >= 0 {
@@ -26,6 +31,41 @@ func (m *Mock) stats(group, session string, usage backend.Event) backend.Event {
 		}
 	}
 	return backend.Event{T: backend.EvStats, Group: group, Session: session, Stats: &s}
+}
+
+func gb(n float64) int64 { return int64(n * (1 << 30)) }
+
+// vm is a running VM's sizes, in GB, with a disk that grows by grow an hour.
+func vm(cpus int, mem, memOf, disk, diskOf, root, rootOf, grow float64) *backend.VMStats {
+	return &backend.VMStats{VCPUs: cpus, MemUsed: gb(mem), MemTotal: gb(memOf), DiskUsed: gb(disk), DiskTotal: gb(diskOf),
+		Root: root / rootOf, RootUsed: gb(root), RootTotal: gb(rootOf), Growth: gb(grow), GrowthSpan: 600,
+		Alloc: gb(disk + 1.8), RSS: gb(memOf)}
+}
+
+// info is the setup of a group. Caller holds mu.
+func (m *Mock) info(group string) *backend.GroupStats {
+	for _, g := range m.groups {
+		if g.Name == group {
+			s := &backend.GroupStats{Running: g.Running, Provider: "claudesdk", Network: "wan", Allow: 3}
+			if group == "main" {
+				s.Allow, s.Sudo = 0, true
+			}
+			return s
+		}
+	}
+	return nil
+}
+
+// host is the machine under the groups. Caller holds mu.
+func (m *Mock) host() *backend.HostStats {
+	h := &backend.HostStats{DiskFree: gb(210), DiskTotal: gb(500), MemCap: gb(32), Groups: len(m.groups)}
+	for _, g := range m.groups {
+		if g.Running {
+			h.Running++
+			h.MemCommitted += gb(4)
+		}
+	}
+	return h
 }
 
 var _ backend.StatsBackend = (*Mock)(nil)
@@ -53,7 +93,7 @@ func (m *Mock) WatchStats(refs []backend.SessionRef) {
 	stop := make(chan struct{})
 	m.unwatch = func() { close(stop) }
 	send := func() { // holds mu
-		ev := backend.Event{T: backend.EvFleet}
+		ev := backend.Event{T: backend.EvFleet, Host: m.host()}
 		for _, r := range refs {
 			if sd := m.sess[key{r.Group, r.Session}]; sd != nil {
 				s := *m.sessionStats(r.Group, r.Session, sd).Stats

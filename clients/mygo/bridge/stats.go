@@ -7,9 +7,10 @@ package main
 //	          every change for every group, so the tree can mark busy ones
 //	stats     {group, session, stats:{...}}           every statsEvery for
 //	          the subscribed session: tok/s, ctx, cache, 5h/7d rate limits,
-//	          the group VM's cpu/mem/space; not between stats_hold
+//	          the group VM's cpu/mem/space, its sizes (vm) and the group's
+//	          setup (info), vmstats.go; not between stats_hold
 //	          and stats_live, while the client does not show the chat
-//	fleet     {tok_s, sessions:[{group, session, stats}]}  every statsEvery
+//	fleet     {tok_s, host, sessions:[{group, session, stats}]}  every statsEvery
 //	          while the client's Stats view is open (stats_watch {refs}): all
 //	          its cards in one message
 
@@ -54,6 +55,9 @@ type statsOut struct {
 	CPU      float64 `json:"cpu"`
 	Mem      float64 `json:"mem"`
 	Space    float64 `json:"space"`
+	// Not there: this daemon's answer did not have them.
+	VM   *vmOut   `json:"vm,omitempty"`
+	Info *infoOut `json:"info,omitempty"`
 }
 
 type statsFrame struct {
@@ -204,7 +208,8 @@ type fleet struct {
 	at     time.Time // when it was asked for
 	groups map[string]*pb.GroupInfo
 	vms    map[string]*pb.GroupResources
-	tokS   float64 // all groups' output tokens/s
+	host   *hostOut // nil: Resources did not answer
+	tokS   float64  // all groups' output tokens/s
 }
 
 // fleetFor is how long an answer serves: a bit under a tick, so that a loop
@@ -224,7 +229,7 @@ func (h *wsHandler) fleetNow(ctx context.Context) (fleet, bool) {
 		if err != nil || !l.GetOk() {
 			return fleet{}, false
 		}
-		f.at, f.groups, f.vms, f.tokS = at, l.GetGroups(), map[string]*pb.GroupResources{}, 0
+		f.at, f.groups, f.vms, f.host, f.tokS = at, l.GetGroups(), map[string]*pb.GroupResources{}, nil, 0
 		for _, gi := range f.groups {
 			f.tokS += gi.GetTokPerSec()
 		}
@@ -233,6 +238,7 @@ func (h *wsHandler) fleetNow(ctx context.Context) (fleet, bool) {
 				for _, g := range r.GetGroups() {
 					f.vms[g.GetGroup()] = g
 				}
+				f.host = hostStats(r.GetHost())
 			}
 		}
 		f.done = time.Now()
@@ -328,6 +334,7 @@ type sessionStats struct {
 type fleetFrame struct {
 	T        string         `json:"t"`
 	TokS     float64        `json:"tok_s"` // all groups' output tokens/s
+	Host     *hostOut       `json:"host,omitempty"`
 	Sessions []sessionStats `json:"sessions"`
 }
 
@@ -355,7 +362,7 @@ func (c *conn) watchStats(refs []refIn) {
 		if !ok {
 			return ctx.Err()
 		}
-		out := fleetFrame{T: "fleet", TokS: fl.tokS, Sessions: []sessionStats{}}
+		out := fleetFrame{T: "fleet", TokS: fl.tokS, Host: fl.host, Sessions: []sessionStats{}}
 		for _, r := range refs {
 			if fl.groups[r.Group] != nil && rc.Err() == nil {
 				s := normSession(r.Session)
@@ -373,7 +380,7 @@ func (c *conn) watchStats(refs []refIn) {
 // Metrics knows of the session itself.
 func (c *conn) stats(ctx context.Context, fl fleet, group, session string) statsOut {
 	gi := fl.groups[group]
-	s := statsOut{TokS: gi.GetTokPerSec(), TokSAll: fl.tokS, Ctx: -1, Cache: -1, RL5h: -1, RL7d: -1, CPU: -1, Mem: -1, Space: -1}
+	s := statsOut{TokS: gi.GetTokPerSec(), TokSAll: fl.tokS, Ctx: -1, Cache: -1, RL5h: -1, RL7d: -1, CPU: -1, Mem: -1, Space: -1, Info: groupInfo(gi)}
 	if r, err := c.h.api.Metrics(ctx, &pb.MetricsReq{Group: group, Session: session}); err == nil && r.GetOk() {
 		if m := r.GetMetric(); m != nil {
 			mm := m.AsMap()
@@ -393,6 +400,7 @@ func (c *conn) stats(ctx context.Context, fl fleet, group, session string) stats
 	}
 	if vm := fl.vms[group]; vm != nil {
 		s.CPU, s.Mem, s.Space = vmUsage(vm)
+		s.VM = vmSizes(vm)
 	}
 	return s
 }

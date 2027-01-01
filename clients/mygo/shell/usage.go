@@ -52,6 +52,15 @@ func (ch *chat) ctxPercent() int {
 	return -1
 }
 
+// rootPercent is how full the VM's root filesystem is, which installed
+// packages fill; -1 when unknown.
+func rootPercent(s backend.Stats) int {
+	if s.VM == nil || s.VM.RootTotal <= 0 {
+		return -1
+	}
+	return percent(s.VM.Root)
+}
+
 // usageColor is normal below usageWarn, then amber, then coral.
 func usageColor(t *ui.Theme, pct int, normal ui.Color) ui.Color {
 	switch {
@@ -301,10 +310,12 @@ func (a *App) usageCard(c *ui.Context, key, title string, ch *chat) {
 			}
 			usageBar(c, "7d limit", percent(s.RL7d), true)
 		})
-		usageGroup(c, "VM", s.CPU >= 0 || s.Mem >= 0 || s.Space >= 0, func() {
+		root := rootPercent(s)
+		usageGroup(c, "VM", s.CPU >= 0 || s.Mem >= 0 || s.Space >= 0 || root >= 0, func() {
 			usageBar(c, "cpu", percent(s.CPU), false)
 			usageBar(c, "memory", percent(s.Mem), true)
 			usageBar(c, "disk", percent(s.Space), true)
+			usageBar(c, "rootfs", root, true)
 		})
 		usageGroup(c, "Output", ch.hasStats, func() {
 			ui.Row(c.Key("use/this group")).Gap(sp2).AlignItems(ui.Center).Children(func() {
