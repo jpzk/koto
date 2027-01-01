@@ -389,6 +389,10 @@ func TestModeComposerRoom(t *testing.T) {
 				if a.mobile {
 					in = append(in, a.composerBox)
 				}
+				// On the left, right after the attach button.
+				if at, chip := h.markRect("composer/attach"), h.markRect("composer/mode"); chip.X < at.X+at.W-.5 || chip.X-at.X-at.W > 12 {
+					t.Errorf("%s: chip %+v, attach %+v", name, chip, at)
+				}
 				slices.SortFunc(in, func(p, q ui.Rect) int { return int(p.X - q.X) })
 				for i, r := range in {
 					if r.X < 0 || r.X+r.W > float32(sz.w) || i > 0 && in[i-1].X+in[i-1].W > r.X+.5 {

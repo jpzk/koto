@@ -162,7 +162,7 @@ no target: 28 and 32 px.
 ## Change a session's mode
 
 - A chip in the message box always shows the mode, in the colour its letter has on the
-  rows: left on the desktop, beside the send button on the phone. It opens a picker with
+  rows, on the left beside the attach button. It opens a picker with
   a line per mode: a popover above the chip, a sheet from below on the phone. The mode
   row of the panel opens the same one.
 - It is for this session only. Yolo asks "Run tools without asking?", No has the focus.

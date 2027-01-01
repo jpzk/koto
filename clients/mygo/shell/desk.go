@@ -527,7 +527,7 @@ func (a *App) composerCard(c *ui.Context) {
 const modelWidth = 390
 
 // composerPill is the phone's message box, after T3's: one rounded pill,
-// "+" (attach) on the left, the draft, then the model and send.
+// "+" (attach) and the mode on the left, the draft, then the model and send.
 func (a *App) composerPill(c *ui.Context, running bool) {
 	t := c.Theme()
 	ui.Column(c.Key("pill")).Radius(24).Background(t.Surface).PaddingX(sp1).PaddingY(2).Gap(sp1).Children(func() {
@@ -537,8 +537,8 @@ func (a *App) composerPill(c *ui.Context, running bool) {
 		// above would else make the draft another element, without the focus.
 		ui.Row(c.Key("pill/row")).Gap(sp1).AlignItems(ui.Center).Children(func() {
 			a.attachButton(c, icPlus)
-			a.draftBox(c, running).Grow(1).Shrink(1).PaddingY(10).MinHeight(TouchTarget)
 			a.modeChip(c)
+			a.draftBox(c, running).Grow(1).Shrink(1).PaddingY(10).MinHeight(TouchTarget)
 			if !running && a.width >= modelWidth {
 				a.modelLabel(c)
 			}
