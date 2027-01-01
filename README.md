@@ -60,8 +60,8 @@ the release tag once:
 - koto and koto-tui built with Go go1.27.5 (pinned `golang:1.27.5-alpine` image digest)
 - Firecracker v1.19.0, built `--locked` from a committed `Cargo.lock`
 - guest kernel: vanilla kernel.org 7.3.11
-- `guest.img` on a digest-pinned Fedora 45 base: claude-code 2.1.355,
-  codex 0.179.0, pi 1.11.0, node 24.24.0, tmux 3.8a
+- `guest.img` on a digest-pinned Fedora 45 base: claude-code 2.1.358,
+  codex 0.180.0, pi 1.12.0, node 24.24.0, tmux 3.8b
 
 ## Architecture
 
@@ -139,40 +139,31 @@ outside that list arrive via Kconfig `select` closure or as defaults
 
 ### Root FS
 
-Every group also boots the same `fcassets/rootfs.img`: one **golden ext4
-image attached read-only** as the root drive of every microVM. It is built by
-`fcguest/build-rootfs.sh` from `fcguest/Dockerfile.rootfs`, and the image is
-never run as a container — its filesystem is exported and written straight
-into ext4 with `mkfs.ext4 -d` (populated at mkfs time; no loop mount, no root
-on the host). The export/mkfs stage runs inside a digest-pinned `alpine`
-container so the tar's root-owned entries keep their ownership; the image is
-sized to its contents plus 20% and 256 MiB, 2 GiB at minimum.
+The root of a VM has three parts. None of them holds `/workspace`, which is its own
+disk per group.
 
-What is in it:
-
-| | |
+| part | what it is |
 |---|---|
-| base | `fedora` 45, pinned by digest, 27 dnf packages with weak deps off |
-| agent runtime | `nodejs` + `npm` + `@anthropic-ai/claude-code` 2.1.355, `codex` 0.179.0, `pi` 1.11.0 (all pinned), `python3`, `git`, `ripgrep`, `jq`, `curl`, `tmux` |
-| PID 1 | `/usr/local/bin/fc-agent`, the static Go guest agent selected by `init=` on the kernel command line; it runs every turn, bridges vsock, and mounts `/workspace` |
-| worker scripts | `/sidecar/` — `cs-job`, `cs-notify`, `cs-subagent`, `venice_stream.js` (baked in: a microVM has no bind mounts) |
-| user | `node`, uid 1000 — everything runs as it, because `claude --dangerously-skip-permissions` refuses root |
-| in-guest containers | rootless `podman` 5 with `crun`, `conmon`, `fuse-overlayfs` storage and `passt`/pasta networking over `/dev/net/tun`; subuid range and `containers.conf` preconfigured, graphroot under `/workspace` |
-| mount points | `/workspace` and `/skills` pre-created (the root drive is read-only, so the agent cannot create them at boot); `/etc/resolv.conf` is a symlink into tmpfs |
+| base image | an OCI image, read-only and shared by all groups that use it. Without `image=` it is Fedora 45, pulled once from Docker Hub by the digest in `daemon/ociimage/known.go`. Debian, Ubuntu, Kali or your own image work too |
+| `sys.img` | 4 GB per group, read-write: an overlay on top of the base. Everything that changes in the system lands here (`/usr`, `/etc`, `/var`), so a `sudo dnf install` in a group with `root=yes` is still there after `/restart` |
+| `fcassets/guest.img` | koto's own tools, read-only, the same for all groups, mounted at `/opt/koto`: the guest agent `fc-agent` (PID 1), `node` and `npm`, `claude`, `codex`, `pi`, a static `tmux` and the scripts in `/sidecar` |
 
-**Read-only and shared** is the point. Nothing per group lives on it: a
-group's state is its own `workspace.img` (ext4, read-write, the guest's
-`/workspace`, `$HOME` included). The `root=yes` profile does not write to the
-golden image either — `fc-agent` mounts a persistent **overlayfs** on `/usr`,
-`/etc`, `/var` and `/opt` with the upper layer on the workspace disk, so
-`sudo dnf install` persists across `/restart` while every other VM keeps the
-pristine image. Upper-layer entries shadow a later rootfs rebuild until the
-overlay is reset.
+`guest.img` is built by `fcguest/build-guest.sh` from `fcguest/Dockerfile.guest`. Every
+input is pinned, images by digest and downloads by checksum, and nothing of Fedora's own
+packages is in it. The worker runs as uid 1000, because
+`claude --dangerously-skip-permissions` refuses root.
 
-**No live reload.** Editing anything under `sidecar/` or `fcguest/` means
-`make rootfs` (~30 s, containerized) and a `/restart <g>` of each group you
-want on the new image — the deliberate cost of having no shared filesystem
-between host and guest.
+**Packages stay up to date.** On Fedora the agent runs `dnf upgrade` as root in the
+background: at the first start with a network on a new `sys.img` (a new group starts with
+`network=none`), and then at a start when the last good run
+is older than 24 hours. Turns work meanwhile. Without a network or with less than 1 GB
+free nothing happens, and the next start tries again. Fedora 45 stays Fedora 45. The log
+is `/var/log/koto-update.log`; [docs/images.md](docs/images.md#package-updates) has the
+details and the off switch. The tools in `guest.img` change only with a koto update.
+
+**No live reload.** Editing anything under `sidecar/` or `fcguest/` means `make guest`
+and a `/restart <g>` of each group you want on the new tools. That is the cost of having
+no shared file system between host and guest.
 
 ## Credentials and Anthropic's terms
 

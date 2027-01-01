@@ -5,7 +5,7 @@
 ### Security
 - Guest kernel 7.3.11 (was 7.3.10). By the CVE records of kernel.org it fixes 180 CVEs that
   affect 7.3.10; many are in drivers the guest does not have.
-- pi in the guest runs without its bundle, so the patched `minimatch` 11.0.25 is the one
+- pi in the guest runs without its bundle, so the patched `minimatch` 11.0.33 is the one
   in use (CVE-2026-162207, CVE-2026-162208). The bundled copy could be made very slow
   or run out of memory by a crafted file pattern, inside the guest only. Every start
   of pi takes about 2 s more CPU time.
@@ -47,6 +47,10 @@
   so it cannot use up the tries of a pairing code by itself.
 
 ### Added
+- Groups on Fedora keep their packages up to date: `dnf upgrade` runs in the guest on a
+  fresh system disk and then at a start when the last good run is older than a day. It
+  runs in the background and turns work meanwhile. Without a network or with little space
+  nothing changes. See [docs/images.md](docs/images.md#package-updates) (#321).
 - koto web: change a session's mode (plan, confirm, yolo), on the phone and on the
   desktop. The message box always shows the mode; a tap on it, or on the mode in the
   session's panel, offers the modes the group's provider has. Yolo asks first. During a
@@ -94,7 +98,7 @@
   - The sound goes to the host as Opus, a tenth of the size. koto web brings its own
     encoder (libopus 1.6.1), and only the helper decodes it, in its jail (#304).
   - **Off until you run `koto voice install`**, which downloads 60 MB from the signed
-    release: the speech helper (whisper.cpp 1.9.5) and its model. `koto voice remove`
+    release: the speech helper (whisper.cpp 1.9.6) and its model. `koto voice remove`
     deletes them. Both work while the daemon runs, then reload koto web. `koto update`
     renews the files where they are installed, `koto uninstall` removes them.
   - It needs x86-64 with AVX2. Without it nothing is downloaded.
@@ -234,6 +238,7 @@
   [docs/client-telemetry.md](docs/client-telemetry.md) (#288).
 
 ### Changed
+- The guest image ships claude-code 2.1.358, codex 0.180.0, pi 1.12.0 and tmux 3.8b (#321).
 - koto web: a login ends after 7 days without use, not 7 days after pairing. A
   device in use stays logged in until you log out there or run
   `koto web logout-all`, so run that for a lost phone. The cookie alone does not

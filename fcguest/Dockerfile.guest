@@ -55,12 +55,12 @@ RUN set -eu; mkdir /tmp/rpms; cd /tmp/rpms; \
 # musl + static libevent/ncurses: no NSS, no shared libs, no glibc version
 # floor. ncurses' compiled-in terminfo search path starts at
 # /opt/koto/share/terminfo, so no TERMINFO_DIRS is needed.
-#   tmux     3.8a           2026-12-09  github.com/tmux/tmux releases (bump-latest 2026-12-10)
+#   tmux     3.8b           2026-12-30  github.com/tmux/tmux releases (#321)
 #   libevent 2.1.13-stable  2026-07-01  github.com/libevent/libevent releases
 #   ncurses  6.6            2025-12-31  invisible-island.net/archives/ncurses (gpg 19882D92DDA4C400C22C0D56CC2AF4472167BE03)
 FROM tc AS tmux
-ARG TMUX_VERSION=3.8a
-ARG TMUX_SHA256=fabf29af2d69e2760f3d07aed912f281907290a25ec4459e31e4b8cff154d0c9
+ARG TMUX_VERSION=3.8b
+ARG TMUX_SHA256=689bbbcd98b9c70fdca7b40227548ee4d55bf158899a29e9002bdbe011e10e88
 ARG LIBEVENT_VERSION=2.1.13-stable
 ARG LIBEVENT_SHA256=f7e9383b8c0baa81b687e5b5eecc01beefaf1b19b64151d95ed61647fe7a315c
 ARG NCURSES_VERSION=6.6
@@ -128,6 +128,9 @@ ARG NODE_SHA256=e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17
 ARG NPM_VERSION=12.2.3
 ARG NPM_SHA512=a2f98d4517bbe89bdca7513a88e78f43a1fd66be1730eaea81f69e18d86d46f3f75d29762e8fdaf42d4de7f8d194b2ebb2a09e9bfa268067591e96796baca7d5
 # claude, codex, pi: same pins as Dockerfile.rootfs; bump both together.
+# claude 2.1.358 (published 2026-12-24), codex 0.180.0 (2026-12-23), pi 1.12.0
+# (2026-12-25) with the lock overrides minimatch 11.0.33 and nonrecursive-glob-match
+# 1.1.15 -- operator waived the 6-week rule 2027-01-01 (#321). Before that:
 # claude 2.1.355 (published 2026-12-22, first Opus 5.6 support is 2.1.354) --
 # operator waived the 6-week rule 2026-12-22 (update-all);
 # Before that: claude 2.1.353 (published 2026-12-18), codex 0.179.0
@@ -144,14 +147,14 @@ ARG NPM_SHA512=a2f98d4517bbe89bdca7513a88e78f43a1fd66be1730eaea81f69e18d86d46f3f
 # (2026-12-09) -- NOT age-gated, operator override 2026-12-10 (bump-latest).
 # Previously claude 2.1.332 (published 2026-11-24), codex 0.172.0 (2026-11-24), pi 1.6.1
 # (2026-11-25) -- NOT age-gated, operator override 2026-11-26 (bump-all).
-ARG CLAUDE_CODE_VERSION=2.1.355
-ARG CLAUDE_CODE_SHA512=a55632c58dffb754d1cb73d45b6ed537b050413c4317ac49a5a02913b9bc4de424ed1224895e67869870df8c0dbc2358546fbec440f32e77eecb413ac78ee920
-ARG CLAUDE_CODE_LINUX_X64_SHA512=092ad78a603d990af70309687201ead99d25220131db7212aa5e37e115f2adb54255285c839516289734c218caf6be6baeab274c78cd57c9543c63a6eaefad8d
-ARG CODEX_VERSION=0.179.0
-ARG CODEX_SHA256=8b465d21c85547983e2b4c789f5c05075b746fcff7cd67455b65481c78c93e74
-ARG CODEX_CODE_MODE_HOST_SHA256=38d6eed0a9bd7c7aad9d038c9a9c3bad36edf669b9523aec4723abef11b3763a
-ARG PI_VERSION=1.11.0
-ARG PI_LOCK_SHA256=619d9996b132d97aad7c393a5149784ad2b0e9c8d973502113970702140e356f
+ARG CLAUDE_CODE_VERSION=2.1.358
+ARG CLAUDE_CODE_SHA512=bce863c7c75fd5d1c7d1d1b56c85fbc30fb141a6266d961b020c0760d6732cfabbf3f8837c6b613bdb4151bb6edac4ae2da720b730144d1ae39575aafca7d7e8
+ARG CLAUDE_CODE_LINUX_X64_SHA512=849ceaecafa85b02d901ee95969080be4d961376502b26f34af7811376bef550f920240792873e279c2ed5a89a6c9b9369f308987112f62f4241823a2df17528
+ARG CODEX_VERSION=0.180.0
+ARG CODEX_SHA256=5e71d014a798f154f0bf569f7b3b580b6506ddc3981fadbe8c7947c9bb8ea008
+ARG CODEX_CODE_MODE_HOST_SHA256=2de8c46ca180946201e04e0ccbdadc595c859b95a4530310ae07b9e6a9636c98
+ARG PI_VERSION=1.12.0
+ARG PI_LOCK_SHA256=23d55901ff53726d58581aaa036d94157143d6bd9cd9f54fb89571c01f5ff732
 
 ENV PATH=/g/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
 
@@ -217,7 +220,7 @@ RUN set -eu; cd /g/opt/pi; \
     test "$(v ./node_modules/undici/package.json)" = 8.12.4; \
     test -z "$(find . -path '*/node_modules/undici/package.json' -exec node -p 'v=require(process.argv[1]).version; v==="8.12.4"?"":v' {} \; | tr -d '\n')"; \
     test -z "$(find . -path '*/node_modules/brace-expansion/package.json' -exec node -p 'v=require(process.argv[1]).version; v==="5.1.6"?"":v' {} \; | tr -d '\n')"; \
-    test -z "$(find . -path '*/node_modules/minimatch/package.json' -exec node -p 'v=require(process.argv[1]).version; v==="11.0.25"?"":v' {} \; | tr -d '\n')"
+    test -z "$(find . -path '*/node_modules/minimatch/package.json' -exec node -p 'v=require(process.argv[1]).version; v==="11.0.33"?"":v' {} \; | tr -d '\n')"
 
 RUN cp /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem /g/etc/ssl/ca-bundle.crt
 COPY fcguest/pi/models.minimax.json /g/share/koto/pi/models.minimax.json

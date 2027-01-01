@@ -2,7 +2,7 @@
 
 A recording made in koto web is turned into text on the koto host itself. No
 cloud service takes part, and no speech recognition of the browser or the phone.
-The engine is [whisper.cpp](https://github.com/ggml-org/whisper.cpp) 1.9.5 with
+The engine is [whisper.cpp](https://github.com/ggml-org/whisper.cpp) 1.9.6 with
 the model Whisper base.en (q5_1). English only, at most 2 minutes.
 
 It is **optional and off** until you install it.

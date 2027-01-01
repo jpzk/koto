@@ -26,7 +26,7 @@ set -euo pipefail
 MYGO=$(cd "$(dirname "$0")/.." && pwd); REPO=$(cd "$MYGO/../.." && pwd)
 C=${CONTAINER:-podman}
 IMG=${GO_IMAGE:-$(sed -n 's/^GO_IMAGE ?= //p' "$REPO/Makefile")}
-CHROME=${CHROME_IMAGE:-docker.io/chromedp/headless-shell@sha256:3eedf3fa3c92f05682fcc12d34dfa32d4e299142dc3ed4bc0cdd9be14e63ef51}
+CHROME=${CHROME_IMAGE:-docker.io/chromedp/headless-shell@sha256:4e0b5aa7371da0f37d5aec4287254ee074753ad220a25206332a11459ae2e0b0}
 MOD=${GOMODCACHE_HOST:-/workspace/.cache/go-mygo/mod}
 BUILD=${GOCACHE_HOST:-/workspace/.cache/go-mygo/build}
 ASSETS=${E2E_FCASSETS:?dir with firecracker, vmlinux, guest.img}

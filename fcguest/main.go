@@ -863,13 +863,14 @@ func handleInit(c *vconn, req *pb.InitReq) {
 		entrypointUp = true
 		reconcileOrphanJobs(filepath.Join(csDir, "jobs"))
 	}
+	// The package update (pkgupdate.go) comes first, provision.sh waits for it.
 	// First boot of a base: provision.sh, after net + posture are settled.
 	// An l3 request whose netUp failed waits for a later InitReq that brings
 	// the route up (coderabbit r5): a route-less run would fail its installs
 	// and, with provisionStarted already set, never be retried this boot.
 	if shouldProvision(req.Net, netStarted, provisionStarted) {
 		provisionStarted = true
-		provisionOnce(req.Root)
+		provisionOnce(req.Root, updatePackages(netStarted))
 	}
 	// config kvm=yes: the host left VMX/SVM in this vCPU's CPUID, so the
 	// built-in KVM registered /dev/kvm — but devtmpfs creates it root-only and
@@ -1136,7 +1137,7 @@ func portBridge(port uint32) {
 // noTelemetryEnv disables telemetry, error reporting, feedback surveys and
 // update checks in every agent harness the guest runs (claude code, pi,
 // codex, npm-installed tools). Every name was verified to exist in the
-// pinned claude-code 2.1.355 binary (see the PR body). It is applied to the
+// pinned claude-code 2.1.358 binary (see the PR body). It is applied to the
 // agent turn environment (entrypointEnviron, inherited by cs-subagent and
 // cs-job) and to every other worker exec (exec, run_script, the shared shell
 // harness). The image carries the same set system-wide in
@@ -1751,6 +1752,7 @@ func handleShellAttach(c *vconn, r *bufio.Reader, req *pb.ShellAttachReq) {
 
 func shutdown() {
 	logf("shutdown: sync + umount + reset")
+	stopUpdate(2 * time.Second) // of the host's fcStopGraceWait, 5 s
 	unix.Sync()
 	// Lazy detach: entrypoint children may still hold cwd/fds in /workspace.
 	_ = unix.Unmount(wsDir, unix.MNT_DETACH)

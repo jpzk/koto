@@ -6,7 +6,7 @@ These texts belong to two files, published with koto releases and installed by
   koto-voice                 one statically linked program, made of
       voice/main.cpp,        koto, GPL-2.0-or-later (LICENSE and COPYING of koto)
       voice/decode.h
-      whisper.cpp 1.9.5      with ggml, MIT; one routine from YaRN, MIT
+      whisper.cpp 1.9.6      with ggml, MIT; one routine from YaRN, MIT
       libopus 1.6.1          the decoder of Opus, BSD (3 clauses)
       glibc 2.44             LGPL-2.1-or-later, with parts under other licences
       libstdc++, libgcc      of GCC 16.2.1, GPL-3.0-or-later with the GCC
@@ -17,7 +17,7 @@ These texts belong to two files, published with koto releases and installed by
 Nothing of it was changed. The sources:
 
   whisper.cpp   https://github.com/ggml-org/whisper.cpp
-                commit d1be6fde11ac6e0407606b4e42fe72d34add8037
+                commit 96ec4d9823e9d0211944172da35f9f29134af990
   libopus       https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz
   glibc         https://kojipkgs.fedoraproject.org/packages/glibc/2.44/1.fc45/src/glibc-2.44-1.fc45.src.rpm
   GCC           https://kojipkgs.fedoraproject.org/packages/gcc/16.2.1/2.fc45.1/src/gcc-16.2.1-2.fc45.1.src.rpm

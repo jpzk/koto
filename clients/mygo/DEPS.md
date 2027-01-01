@@ -11,8 +11,8 @@ Closure (path, version, release date, age in days, direct/indirect):
 - github.com/ProtonMail/go-crypto v1.4.1, 2026-03-18, 276d, indirect
 - github.com/bits-and-blooms/bitset v1.24.6, 2026-07-10, 162d, indirect
 - github.com/charmbracelet/colorprofile v0.4.3, 2026-03-09, 285d, indirect
-- github.com/charmbracelet/ultraviolet v0.0.0-20261216112014-4a8c41abade1, 2026-12-16, 3d, direct
-- github.com/charmbracelet/x/ansi v0.12.1, 2026-12-15, 4d, indirect
+- github.com/charmbracelet/ultraviolet v0.0.0-20261229074204-f495e02b24d4, 2026-12-29, 3d, direct
+- github.com/charmbracelet/x/ansi v0.12.4, 2026-12-29, 3d, indirect
 - github.com/charmbracelet/x/exp/ordered v0.1.0, 2024-06-17, 915d, indirect
 - github.com/charmbracelet/x/term v0.2.2, 2025-10-31, 414d, indirect
 - github.com/charmbracelet/x/termios v0.1.1, 2025-01-31, 687d, indirect
@@ -32,7 +32,7 @@ Closure (path, version, release date, age in days, direct/indirect):
 - github.com/klauspost/compress v1.18.6, 2026-04-30, 233d, indirect
 - github.com/lucasb-eyer/go-colorful v1.4.1, 2026-08-02, 139d, indirect
 - github.com/makiuchi-d/gozxing v0.1.1, 2021-10-05, 1910d, direct (added 2026-12-28, see "mygo-scan" below)
-- github.com/mattn/go-runewidth v0.0.33, 2026-12-11, 8d, indirect
+- github.com/mattn/go-runewidth v0.0.34, 2026-12-22, 10d, indirect
 - github.com/mewkiz/flac v1.0.14, 2026-08-19, 122d, indirect
 - github.com/mewkiz/pkg v0.0.0-20250417130911-3f050ff8c56d, 2025-04-17, 611d, indirect
 - github.com/mewpkg/term v0.0.0-20241026122259-37a80af23985, 2024-10-26, 784d, indirect
@@ -41,7 +41,7 @@ Closure (path, version, release date, age in days, direct/indirect):
 - github.com/tphakala/go-aac v0.7.1, 2026-10-10, 70d, indirect
 - github.com/tphakala/simd v1.11.0, 2026-09-18, 92d, indirect
 - github.com/ulikunitz/xz v0.5.15, 2025-08-29, 477d, indirect
-- github.com/xo/terminfo v1.3.1, 2026-11-04, 45d, indirect
+- github.com/xo/terminfo v1.7.0, 2026-12-29, 3d, indirect
 - go.digitalxero.dev/rpm v0.3.4, 2026-10-09, 71d, indirect
 - golang.org/x/crypto v0.61.0, 2026-12-09, 10d, indirect
 - golang.org/x/exp v0.0.0-20231006140011-7918f672742d, 2023-10-06, 1170d, indirect
@@ -53,7 +53,7 @@ Closure (path, version, release date, age in days, direct/indirect):
 - golang.org/x/term v0.49.0, 2026-12-09, 10d, indirect
 - golang.org/x/text v0.45.0, 2026-12-09, 10d, indirect
 - golang.org/x/tools v0.53.0, 2026-11-17, 32d, indirect
-- golang.org/x/xerrors v0.0.0-20200804184101-5ec99f83aff1, 2020-08-04, 2337d, indirect (gozxing, added 2026-12-28)
+- golang.org/x/xerrors v0.0.0-20240903120638-7835f813f4da, 2024-09-03, 850d, indirect (gozxing)
 
 ## deps-latest update (2026-12-19)
 
@@ -83,7 +83,7 @@ Closure (path, version, release date, age in days, direct/indirect):
   waiver in .github/workflows/supplychain.yml. It is a CI tool run via
   `go run`, not a module dependency of either closure.
 - Headless browser for e2e: chromedp/headless-shell pinned by digest
-  (sha256:3eedf3fa...), local only, not in CI.
+  (160.0.8195.45, sha256:4e0b5aa7...), local only, not in CI.
 
 ## mygo-scan (2026-12-28): github.com/makiuchi-d/gozxing v0.1.1
 

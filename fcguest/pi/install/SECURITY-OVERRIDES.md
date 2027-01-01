@@ -1,6 +1,6 @@
 # pi install: overrides
 
-`package.json` `overrides` on top of upstream pi 1.11.0's installer root
+`package.json` `overrides` on top of upstream pi 1.12.0's installer root
 (upstream itself only overrides `protobufjs` to 7.6.6). Refreshed in the
 bump-1172 pass 2026-12-13 (before that bump-latest 2026-12-10): every
 override is at the newest npm release, majors included. NOT age-gated:
@@ -85,3 +85,14 @@ CPU per start of pi. Go back to the bundle only when it is shown to be fixed.
 `cross-spawn` has no override any more: upstream's 7.1.2 has the fixes for
 CVE-2026-137197, -137198 and -137199, and pi's own code cannot load 8.0.0.
 PI_LOCK_SHA256 = 619d9996… in all three places.
+
+2027-01-01 (#321, operator waived the 6-week rule): pi 1.11.0 -> **1.12.0** (npm
+`latest`, 2026-12-25). Installer root from the release assets (package.json sha256
+2d29ee73…85007a0, lock 723aded7…740b85), both == its SHA256SUMS. The eight
+@earendil-works/* entries without an integrity were filled in as before. Overrides:
+`minimatch` 11.0.25 -> **11.0.33** and `@isaacs/nonrecursive-glob-match` 1.1.13 ->
+**1.1.15**; the others are already the newest. `semver` equals upstream's now. undici
+8.12.4 and cross-spawn 7.1.2 stay as pi pins them. Lock regenerated with node 24.24.0 /
+npm 12.2.3 in the pinned fedora base; 12 entries changed, each lock integrity ==
+registry == tarball sha512. `npm ci` and `pi --version` (1.12.0, from `dist/cli.js`)
+work, no package has install scripts. PI_LOCK_SHA256 = 23d55901… in all three places.
