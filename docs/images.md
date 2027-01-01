@@ -271,7 +271,7 @@ dnf clean all
 ```
 
 - **When:** at the first start with a network on a fresh `sys.img` (new group, `image
-  apply`), and then
+  apply`, a change from `root=yes` to `root=no`), and then
   at a start when the last good run is older than 24 hours. A group that runs for weeks
   is updated at its next start, not in between.
 - **Where:** only if `/etc/os-release` says `ID=fedora` and `/usr/bin/dnf` exists. Other
