@@ -22,9 +22,11 @@ const (
 	EvMsg    = "msg"
 	EvDelta  = "delta"
 	EvTool   = "tool"
-	EvUsage  = "usage"
-	EvTurn   = "turn"
-	EvErr    = "err"
+	// EvToolGrow: more output of a running tool (ID, Text), see GrowOut.
+	EvToolGrow = "tool_grow"
+	EvUsage    = "usage"
+	EvTurn     = "turn"
+	EvErr      = "err"
 	// EvActivity is a group's phase (Phase, Detail, Since; Phase "" =
 	// idle), for every group. EvStats is the subscribed session's Stats.
 	EvActivity = "activity"
@@ -115,6 +117,23 @@ type Group struct {
 	CanPin bool `json:"can_pin,omitempty"`
 }
 
+// maxToolOut is how much output of a tool the bridge keeps, and so the client.
+const maxToolOut = 64 << 10
+
+// GrowOut is a tool's output out with more behind it, cut as the bridge cuts
+// it (truncTail there): its end, from the start of a character.
+func GrowOut(out, more string) string {
+	s := out + more
+	if len(s) <= maxToolOut {
+		return s
+	}
+	cut := len(s) - maxToolOut
+	for cut < len(s) && s[cut]&0xC0 == 0x80 {
+		cut++
+	}
+	return s[cut:]
+}
+
 // Msg is one transcript entry, the "msg" frame without its "t".
 type Msg struct {
 	Group     string  `json:"group"`
@@ -132,6 +151,7 @@ type Msg struct {
 //	msg:    Group Session ID Role Text TS ImageMime
 //	delta:  Group Session ID Text            (append Text to msg ID)
 //	tool:   Group Session ID Name Summary Out
+//	tool_grow: Group Session ID Text         (append Text to tool ID's Out)
 //	usage:  Group Session CtxPct TokensIn TokensOut
 //	turn:   Group Session State              (running|idle)
 //	err:    Msg

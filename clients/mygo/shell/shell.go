@@ -470,6 +470,10 @@ func (a *App) apply(ch *chat, ev backend.Event) {
 		if ev.T == backend.EvMsg && ev.Role == backend.RoleAssistant && ch.turn == backend.TurnRunning {
 			ch.streamID = ev.ID
 		}
+	case backend.EvToolGrow:
+		if it := ch.byID[ev.ID]; it != nil {
+			it.Out = backend.GrowOut(it.Out, ev.Text)
+		}
 	case backend.EvDelta:
 		if it := ch.byID[ev.ID]; it != nil {
 			it.grow(ev.Text)

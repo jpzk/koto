@@ -48,7 +48,7 @@ func followFrame(raw []byte) (f inFrame, ok bool) {
 // follow makes (group, session) the socket's subscription, after wait. It does
 // not hold up the socket's other frames: a message sent meanwhile is in the
 // history, which is asked for once the stream is there.
-func (c *conn) follow(group, session string, wait time.Duration) {
+func (c *conn) follow(group, session string, grow bool, wait time.Duration) {
 	c.stopSub()
 	ctx, cancel := context.WithCancel(c.ctx)
 	c.mu.Lock()
@@ -68,7 +68,7 @@ func (c *conn) follow(group, session string, wait time.Duration) {
 				}
 			}
 			began := time.Now()
-			shown, err := c.followOnce(ctx, group, session)
+			shown, err := c.followOnce(ctx, group, session, grow)
 			if ctx.Err() != nil || errors.Is(err, errUnsent) {
 				return
 			}
@@ -93,7 +93,7 @@ var errUnsent = errors.New("not sent")
 
 // followOnce follows the session until its stream ends; shown: the history
 // went out.
-func (c *conn) followOnce(ctx context.Context, group, session string) (shown bool, err error) {
+func (c *conn) followOnce(ctx context.Context, group, session string, grow bool) (shown bool, err error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	late := time.AfterFunc(rpcTimeout, cancel)
@@ -118,6 +118,7 @@ func (c *conn) followOnce(ctx context.Context, group, session string) (shown boo
 
 	fr, evs, tr, err := c.historyPiece(ctx, group, session, 0)
 	if err == nil {
+		tr.grow = grow
 		err = l.begin(fr, evs, tr)
 	}
 	if err != nil {
