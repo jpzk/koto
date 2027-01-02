@@ -43,6 +43,7 @@ type voiceRel struct {
 	gpgRC  int                 // what gpg says to the signature
 	pins   string              // daemon/voice.sha256 of the release's tag
 	lib    map[string]string   // /usr/local/lib/koto
+	script string              // "" = ../install.sh
 	signed bool                // with the real gpg and a key made for the test
 }
 
@@ -76,7 +77,7 @@ func newVoiceHost(t *testing.T, r voiceRel) voiceHost {
 	for _, a := range sec172AllAssets("9.9.1") {
 		body, name := "asset "+a, a[:strings.LastIndex(a, "_")]
 		if name == "koto" { // the release's own `koto install`
-			body = "#!/bin/sh\necho ran >\"$STUB_ROOT/ran\"\n[ ! -d voice-assets ] || ls voice-assets >\"$STUB_ROOT/handed\"\n"
+			body = "#!/bin/sh\necho ran >\"$STUB_ROOT/ran\"\n[ ! -e fcassets/fedora.oci ] || cp fcassets/fedora.oci \"$STUB_ROOT/fedora\"\n[ ! -d voice-assets ] || ls voice-assets >\"$STUB_ROOT/handed\"\n"
 		}
 		mirror[a+"_x86_64.zst"] = body
 		sums += voiceSum(body) + "  " + a + "_x86_64.zst\n"
@@ -110,8 +111,11 @@ func newVoiceHost(t *testing.T, r voiceRel) voiceHost {
 		"voice-assets/planted": "x", "daemon/voice.sha256": r.pins})
 	writeTree(t, h.lib, map[string]string{".keep": ""})
 	writeTree(t, h.lib, r.lib)
+	if r.script == "" {
+		r.script = "../install.sh"
+	}
 	h.sh = func(args ...string) error {
-		cmd := exec.Command("sh", append([]string{"../install.sh"}, args...)...)
+		cmd := exec.Command("sh", append([]string{r.script}, args...)...)
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true} // no terminal
 		cmd.Env = []string{
 			"PATH=" + filepath.Join(root, "bin") + ":" + os.Getenv("PATH"), "HOME=" + root, "TMPDIR=" + root,

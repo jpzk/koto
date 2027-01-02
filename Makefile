@@ -159,7 +159,7 @@ ARTIFACTS := koto koto-tui $(FCASSETS)/firecracker $(FCASSETS)/vmlinux $(FCASSET
 # so the copies under daemon/installer/ are refreshed before every build:
 # TestEmbeddedInstallerMatchesTheRepoCopy and TestEmbeddedPromptsMatchTheRepoCopy
 # fail if they ever drift.
-koto: $(wildcard daemon/*.go) daemon/voice.sha256 daemon/voice-licenses.txt $(wildcard protocol/pb/*.go protocol/clientcheck/*.go) daemon/go.mod daemon/go.sum protocol/go.mod protocol/go.sum go.work Makefile install.sh $(wildcard prompts/*.md)
+koto: $(wildcard daemon/*.go daemon/ociimage/*.go) daemon/ociimage/fedora.sha256 daemon/voice.sha256 daemon/voice-licenses.txt $(wildcard protocol/pb/*.go protocol/clientcheck/*.go) daemon/go.mod daemon/go.sum protocol/go.mod protocol/go.sum go.work Makefile install.sh $(wildcard prompts/*.md)
 	$(need-container)
 	cp install.sh daemon/installer/install.sh
 	rm -rf daemon/installer/prompts && mkdir -p daemon/installer/prompts
@@ -373,6 +373,12 @@ dist: $(ARTIFACTS)
 	@sh voice/release.sh pack $(VOICE_DIR) $(DIST_DIR) $(DIST_VERSION) $(DIST_ARCH)
 	@for f in $(VOICE_ASSETS); do \
 	  printf '    %-26s %6s KiB -> %s\n' $(VOICE_DIR) "$$(( $$(stat -c %s "$$f") / 1024 ))" "$$f"; done
+	@# The Fedora image for new groups and its package list (docs/images.md). It
+	@# has to be the one in daemon/ociimage/fedora.sha256, which this koto has
+	@# compiled in, and not older than two days: see the fedora target.
+	@sh fcguest/fedora-release.sh pack $(FEDORA_DIR) $(DIST_DIR) $(DIST_VERSION) $(DIST_ARCH)
+	@for f in $(FEDORA_ASSETS); do \
+	  printf '    %-26s %6s KiB -> %s\n' $(FEDORA_DIR) "$$(( $$(stat -c %s "$$f") / 1024 ))" "$$f"; done
 	@# SHA256SUMS over the ASSETS AS UPLOADED, so a download can be checked
 	@# before it is decompressed: `sha256sum -c SHA256SUMS` in the download
 	@# directory. Be clear about what this is and is not. It travels with the
@@ -400,12 +406,15 @@ dist: $(ARTIFACTS)
 	@# Check them:  sed -n 's/^# web: //p' SHA256SUMS | sha256sum -c -
 	@# The voice assets are "# voice:" and "# voice-licenses:" lines, again for
 	@# the same reason. `koto voice install` fetches them, and `koto update`
-	@# where they are installed.
+	@# where they are installed. The Fedora image is a "# fedora:" line and its
+	@# package list a "# fedora-packages:" line: an older installer skips them,
+	@# and the `koto install` of this release then fetches the image itself.
 	@( cd $(DIST_DIR) && { echo "# koto-version: $$(echo '$(DIST_VERSION)' | sed 's/^v//')"; \
-	    for z in *_$(DIST_ARCH).zst; do case "$$z" in $(DIST_WEB_BIN)|koto-voice_*) continue ;; esac; sha256sum "$$z" || exit 1; done; \
+	    for z in *_$(DIST_ARCH).zst; do case "$$z" in $(DIST_WEB_BIN)|koto-voice_*|koto-fedora_*) continue ;; esac; sha256sum "$$z" || exit 1; done; \
 	    sha256sum *_$(DIST_ARCH).cdx.json | sed 's/^/# sbom: /'; \
 	    sha256sum $(DIST_WEB_BIN) $(DIST_WEB_TAR).zst | sed 's/^/# web: /'; \
-	    sh "$(CURDIR)/voice/release.sh" lines . $(DIST_VERSION) $(DIST_ARCH) || exit 1; } > SHA256SUMS )
+	    sh "$(CURDIR)/voice/release.sh" lines . $(DIST_VERSION) $(DIST_ARCH) || exit 1; \
+	    sh "$(CURDIR)/fcguest/fedora-release.sh" lines . $(DIST_VERSION) $(DIST_ARCH) || exit 1; } > SHA256SUMS )
 	@test "$$(sed -n 's/^# sbom: [0-9a-f]\{64\}  //p' $(DIST_DIR)/SHA256SUMS)" = "$(DIST_SBOM)" || { \
 	  echo "SHA256SUMS should list exactly one SBOM, $(DIST_SBOM)"; exit 1; }
 	@test "$$(sed -n 's/^# web: [0-9a-f]\{64\}  //p' $(DIST_DIR)/SHA256SUMS | tr '\n' ' ')" = "$(DIST_WEB_BIN) $(DIST_WEB_TAR).zst " || { \
@@ -413,9 +422,11 @@ dist: $(ARTIFACTS)
 	@! grep -v '^#' $(DIST_DIR)/SHA256SUMS | grep -q 'koto-web' || { \
 	  echo "a koto-web asset is a plain SHA256SUMS entry: install.sh would refuse the release"; exit 1; }
 	@sh voice/release.sh check $(DIST_DIR) $(DIST_VERSION) $(DIST_ARCH)
+	@sh fcguest/fedora-release.sh check $(DIST_DIR) $(DIST_VERSION) $(DIST_ARCH)
 	@echo "    SHA256SUMS over the uploaded assets (+ $(DIST_SBOM) as a signed '# sbom:' line,"
 	@echo "    + $(DIST_WEB_BIN) and $(DIST_WEB_TAR).zst as signed '# web:' lines,"
-	@echo "    + $(notdir $(VOICE_ASSETS)) as signed '# voice' lines)"
+	@echo "    + $(notdir $(VOICE_ASSETS)) as signed '# voice' lines,"
+	@echo "    + $(notdir $(FEDORA_ASSETS)) as signed '# fedora' lines)"
 	@# Signing is SEPARATE and may happen elsewhere. The release key should not
 	@# have to live on a build host, so dist signs only if the secret key
 	@# happens to be here and otherwise tells you what to sign and where to put
@@ -461,7 +472,10 @@ dist: $(ARTIFACTS)
 	  "signed SHA256SUMS as '# web:' lines: \`sed -n 's/^# web: //p' SHA256SUMS | sha256sum -c -\`." "" \
 	  "Optional too, voice messages in koto web: \`koto voice install\` fetches the speech helper" \
 	  "(whisper.cpp) and its model (Whisper base.en), '# voice:' lines of the signed SHA256SUMS." \
-	  "$(notdir $(word 3,$(VOICE_ASSETS))) has their licences and says where the sources are."; } > $(DIST_DIR)/NOTES.md
+	  "$(notdir $(word 3,$(VOICE_ASSETS))) has their licences and says where the sources are." "" \
+	  "New groups start from $(notdir $(word 1,$(FEDORA_ASSETS))), the official Fedora with all updates" \
+	  "of the build day, a '# fedora:' line of the signed SHA256SUMS. Groups that exist stay on their" \
+	  "image until \`koto image apply fedora --all\`. $(notdir $(word 2,$(FEDORA_ASSETS))) lists the packages."; } > $(DIST_DIR)/NOTES.md
 	@echo "next:  make release-draft   (uploads the assets + SHA256SUMS to a draft release)"
 
 # ONE CycloneDX 1.6 SBOM for the release, koto_<version>_<arch>.cdx.json,
@@ -513,7 +527,7 @@ RELEASE_TARGET ?= release/$(DIST_VERSION)
 # release is immutable and there is no later upload. The web assets too: the
 # koto-web binary matches *_<arch>.zst, the static bundle is added by name.
 DIST_SBOMS      = $(wildcard $(DIST_DIR)/*_$(DIST_ARCH).cdx.json)
-DIST_ASSETS     = $(wildcard $(DIST_DIR)/*_$(DIST_ARCH).zst) $(wildcard $(DIST_DIR)/$(DIST_WEB_TAR).zst) $(filter-out %_$(DIST_ARCH).zst,$(wildcard $(VOICE_ASSETS))) $(DIST_SBOMS)
+DIST_ASSETS     = $(wildcard $(DIST_DIR)/*_$(DIST_ARCH).zst) $(wildcard $(DIST_DIR)/$(DIST_WEB_TAR).zst) $(filter-out %_$(DIST_ARCH).zst,$(wildcard $(VOICE_ASSETS) $(FEDORA_ASSETS))) $(DIST_SBOMS)
 GH_RELEASE      = gh release --repo $(GH_REPO)
 
 release-draft:
@@ -524,6 +538,7 @@ release-draft:
 	@( cd $(DIST_DIR) && sed -n 's/^# sbom: //p' SHA256SUMS | grep -q . && sed -n 's/^# sbom: //p' SHA256SUMS | sha256sum -c - >/dev/null ) || { \
 	  echo "the SBOM in $(DIST_DIR) does not match SHA256SUMS - re-run 'make dist'"; exit 1; }
 	@sh voice/release.sh check $(DIST_DIR) $(DIST_VERSION) $(DIST_ARCH) || { echo "re-run 'make dist'"; exit 1; }
+	@sh fcguest/fedora-release.sh check $(DIST_DIR) $(DIST_VERSION) $(DIST_ARCH) || { echo "re-run 'make dist'"; exit 1; }
 	@grep -qv '^\#' $(MANIFEST) 2>/dev/null || { \
 	  echo "$(MANIFEST) has no entries - run 'make dist' so the committed manifest"; \
 	  echo "describes the bytes you are about to publish"; exit 1; }
@@ -567,7 +582,8 @@ release:
 	@test "$$(sed -n 's/^# koto-version: //p' $(DIST_DIR)/SHA256SUMS)" = "$$(echo '$(DIST_VERSION)' | sed 's/^v//')" || { \
 	  echo "!! $(DIST_DIR)/SHA256SUMS does not say '# koto-version: $(DIST_VERSION)' - install.sh would refuse it."; \
 	  echo "   Re-run 'make dist' and sign the new file. Nothing was uploaded."; exit 1; }
-	@sh voice/release.sh check $(DIST_DIR) $(DIST_VERSION) $(DIST_ARCH) || { \
+	@sh voice/release.sh check $(DIST_DIR) $(DIST_VERSION) $(DIST_ARCH) && \
+	sh fcguest/fedora-release.sh check $(DIST_DIR) $(DIST_VERSION) $(DIST_ARCH) || { \
 	  echo "!! Re-run 'make dist' and sign the new file. Nothing was uploaded."; exit 1; }
 	@test "$$($(GH_RELEASE) view $(DIST_VERSION) --json isDraft --jq .isDraft 2>/dev/null)" = true || { \
 	  echo "!! no draft release $(DIST_VERSION) on $(GH_REPO) - run 'make release-draft' first"; exit 1; }
@@ -718,6 +734,22 @@ voice:
 	  echo "$(VOICE_DIR) has the helper and the model of daemon/voice.sha256"; \
 	else env -u PIN MODEL=1 voice/build.sh $(VOICE_DIR); fi
 	@sh voice/release.sh have $(VOICE_DIR) || { echo "$(VOICE_DIR) is not what daemon/voice.sha256 pins"; exit 1; }
+
+# --- the Fedora image new groups start from ---------------------------------
+# One release asset (docs/images.md), signed as a "# fedora:" line of SHA256SUMS,
+# and the list of its packages. Every release builds a new one, on its own day:
+#
+#   make fedora PIN=1      writes daemon/ociimage/fedora.sha256: commit it
+#   make koto ... dist     koto has the hash compiled in, dist packs the file
+#
+# Without PIN=1 the file is only for looking at, koto does not accept it.
+FEDORA_DIR ?= dist-fedora
+FEDORA_ASSETS = $(DIST_DIR)/koto-fedora_$(patsubst v%,%,$(DIST_VERSION))_$(DIST_ARCH).zst \
+	$(DIST_DIR)/koto-fedora-packages_$(patsubst v%,%,$(DIST_VERSION)).txt
+.PHONY: fedora
+fedora:
+	PIN=$(PIN) fcguest/build-fedora.sh $(FEDORA_DIR)
+	@if [ "$(PIN)" = 1 ]; then mkdir -p $(FCASSETS) && cp $(FEDORA_DIR)/fedora.oci $(FCASSETS)/fedora.oci; fi
 
 # --- run / interactive targets ---------------------------------------------
 # OAuth into ./creds. A thin alias for `koto claude-login` now: that command

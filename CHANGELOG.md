@@ -47,6 +47,15 @@
   so it cannot use up the tries of a pairing code by itself.
 
 ### Added
+- Every release brings its own Fedora image, with all updates of the day it was built, as
+  a signed asset of about 65 MB with a list of its packages. New groups start from it,
+  also without a network, and nothing is pulled from Docker Hub for them. The package
+  updates in the VM stay, for what came out after the release. See
+  [docs/images.md](docs/images.md#the-fedora-image-of-a-release) (#328).
+  - Groups that exist keep their system disk and installed packages over `koto update`.
+    `koto image apply fedora <group>` or `--all` moves them. Before, a new default image
+    gave a group without `image=` a fresh disk.
+  - `koto update` from 1.20.0 and 1.21.0 works: the new `koto install` fetches the image.
 - Groups on Fedora keep their packages up to date: `dnf upgrade` runs in the guest on a
   fresh system disk and then at a start when the last good run is older than a day. It
   runs in the background and turns work meanwhile. Without a network or with little space

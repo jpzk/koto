@@ -14,7 +14,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 )
 
 const (
@@ -91,8 +90,7 @@ func (v voiceInstaller) install(koto, version string) error {
 		return nil
 	}
 	if version == "" {
-		r, ok := parseSemver(koto)
-		if !ok || r.String() != strings.TrimPrefix(koto, "v") {
+		if !isReleaseVersion(koto) {
 			return fmt.Errorf("koto %s is a development build, no release has its files; name one with --version", koto)
 		}
 		version = koto

@@ -57,3 +57,6 @@ todo.txt
 # voice/build.sh: downloads and the built speech helper
 /.voicecache/
 /dist-voice/
+
+# fcguest/build-fedora.sh
+/dist-fedora/

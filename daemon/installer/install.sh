@@ -66,6 +66,11 @@
 #      --voice, which is what `koto voice install` runs. koto then holds the
 #      unpacked bytes to the hashes that are compiled into it.
 #
+#   7. The Fedora image that new groups start from (docs/images.md) is the
+#      "# fedora:" line, a comment for the same reason: installers up to 1.21.0
+#      skip it. The `koto install` of the new release sees that it is missing
+#      and runs this script with --fedora for it.
+#
 # WHAT IT DOES NOT PROVE. That the release is what the koto authors intended —
 # only that it was signed by the key this script names. The source clone is
 # fetched over HTTPS from the repository and is not signature-checked, so it
@@ -96,6 +101,7 @@ WEB_LIB="${KOTO_WEB_LIB:-/usr/local/lib/koto}"
 VOICE_LIB="${KOTO_VOICE_LIB:-/usr/local/lib/koto/voice}"
 CPUINFO="${KOTO_CPUINFO:-/proc/cpuinfo}"
 VOICE_ONLY=0
+FEDORA_ONLY=0
 MANIFEST=""
 NEXT=""
 DO_INSTALL=1
@@ -105,7 +111,7 @@ YES=""
 usage() {
 	cat <<EOF
 usage: install.sh [--version X] [--no-attach] [--yes] [--download-only [--dest DIR] [--manifest FILE]]
-       install.sh --voice DIR [--version X]
+       install.sh --voice DIR | --fedora DIR [--version X]
 
   --version X       release to install (default: latest)
   --no-attach       stop after koto setup instead of opening the TUI
@@ -118,6 +124,8 @@ usage: install.sh [--version X] [--no-attach] [--yes] [--download-only [--dest D
                     sha256sum(1) list that did not come from the release
   --voice DIR       fetch and verify only the two files of voice messages, into
                     DIR/voice-assets (what `koto voice install` runs)
+  --fedora DIR      fetch and verify only the Fedora image for new groups, into
+                    DIR/fcassets (what `koto install` runs when it is missing)
   --next TEXT       the command to suggest once a --download-only run is done
 EOF
 }
@@ -130,6 +138,7 @@ while [ $# -gt 0 ]; do
 	--manifest) MANIFEST="${2:?--manifest needs a value}"; shift 2 ;;
 	--next) NEXT="${2:?--next needs a value}"; shift 2 ;;
 	--voice) DEST="${2:?--voice needs a directory}"; VOICE_ONLY=1; DO_INSTALL=0; shift 2 ;;
+	--fedora) DEST="${2:?--fedora needs a directory}"; FEDORA_ONLY=1; DO_INSTALL=0; shift 2 ;;
 	--no-attach) ATTACH=0; shift ;;
 	--yes) YES=-y; shift ;;
 	-h | --help) usage; exit 0 ;;
@@ -434,13 +443,29 @@ if [ "$VOICE_ONLY" -eq 1 ] || { [ "$DO_INSTALL" -eq 1 ] && [ -e "$VOICE_LIB" ]; 
 		[ "$VOICE_ONLY" -eq 1 ] || echo "    voice messages installed here: updating them too"
 	fi
 fi
-# With --voice the other assets are not touched, only their list was checked.
-[ "$VOICE_ONLY" -eq 0 ] || assets=""
 
-n=$(echo "$assets $web_assets $voice_assets" | wc -w)
+# The Fedora image for new groups: the one "# fedora:" line.
+fedora_zst="koto-fedora_${VER}_$ARCH.zst"
+fedora_asset=""
+if [ "$VOICE_ONLY" -eq 1 ]; then
+	:
+elif ! grep -q '^# fedora:' "$STAGE/SHA256SUMS"; then
+	[ "$FEDORA_ONLY" -eq 0 ] || die "koto $VER has no Fedora image: nothing was downloaded"
+elif [ "$(grep -c '^# fedora:' "$STAGE/SHA256SUMS")" -ne 1 ] ||
+	! grep -x "# fedora: [0-9a-f]\{64\}  $(echo "$fedora_zst" | sed 's/\./\\./g')" "$STAGE/SHA256SUMS" |
+		sed 's/^# fedora: //' | grep . >"$STAGE/SHA256SUMS.fedora"; then
+	die "the '# fedora:' line of SHA256SUMS is not exactly $fedora_zst — nothing was installed"
+else
+	fedora_asset="$fedora_zst"
+fi
+# With --voice and --fedora the other assets are not touched, only their list was
+# checked.
+[ "$((VOICE_ONLY + FEDORA_ONLY))" -eq 0 ] || assets=""
+
+n=$(echo "$assets $web_assets $voice_assets $fedora_asset" | wc -w)
 step "downloading $n assets"
 i=0
-for a in $assets $web_assets $voice_assets; do
+for a in $assets $web_assets $voice_assets $fedora_asset; do
 	i=$((i + 1))
 	echo "    ($i/$n) $a"
 	getp "$BASE/$a" "$STAGE/$a"
@@ -454,6 +479,8 @@ step "checking the assets against the signed SHA256SUMS"
 	die "a web client asset does not match the signed SHA256SUMS — nothing was installed"
 [ -z "$voice_assets" ] || (cd "$STAGE" && sha256sum -c SHA256SUMS.voice >/dev/null) ||
 	die "a file for voice messages does not match the signed SHA256SUMS — nothing was installed"
+[ -z "$fedora_asset" ] || (cd "$STAGE" && sha256sum -c SHA256SUMS.fedora >/dev/null) ||
+	die "the Fedora image does not match the signed SHA256SUMS — nothing was installed"
 echo "    all $n match"
 
 step "unpacking into $DEST"
@@ -482,6 +509,13 @@ if [ -n "$voice_assets" ]; then
 	mkdir "$STAGE/out/voice-assets"
 	zstd -qdf "$STAGE/$voice_bin" -o "$STAGE/out/voice-assets/koto-voice" || die "could not decompress $voice_bin"
 	zstd -qdf "$STAGE/$voice_model" -o "$STAGE/out/voice-assets/ggml-base.en-q5_1.bin" || die "could not decompress $voice_model"
+fi
+if [ -n "$fedora_asset" ]; then
+	# Not in artifacts.sha256: `koto install` holds it to the hash that is
+	# compiled into koto.
+	echo "    fcassets/fedora.oci"
+	zstd -qdf "$STAGE/$fedora_asset" -o "$STAGE/out/fcassets/fedora.oci" || die "could not decompress $fedora_asset"
+	outs="$outs fcassets/fedora.oci"
 fi
 chmod +x "$STAGE/out/koto" "$STAGE/out/koto-tui" \
 	"$STAGE/out/fcassets/firecracker" "$STAGE/out/fcassets/vmlinux" 2>/dev/null || true

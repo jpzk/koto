@@ -144,7 +144,7 @@ func fcImagePlanFor(g string, root bool) (*fcImagePlan, error) {
 	cfg := loadGroupConfig(g)
 	name := cfg.str("image")
 	dg := cfg.str("image_digest")
-	legacy := name == ociimage.DefaultName
+	legacy, isDefault := name == ociimage.DefaultName, name == ""
 	if legacy && !fileExists(fcRootfsPath()) {
 		return nil, fmt.Errorf("group %s: image=%s needs %s, which this install does not have; set image= to %s (koto image apply)", g, name, fcRootfsPath(), ociimage.FedoraName)
 	}
@@ -248,6 +248,11 @@ func fcImagePlanFor(g string, root bool) (*fcImagePlan, error) {
 	// Same rule as workspace.img: the rw bind and the chown act on a PATH.
 	if fi, err := os.Lstat(p.Sys); err != nil || !fi.Mode().IsRegular() {
 		return nil, fmt.Errorf("group %s: sys.img is not a regular file — refusing to use it as a VM disk", g)
+	}
+	if isDefault {
+		if err := markDefaultDisk(g, dg); err != nil {
+			return nil, fmt.Errorf("group %s: %s: %w", g, sysDefaultFile, err)
+		}
 	}
 	if root {
 		if err := ociimage.MarkSysRoot(vol(g)); err != nil {

@@ -43,6 +43,8 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+
+	"koto/ociimage"
 )
 
 const (
@@ -290,6 +292,12 @@ func runInstall(o installOpts) error {
 		return fmt.Errorf("voice messages: %w; nothing was changed", err)
 	}
 
+	fed, err := fedoraPlan{root: o.root, state: o.stateDir, koto: kotoVersion, fetch: runInstaller}.plan()
+	if err != nil {
+		return fmt.Errorf("the Fedora image: %w; nothing was changed", err)
+	}
+	defer fed.cleanup()
+
 	// 0. Nothing below may run under a live daemon: it replaces the binary the
 	// service execs and the guest images every VM boots from (see
 	// installStopDaemon).
@@ -300,6 +308,13 @@ func runInstall(o installOpts) error {
 	// 1. state directory
 	if err := seedStateDir(o, me); err != nil {
 		return err
+	}
+
+	if fed.src != "" {
+		if _, err := installAsset(fed.src, filepath.Join(o.stateDir, "fcassets", ociimage.ReleaseFile)); err != nil {
+			return fmt.Errorf("fcassets/%s: %w", ociimage.ReleaseFile, err)
+		}
+		u.ok("the Fedora image for new groups is that of koto %s", kotoVersion)
 	}
 
 	// 2. the binaries on PATH. No image is built: podman is a BUILD-time
@@ -432,7 +447,7 @@ func runInstall(o installOpts) error {
 		u.info("installed, not yet configured — run `koto setup` to mint the TLS")
 		u.info("identities, connect your Anthropic credentials and start the daemon.")
 	}
-	if notes := append(webNew.notes, voiceNotes...); len(notes) > 0 {
+	if notes := append(append(webNew.notes, voiceNotes...), fed.notes...); len(notes) > 0 {
 		u.blank()
 		for _, n := range notes {
 			u.warn("%s", n)

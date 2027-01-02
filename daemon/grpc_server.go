@@ -334,7 +334,7 @@ func (s *kotoServer) Spawn(ctx context.Context, r *pb.SpawnReq) (*pb.SpawnResp, 
 		}
 	}
 	if pin.Name != "" {
-		if _, err := updateGroupConfig(r.Group, func(cfg map[string]any) { setImageConfig(cfg, pin) }); err != nil {
+		if _, err := updateGroupConfig(r.Group, func(cfg map[string]any) { setGroupImage(r.Group, cfg, pin) }); err != nil {
 			return &pb.SpawnResp{Error: "write config: " + err.Error()}, nil
 		}
 	}

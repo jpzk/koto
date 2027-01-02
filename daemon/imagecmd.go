@@ -139,11 +139,24 @@ func imageRun(env imageEnv, op string, args []string, all bool, out func(string,
 		// daemon's list supplies it, so clients never carry a ref of their own.
 		if len(args) == 1 {
 			if ref, ok := ociimage.KnownRef(args[0]); ok {
+				if args[0] == ociimage.FedoraName {
+					ref = fedoraRef()
+				}
 				args = append(args, ref)
 			}
 		}
 		if err := imageArgs(op, args, 2, "<name> <ref>"); err != nil {
 			return err
+		}
+		if args[0] == ociimage.FedoraName {
+			// A picker may ask for what the daemon is just adding by itself.
+			had := fedoraInCatalog(env)
+			defaultImageMu.Lock()
+			defer defaultImageMu.Unlock()
+			if dg := fedoraInCatalog(env); had == "" && dg != "" {
+				out("%s: %s", args[0], dg)
+				return nil
+			}
 		}
 		return imageFetch(env, args[0], args[1], false, out)
 	case "known":
@@ -201,6 +214,15 @@ func imageRun(env imageEnv, op string, args []string, all bool, out func(string,
 		out("gc: removed %d file(s), %s freed", len(rep.Files), fmtSize(rep.Bytes))
 		return nil
 	case "apply":
+		// Right after an update the daemon may still be taking the release's image.
+		if len(args) > 0 && args[0] == ociimage.FedoraName {
+			defaultImageMu.Lock()
+			err := syncFedora(env, out)
+			defaultImageMu.Unlock()
+			if err != nil {
+				out("WARNING: the Fedora image of this release cannot be used: %v", err)
+			}
+		}
 		return imageApply(env, args, all, out)
 	case "rollback":
 		if err := imageArgs(op, args, 1, "<group>"); err != nil {
@@ -232,8 +254,14 @@ func imageFetch(env imageEnv, name, refStr string, update bool, out func(string,
 		return fmt.Errorf("image %q already exists (%s); use koto image update %s [<ref>]", name, ociimage.Short(oldDg), name)
 	case update && !exists:
 		return fmt.Errorf("no image named %q (koto image add %s <ref>)", name, name)
+	case name == ociimage.FedoraName && refStr == "release":
+		if refStr = ociimage.ReleaseRef(); refStr == "" {
+			return fmt.Errorf("koto %s has no Fedora image of its own", kotoVersion)
+		}
 	case update && refStr == "":
-		refStr = c.Sources[name]
+		if refStr = c.Sources[name]; name == ociimage.FedoraName && ociimage.IsKotoFedora(fedoraSource(c)) {
+			refStr = fedoraRef()
+		}
 		if refStr == "" {
 			return fmt.Errorf("image %q has no recorded source reference; pass one: koto image update %s <ref>", name, name)
 		}
@@ -255,6 +283,9 @@ func imageFetch(env imageEnv, name, refStr string, update bool, out func(string,
 	pull := cl.Pull
 	if env.pull != nil {
 		pull = env.pull
+	}
+	if ref.IsRelease() {
+		pull = func(r ociimage.Ref, root string) (*ociimage.Image, error) { return pullRelease(cl, r, root) }
 	}
 	img, err := pull(ref, env.store.Root)
 	if err != nil {
@@ -283,6 +314,11 @@ func imageFetch(env imageEnv, name, refStr string, update bool, out func(string,
 	libc, lerr := ociimage.DetectLibc(env.store.Root, img.Layers)
 	if lerr != nil {
 		out("  %v", lerr)
+	}
+	if update && name == c.DefaultImage() {
+		if err := markDefaultDisks(env.groups(), oldDg); err != nil {
+			return err
+		}
 	}
 	var prev string
 	if err := env.store.Update(func(c *ociimage.Catalog) error {
@@ -339,7 +375,7 @@ func imageFetch(env imageEnv, name, refStr string, update bool, out func(string,
 		out("%s: %s -> %s", name, ociimage.Short(prev), ociimage.Short(img.Digest))
 		var on []string
 		for _, g := range env.groups() {
-			if loadGroupConfig(g).str(cfgImageDigest) == prev {
+			if cfg := loadGroupConfig(g); groupImageDigest(g, cfg, c) == prev {
 				on = append(on, g)
 			}
 		}
@@ -440,8 +476,13 @@ func imageApplyOne(env imageEnv, g string, pin imagePin, out func(string, ...any
 		unlock()
 		return fmt.Errorf("%s: %w", g, err)
 	}
-	before := loadGroupConfig(g).str(cfgImageDigest)
-	_, err := updateGroupConfig(g, func(cfg map[string]any) { setImageConfig(cfg, pin) })
+	c, err := env.store.Load()
+	if err != nil {
+		unlock()
+		return fmt.Errorf("%s: image catalog: %w", g, err)
+	}
+	before := groupImageDigest(g, loadGroupConfig(g), c)
+	_, err = updateGroupConfig(g, func(cfg map[string]any) { setGroupImage(g, cfg, pin) })
 	up := env.running(g)
 	unlock()
 	if err != nil {
@@ -453,6 +494,15 @@ func imageApplyOne(env imageEnv, g string, pin imagePin, out func(string, ...any
 	}
 	out("%s: %s -> %s@%s (fresh sys.img, provision.sh runs once)", g, shortOrDefault(before), pin.Name, ociimage.Short(pin.Digest))
 	return imageRestart(env, g, up, out)
+}
+
+// groupImageDigest is the image g is on, "" for a group that takes the default
+// at its next start.
+func groupImageDigest(g string, cfg groupConfig, c *ociimage.Catalog) string {
+	if dg := cfg.str(cfgImageDigest); dg != "" {
+		return dg
+	}
+	return groupDefaultBase(g, cfg, c)
 }
 
 func shortOrDefault(dg string) string {
@@ -501,8 +551,15 @@ func imageApply(env imageEnv, args []string, all bool, out func(string, ...any))
 		if pin.Name == ociimage.DefaultName {
 			return fmt.Errorf("--all moves the groups set to a catalog name; name the groups to move to %s", ociimage.DefaultName)
 		}
+		c, err := env.store.Load()
+		if err != nil {
+			return err
+		}
 		for _, g := range env.groups() {
-			if loadGroupConfig(g).str(cfgImage) == pin.Name {
+			cfg := loadGroupConfig(g)
+			// A group without image= that stayed on an older default.
+			old := groupDefaultBase(g, cfg, c)
+			if cfg.str(cfgImage) == pin.Name || (pin.Name == c.DefaultImage() && old != "" && old != pin.Digest) {
 				groups = append(groups, g)
 			}
 		}
@@ -645,6 +702,9 @@ func imageKnown(env imageEnv, out func(string, ...any)) error {
 	for _, k := range ociimage.Known() {
 		seen[k.Name] = true
 		src := k.Ref
+		if k.Name == ociimage.FedoraName && fedoraRef() != ociimage.FedoraRef {
+			src = "koto-release"
+		}
 		switch {
 		case k.Name == ociimage.DefaultName:
 			src = "builtin"

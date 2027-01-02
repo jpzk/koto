@@ -1,7 +1,7 @@
 # OCI images for groups
 
-A group without `image=` boots koto's default image, Fedora, pulled once from a
-registry by digest. A group can instead boot any linux/amd64 OCI image (Debian,
+A group without `image=` boots koto's default image, the
+[Fedora that comes with the koto release](#the-fedora-image-of-a-release). A group can instead boot any linux/amd64 OCI image (Debian,
 Ubuntu, your own) while koto keeps its own guest tools (`fcassets/guest.img`), its
 `/workspace` disk and its turn loop unchanged.
 
@@ -15,15 +15,64 @@ is already in the state directory alone. Two things still use that file:
 - **`image=koto-default`.** Without the file such a group does not start:
   `image=koto-default needs <file>, which this install does not have; set image= to
   fedora (koto image apply)`.
-- **The first start of a group while the registry cannot be reached.** With the file
+- **The first start of a group while there is no default image:** the file of the release
+  is missing, or a development build cannot reach the registry. With `rootfs.img`
   the group boots it that one time, and the daemon log says `default image
   unavailable (...); booting the legacy rootfs.img this time`. Without it the group
-  does not start, the error is `add default image fedora: ...`, and `koto image add
-  fedora` once online repairs it. After the default image is in the catalog the
-  network is not needed any more.
+  does not start, the error is `add default image fedora: ...` and says what
+  to do. Once the default image is in the catalog the network is not needed any more.
 
 If you built a `rootfs.img` yourself (`make rootfs`), copy it to
 `<state>/fcassets/rootfs.img` by hand while the daemon is stopped.
+
+## The Fedora image of a release
+
+Every koto release has its own Fedora: the official image, pinned by digest
+(`FedoraRef` in `daemon/ociimage/known.go`), with all updates of the day the release
+was built. New groups start from it, also those without a network, and nothing comes
+from Docker Hub. What Fedora publishes later comes in with the
+[package updates](#package-updates) in the VM.
+
+- **The file.** The release asset `koto-fedora_<ver>_x86_64.zst`, about 65 MB, is an OCI
+  archive with one layer. `koto-fedora-packages_<ver>.txt` lists its packages with their
+  versions. Both are in the signed `SHA256SUMS`, as a `# fedora:` and a
+  `# fedora-packages:` line.
+- **The checks.** `install.sh` and `koto update` check the signature and the hash like for
+  every other asset. koto also has the hash of the unpacked file and the digest of the
+  image compiled in (`daemon/ociimage/fedora.sha256`). `koto install` and the daemon
+  refuse any other file, also one with a single changed byte.
+- **Where it is.** `<state>/fcassets/fedora.oci`. After an update the daemon takes it into
+  the catalog as `fedora`, with the source `release.koto.invalid/fedora@sha256:...`. There
+  is no such registry on purpose, the name can never be pulled.
+- **Is the file missing,** new groups get the Fedora that is in the catalog already. Without
+  one they do not start and the error names the repair, `koto update --reinstall`. koto
+  does not go to Docker Hub instead.
+- **Updating from 1.21.0 or older.** The old `koto update` skips the new asset. The
+  `koto install` of the new version, which it runs at the end, sees that and fetches the
+  image itself, with the same checks. If only this download fails, the update goes on and
+  says so.
+
+**Groups that exist stay where they are.** A group keeps its base image and its `sys.img`,
+with every package installed there, over any number of koto updates. To move it:
+
+```sh
+koto image apply fedora mygroup     # one group
+koto image apply fedora --all       # also every group without image= on an older default
+koto image rollback mygroup         # back, with the old disk
+```
+
+Like every `image apply` this gives the group a fresh `sys.img`. `/workspace` stays.
+
+If you set `fedora` to an image of your own (`koto image update fedora <ref>`), it stays
+too. `koto image update fedora release` goes back to the one of the release.
+
+**Building it.** `make fedora PIN=1` runs `fcguest/build-fedora.sh`, which needs podman and a
+network, and writes `dist-fedora/` and `daemon/ociimage/fedora.sha256`. Commit that file,
+then build koto and run `make dist`, which refuses an image other than the pinned one or
+older than 48 hours. Fedora's servers change, so a second build has other bytes: the
+package list says what is inside. RPM signatures are checked, and the build stops when a
+package has none. In the repository the file has no hashes between releases. A
+development build without them takes the official image from Docker Hub.
 
 ## Quick start
 
@@ -66,7 +115,8 @@ Source: `daemon/image_cli.go` (CLI), `daemon/imagecmd.go` (daemon side).
   TSV row each: `name label source digest created` (`-` = empty; source is
   `builtin`, the ref recorded at add/update, `-` for a catalog entry with none, else the well-known ref). The list is
   defined once in `daemon/ociimage/known.go`:
-  - `fedora` -> `docker.io/library/fedora@sha256:...`, the default, pinned by digest
+  - `fedora` -> the image of the koto release (source `koto-release`), the default. In a
+    development build `docker.io/library/fedora@sha256:...`, pinned by digest
   - `debian` -> `docker.io/library/debian:latest`
   - `ubuntu` -> `docker.io/library/ubuntu:latest`
   - `kali` -> `docker.io/kalilinux/kali-rolling:latest`
@@ -104,12 +154,12 @@ preselected and spawns exactly as before (no `image=` key).
   and `pulled`. Against an older daemon, which sends text only,
   the dialog shows the last text line as before; an older TUI or CLI
   ignores the new event and reads the same lines as before.
-- The first-boot default pull (a group with no `image=` booting the
-  catalog default, `ensureDefaultImage`) has no bar. From the TUI it is
+- Setting up the default image at the first boot of a group (`ensureDefaultImage`: from
+  the file of the release, or a pull in a development build) has no bar. From the TUI it is
   only reachable when `known` failed (older daemon, or a client without
   admin rights): the picker's own default row is `fedora`, which goes
   through the streamed `image add fedora` above. In the fallback case the
-  pull runs inside the unary `Spawn` rpc's boot, which has no stream back
+  work runs inside the unary `Spawn` rpc's boot, which has no stream back
   to the dialog, and the client may not call `Image` at all. Its progress
   lines go to the daemon log. The per-group `sys.img` is made at boot the
   same way, so it is not an `image add` phase either.
@@ -262,7 +312,8 @@ has only the old `rootfs.img` gets the same tools derived from that on the host
 
 ## Package updates
 
-A base image has the packages of the day it was made. So on Fedora the guest agent
+A base image has the packages of the day it was made, the one of a koto release those of
+the release day. So on Fedora the guest agent
 updates them inside the VM (`fcguest/pkgupdate.go`):
 
 ```sh

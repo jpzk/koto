@@ -1,0 +1,25 @@
+# The default image of a koto release: the pinned official Fedora with every
+# update of the build day (issue #328). Built by fcguest/build-fedora.sh, which
+# passes the digest of daemon/ociimage/known.go (FedoraRef) and squashes the
+# result into one layer. Not reproducible, Fedora's mirrors move: the package
+# list that goes with each release says what is inside.
+ARG FEDORA
+FROM ${FEDORA}
+# BUILD is the time of the build. It is part of this step on purpose, so that a
+# cached layer never passes for the updates of today.
+ARG BUILD
+RUN set -eu; : "${BUILD:?}"; \
+    n=$(dnf --dump-repo-config='*' | grep -c '^gpgcheck = 1$'); \
+    test "$n" -gt 0; \
+    if { dnf --dump-main-config; dnf --dump-repo-config='*'; } | grep -Ex '(gpgcheck|pkg_gpgcheck) = 0'; then \
+      echo 'signature checks are off somewhere' >&2; exit 1; fi; \
+    dnf upgrade -y --refresh --setopt=install_weak_deps=False; \
+    dnf clean all; \
+    rm -rf /var/cache/libdnf5 /var/cache/dnf /var/log/dnf5.log* /tmp/* /var/tmp/*; \
+    rpm -qa --qf '%{NAME} %{RSAHEADER:pgpsig}\n' | grep -v '^gpg-pubkey ' > /tmp/sigs; \
+    key=$(sed -n 's/.*Key ID //p' /tmp/sigs | sort -u); \
+    test "$(echo "$key" | wc -l)" = 1; \
+    if grep -v ' Key ID [0-9a-f]\{16\}$' /tmp/sigs; then echo 'a package without a signature' >&2; exit 1; fi; \
+    echo "all $(wc -l < /tmp/sigs) packages are signed with key $key"; \
+    rm -f /tmp/sigs; \
+    test ! -e /var/lib/koto
