@@ -153,7 +153,7 @@ func imageRun(env imageEnv, op string, args []string, all bool, out func(string,
 			had := fedoraInCatalog(env)
 			defaultImageMu.Lock()
 			defer defaultImageMu.Unlock()
-			if dg := fedoraInCatalog(env); had == "" && dg != "" {
+			if dg := fedoraInCatalog(env); had == "" && dg != "" && args[1] == fedoraRef() {
 				out("%s: %s", args[0], dg)
 				return nil
 			}
