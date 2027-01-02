@@ -64,7 +64,7 @@ func TestToolOutputGrows(t *testing.T) {
 	quickFollow(t)
 	const lines = 1600
 	line := func(i int) string {
-		if i == 40 { // longer than what is kept, and the cut is inside a character
+		if i == 43 { // longer than what is kept, the cut is inside a character, and the line before ends with a byte of its own
 			return strings.Repeat("é", maxToolOut/2) + "z"
 		}
 		return fmt.Sprintf("%4d the change keeps the old behaviour when the flag is off, the tests cover both ways, naïve → ok %s", i, strings.Repeat("·", i%7))
