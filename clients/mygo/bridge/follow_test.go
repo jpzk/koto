@@ -152,7 +152,7 @@ func TestFollowGoesOn(t *testing.T) {
 		return &pb.HistoryResp{Ok: true, Events: []*pb.Event{{Event: "prompt", Ts: 1, Msg: "hi"}}}, nil
 	}
 	c, frames := recConn(api)
-	c.follow("demo", "", 0)
+	c.follow("demo", "", false, 0)
 	f := waitKinds(t, frames, 2, "history")
 	if f[0]["msg"] != "history: no daemon" || f[1]["msg"] != nil || len(f[1]["events"].([]any)) != 1 {
 		t.Fatalf("histories %v", f)

@@ -5,10 +5,10 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -657,9 +657,8 @@ func markTail(p string) bool {
 // readHistory parses the group's logs into events, then applies paging:
 // drop events with ts >= before (when before > 0), keep the tail `limit`
 // (default 1000), and report whether older events were trimmed via
-// the second return value. The parser is stateful (think_begin/end,
-// tool_out_begin/end blocks) so it has to scan from the start — paging
-// is applied to the resulting slice, not to the file read.
+// the second return value. Of each file only the end that the page needs is
+// read (readStreamPage).
 //
 // Every stream is read and merged on ts: concurrent turns write separate
 // files, but a client asks for "this group's history" once and filters by
@@ -670,8 +669,8 @@ func readHistory(g string, limit int, before float64) ([]Event, bool) {
 }
 
 // readHistoryCtx is readHistory that gives up when the caller has (audit
-// 2026-09-11 L39). A group has eleven streams and each is read and parsed in
-// full before paging is applied, so checking between them is where the work
+// 2026-09-11 L39). A group has eleven streams and each is read and parsed
+// before paging is applied, so checking between them is where the work
 // actually is — and the caller that cancelled is not waiting for any of it.
 // Limits are still applied to whatever was read, so a cancelled call returns
 // consistent (if partial) data rather than a half-built slice.
@@ -679,25 +678,21 @@ func readHistory(g string, limit int, before float64) ([]Event, bool) {
 // With a session the page holds only its events: a page is the newest of what
 // it is of, and without this a busy session pushes a quiet one out of it.
 func readHistoryCtx(ctx context.Context, g string, limit int, before float64, session *string) ([]Event, bool) {
+	// Bounded at BOTH ends (audit 2026-09-11 L56). Only non-positive values
+	// were replaced; a client-chosen 2147483647 therefore disabled tail
+	// trimming entirely, so the whole parsed result — up to historyTailCap per
+	// stream across eleven streams — was copied into protobuf objects and
+	// serialised for one request, and repeated calls multiplied it.
+	if limit <= 0 {
+		limit = 1000
+	}
+	limit = min(limit, historyLimitMax)
 	events := []Event{}
 	for _, p := range logPaths(g) {
 		if ctx.Err() != nil {
 			break
 		}
-		events = append(events, readStreamHistory(g, p)...)
-	}
-	if session != nil {
-		want := *session
-		if want == "-" || want == "default" {
-			want = ""
-		}
-		events = slices.DeleteFunc(events, func(ev Event) bool {
-			s := ev.Session
-			if s == "-" || s == "default" {
-				s = ""
-			}
-			return s != want
-		})
+		events = append(events, readStreamPage(g, p, limit, before, session)...)
 	}
 	sort.SliceStable(events, func(i, j int) bool { return events[i].Ts < events[j].Ts })
 	// Apply paging filter: drop events at or after `before`, then keep the
@@ -712,18 +707,6 @@ func readHistoryCtx(ctx context.Context, g string, limit int, before float64, se
 			}
 		}
 		events = events[:cut]
-	}
-	// Bounded at BOTH ends (audit 2026-09-11 L56). Only non-positive values
-	// were replaced; a client-chosen 2147483647 therefore disabled tail
-	// trimming entirely, so the whole parsed result — up to historyTailCap per
-	// stream across eleven streams — was copied into protobuf objects and
-	// serialised for one request, and repeated calls multiplied it.
-	if limit <= 0 || limit > historyLimitMax {
-		if limit > historyLimitMax {
-			limit = historyLimitMax
-		} else {
-			limit = 1000
-		}
 	}
 	more := false
 	if len(events) > limit {
@@ -791,24 +774,167 @@ const historyLimitMax = 5000
 const historyTailCap = 4 << 20
 
 func readStreamHistory(g, p string) []Event {
-	st, err := os.Stat(p)
-	if err != nil {
+	f, st := openStream(p)
+	if f == nil {
 		return nil
 	}
+	defer f.Close()
+	return readStreamTail(g, f, st, historyTailCap, nil).events
+}
+
+// openStream opens a stream for History, with its size and time of now; nil
+// when there is none.
+func openStream(p string) (*os.File, os.FileInfo) {
+	f, err := os.Open(p)
+	if err != nil {
+		return nil, nil
+	}
+	st, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return nil, nil
+	}
+	return f, st
+}
+
+// historyFirstRead is how much of a stream's end is read first. A page is
+// mostly in there; a few MiB of a log take a hundred times longer to parse.
+const historyFirstRead = 256 << 10
+
+// readStreamPage is the events of p that a page of limit events before a time
+// (0: the newest) can have, and at least one more if there is one, for "more".
+// It reads from the end, and more of it while that holds too few. An event
+// counts only when nothing that was left out is newer, which is not so after
+// the clock was set back. So the page is always that of all events.
+func readStreamPage(g, p string, limit int, before float64, session *string) []Event {
+	f, st := openStream(p)
+	if f == nil {
+		return nil
+	}
+	defer f.Close()
+	first := historyFirstRead
+	if st.Size() <= historyTailCap && !startsWithTime(f) {
+		first = historyTailCap // its first events get the file's time, the newest
+	}
+	for n := first; n < historyTailCap && int64(n) < st.Size(); n *= 4 {
+		t := readStreamTail(g, f, st, n, session)
+		enough := func(since float64) bool {
+			fit := 0
+			for _, ev := range t.events {
+				if ev.Ts >= since && (before <= 0 || ev.Ts < before) {
+					fit++
+				}
+			}
+			return fit > limit
+		}
+		if enough(t.leftOut) && enough(max(t.leftOut, newestTime(f, max(0, st.Size()-historyTailCap), t.start))) {
+			return t.events
+		}
+	}
+	return readStreamTail(g, f, st, historyTailCap, session).events
+}
+
+// startsWithTime reports whether a stream names a time before its first event.
+func startsWithTime(f io.ReaderAt) bool {
+	b := make([]byte, 512)
+	n, _ := f.ReadAt(b, 0)
+	for line := range strings.SplitSeq(string(b[:n]), "\n") {
+		if _, ok := parseSessionMarker(line); ok || line == "" {
+			continue
+		}
+		_, ok := parseTSLine(line)
+		return ok
+	}
+	return false
+}
+
+// newestTime is the newest time that the lines of f between two offsets name.
+// It only looks for them, which costs a small part of parsing.
+func newestTime(f io.ReaderAt, from, to int64) (newest float64) {
+	const overlap = 64 // more than the start of a line with a time takes
+	buf := make([]byte, 1+256<<10)
+	buf[0] = '\n'
+	for at, keep := from, 1; at < to; {
+		n, err := f.ReadAt(buf[keep:min(int64(len(buf)), int64(keep)+to-at)], at)
+		at += int64(n)
+		b := buf[:keep+n]
+		for i := 0; ; i++ {
+			j := bytes.IndexByte(b[i:], '[') // much rarer than the line ends
+			if j < 0 {
+				break
+			}
+			i += j
+			if i == 0 || b[i-1] != '\n' {
+				continue
+			}
+			rest := b[i:]
+			num, end := rest, byte(']')
+			if bytes.HasPrefix(rest, []byte("[ts:")) {
+				num = rest[len("[ts:"):]
+			} else if bytes.HasPrefix(rest, notifyLinePrefix) {
+				num, end = bytes.TrimLeft(rest[len(notifyLinePrefix):], " "), ' '
+			} else {
+				continue
+			}
+			if j := bytes.IndexByte(num[:min(len(num), overlap)], end); j > 0 {
+				if ms, err := strconv.ParseInt(string(num[:j]), 10, 64); err == nil {
+					newest = max(newest, float64(ms)/1000)
+				}
+			}
+		}
+		if err != nil {
+			break
+		}
+		keep = copy(buf, b[max(0, len(b)-overlap):])
+	}
+	return newest
+}
+
+// sessionKey is the name events carry for a session ("" = default).
+func sessionKey(s string) string {
+	if s == "-" || s == "default" {
+		return ""
+	}
+	return s
+}
+
+var turnEndLine = []byte("\n[[turn_end]]\n")
+
+// streamTail is the parsed end of a stream.
+type streamTail struct {
+	events  []Event
+	start   int64   // where in the file parsing began
+	leftOut float64 // the newest time of the events after start that are left out
+}
+
+// readStreamTail parses the last size bytes of a stream, with a session only
+// its events. What a window smaller than historyTailCap gives is exactly the
+// end of what historyTailCap gives: events from before the first [[session]]
+// and [ts:] markers in it are left out, as only the text before the window
+// says whose they are.
+func readStreamTail(g string, f io.ReaderAt, st os.FileInfo, size int, session *string) (t streamTail) {
 	fallbackTS := float64(st.ModTime().UnixNano()) / 1e9
-	b, err := readTail(p, historyTailCap)
-	if err != nil {
-		return nil
+	b := make([]byte, min(int64(size), st.Size()))
+	t.start = st.Size() - int64(len(b))
+	truncated := t.start > 0
+	n, err := f.ReadAt(b, t.start)
+	if err != nil && err != io.EOF {
+		return t
 	}
-	truncated := st.Size() > int64(historyTailCap)
+	b = b[:n]
 	if truncated {
-		i := bytes.Index(b, []byte("\n[[turn_end]]\n"))
+		i := bytes.Index(b, turnEndLine)
 		if i < 0 {
-			return nil // no turn boundary inside the window: nothing safely parseable
+			return t // no turn boundary inside the window: nothing safely parseable
 		}
 		b = b[i+1:]
+		t.start += int64(i + 1)
 	}
-	var events []Event
+	part := truncated && size < historyTailCap
+	want := ""
+	if session != nil {
+		want = sessionKey(*session)
+	}
 	// Same grammar as the live tailer (logParser); replay differs only in
 	// that it (a) skips blank lines entirely — historical behavior, which
 	// also drops them from block bodies, (b) keeps only terminal events
@@ -823,29 +949,112 @@ func readStreamHistory(g, p string) []Event {
 	// (proxy [[err]] lines written before they carried [ts:] sat between
 	// [[notify]] lines and re-sorted to "now" on each notification).
 	var lastTS float64
-	for _, line := range strings.Split(string(b), "\n") {
-		if line == "" {
-			continue
-		}
-		for _, ev := range lp.feedLine(line) {
-			switch ev.Event {
-			case "thinking", "tool_result", "thinking_begin", "tool_result_begin", "turn_end":
+	marked := false // a [[session]] marker was seen
+	for len(b) > 0 {
+		turn := b
+		if session != nil {
+			turn = firstTurn(b)
+			known := !part || marked || bytes.HasPrefix(turn, sessionMarkerPrefix)
+			if name, ts, skip := foreignTurn(turn, lp.curSession, want); skip && known {
+				b = b[len(turn):]
+				marked = true
+				lp.curSession = name
+				if ts > 0 {
+					lp.pendingTS, lp.hasPending, lastTS = ts, true, max(lastTS, ts)
+				}
 				continue
 			}
-			if truncated && ev.Ts == 0 && lastTS == 0 {
-				continue // boundary-turn fragment; mtime-stamping it would missort it
+		}
+		b = b[len(turn):]
+		for line := range strings.SplitSeq(string(turn), "\n") {
+			if line == "" {
+				continue
 			}
-			ev.Group = g
-			ev.Historical = true
-			if ev.Ts == 0 {
-				ev.Ts = lastTS
+			if part && !marked && !lp.inThinking && !lp.inToolOut {
+				_, marked = parseSessionMarker(line)
 			}
-			if ev.Ts == 0 {
-				ev.Ts = fallbackTS
+			for _, ev := range lp.feedLine(line) {
+				switch ev.Event {
+				case "thinking", "tool_result", "thinking_begin", "tool_result_begin", "turn_end":
+					continue
+				}
+				if part && ev.Event != "notification" && (!marked || !lp.hasPending) {
+					if ev.Ts == 0 { // it gets that of the one before it
+						ev.Ts = lastTS
+					}
+					t.leftOut = max(t.leftOut, ev.Ts)
+					continue
+				}
+				if part && ev.Ts == 0 { // its time is that of one before the window
+					t.leftOut = math.Inf(1)
+				}
+				if truncated && ev.Ts == 0 && lastTS == 0 {
+					continue // boundary-turn fragment; mtime-stamping it would missort it
+				}
+				ev.Group = g
+				ev.Historical = true
+				if ev.Ts == 0 {
+					ev.Ts = lastTS
+				}
+				if ev.Ts == 0 {
+					ev.Ts = fallbackTS
+				}
+				lastTS = max(lastTS, ev.Ts)
+				if session == nil || sessionKey(ev.Session) == want {
+					t.events = append(t.events, ev)
+				}
 			}
-			lastTS = max(lastTS, ev.Ts)
-			events = append(events, ev)
 		}
 	}
-	return events
+	return t
+}
+
+// firstTurn is b up to and with its first [[turn_end]] line.
+func firstTurn(b []byte) []byte {
+	if bytes.HasPrefix(b, turnEndLine[1:]) {
+		return b[:len(turnEndLine)-1]
+	}
+	if i := bytes.Index(b, turnEndLine); i >= 0 {
+		return b[:i+len(turnEndLine)]
+	}
+	return b
+}
+
+// foreignTurn reports whether a turn has nothing of the session want, so that
+// it need not be parsed: finding out costs a small part of that. name and ts
+// (0: none) are the parser's state after it. cur is the session before it. A
+// turn with a line that names its own session, or with a second marker, is for
+// the parser to judge.
+func foreignTurn(turn []byte, cur, want string) (name string, ts float64, skip bool) {
+	line := func(at int) string {
+		l := turn[at:]
+		if i := bytes.IndexByte(l, '\n'); i >= 0 {
+			l = l[:i]
+		}
+		return string(l)
+	}
+	if bytes.HasPrefix(turn, sessionMarkerPrefix) {
+		cur, _ = parseSessionMarker(line(0))
+	} else if bytes.HasPrefix(turn, notifyLinePrefix) || bytes.HasPrefix(turn, []byte("[[bg]] ")) {
+		return "", 0, false
+	}
+	if cur == want {
+		return "", 0, false
+	}
+	ts, _ = parseTSLine(line(0))
+	for at := 0; ; {
+		i := bytes.Index(turn[at:], []byte("\n["))
+		if i < 0 {
+			return cur, ts, true
+		}
+		at += i + 1
+		switch l := turn[at:]; {
+		case bytes.HasPrefix(l, []byte("[ts:")):
+			if v, ok := parseTSLine(line(at)); ok {
+				ts = v
+			}
+		case bytes.HasPrefix(l, sessionMarkerPrefix), bytes.HasPrefix(l, notifyLinePrefix), bytes.HasPrefix(l, []byte("[[bg]] ")):
+			return "", 0, false
+		}
+	}
 }

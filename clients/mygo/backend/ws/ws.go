@@ -263,7 +263,7 @@ func (c *Client) resubscribe(conn Conn, sub *subscription) bool {
 	current := c.sub == sub
 	c.mu.Unlock()
 	return !current ||
-		c.writeOn(conn, frame{T: "sub", Group: sub.group, Session: sub.session, Hold: true}) == nil &&
+		c.writeOn(conn, frame{T: "sub", Group: sub.group, Session: sub.session, Hold: true, Grow: true}) == nil &&
 			c.writeOn(conn, frame{T: "history", Group: sub.group, Session: sub.session, Batch: true}) == nil
 }
 
@@ -329,7 +329,7 @@ func (c *Client) dispatch(raw []byte) {
 		if c.sub != nil {
 			c.sub.push(ev)
 		}
-	case backend.EvMsg, backend.EvDelta, backend.EvTool, backend.EvUsage, backend.EvTurn, backend.EvStats, backend.EvQueue, backend.EvHistory:
+	case backend.EvMsg, backend.EvDelta, backend.EvTool, backend.EvToolGrow, backend.EvUsage, backend.EvTurn, backend.EvStats, backend.EvQueue, backend.EvHistory:
 		if c.sub != nil && ev.Group == c.sub.group && ev.Session == c.sub.session {
 			c.sub.push(ev)
 		}
@@ -363,6 +363,7 @@ type frame struct {
 	Mode     string               `json:"mode,omitempty"`  // session_mode
 	On       bool                 `json:"on,omitempty"`    // pin_group, pin_session
 	Hold     bool                 `json:"hold,omitempty"`  // sub: live events wait for the history
+	Grow     bool                 `json:"grow,omitempty"`  // sub: EvToolGrow is known here
 	Batch    bool                 `json:"batch,omitempty"` // history: in one frame
 }
 
@@ -457,7 +458,7 @@ func (c *Client) Subscribe(ctx context.Context, group, session string) (<-chan b
 	conn := c.conn
 	c.mu.Unlock()
 	if conn != nil {
-		_ = c.writeOn(conn, frame{T: "sub", Group: group, Session: session, Hold: true})
+		_ = c.writeOn(conn, frame{T: "sub", Group: group, Session: session, Hold: true, Grow: true})
 		_ = c.writeOn(conn, frame{T: "history", Group: group, Session: session, Batch: true})
 	}
 	go func() {

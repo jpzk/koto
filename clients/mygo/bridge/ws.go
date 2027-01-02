@@ -74,6 +74,7 @@ type inFrame struct {
 	// sub: the bridge sends the session's history in one frame, then what
 	// happens, and keeps at it (follow.go).
 	Hold  bool   `json:"hold"`
+	Grow  bool   `json:"grow"`  // sub: the client knows toolGrowFrame
 	Force bool   `json:"force"` // session_delete: also with live work
 	Mode  string `json:"mode"`  // session_mode: plan, confirm or yolo
 	// history: older messages, in one frame too.
@@ -150,6 +151,17 @@ type (
 		Name    string `json:"name"`
 		Summary string `json:"summary"`
 		Out     string `json:"out"`
+	}
+	// toolGrowFrame has more output of a running tool: it goes to the end of
+	// what the client has, of which the last maxToolOut bytes stay (truncTail).
+	// Only for a client that asked for it (grow); others get all of it again
+	// with every line.
+	toolGrowFrame struct {
+		T       string `json:"t"`
+		Group   string `json:"group"`
+		Session string `json:"session"`
+		ID      string `json:"id"`
+		Text    string `json:"text"`
 	}
 	usageFrame struct {
 		T         string  `json:"t"`
@@ -273,6 +285,7 @@ func buildGroups(groups map[string]*pb.GroupInfo, goals []*pb.GoalItem) []groupO
 type translator struct {
 	group, session string
 	live           bool // emit delta frames for stream events
+	grow           bool // emit toolGrowFrames
 	turn           string
 	seg            int
 	// The reply being collected: the daemon reports each finished line on its
@@ -459,10 +472,14 @@ func (t *translator) apply(ev *pb.Event) []any {
 		if t.toolID == "" {
 			return nil
 		}
-		if t.toolOut != "" {
-			t.toolOut += "\n"
+		more, first := ev.GetText(), t.toolOut == ""
+		if !first {
+			more = "\n" + more
 		}
-		t.toolOut = truncTail(t.toolOut+ev.GetText(), maxToolOut)
+		t.toolOut = truncTail(t.toolOut+more, maxToolOut)
+		if t.grow && !first && len(more) <= maxToolOut { // a longer one leaves nothing of what was there
+			return []any{toolGrowFrame{T: "tool_grow", Group: g, Session: s, ID: t.toolID, Text: more}}
+		}
 		return []any{toolFrame{T: "tool", Group: g, Session: s, ID: t.toolID, Name: t.toolName, Summary: t.toolSummary, Out: t.toolOut}}
 	case "err":
 		return append(t.flushSegment(), msgFrame{T: "msg", Group: g, Session: s, ID: "e-" + fmtTs(ev.GetTs()), Role: "system", Text: ev.GetText(), Ts: ev.GetTs()})
@@ -600,6 +617,7 @@ type conn struct {
 	statsCan  context.CancelFunc
 	statsHeld bool
 	watch     bool
+	titles    int        // the state of the titles sent last (recentCache.gen)
 	sh        *shellConn // the open shared terminal (shell.go), nil when none
 }
 
@@ -713,7 +731,7 @@ func (h *wsHandler) serve(ws *websocket.Conn) {
 		if !lim.allow(time.Now()) {
 			if f, ok := followFrame(raw); ok {
 				// Only the last of these counts, and it waits for the daemon's sake.
-				c.follow(f.Group, normSession(f.Session), time.Second)
+				c.follow(f.Group, normSession(f.Session), f.Grow, time.Second)
 				continue
 			}
 			c.rateLimited(raw)
@@ -763,7 +781,7 @@ func (c *conn) handle(raw []byte) {
 		c.startWatch()
 	case "sub":
 		if f.Hold {
-			c.follow(f.Group, f.Session, 0)
+			c.follow(f.Group, f.Session, f.Grow, 0)
 		} else {
 			c.sub(f.Group, f.Session)
 		}
@@ -835,19 +853,49 @@ func (c *conn) groupsFrom(groups map[string]*pb.GroupInfo) groupsFrame {
 	}
 	c.mu.Unlock()
 	out := buildGroups(groups, goals)
-	c.h.recent.annotate(c.ctx, c.h.api, out)
 	return groupsFrame{T: "groups", NoShell: !c.h.shell, Groups: out}
 }
 
+// sendGroups sends the groups with the titles the cache has (recent.go).
+func (c *conn) sendGroups(f groupsFrame) error {
+	gen := c.h.recent.annotate(f.Groups)
+	c.mu.Lock()
+	c.titles = gen
+	c.mu.Unlock()
+	return c.send(f)
+}
+
+// loadTitles brings the titles up to date, which may take seconds, and reports
+// whether the client lacks some of them.
+func (c *conn) loadTitles(f groupsFrame) bool {
+	gen := c.h.recent.load(c.ctx, c.h.api, f.Groups)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.titles != gen && c.ctx.Err() == nil
+}
+
+// list sends the groups. Their titles load meanwhile: this runs on the socket's
+// only reader, and a message must not wait for them.
 func (c *conn) list() {
+	if f, ok := c.listOnce(); ok {
+		go func() {
+			if c.loadTitles(f) {
+				c.listOnce() // as they are now, not as they were before the load
+			}
+		}()
+	}
+}
+
+func (c *conn) listOnce() (f groupsFrame, ok bool) {
 	ctx, cancel := context.WithTimeout(c.ctx, rpcTimeout)
 	defer cancel()
 	r, err := c.h.api.List(ctx, &pb.ListReq{})
 	if err != nil || !r.GetOk() {
 		c.result("list", err, r.GetOk(), r.GetError())
-		return
+		return f, false
 	}
-	_ = c.send(c.groupsFrom(r.GetGroups()))
+	f = c.groupsFrom(r.GetGroups())
+	return f, c.sendGroups(f) == nil
 }
 
 // startWatch pushes a fresh groups frame whenever WatchState reports a
@@ -886,7 +934,8 @@ func (c *conn) startWatch() {
 			}
 		}()
 		for fr := range frames {
-			if c.send(c.groupsFrom(fr.GetGroups())) != nil {
+			f := c.groupsFrom(fr.GetGroups())
+			if c.sendGroups(f) != nil || c.loadTitles(f) && c.sendGroups(f) != nil {
 				return
 			}
 			select {

@@ -252,6 +252,14 @@
   warnings before a VM restart and a session delete still name running ones.
 
 ### Fixed
+- The group tree's titles and opening a session no longer take seconds in a group
+  with a lot of history (#326). The daemon read and parsed up to 4 MiB of every log
+  file for each page. It now reads from the end only what the page needs, and skips
+  the other sessions' turns. The pages are the same.
+- koto web: a message sent right after opening no longer waits for the titles of all
+  groups (#326). The tree is there at once, and its titles follow.
+- koto web: live tool output is sent once, not again in full for every new line (#327).
+  1,600 lines are 0.4 MB now and were 86 MB.
 - koto web: two session switches right after each other no longer leave the chat
   dead, with no message arriving until the next switch or reconnect (#293).
 - koto web: opening the page again no longer compiles the whole app each time. The
