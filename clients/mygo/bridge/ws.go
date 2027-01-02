@@ -477,8 +477,8 @@ func (t *translator) apply(ev *pb.Event) []any {
 			more = "\n" + more
 		}
 		t.toolOut = truncTail(t.toolOut+more, maxToolOut)
-		if t.grow && !first {
-			return []any{toolGrowFrame{T: "tool_grow", Group: g, Session: s, ID: t.toolID, Text: truncTail(more, maxToolOut)}}
+		if t.grow && !first && len(more) <= maxToolOut { // a longer one leaves nothing of what was there
+			return []any{toolGrowFrame{T: "tool_grow", Group: g, Session: s, ID: t.toolID, Text: more}}
 		}
 		return []any{toolFrame{T: "tool", Group: g, Session: s, ID: t.toolID, Name: t.toolName, Summary: t.toolSummary, Out: t.toolOut}}
 	case "err":

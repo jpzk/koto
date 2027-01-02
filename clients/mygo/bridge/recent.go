@@ -46,9 +46,8 @@ func (r *recentCache) annotate(groups []groupOut) int {
 		info := r.m[groups[gi].Name].sessions
 		for si := range groups[gi].Sessions {
 			s := &groups[gi].Sessions[si]
-			if v, ok := info[s.Name]; ok {
-				s.Title, s.Last = v.title, v.last
-			}
+			v := info[s.Name] // none: also a title from an earlier call goes
+			s.Title, s.Last = v.title, v.last
 		}
 	}
 	return r.gen

@@ -113,7 +113,7 @@ func madeLogs(t testing.TB, g string, r *rand.Rand, setBack bool) {
 }
 
 // A page is the same as when all of every stream was parsed for it, of the
-// group and of each session, page after page to the start.
+// group and of each session, for the first five pages.
 func TestHistoryPageIsTheSame(t *testing.T) {
 	names := []string{"", "-", "default", "one", "two", "own", "rare", "nobody", "forged"}
 	for seed := range int64(3) {
@@ -157,6 +157,43 @@ func TestHistoryPageIsTheSame(t *testing.T) {
 					t.Fatalf("%s: no second page, so this tests no paging", name)
 				}
 			}
+		}
+	}
+}
+
+// The same for events without a time of their own, as older logs have them:
+// those before any time get the file's, the others that of the one before.
+func TestHistoryPageWithoutTimes(t *testing.T) {
+	const g = "paged"
+	turn := func(i int) string {
+		return fmt.Sprintf("[[session]] -\n[ts:%d]\n>>> prompt %d\n%s\n[[turn_end]]\n", 1000*(i+1), i, strings.Repeat("padding ", 100))
+	}
+	for name, line := range map[string]func(i int) string{
+		"at the start": func(i int) string {
+			if i == 0 {
+				return "[[err]] before any time\n" + turn(i)
+			}
+			return turn(i)
+		},
+		"after a notification": func(i int) string {
+			return notifyMarker(int64(1000*(i+1)), "high", "", fmt.Sprint("note ", i), strings.Repeat("text ", 100)) + fmt.Sprintf("\n[[err]] late %d\n[[turn_end]]\n", i)
+		},
+	} {
+		historyRoot(t, g)
+		var b strings.Builder
+		for i := range 2000 {
+			b.WriteString(line(i))
+		}
+		if b.Len() < 2*historyFirstRead || b.Len() > historyTailCap {
+			t.Fatalf("%s: %d bytes test nothing", name, b.Len())
+		}
+		if err := os.WriteFile(groupLogPath(g), []byte(b.String()), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		want, wantMore := historyOfAll(g, 7, 0, nil)
+		got, more := readHistory(g, 7, 0)
+		if more != wantMore || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: got %v, %v; want %v, %v", name, got, more, want, wantMore)
 		}
 	}
 }

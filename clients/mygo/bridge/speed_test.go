@@ -64,6 +64,9 @@ func TestToolOutputGrows(t *testing.T) {
 	quickFollow(t)
 	const lines = 1600
 	line := func(i int) string {
+		if i == 40 { // longer than what is kept, and the cut is inside a character
+			return strings.Repeat("é", maxToolOut/2) + "z"
+		}
 		return fmt.Sprintf("%4d the change keeps the old behaviour when the flag is off, the tests cover both ways, naïve → ok %s", i, strings.Repeat("·", i%7))
 	}
 	// run gives the outputs as the client shows them, and the bytes sent.
@@ -113,5 +116,21 @@ func TestToolOutputGrows(t *testing.T) {
 	}
 	if after >= 2<<20 {
 		t.Errorf("%d bytes for %d lines", after, lines)
+	}
+}
+
+// TestTitleGoesWithItsSession: a frame that is sent again has no title that the
+// cache no longer has.
+func TestTitleGoesWithItsSession(t *testing.T) {
+	r := recentCache{m: map[string]recentEntry{"g": {sessions: map[string]recentInfo{"s": {title: "old", last: 1}}}}}
+	groups := []groupOut{{Name: "g", Sessions: []sessionOut{{Name: "s"}}}}
+	r.annotate(groups)
+	if groups[0].Sessions[0].Title != "old" {
+		t.Fatal("no title")
+	}
+	r.forget("g", "s")
+	r.annotate(groups)
+	if s := groups[0].Sessions[0]; s.Title != "" || s.Last != 0 {
+		t.Errorf("still has %q, %v", s.Title, s.Last)
 	}
 }

@@ -812,7 +812,11 @@ func readStreamPage(g, p string, limit int, before float64, session *string) []E
 		return nil
 	}
 	defer f.Close()
-	for n := historyFirstRead; n < historyTailCap && int64(n) < st.Size(); n *= 4 {
+	first := historyFirstRead
+	if st.Size() <= historyTailCap && !startsWithTime(f) {
+		first = historyTailCap // its first events get the file's time, the newest
+	}
+	for n := first; n < historyTailCap && int64(n) < st.Size(); n *= 4 {
 		t := readStreamTail(g, f, st, n, session)
 		enough := func(since float64) bool {
 			fit := 0
@@ -828,6 +832,20 @@ func readStreamPage(g, p string, limit int, before float64, session *string) []E
 		}
 	}
 	return readStreamTail(g, f, st, historyTailCap, session).events
+}
+
+// startsWithTime reports whether a stream names a time before its first event.
+func startsWithTime(f io.ReaderAt) bool {
+	b := make([]byte, 512)
+	n, _ := f.ReadAt(b, 0)
+	for line := range strings.SplitSeq(string(b[:n]), "\n") {
+		if _, ok := parseSessionMarker(line); ok || line == "" {
+			continue
+		}
+		_, ok := parseTSLine(line)
+		return ok
+	}
+	return false
 }
 
 // newestTime is the newest time that the lines of f between two offsets name.
@@ -961,6 +979,9 @@ func readStreamTail(g string, f io.ReaderAt, st os.FileInfo, size int, session *
 					continue
 				}
 				if part && ev.Event != "notification" && (!marked || !lp.hasPending) {
+					if ev.Ts == 0 { // it gets that of the one before it
+						ev.Ts = lastTS
+					}
 					t.leftOut = max(t.leftOut, ev.Ts)
 					continue
 				}
