@@ -182,7 +182,7 @@ func (c *conn) sessionDelete(group, session string, force bool) {
 		ack.Error = err.Error()
 		ack.Busy = errors.As(err, new(errInUse))
 	} else {
-		c.h.recent.forget(group)
+		c.h.recent.forget(group, session)
 	}
 	_ = c.send(ack)
 	if err == nil {

@@ -70,16 +70,22 @@ func (r *recentCache) load(ctx context.Context, api daemonAPI, groups []groupOut
 	return r.gen
 }
 
-// forget drops a group's cached titles: one of its sessions was deleted or
-// cleared, and must not have its old title when it is there again.
-func (r *recentCache) forget(group string) {
+// forget drops the cached title of a session that was deleted or cleared: it
+// must not have it when it is there again. The group's other sessions keep
+// theirs, and the next load asks for all of them anew.
+func (r *recentCache) forget(group, session string) {
 	r.mu.Lock()
-	delete(r.m, group)
+	defer r.mu.Unlock()
+	if e, ok := r.m[group]; ok {
+		left := maps.Clone(e.sessions) // get's callers may still read the old one
+		delete(left, normSession(session))
+		r.m[group] = recentEntry{sessions: left}
+		r.gen++
+	}
 	if r.forgot == nil {
 		r.forgot = map[string]int{}
 	}
 	r.forgot[group]++
-	r.mu.Unlock()
 }
 
 func (r *recentCache) get(ctx context.Context, api daemonAPI, group string) map[string]recentInfo {

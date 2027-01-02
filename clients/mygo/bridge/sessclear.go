@@ -42,7 +42,7 @@ func (c *conn) sessionClear(group, session string) {
 		ack.Error, ack.Cleared = err.Error(), cleared
 	}
 	if cleared {
-		c.h.recent.forget(group)
+		c.h.recent.forget(group, session)
 	}
 	_ = c.send(ack)
 	if !cleared {
