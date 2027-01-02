@@ -115,3 +115,25 @@ func setImageConfig(cfg map[string]any, p imagePin) {
 	cfg[cfgImageDigest] = p.Digest
 	cfg[cfgImageSys] = "fresh"
 }
+
+// setGroupImage is setImageConfig for group g, which may be on an older default
+// image without saying so in its config (groupDefaultBase): that one becomes the
+// rollback target, with its disk.
+func setGroupImage(g string, cfg map[string]any, p imagePin) {
+	base, name := "", ""
+	if c, err := fcImageStore().Load(); err == nil {
+		if base = groupDefaultBase(g, groupConfig(cfg), c); base != "" {
+			name = baseName(c, base)
+		}
+	}
+	if base != "" && p.Digest == base { // the image it is on, now by name
+		cfg[cfgImage], cfg[cfgImageDigest] = p.Name, p.Digest
+		delete(cfg, cfgImageSys)
+		return
+	}
+	setImageConfig(cfg, p)
+	if base == "" || p.Name == ociimage.DefaultName {
+		return
+	}
+	cfg[cfgImagePrev], cfg[cfgImagePrevName] = base, name
+}

@@ -48,11 +48,19 @@ func fcLegacyToolsKey() string {
 }
 
 // fcDefaultImageFor resolves a no-image group to the catalog default
-// (ensureDefaultImage). ok=false means boot the legacy rootfs instead: only
+// (ensureDefaultImage), or to the older default its disk was made from
+// (groupDefaultBase). ok=false means boot the legacy rootfs instead: only
 // when the default cannot be produced (offline first boot) AND rootfs.img is
 // still on disk. config.json is never rewritten.
 func fcDefaultImageFor(g string) (name, dg string, ok bool, err error) {
 	logf := func(f string, a ...any) { emitLogfG("fc", g, "info", "[%s] image: "+f, append([]any{g}, a...)...) }
+	c, err := fcImageStore().Load()
+	if err != nil {
+		return "", "", false, fmt.Errorf("group %s: image catalog: %w", g, err)
+	}
+	if dg = groupDefaultBase(g, loadGroupConfig(g), c); dg != "" {
+		return baseName(c, dg), dg, true, nil
+	}
 	name, dg, err = fcEnsureDefault(logf)
 	if err == nil {
 		return name, dg, true, nil

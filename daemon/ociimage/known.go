@@ -6,7 +6,8 @@ package ociimage
 // admin-only Image rpc, op "known" (daemon/imagecmd.go), and add an entry
 // with `image add <name>` (no ref): the daemon fills the ref from here.
 //
-// Each ref but fedora's is a moving tag on purpose: "latest" means the tag is resolved
+// fedora comes with the koto release (release.go), its ref here is for a
+// development build. Each other ref is a moving tag on purpose: "latest" means the tag is resolved
 // to a digest once, at add (or update) time, and that digest is pinned in
 // the catalog like any other add. koto has no image age gate (operator
 // decision); the created date is shown, never enforced.
@@ -27,12 +28,11 @@ type KnownImage struct {
 // with no image= (or an empty one) boots it, together with guest.img.
 const FedoraName = "fedora"
 
-// FedoraRef pins the default base by digest, unlike the other well-known
+// FedoraRef pins the official Fedora by digest, unlike the other well-known
 // names: it is the same fedora:45 digest fcguest/Dockerfile.rootfs and
-// fcguest/Dockerfile.guest build FROM, so a group that had no image on the
-// old built-in rootfs lands on the same Fedora userland. Groups with no
-// image follow this pin across releases (a bump moves them, with a fresh
-// sys.img); a group that wants a fixed base sets image= explicitly.
+// fcguest/Dockerfile.guest build FROM. The image of a koto release is made from
+// it (fcguest/build-fedora.sh); only a development build boots it as it is.
+// When you change it, add the old one to oldFedoraRefs (release.go).
 const FedoraRef = "docker.io/library/fedora@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c"
 
 // The built-in DefaultName (the legacy rootfs) is no longer offered by a

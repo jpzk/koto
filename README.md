@@ -144,7 +144,7 @@ disk per group.
 
 | part | what it is |
 |---|---|
-| base image | an OCI image, read-only and shared by all groups that use it. Without `image=` it is Fedora 45, pulled once from Docker Hub by the digest in `daemon/ociimage/known.go`. Debian, Ubuntu, Kali or your own image work too |
+| base image | an OCI image, read-only and shared by all groups that use it. Without `image=` it is the Fedora 45 that comes with the koto release, with all updates of the release day ([docs/images.md](docs/images.md#the-fedora-image-of-a-release)). Debian, Ubuntu, Kali or your own image work too |
 | `sys.img` | 4 GB per group, read-write: an overlay on top of the base. Everything that changes in the system lands here (`/usr`, `/etc`, `/var`), so a `sudo dnf install` in a group with `root=yes` is still there after `/restart` |
 | `fcassets/guest.img` | koto's own tools, read-only, the same for all groups, mounted at `/opt/koto`: the guest agent `fc-agent` (PID 1), `node` and `npm`, `claude`, `codex`, `pi`, a static `tmux` and the scripts in `/sidecar` |
 

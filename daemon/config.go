@@ -446,7 +446,7 @@ func configCmd(req configReq) configResp {
 		applyConfig(cfg, "autostart", req.Autostart)
 		applyConfig(cfg, "kvm", req.KVM)
 		if setImage {
-			setImageConfig(cfg, pin)
+			setGroupImage(req.Group, cfg, pin)
 		}
 		if setAllow {
 			setAllowConfig(cfg, allowList)
